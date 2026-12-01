@@ -93,6 +93,7 @@
     "baseline-browser-mapping": "2.11.24",
     "brace-expansion": "5.0.12",
     "browserslist": "4.29.0",
+    "cross-spawn": "7.1.0",
     "dir-compare": "5.0.0",
     "electron-winstaller": "5.4.4",
     "fast-uri": "4.2.3",
@@ -100,7 +101,7 @@
     "glob": "14.0.2",
     "joi": "18.3.1",
     "js-yaml": "5.4.2",
-    "minimatch": "11.0.1",
+    "minimatch": "11.0.7",
     "node-llama-cpp": {
       "simple-git": "4.0.2"
     },
