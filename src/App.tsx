@@ -996,6 +996,7 @@ export default function App() {
         <WhatsNewModal
           fromVersion={whatsNew.fromVersion}
           toVersion={whatsNew.toVersion}
+          currentCommit={whatsNew.currentCommit}
           releases={whatsNew.releases}
           notesAvailable={whatsNew.notesAvailable}
           buildChanges={whatsNew.buildChanges}
