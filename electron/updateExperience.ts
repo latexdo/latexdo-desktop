@@ -125,6 +125,19 @@ export async function recordConfirmedUpdate(
   snapshot: ConfirmedUpdateSnapshot,
 ): Promise<UpdateExperienceState> {
   const state = await loadUpdateExperienceState(dataDirectory);
+  const previous = state.lastConfirmedUpdate;
+  // Startup replays the same pending receipt on later launches. Keep the
+  // build identities added by recordLaunchedVersion after first confirmation.
+  if (
+    previous &&
+    previous.confirmedAt === snapshot.confirmedAt &&
+    versionsEquivalent(previous.fromVersion, snapshot.fromVersion) &&
+    versionsEquivalent(previous.toVersion, snapshot.toVersion) &&
+    (!snapshot.fromCommit || snapshot.fromCommit === previous.fromCommit) &&
+    (!snapshot.toCommit || snapshot.toCommit === previous.toCommit)
+  ) {
+    return state;
+  }
   const next: UpdateExperienceState = {
     ...state,
     lastConfirmedUpdate: snapshot,

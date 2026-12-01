@@ -5465,6 +5465,7 @@ async function buildWhatsNewResult(): Promise<WhatsNewResult> {
   return {
     fromVersion,
     toVersion: runningVersion,
+    currentCommit: buildInfo?.commit ?? null,
     releases: range.documents,
     shouldPresent,
     notesAvailable: range.available,

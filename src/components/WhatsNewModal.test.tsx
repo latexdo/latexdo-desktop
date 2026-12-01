@@ -78,6 +78,30 @@ function renderModal(props: Partial<React.ComponentProps<typeof WhatsNewModal>> 
 }
 
 describe("WhatsNewModal release notes", () => {
+  it("identifies same-version builds without repeating the original release notes", () => {
+    const { onViewFullNotes } = renderModal({
+      fromVersion: "1.0.0",
+      toVersion: "1.0.0",
+      currentCommit: "15105ca33c3151ea492a824cfde905688f213d0d",
+      releases: [release("1.0.0", { summary: "Original release highlights" })],
+      buildChanges: [{ kind: "fixed", text: "Correct update installation" }],
+      buildChangesSinceUpdate: true,
+    });
+    expect(
+      screen.getByRole("heading", {
+        name: "What’s new in LatexDo 1.0.0 (15105ca)",
+      }),
+    ).toBeVisible();
+    expect(
+      screen.getByText("You've updated to a newer build of this version."),
+    ).toBeVisible();
+    expect(screen.getByText("Correct update installation")).toBeVisible();
+    expect(screen.queryByText("Original release highlights")).toBeNull();
+    expect(screen.queryByText("You've updated from 1.0.0.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "View full release notes" }));
+    expect(onViewFullNotes).toHaveBeenCalledOnce();
+  });
+
   it("shows every release with highlights, summaries and fixes", () => {
     const { onViewFullNotes } = renderModal({
       releases: [
