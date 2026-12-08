@@ -106,6 +106,16 @@ describe("projectIdFromShareToken", () => {
 });
 
 describe("invite keys", () => {
+  it("permits owner-authorized project deletion without a decryption key, but still blocks file access", async () => {
+    const { e2ee, request } = setup(() => ok({ deleted: true }));
+    const headers = { "x-latexdo-session": "owner-session" };
+    expect((await e2ee.request(base, "DELETE", headers, undefined, 1000)).status).toBe(200);
+    expect(request).toHaveBeenCalledWith(base, "DELETE", headers, undefined, 1000);
+    expect((await e2ee.request(`${base}/files/content?path=main.tex`, "GET", headers, undefined, 1000)).status).toBe(403);
+    expect(request).toHaveBeenCalledTimes(1);
+    const denied = setup(() => ok({ error: "Only the owner" }, 403));
+    expect((await denied.e2ee.request(base, "DELETE", headers, undefined, 1000)).status).toBe(403);
+  });
   it("remembers and returns keys only for valid tokens with a key", async () => {
     const { e2ee, keys } = setup(() => ok({}));
     await e2ee.rememberInviteKey("bad", "k");

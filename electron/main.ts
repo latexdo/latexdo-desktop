@@ -1052,7 +1052,7 @@ async function finishOpeningProject(
   project: OpenProject | null,
 ): Promise<OpenProject | null> {
   if (project) {
-    await rememberLastProject(project.rootPath);
+    await rememberLastProject(project.rootPath, project.name);
     projectGarbageCollector.schedule(project.id);
   }
   return project;
@@ -1657,13 +1657,45 @@ async function registerProjectIfTrusted(
 
 /** The folder or Research Space opened last, for startup restoration. */
 const lastProjectFile = "last-project.json";
+const localProjectsFile = "local-projects.json";
+type LocalProjectRecord = { rootPath: string; name: string; lastOpened: number | null };
+
+async function readLocalProjects(): Promise<LocalProjectRecord[]> {
+  const saved = await readUserDataJson<unknown>(localProjectsFile);
+  const records: LocalProjectRecord[] = Array.isArray(saved)
+    ? saved.filter((item): item is LocalProjectRecord =>
+        isRecord(item) && typeof item.rootPath === "string" &&
+        path.isAbsolute(item.rootPath) && !item.rootPath.includes("\0") &&
+        typeof item.name === "string" &&
+        (item.lastOpened === null || (typeof item.lastOpened === "number" && Number.isFinite(item.lastOpened))))
+    : [];
+  // Once a library exists, respect removals instead of re-importing them.
+  if (Array.isArray(saved)) return records.slice(0, 100);
+  // Migrate the existing startup record without scanning unrelated folders.
+  const last = await readUserDataJson<{ rootPath?: unknown }>(lastProjectFile);
+  const paths = [last?.rootPath, ...[...openProjects.values()].map((project) => project.rootPath)];
+  for (const rootPath of paths) {
+    if (typeof rootPath === "string" && path.isAbsolute(rootPath) && !records.some((item) => item.rootPath === rootPath)) {
+      records.push({ rootPath, name: path.basename(rootPath), lastOpened: null });
+    }
+  }
+  return records.slice(0, 100);
+}
 
 let rememberLastProjectQueue: Promise<void> = Promise.resolve();
 
-function rememberLastProject(rootPath: string): Promise<void> {
+function rememberLastProject(rootPath: string, name?: string): Promise<void> {
   // Serialize windows opening projects so an older write cannot win a race.
   rememberLastProjectQueue = rememberLastProjectQueue.then(async () => {
     try {
+      const records = await readLocalProjects();
+      await atomicWriteUtf8(
+        userDataFilePath(localProjectsFile),
+        JSON.stringify([
+          { rootPath, name: name || path.basename(rootPath), lastOpened: Date.now() },
+          ...records.filter((item) => item.rootPath !== rootPath),
+        ].slice(0, 100)),
+      );
       await atomicWriteUtf8(
         userDataFilePath(lastProjectFile),
         JSON.stringify({ rootPath }),
@@ -3477,6 +3509,7 @@ function buildApplicationMenu(): void {
         },
         menuCommand("Export PDF...", "build.downloadPdf"),
         menuCommand("Export Shared Project...", "file.exportSharedProject"),
+        menuCommand("My Projects...", "file.onlineProjects"),
         { type: "separator" },
         menuCommand("Share Project...", "file.share"),
         { type: "separator" },
@@ -6982,6 +7015,40 @@ async function startApp(): Promise<void> {
     expectIpcArgs("project:reopen-last", rawArgs, 0);
     const window = BrowserWindow.fromWebContents(event.sender) ?? null;
     return finishOpeningProject(await reopenLastProject(window));
+  });
+  ipcMain.handle("project:list-local", async (_event, ...rawArgs: unknown[]) => {
+    expectIpcArgs("project:list-local", rawArgs, 0);
+    await rememberLastProjectQueue;
+    return Promise.all((await readLocalProjects()).map(async (project) => {
+      const stats = await stat(project.rootPath).catch(() => null);
+      return { ...project, available: Boolean(stats?.isDirectory() || (stats?.isFile() && isResearchSpaceFile(project.rootPath))) };
+    }));
+  });
+  ipcMain.handle("project:open-local", async (event, ...rawArgs: unknown[]) => {
+    expectIpcArgs("project:open-local", rawArgs, 1);
+    const [rootPath] = rawArgs;
+    await rememberLastProjectQueue;
+    if (typeof rootPath !== "string" || !(await readLocalProjects()).some((project) => project.rootPath === rootPath)) {
+      throw new Error("Choose a saved local project or use Open folder.");
+    }
+    const window = BrowserWindow.fromWebContents(event.sender) ?? null;
+    const stats = await stat(rootPath).catch(() => null);
+    if (stats?.isDirectory()) return finishOpeningProject(await registerProjectIfTrusted(window, rootPath));
+    if (stats?.isFile() && isResearchSpaceFile(rootPath)) return finishOpeningProject(await registerResearchSpaceFileIfTrusted(window, rootPath));
+    throw new Error("This project has moved or is unavailable. Use Open folder to locate it.");
+  });
+  ipcMain.handle("project:forget-local", async (_event, ...rawArgs: unknown[]) => {
+    expectIpcArgs("project:forget-local", rawArgs, 1);
+    const [rootPath] = rawArgs;
+    if (typeof rootPath !== "string" || !path.isAbsolute(rootPath)) {
+      throw new Error("Choose a saved local project.");
+    }
+    const write = rememberLastProjectQueue.then(async () => {
+      const records = await readLocalProjects();
+      await atomicWriteUtf8(userDataFilePath(localProjectsFile), JSON.stringify(records.filter((item) => item.rootPath !== rootPath)));
+    });
+    rememberLastProjectQueue = write.catch(() => undefined);
+    await write;
   });
   ipcMain.handle("collab:take-join-request", async (_event, ...rawArgs: unknown[]) => {
     expectIpcArgs("collab:take-join-request", rawArgs, 0);

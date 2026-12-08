@@ -8,6 +8,7 @@ import {
   BookOpenText,
   CircleCheck,
   CircleAlert,
+  Cloud,
   FileText,
   FileDiff,
   Code2,
@@ -118,6 +119,19 @@ export function renderWelcomePage(ctx: AppCtx) {
       <div className="welcome-grid">
         <section className="welcome-section">
           <h2>Start</h2>
+          {window.latexdo.runtime === "desktop" && (
+            <button
+              type="button"
+              className="welcome-action"
+              onClick={() => ctx.setOnlineProjectsOpen(true)}
+            >
+              <Cloud size={18} />
+              <span>
+                <strong>My projects</strong>
+                <small>Local and shared online projects</small>
+              </span>
+            </button>
+          )}
           <button
             className="welcome-action primary"
             onClick={() => void reviewPaper()}

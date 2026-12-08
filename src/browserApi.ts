@@ -441,6 +441,26 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
     async restoreCloudProject() {
       return null;
     },
+    async listOnlineProjects() {
+      return [];
+    },
+    async listLocalProjects() {
+      return [];
+    },
+    async forgetLocalProject() {
+      throw browserUnavailable("Local project library");
+    },
+    async openLocalProject() {
+      throw browserUnavailable("Local projects");
+    },
+    async openOnlineProject() {
+      throw new Error(
+        "Online project recovery is available in the LatexDo desktop app.",
+      );
+    },
+    async deleteOnlineProject() {
+      throw browserUnavailable("Online project deletion");
+    },
 
     async createProject(options) {
       const store = readStore();

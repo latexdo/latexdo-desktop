@@ -487,6 +487,7 @@ function filePathQuery(relativePath: string): string {
 async function normalizeCloudState(
   projectId: string,
   state: CollaborationState,
+  origin = cloudOriginForProject(projectId),
 ): Promise<CollaborationState> {
   // The server reports the current invite token; removing someone or resetting
   // the invite changes it, so keep the stored copy in step.
@@ -494,7 +495,6 @@ async function normalizeCloudState(
     rememberCloudShareToken(projectId, state.token);
   }
   const token = state.token ?? cloudShareTokenForProject(projectId);
-  const origin = cloudOriginForProject(projectId);
   const normalized: CollaborationState = {
     ...state,
     ...(token ? { token } : {}),
@@ -774,6 +774,98 @@ async function restoreCloudProject(): Promise<OpenProject | null> {
       return null;
     }
     throw error;
+  }
+}
+
+/** Only this installation's owned projects, through the encrypted main-process bridge. */
+async function listOnlineProjects(): Promise<
+  Array<{ id: string; name: string; expiresAt: number | null; needsKey: boolean }>
+> {
+  const directory = await cloudRequestJson<{
+    projects?: Array<{ id?: unknown; name?: unknown; expiresAt?: unknown }>;
+  }>(
+    "/api/projects",
+    {},
+    undefined,
+    cloudRequestTimeoutMs,
+    internetCollaborationOrigin,
+  );
+  if (!Array.isArray(directory.projects))
+    throw new Error("Could not read your online projects.");
+  return directory.projects.flatMap((project) => {
+    if (
+      !project ||
+      typeof project.id !== "string" ||
+      !/^project_[0-9a-f]{32}$/.test(project.id) ||
+      typeof project.name !== "string"
+    )
+      return [];
+    const needsKey = project.name.startsWith("enc1:");
+    return [
+      {
+        id: project.id,
+        name: needsKey ? "Encrypted project — invite key required" : project.name,
+        expiresAt:
+          typeof project.expiresAt === "number" && Number.isFinite(project.expiresAt)
+            ? project.expiresAt
+            : null,
+        needsKey,
+      },
+    ];
+  });
+}
+
+async function openOnlineProject(projectId: string): Promise<{
+  project: OpenProject;
+  collaboration: CollaborationState;
+}> {
+  // Recheck ownership; a renderer-supplied id is never a credential.
+  const owned = (await listOnlineProjects()).find(
+    (project) => project.id === projectId,
+  );
+  if (!owned)
+    throw new Error(
+      "This project is unavailable or does not belong to this installation. Use a valid invite to join it.",
+    );
+  if (owned.needsKey)
+    throw new Error(
+      "The encryption key is missing on this computer. Paste your saved complete invite below.",
+    );
+  // This request also requires the saved encryption key and live server access.
+  const state = await cloudRequestJson<CollaborationState>(
+    `/api/projects/${encodeURIComponent(projectId)}/share`,
+    {},
+    undefined,
+    cloudRequestTimeoutMs,
+    internetCollaborationOrigin,
+  );
+  const collaboration = await normalizeCloudState(
+    projectId,
+    state,
+    internetCollaborationOrigin,
+  );
+  markCloudProject(projectId, state.token ?? undefined, internetCollaborationOrigin);
+  return { project: cloudProjectFromSummary(owned), collaboration };
+}
+
+async function deleteOnlineProject(projectId: string): Promise<void> {
+  if (!(await listOnlineProjects()).some((project) => project.id === projectId)) {
+    throw new Error("Only your own online projects can be deleted.");
+  }
+  // Always use the owner's private session and the online service, never an
+  // invite token or a renderer-supplied origin. The server rechecks ownership.
+  await cloudRequestJson(
+    `/api/projects/${encodeURIComponent(projectId)}`,
+    { method: "DELETE" },
+    undefined,
+    cloudRequestTimeoutMs,
+    internetCollaborationOrigin,
+  );
+  forgetCloudShareToken(projectId);
+  cloudProjectIds.delete(projectId);
+  liveHostedProjectIds.delete(projectId);
+  if (storageGet(cloudActiveProjectKey)?.trim() === projectId) {
+    storageRemove(cloudActiveProjectKey);
   }
 }
 
@@ -1131,9 +1223,15 @@ const api = {
     };
   },
   openProject: (): Promise<OpenProject | null> => ipcRenderer.invoke("project:open"),
+  listLocalProjects: (): Promise<Array<{ rootPath: string; name: string; lastOpened: number | null; available: boolean }>> => ipcRenderer.invoke("project:list-local"),
+  openLocalProject: (rootPath: string): Promise<OpenProject | null> => ipcRenderer.invoke("project:open-local", rootPath),
+  forgetLocalProject: (rootPath: string): Promise<void> => ipcRenderer.invoke("project:forget-local", rootPath),
   reopenLastProject: (): Promise<OpenProject | null> =>
     ipcRenderer.invoke("project:reopen-last"),
   restoreCloudProject,
+  listOnlineProjects,
+  openOnlineProject,
+  deleteOnlineProject,
   rememberActiveProject: (projectId: string): void => {
     if (isCloudProject(projectId)) storageSet(cloudActiveProjectKey, projectId);
     else storageRemove(cloudActiveProjectKey);

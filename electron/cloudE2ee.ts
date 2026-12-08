@@ -412,6 +412,11 @@ export class CloudE2ee {
 
     const projectId = projectIdForPath(pathname ?? "");
     if (!projectId) return send(path, method, headers, body);
+    // Removing owned ciphertext requires server-side ownership, not the key
+    // needed to read it. An owner can clean up a copy even after losing its key.
+    if (pathname === `/api/projects/${projectId}` && method === "DELETE") {
+      return send(path, method, headers, body);
+    }
     const key = await this.key(projectId);
     const sealedHeaders = await this.withSealedName(headers, key);
     const filePath = params.get("path") ?? "";

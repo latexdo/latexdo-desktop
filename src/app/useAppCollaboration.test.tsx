@@ -134,6 +134,7 @@ function setup(overrides = {}) {
       "setRealtimeReadyDocuments",
       "setShareDialogOpen",
       "setStatusMessage",
+      "setWelcomeOpen",
       "settings",
     ],
     ["loadProject", "requireLegalAcceptance", "saveDocument"],
@@ -155,12 +156,15 @@ beforeEach(() => {
     "getGitBlame",
     "readFile",
     "openProject",
+    "openLocalProject",
     "openRequestedProject",
     "importOverleafProject",
     "getCollaborationState",
     "getCollaborationPermissions",
     "createCollaborationLink",
     "joinCollaboration",
+    "openOnlineProject",
+    "deleteOnlineProject",
     "rotateCollaborationLink",
     "stopCollaboration",
     "saveSharedProjectToFolder",
@@ -176,6 +180,7 @@ beforeEach(() => {
   api.createCollaborationLink.mockResolvedValue(shared);
   api.rotateCollaborationLink.mockResolvedValue(shared);
   api.joinCollaboration.mockResolvedValue({ project, collaboration: shared });
+  api.openOnlineProject.mockResolvedValue({ project, collaboration: shared });
   api.stopCollaboration.mockResolvedValue({ enabled: false, users: [] });
   api.getCollaborationPermissions.mockResolvedValue({
     permissions: [{ clientId: "a", role: "admin" }],
@@ -208,6 +213,46 @@ afterEach(() => {
   vi.useRealTimers();
   vi.restoreAllMocks();
 });
+describe("desktop online project recovery", () => {
+  it("opens the recovered project and explains how to export a local copy", async () => {
+    const h = setup();
+    h.document.content = "unsaved changes";
+    await act(() => h.result.current.recoverOnlineProject("owned-project"));
+    expect(h.ctx.saveDocument).toHaveBeenCalledWith(h.document);
+    expect(api.openOnlineProject).toHaveBeenCalledWith("owned-project");
+    expect(h.ctx.loadProject).toHaveBeenCalledWith(project, true, false);
+    expect(h.state.welcomeOpen).toBe(false);
+    expect(h.state.statusMessage).toContain("Export Shared Project");
+  });
+
+  it("keeps the current workspace when saving fails", async () => {
+    const h = setup();
+    h.document.content = "unsaved changes";
+    h.ctx.saveDocument.mockRejectedValue(new Error("Cannot save"));
+    await expect(
+      h.result.current.recoverOnlineProject("owned-project"),
+    ).rejects.toThrow("Cannot save");
+    expect(api.openOnlineProject).not.toHaveBeenCalled();
+    expect(h.ctx.loadProject).not.toHaveBeenCalled();
+  });
+
+  it("does not load an expired or unauthorized project", async () => {
+    const h = setup();
+    api.openOnlineProject.mockRejectedValue(new Error("No access"));
+    await expect(h.result.current.recoverOnlineProject("someone-else")).rejects.toThrow(
+      "No access",
+    );
+    expect(h.ctx.loadProject).not.toHaveBeenCalled();
+  });
+
+  it("accepts the recovery form's complete invite through the existing join flow", async () => {
+    const h = setup();
+    await h.result.current.joinCollaborationFromDialog("  latexdo-invite:saved  ");
+    expect(api.joinCollaboration).toHaveBeenCalledWith("latexdo-invite:saved");
+    expect(h.state.welcomeOpen).toBe(false);
+  });
+});
+
 describe("collaboration sharing workflow", () => {
   it("saves dirty buffers before sharing and copies the token temporarily", async () => {
     const h = setup();
@@ -581,6 +626,48 @@ describe("editor collaboration binding", () => {
 });
 
 describe("collaboration recovery", () => {
+  it("does not touch the current local workspace when removing a different online copy", async () => {
+    const h = setup();
+    await h.result.current.deleteOnlineProjectFromLibrary("project_other");
+    expect(api.deleteOnlineProject).toHaveBeenCalledWith("project_other");
+    expect(h.ctx.documentsRef.current).toHaveLength(1);
+    expect(h.ctx.projectIdRef.current).toBe("p");
+    expect(h.ctx.setDocuments).not.toHaveBeenCalled();
+  });
+  it("leaves the workspace intact on deletion failure and clears it only after successful deletion", async () => {
+    const setters = Object.fromEntries(["setProjectId", "setProjectPath", "setProjectDisplayName", "setProjectEntries", "setActivePath", "setRootFile", "setCompileResult", "setPdfData", "setPdfTarget", "setActiveResearchSpace", "setReviewChats", "setRebuttalItems"].map((key) => [key, vi.fn()]));
+    const h = setup({ ...setters, compileRunIdRef: { current: 1 }, rootFileRef: { current: "main.tex" } });
+    api.deleteOnlineProject.mockRejectedValueOnce(new Error("Not the owner"));
+    await expect(h.result.current.deleteOnlineProjectFromLibrary("p")).rejects.toThrow("Not the owner");
+    expect(h.ctx.documentsRef.current).toHaveLength(1);
+    await act(async () => h.result.current.deleteOnlineProjectFromLibrary("p"));
+    expect(h.ctx.documentsRef.current).toEqual([]);
+    expect(h.ctx.projectIdRef.current).toBe("");
+    expect(setters.setProjectEntries).toHaveBeenCalledWith([]);
+    expect(h.ctx.setWelcomeOpen).toHaveBeenCalledWith(true);
+  });
+  it("saves edited documents before opening a local library project", async () => {
+    const h = setup();
+    h.ctx.documentsRef.current = [{ ...h.document, content: "edited", savedContent: "original" }];
+    api.openLocalProject.mockResolvedValue(project);
+    await act(async () => h.result.current.openLocalProjectFromLibrary("/paper"));
+    expect(h.ctx.saveDocument).toHaveBeenCalledOnce();
+    expect(api.openLocalProject).toHaveBeenCalledWith("/paper");
+    expect(h.ctx.saveDocument.mock.invocationCallOrder[0]).toBeLessThan(api.openLocalProject.mock.invocationCallOrder[0]);
+    expect(h.ctx.loadProject).toHaveBeenCalledWith(project, true, false);
+    expect(h.ctx.setWelcomeOpen).toHaveBeenCalledWith(false);
+  });
+  it("does not switch local projects if saving fails or the picker is cancelled", async () => {
+    const h = setup();
+    h.ctx.documentsRef.current = [{ ...h.document, content: "edited", savedContent: "original" }];
+    h.ctx.saveDocument.mockRejectedValueOnce(new Error("Save failed"));
+    await expect(h.result.current.openLocalProjectFromLibrary("/paper")).rejects.toThrow("Save failed");
+    expect(api.openLocalProject).not.toHaveBeenCalled();
+    h.ctx.documentsRef.current = [];
+    await h.result.current.openLocalProjectFromLibrary();
+    expect(api.openProject).toHaveBeenCalledOnce();
+    expect(h.ctx.loadProject).not.toHaveBeenCalled();
+  });
   it("clears blocked and ready flags as a connection recovers or loses access", async () => {
     const h = setup({ collaborationState: shared });
     await act(async () => {});
