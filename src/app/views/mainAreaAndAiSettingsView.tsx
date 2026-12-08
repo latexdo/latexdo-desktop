@@ -13,6 +13,7 @@ import {
 import { CitationSearchPopup } from "../../components/CitationSearchPopup";
 import { productConfig } from "../../productConfig";
 import { ShareProjectDialog } from "../../components/ShareProjectDialog";
+import { OnlineProjectsDialog } from "../../components/OnlineProjectsDialog";
 import { collaboratorLook } from "../../collaboration/collaboratorLook";
 import { pathForDisplay } from "../../pathDisplay";
 import { collaborationClientId } from "../../collaboration/collaborationStorage";
@@ -472,6 +473,23 @@ export function renderShareProjectDialog(ctx: AppCtx) {
       adminOffer={ctx.adminOffers.offer}
       answeringAdminOffer={ctx.adminOffers.answering}
       onAnswerAdminOffer={(accept) => void ctx.adminOffers.answer(accept)}
+    />
+  );
+}
+
+export function renderOnlineProjectsDialog(ctx: AppCtx) {
+  if (!ctx.onlineProjectsOpen) return null;
+  return (
+    <OnlineProjectsDialog
+      onClose={() => ctx.setOnlineProjectsOpen(false)}
+      onOpen={ctx.recoverOnlineProject}
+      onDelete={ctx.deleteOnlineProjectFromLibrary}
+      onOpenLocal={ctx.openLocalProjectFromLibrary}
+      onJoin={ctx.joinCollaborationFromDialog}
+      joining={ctx.joinCollaborationBusy}
+      joinError={ctx.joinCollaborationError}
+      waitingMessage={ctx.joinWaitingMessage}
+      onCancelJoin={ctx.cancelJoinCollaboration}
     />
   );
 }

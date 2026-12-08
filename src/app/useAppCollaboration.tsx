@@ -47,6 +47,7 @@ function sameLines(a: Record<string, number>, b: Record<string, number>): boolea
 }
 
 export function useAppCollaboration(ctx: AppCtx08) {
+  const [onlineProjectsOpen, setOnlineProjectsOpen] = useState(false);
   const {
     activeDocument,
     activePath,
@@ -1087,8 +1088,8 @@ export function useAppCollaboration(ctx: AppCtx08) {
     setJoinCollaborationBusy(false);
   }, []);
 
-  const joinCollaborationFromDialog = async () => {
-    const token = joinTokenDraft.trim();
+  const joinCollaborationFromDialog = async (invite = joinTokenDraft) => {
+    const token = invite.trim();
     if (!token || joinCollaborationBusy) {
       return;
     }
@@ -1098,6 +1099,9 @@ export function useAppCollaboration(ctx: AppCtx08) {
     setJoinCollaborationError("");
     setStatusMessage("Joining collaboration...");
     try {
+      for (const document of documentsRef.current) {
+        if (document.content !== document.savedContent) await saveDocument(document);
+      }
       let opened = await window.latexdo.joinCollaboration(token);
       // The owner approves newcomers: keep asking until they answer.
       while (opened.pending) {
@@ -1112,6 +1116,8 @@ export function useAppCollaboration(ctx: AppCtx08) {
       setCollaborationState(opened.collaboration);
       setJoinTokenDraft("");
       await loadProject(opened.project, true, false);
+      ctx.setWelcomeOpen(false);
+      setOnlineProjectsOpen(false);
       setShareDialogOpen(false);
       setStatusMessage("Joined shared project");
       await loadCollaborationPermissions(opened.project.id);
@@ -1127,6 +1133,71 @@ export function useAppCollaboration(ctx: AppCtx08) {
         setJoinCollaborationBusy(false);
       }
     }
+  };
+
+  const openLocalProjectFromLibrary = async (rootPath?: string) => {
+    if (requireLegalAcceptance()) return;
+    for (const document of documentsRef.current) {
+      if (document.content !== document.savedContent) await saveDocument(document);
+    }
+    const project = rootPath
+      ? await window.latexdo.openLocalProject(rootPath)
+      : await window.latexdo.openProject();
+    if (!project) return;
+    await loadProject(project, true, false);
+    ctx.setWelcomeOpen(false);
+    setOnlineProjectsOpen(false);
+    await loadCollaborationPermissions(project.id);
+  };
+
+  const recoverOnlineProject = async (projectId: string) => {
+    // Save the current workspace before switching to the recovered copy.
+    for (const document of documentsRef.current) {
+      if (document.content !== document.savedContent) await saveDocument(document);
+    }
+    const opened = await window.latexdo.openOnlineProject(projectId);
+    setCollaborationState(opened.collaboration);
+    await loadProject(opened.project, true, false);
+    ctx.setWelcomeOpen(false);
+    setOnlineProjectsOpen(false);
+    setStatusMessage(
+      "Online project reopened. Use File → Export Shared Project to save a new local copy.",
+    );
+    await loadCollaborationPermissions(opened.project.id);
+  };
+
+  const deleteOnlineProjectFromLibrary = async (deletedId: string) => {
+    await window.latexdo.deleteOnlineProject(deletedId);
+    if (projectIdRef.current === deletedId) {
+      disposeCollaborationBinding();
+      ctx.compileRunIdRef.current += 1;
+      projectIdRef.current = "";
+      projectPathRef.current = "";
+      activePathRef.current = "";
+      documentsRef.current = [];
+      ctx.setProjectId("");
+      ctx.setProjectPath("");
+      ctx.setProjectDisplayName("");
+      ctx.setProjectEntries([]);
+      ctx.setActivePath("");
+      setDocuments([]);
+      ctx.setRootFile("");
+      ctx.rootFileRef.current = "";
+      ctx.setCompileResult(null);
+      ctx.setPdfData(null);
+      ctx.setPdfTarget(null);
+      ctx.setActiveResearchSpace(null);
+      ctx.setReviewChats([]);
+      ctx.setRebuttalItems([]);
+      ctx.setWelcomeOpen(true);
+    }
+    if (collaborationState.projectId === deletedId) {
+      setCollaborationState({ enabled: false, users: [] });
+      setCollaborationPermissions([]);
+      setIsProjectAdmin(false);
+      setShareDialogOpen(false);
+    }
+    setStatusMessage("Online copy deleted. Local files were not changed.");
   };
 
   const stopCollaboration = async () => {
@@ -1365,6 +1436,10 @@ export function useAppCollaboration(ctx: AppCtx08) {
   });
 
   return {
+    onlineProjectsOpen,
+    setOnlineProjectsOpen,
+    recoverOnlineProject,
+    deleteOnlineProjectFromLibrary,
     liveConnection,
     discussionSignalRef,
     connectCollaborationBinding,
@@ -1373,6 +1448,7 @@ export function useAppCollaboration(ctx: AppCtx08) {
     insertLatexBlockAtEditorPosition,
     editorTheme,
     openProject,
+    openLocalProjectFromLibrary,
     importOverleafProject,
     copyToClipboard,
     refreshCollaborationState,
