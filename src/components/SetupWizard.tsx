@@ -821,6 +821,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
       : [null, null];
     if (speechStatus && !speechStatus.installed) {
       partBytesRef.current.speech = speechStatus.downloadBytes ?? 0;
+    } else if (speechStatus && partsRef.current.speech === "skipped") {
+      setPart("speech", "ready");
     }
     if (texStatus && !texStatus.installed && texStatus.supported !== false) {
       partBytesRef.current.tex = texStatus.downloadBytes ?? 0;
@@ -876,7 +878,10 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
     completeInstall();
   };
 
-  const startInstall = (nextConfig: AiConfig) => {
+  /** "Skip setup" was the last choice, so going back may still install parts. */
+  const setupSkippedRef = React.useRef(false);
+
+  const startInstall = (nextConfig: AiConfig, download = true) => {
     const tier = tierForConfig(nextConfig);
     const modelReady =
       tier &&
@@ -897,7 +902,15 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
     // Back and Continue again: what was skipped or installed stays that way.
     for (const part of ["speech", "tex"] as const) {
       if (!isDesktop) setPart(part, "none");
-      else if (partsRef.current[part] === "failed") setPart(part, "queued");
+      else if (partsRef.current[part] === "failed" || setupSkippedRef.current) {
+        setPart(part, "queued");
+      }
+    }
+    setupSkippedRef.current = !download;
+    if (!download) {
+      for (const part of installParts) {
+        if (partsRef.current[part] === "queued") setPart(part, "skipped");
+      }
     }
     setStepIndex(installStepIndex);
     void runInstallQueue(true);
@@ -944,21 +957,15 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
     startInstall(nextConfig);
   };
 
-  const skipAiSetup = () => {
-    const nextConfig = finalConfigForInstall({
-      ...config,
-      provider: "off",
-      selection: { mode: "off" },
-      modelDownloaded: false,
-    });
-    startInstall(nextConfig);
-  };
-
-  // "Skip setup" keeps the defaults. The default assistant is a local model,
-  // which only the desktop app can download, so elsewhere skipping means no AI.
+  // Downloads nothing. Each part can still be downloaded from the last screen,
+  // or later where it is needed.
   const skipSetup = () => {
-    if (!isDesktop && config.provider === "local") skipAiSetup();
-    else finish();
+    // Local models need the desktop app, so elsewhere there is none to offer.
+    const source: AiConfig =
+      !isDesktop && config.provider === "local"
+        ? { ...config, provider: "off", selection: { mode: "off" } }
+        : config;
+    startInstall(finalConfigForInstall(source), false);
   };
 
   const failedParts = installParts.filter((part) => parts[part] === "failed");
@@ -1916,7 +1923,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   className="ai-wizard-ghost"
                   onClick={skipSetup}
                   disabled={setupBusy}
-                  title="Keep the defaults. You can still cancel each download on the next screen."
+                  title="Nothing is downloaded. You can add the assistant, dictation and PDF builder later."
                 >
                   Skip setup
                 </button>

@@ -924,6 +924,63 @@ describe("SetupWizard", () => {
     );
   });
 
+  it("downloads nothing when setup is skipped, and offers each part", async () => {
+    aiClientMock.getSpeechRuntimeStatus.mockResolvedValue({
+      installed: false,
+      downloadBytes: 1000,
+    });
+    aiClientMock.getTexRuntimeStatus.mockResolvedValue({
+      installed: false,
+      supported: true,
+      downloadBytes: 1000,
+    });
+    const onComplete = vi.fn();
+    render(
+      <SetupWizard
+        initialConfig={makeConfig({ provider: "local", modelDownloaded: false })}
+        isDesktop
+        systemCapabilities={highRamCapabilities}
+        systemCapabilitiesState="ready"
+        onApplyTheme={vi.fn()}
+        onComplete={onComplete}
+      />,
+    );
+
+    continueSetup();
+    fireEvent.click(screen.getByRole("button", { name: /Skip setup/i }));
+    expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+    expect(aiClientMock.downloadModel).not.toHaveBeenCalled();
+    expect(aiClientMock.installSpeechRuntime).not.toHaveBeenCalled();
+    expect(aiClientMock.installTexRuntime).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("button", { name: /^Download/ })).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: /Start writing/i }));
+    expect(onComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ setupComplete: true, provider: "off" }),
+    );
+  });
+
+  it("keeps what is already installed when setup is skipped", async () => {
+    aiClientMock.getSpeechRuntimeStatus.mockResolvedValue({ installed: true });
+    aiClientMock.getTexRuntimeStatus.mockResolvedValue({ installed: true });
+    const onComplete = vi.fn();
+    render(
+      <SetupWizard
+        initialConfig={makeConfig({ provider: "local", modelDownloaded: true })}
+        isDesktop
+        onApplyTheme={vi.fn()}
+        onComplete={onComplete}
+      />,
+    );
+
+    continueSetup();
+    fireEvent.click(screen.getByRole("button", { name: /Skip setup/i }));
+    await completeReadyStep();
+    expect(screen.queryByRole("button", { name: /^Download/ })).toBeNull();
+    expect(onComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: "local", modelDownloaded: true }),
+    );
+  });
+
   it("skips setup in the browser build without trying to download a local model", async () => {
     const onComplete = vi.fn();
     render(
@@ -937,6 +994,8 @@ describe("SetupWizard", () => {
 
     continueSetup();
     fireEvent.click(screen.getByRole("button", { name: /Skip setup/i }));
+    expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Download/ })).toBeNull();
     await completeReadyStep();
 
     expect(aiClientMock.downloadModel).not.toHaveBeenCalled();
