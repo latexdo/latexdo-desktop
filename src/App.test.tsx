@@ -2122,6 +2122,17 @@ describe("App critical UI controls", () => {
     expect(screen.getByText(/gets no more updates/)).toBeVisible();
   });
 
+  it("has a page for the reference library in Settings", async () => {
+    installLatexDoMock();
+    render(<App />);
+    fireEvent.click(await screen.findByTitle("Settings"));
+    const dialog = await screen.findByRole("dialog", { name: /settings/i });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reference Library" }));
+    expect(
+      within(dialog).getByRole("heading", { name: "Reference Library" }),
+    ).toBeVisible();
+  });
+
   it("hides the update notice with Later", async () => {
     installLatexDoMock({
       updateResult: {

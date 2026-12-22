@@ -1,3 +1,17 @@
+import {
+  Book,
+  BookMarked,
+  ClipboardList,
+  Database,
+  File,
+  FileClock,
+  Globe,
+  GraduationCap,
+  Newspaper,
+  Presentation,
+  ScrollText,
+  type LucideIcon,
+} from "lucide-react";
 // What the item list shows: which items, in which order, how they read.
 import {
   mainLibraryId,
@@ -79,6 +93,20 @@ export const typeLabels: Record<ItemType, string> = {
   webpage: "Web page",
   manuscript: "Manuscript",
   other: "Document",
+};
+
+export const typeIcons: Record<ItemType, LucideIcon> = {
+  "article-journal": Newspaper,
+  "paper-conference": Presentation,
+  preprint: FileClock,
+  book: Book,
+  chapter: BookMarked,
+  thesis: GraduationCap,
+  report: ClipboardList,
+  dataset: Database,
+  webpage: Globe,
+  manuscript: ScrollText,
+  other: File,
 };
 
 /** "Doe", "Doe and Roe", "Doe et al." */

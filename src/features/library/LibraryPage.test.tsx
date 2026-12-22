@@ -172,9 +172,12 @@ describe("finding references", () => {
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "zz" } });
     expect(screen.getByText("Nothing matches that search.")).toBeVisible();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "" } });
-    fireEvent.change(screen.getByRole("combobox", { name: "Sort by" }), {
-      target: { value: "title" },
-    });
+    await click("Sort by title");
+    expect(shown()).toEqual(["A", "BB", "CCC"]);
+    // Once more turns it round; another column starts its own way.
+    await click("Sort by title");
+    expect(shown()).toEqual(["CCC", "BB", "A"]);
+    await click("Sort by added");
     expect(shown()).toEqual(["A", "BB", "CCC"]);
     await click(/^deep/);
     expect(shown()).toEqual(["A"]);
@@ -652,14 +655,5 @@ describe("collections", () => {
     await click("Sort my library into collections");
     expect(onAskAi.mock.lastCall?.[0]).toMatch(/into collections by topic/);
     expect(screen.getByRole("alert")).toHaveTextContent("Choose a provider.");
-  });
-
-  it("opens the settings next to them", async () => {
-    library.getSettings.mockRejectedValue(new Error("No settings."));
-    await open();
-    await click("Settings");
-    expect(await screen.findByText("No settings.")).toBeVisible();
-    await click("Unfiled");
-    expect(shown()).toEqual(["CCC"]);
   });
 });

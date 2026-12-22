@@ -48,7 +48,7 @@ describe("ReferenceLibrary", () => {
     expect(library.add).not.toHaveBeenCalled();
     rerender(<ReferenceLibrary active />);
     await paste(document.body, "just some words");
-    await paste(screen.getByPlaceholderText(/Search titles/), "10.1234/x");
+    await paste(screen.getByRole("searchbox"), "10.1234/x");
     expect(library.add).not.toHaveBeenCalled();
     await paste(document.body, "10.1234/x");
     expect(library.add).toHaveBeenCalledWith("10.1234/x", null, "MAIN2222");

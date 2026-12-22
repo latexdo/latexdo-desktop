@@ -30,6 +30,7 @@ import { StatusbarModeMenu } from "./components/StatusbarModeMenu";
 import { TourOverlay } from "./features/onboarding/presentation/TourOverlay";
 import { editorActivationTour } from "./features/onboarding/tours/editorActivation";
 import { StatusBarCursor, formatRam, statusbarEngineNames } from "./app/appShared";
+import { LibrarySettings } from "./features/library/LibrarySettings";
 import "./features/editor/nextEdit/nextEdit.css";
 import { useAppWorkspaceState } from "./app/useAppWorkspaceState";
 import { useAppPanelAndGitState } from "./app/useAppPanelAndGitState";
@@ -893,6 +894,12 @@ export default function App() {
                 title: "Language",
                 group: "Writing",
                 content: renderSettingsSectionHeading2(ctx),
+              },
+              {
+                id: "library",
+                title: "Reference Library",
+                group: "Writing",
+                content: <LibrarySettings />,
               },
               {
                 id: "conference",

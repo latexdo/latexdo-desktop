@@ -392,7 +392,7 @@ describe("reading", () => {
     await change("Reading status", "finished");
     expect(shown()).toEqual(["Finished"]);
     await change("Reading status", "");
-    await change("Sort by", "read");
+    await click("Sort by last read");
     expect(shown()).toEqual(["Begun", "Finished", "Fresh"]);
   });
 });

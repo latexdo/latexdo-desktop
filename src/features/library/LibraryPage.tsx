@@ -5,6 +5,8 @@ import {
   BookOpen,
   BookPlus,
   BookOpenCheck,
+  ChevronDown,
+  ChevronUp,
   CloudDownload,
   Copy,
   FileDown,
@@ -15,6 +17,7 @@ import {
   FolderPlus,
   Import,
   Link2,
+  Paperclip,
   Plus,
   Quote,
   Search,
@@ -39,6 +42,7 @@ import {
   itemsDragType,
   progressOf,
   tagCounts,
+  typeIcons,
   typeLabels,
   viewLibrary,
   visibleItems,
@@ -57,6 +61,18 @@ import { ItemPane } from "./ItemPane";
 import { SourcePanel, sourceOf } from "./SourcePanel";
 import type { LibraryDrag, Report } from "./useLibraryDrag";
 import type { ShowMenu } from "./LibraryMenu";
+
+/** The table's columns that sort it, and which way round each one starts. */
+const columns: Array<{ key: SortKey; label: string; ascending?: boolean }> = [
+  { key: "title", label: "Title", ascending: true },
+  { key: "creator", label: "Creator", ascending: true },
+  { key: "year", label: "Year" },
+  { key: "added", label: "Added" },
+  { key: "read", label: "Last read" },
+];
+
+const shortDate = (time: string) =>
+  time ? new Date(time).toLocaleDateString(undefined, { dateStyle: "short" }) : "";
 
 /** Rows drawn at once; a library can hold thousands. */
 const pageSize = 300;
@@ -135,6 +151,7 @@ export function LibraryPage({
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState<string | null>(null);
   const [sort, setSort] = useState<SortKey>("added");
+  const [reversed, setReversed] = useState(false);
   const [status, setStatus] = useState<ReadingStatus | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [anchor, setAnchor] = useState<string | null>(null);
@@ -151,10 +168,10 @@ export function LibraryPage({
 
   const items = useMemo(() => snapshot?.items ?? [], [snapshot]);
   const collections = useMemo(() => snapshot?.collections ?? [], [snapshot]);
-  const list = useMemo(
-    () => visibleItems(items, collections, view, search, tag, sort, status),
-    [items, collections, view, search, tag, sort, status],
-  );
+  const list = useMemo(() => {
+    const sorted = visibleItems(items, collections, view, search, tag, sort, status);
+    return reversed ? sorted.reverse() : sorted;
+  }, [items, collections, view, search, tag, sort, reversed, status]);
   const libraryId = viewLibrary(view, collections);
   const libraries = snapshot?.libraries ?? [];
   const tags = useMemo(
@@ -190,7 +207,10 @@ export function LibraryPage({
     });
   }, [list]);
 
-  useEffect(() => setVisibleCount(pageSize), [view, search, tag, sort, status]);
+  useEffect(
+    () => setVisibleCount(pageSize),
+    [view, search, tag, sort, reversed, status],
+  );
 
   const run = async (label: string, work: () => Promise<unknown>) => {
     setBusy(label);
@@ -655,6 +675,37 @@ export function LibraryPage({
             </select>
           ) : null}
         </div>
+        {view.kind === "duplicates" ? null : (
+          <div className="reflib-list-controls">
+            {trash ? null : (
+              <select
+                className="reflib-input reflib-status-filter"
+                aria-label="Reading status"
+                value={status ?? ""}
+                onChange={(event) =>
+                  setStatus((event.target.value || null) as ReadingStatus | null)
+                }
+              >
+                <option value="">Read or not</option>
+                <option value="new">To read</option>
+                <option value="reading">Reading</option>
+                <option value="finished">Read</option>
+              </select>
+            )}
+            <label className="reflib-search">
+              <Search size={14} aria-hidden="true" />
+              <span className="reflib-sr-only">Search</span>
+              <input
+                className="reflib-input"
+                type="search"
+                placeholder="Search"
+                title="Titles, authors, DOIs, tags, notes"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+              />
+            </label>
+          </div>
+        )}
       </header>
 
       {source && !trash ? (
@@ -904,50 +955,6 @@ export function LibraryPage({
           data-empty={(snapshot && !list.length) || undefined}
         >
           <section className="reflib-item-list-pane" aria-label="Items">
-            <div className="reflib-list-controls">
-              <label className="reflib-search">
-                <Search size={14} aria-hidden="true" />
-                <span className="reflib-sr-only">Search</span>
-                <input
-                  className="reflib-input"
-                  type="search"
-                  placeholder="Search titles, authors, DOIs, tags…"
-                  value={search}
-                  onChange={(event) => setSearch(event.target.value)}
-                />
-              </label>
-              <label className="reflib-sort">
-                <span className="reflib-sr-only">Sort by</span>
-                <select
-                  className="reflib-input"
-                  value={sort}
-                  onChange={(event) => setSort(event.target.value as SortKey)}
-                >
-                  <option value="added">Newest first</option>
-                  <option value="read">Last read</option>
-                  <option value="title">Title</option>
-                  <option value="creator">Author</option>
-                  <option value="year">Year</option>
-                </select>
-              </label>
-              {trash ? null : (
-                <label className="reflib-sort">
-                  <span className="reflib-sr-only">Reading status</span>
-                  <select
-                    className="reflib-input"
-                    value={status ?? ""}
-                    onChange={(event) =>
-                      setStatus((event.target.value || null) as ReadingStatus | null)
-                    }
-                  >
-                    <option value="">Read or not</option>
-                    <option value="new">To read</option>
-                    <option value="reading">Reading</option>
-                    <option value="finished">Read</option>
-                  </select>
-                </label>
-              )}
-            </div>
             {tags.length ? (
               <div
                 className="reflib-tag-filter"
@@ -987,6 +994,38 @@ export function LibraryPage({
               </div>
             ) : null}
 
+            {list.length ? (
+              <div className="reflib-columns" role="group" aria-label="Sort by">
+                {columns.map(({ key, label, ascending }) => {
+                  const up = Boolean(ascending) !== reversed;
+                  const Arrow = up ? ChevronUp : ChevronDown;
+                  return (
+                    <button
+                      key={key}
+                      type="button"
+                      data-column={key}
+                      aria-pressed={sort === key}
+                      aria-label={`Sort by ${label.toLowerCase()}`}
+                      title={key === "read" ? "Last read" : undefined}
+                      onClick={() => {
+                        setReversed(sort === key && !reversed);
+                        setSort(key);
+                      }}
+                    >
+                      {key === "read" ? (
+                        <BookOpen size={13} aria-hidden="true" />
+                      ) : (
+                        label
+                      )}
+                      {sort === key ? <Arrow size={12} aria-hidden="true" /> : null}
+                    </button>
+                  );
+                })}
+                <span title="PDF">
+                  <Paperclip size={13} aria-hidden="true" />
+                </span>
+              </div>
+            ) : null}
             {!snapshot ? null : list.length ? (
               <ul
                 className="reflib-item-list"
@@ -997,6 +1036,7 @@ export function LibraryPage({
                 {list.slice(0, visibleCount).map((item) => {
                   const isSelected = selected.includes(item.id);
                   const pdf = item.attachments.length > 0;
+                  const TypeIcon = typeIcons[item.type];
                   return (
                     <li
                       key={item.id}
@@ -1036,42 +1076,26 @@ export function LibraryPage({
                         }
                       }}
                     >
-                      <span
-                        className="reflib-item-icon"
-                        title={pdf ? "Has a PDF" : typeLabels[item.type]}
-                      >
-                        {pdf ? (
-                          item.attachments.some(
+                      <span className="reflib-item-icon" title={typeLabels[item.type]}>
+                        <TypeIcon size={15} aria-hidden="true" />
+                      </span>
+                      <span className="reflib-item-title">
+                        {item.title || "Untitled"}
+                      </span>
+                      <span data-column="creator">{creatorSummary(item)}</span>
+                      <span data-column="year">{year(item)}</span>
+                      <span data-column="added">{shortDate(item.addedAt)}</span>
+                      <span data-column="read">
+                        <ProgressRing progress={progressOf(item)} />
+                      </span>
+                      <span data-column="pdf">
+                        {!pdf ? null : item.attachments.some(
                             (attachment) => attachment.kind !== "link",
                           ) ? (
-                            <FileText size={15} aria-label="PDF kept in the library" />
-                          ) : (
-                            <Link2 size={15} aria-label="PDF link" />
-                          )
+                          <FileText size={14} aria-label="PDF kept in the library" />
                         ) : (
-                          <span className="reflib-item-dot" aria-hidden="true" />
+                          <Link2 size={14} aria-label="PDF link" />
                         )}
-                      </span>
-                      <span className="reflib-item-main">
-                        <span className="reflib-item-title">
-                          {item.title || "Untitled"}
-                        </span>
-                        <span className="reflib-item-meta">
-                          {[
-                            creatorSummary(item),
-                            year(item),
-                            item.containerTitle || typeLabels[item.type],
-                          ]
-                            .filter(Boolean)
-                            .join(" · ")}
-                        </span>
-                      </span>
-                      <ProgressRing progress={progressOf(item)} />
-                      <span
-                        className="reflib-item-key reflib-code"
-                        title="Citation key"
-                      >
-                        {item.citationKey}
                       </span>
                     </li>
                   );

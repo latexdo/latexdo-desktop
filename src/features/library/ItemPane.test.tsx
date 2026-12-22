@@ -120,6 +120,23 @@ afterEach(() => {
 });
 
 describe("the details of a reference", () => {
+  it("keeps a part folded for the next item", async () => {
+    const { unmount } = show();
+    const files = () =>
+      screen
+        .getByRole("heading", { name: "PDF and files", hidden: true })
+        .closest("details")!;
+    expect(files().open).toBe(true);
+    await act(async () => {
+      files().open = false;
+      fireEvent(files(), new Event("toggle"));
+    });
+    unmount();
+    show();
+    expect(files().open).toBe(false);
+    localStorage.clear();
+  });
+
   it("saves a field when it is left, and only when it changed", async () => {
     show();
     const title = screen.getByLabelText("Title");
@@ -301,7 +318,7 @@ describe("the details of a reference", () => {
     expect(saved()).toEqual({ collections: ["CCCC2222", "DDDD2222"] });
     await click("Remove from Thesis");
     expect(saved()).toEqual({ collections: [] });
-    await click(/publisher's page/);
+    await click(/Publisher's page/);
     expect(openExternalUrl).toHaveBeenCalledWith("https://doi.org/10.1038/nature14539");
   });
 

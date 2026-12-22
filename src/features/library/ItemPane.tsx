@@ -1,9 +1,9 @@
-import { useState } from "react";
+import { useState, type ReactNode } from "react";
 import {
   ArchiveRestore,
   BookOpen,
   BookOpenCheck,
-  Copy,
+  ChevronDown,
   ExternalLink,
   FileSearch,
   FileSignature,
@@ -14,6 +14,7 @@ import {
   HardDriveDownload,
   Link2,
   Paperclip,
+  Plus,
   Quote,
   RefreshCw,
   Trash2,
@@ -61,10 +62,54 @@ const versionLabels: Record<NonNullable<Attachment["version"]>, string> = {
 type FieldSpec = {
   field: EditableField;
   label: string;
-  wide?: boolean;
-  multiline?: boolean;
   code?: boolean;
 };
+
+const closedKey = "latexdo.library.closedSections";
+
+function closedSections(): string[] {
+  try {
+    const saved: unknown = JSON.parse(localStorage.getItem(closedKey) ?? "[]");
+    return Array.isArray(saved) ? saved.map(String) : [];
+  } catch {
+    return [];
+  }
+}
+
+/** A part of the details that folds away, and stays folded for every item. */
+function Section({
+  id,
+  title,
+  children,
+}: {
+  id: string;
+  title: string;
+  children: ReactNode;
+}) {
+  const [open, setOpen] = useState(() => !closedSections().includes(id));
+  return (
+    <details
+      className="reflib-section"
+      open={open}
+      onToggle={(event) => {
+        const next = event.currentTarget.open;
+        if (next === open) return;
+        setOpen(next);
+        const others = closedSections().filter((entry) => entry !== id);
+        localStorage.setItem(
+          closedKey,
+          JSON.stringify(next ? others : [...others, id]),
+        );
+      }}
+    >
+      <summary>
+        <h3>{title}</h3>
+        <ChevronDown size={14} aria-hidden="true" />
+      </summary>
+      {children}
+    </details>
+  );
+}
 
 /** Which fields an item type shows, in reading order. */
 function fieldsFor(type: Item["type"]): FieldSpec[] {
@@ -82,8 +127,7 @@ function fieldsFor(type: Item["type"]): FieldSpec[] {
     webpage: "Website",
   };
   const list: FieldSpec[] = [];
-  if (container[type])
-    list.push({ field: "containerTitle", label: container[type]!, wide: true });
+  if (container[type]) list.push({ field: "containerTitle", label: container[type]! });
   list.push({ field: "date", label: "Date" });
   if (
     ["article-journal", "paper-conference", "chapter", "book", "report"].includes(type)
@@ -109,10 +153,8 @@ function fieldsFor(type: Item["type"]): FieldSpec[] {
     list.push({ field: "issn", label: "ISSN", code: true });
   list.push(
     { field: "pmid", label: "PubMed ID", code: true },
-    { field: "url", label: "Address (URL)", wide: true, code: true },
+    { field: "url", label: "Address (URL)", code: true },
     { field: "language", label: "Language" },
-    { field: "abstract", label: "Abstract", wide: true, multiline: true },
-    { field: "note", label: "Notes", wide: true, multiline: true },
   );
   return list;
 }
@@ -228,20 +270,73 @@ export function ItemPane({
         </p>
       ) : null}
 
-      <div className="reflib-detail-top">
-        <select
-          className="reflib-input reflib-type-select"
-          aria-label="Item type"
-          value={item.type}
-          disabled={inTrash}
-          onChange={(event) => void save({ type: event.target.value as Item["type"] })}
-        >
-          {itemTypes.map((type) => (
-            <option key={type} value={type}>
-              {typeLabels[type]}
-            </option>
-          ))}
-        </select>
+      <TextField
+        label="Title"
+        value={item.title}
+        className="reflib-title-field"
+        multiline
+        disabled={inTrash}
+        onSave={(title) => void save({ title })}
+      />
+
+      <div className="reflib-detail-actions">
+        {inTrash ? null : (
+          <>
+            {readable ? (
+              <IconButton
+                icon={BookOpen}
+                tone="primary"
+                label={
+                  progress.status === "reading"
+                    ? `Continue at page ${progress.page}`
+                    : "Read"
+                }
+                hint={
+                  readable.kind === "link"
+                    ? "Downloads a copy into the library, then opens it"
+                    : undefined
+                }
+                onClick={() => onRead(item)}
+              />
+            ) : null}
+            <ProgressRing progress={progress} size={26} />
+            {progress.status === "reading" ? (
+              <span className="reflib-muted">
+                Page {progress.page} · {progress.percent}%
+              </span>
+            ) : null}
+            <IconButton
+              icon={BookOpenCheck}
+              label={
+                progress.status === "finished" ? "Mark as not read" : "Mark as read"
+              }
+              aria-pressed={progress.status === "finished"}
+              onClick={() =>
+                void run("", () =>
+                  window.latexdo.library.setFinished(
+                    [item.id],
+                    progress.status !== "finished",
+                  ),
+                )
+              }
+            />
+            <IconButton
+              icon={Globe}
+              label="Check online"
+              hint="Finds the published paper and proposes its details; nothing changes until you accept"
+              onClick={() => void onCheck(item, localPdf?.id)}
+            />
+            {onCite ? (
+              <IconButton
+                icon={Quote}
+                tone="primary"
+                label="Cite in paper"
+                hint="At the cursor; adds it to the paper's .bib when needed"
+                onClick={() => void run("Citing…", () => onCite([item]))}
+              />
+            ) : null}
+          </>
+        )}
         {inTrash ? (
           <IconButton
             icon={ArchiveRestore}
@@ -267,63 +362,25 @@ export function ItemPane({
         )}
       </div>
 
-      <TextField
-        label="Title"
-        value={item.title}
-        className="reflib-title-field"
-        multiline
-        disabled={inTrash}
-        onSave={(title) => void save({ title })}
-      />
-
-      {inTrash ? null : (
-        <section className="reflib-read-box" aria-label="Reading">
-          {readable ? (
-            <IconButton
-              icon={BookOpen}
-              tone="primary"
-              label={
-                progress.status === "reading"
-                  ? `Continue at page ${progress.page}`
-                  : "Read"
-              }
-              hint={
-                readable.kind === "link"
-                  ? "Downloads a copy into the library, then opens it"
-                  : undefined
-              }
-              onClick={() => onRead(item)}
-            />
-          ) : null}
-          <ProgressRing progress={progress} size={26} />
-          {progress.status === "reading" ? (
-            <span className="reflib-muted">
-              Page {progress.page} · {progress.percent}%
-            </span>
-          ) : null}
-          <IconButton
-            icon={BookOpenCheck}
-            label={progress.status === "finished" ? "Mark as not read" : "Mark as read"}
-            aria-pressed={progress.status === "finished"}
-            onClick={() =>
-              void run("", () =>
-                window.latexdo.library.setFinished(
-                  [item.id],
-                  progress.status !== "finished",
-                ),
-              )
+      <section className="reflib-rows" aria-label="Details">
+        <div className="reflib-row">
+          <span>Type</span>
+          <select
+            className="reflib-input"
+            aria-label="Item type"
+            value={item.type}
+            disabled={inTrash}
+            onChange={(event) =>
+              void save({ type: event.target.value as Item["type"] })
             }
-          />
-          <IconButton
-            icon={Globe}
-            label="Check online"
-            hint="Finds the published paper and proposes its details; nothing changes until you accept"
-            onClick={() => void onCheck(item, localPdf?.id)}
-          />
-        </section>
-      )}
-
-      <section className="reflib-detail-section" aria-label="Creators">
+          >
+            {itemTypes.map((type) => (
+              <option key={type} value={type}>
+                {typeLabels[type]}
+              </option>
+            ))}
+          </select>
+        </div>
         {item.creators.map((creator, index) => (
           <div
             className="reflib-creator-row"
@@ -410,6 +467,7 @@ export function ItemPane({
             <button
               type="button"
               className="reflib-link-button"
+              aria-label="Add a person"
               onClick={() =>
                 setCreators([
                   ...item.creators,
@@ -417,11 +475,12 @@ export function ItemPane({
                 ])
               }
             >
-              Add a person
+              <Plus size={12} aria-hidden="true" /> Person
             </button>
             <button
               type="button"
               className="reflib-link-button"
+              aria-label="Add an organisation"
               onClick={() =>
                 setCreators([
                   ...item.creators,
@@ -429,80 +488,114 @@ export function ItemPane({
                 ])
               }
             >
-              Add an organisation
+              <Plus size={12} aria-hidden="true" /> Organisation
+            </button>
+          </div>
+        ) : null}
+        {fieldsFor(item.type).map((spec) => (
+          <TextField
+            key={spec.field}
+            label={spec.label}
+            value={item[spec.field]}
+            code={spec.code}
+            disabled={inTrash}
+            onSave={(value) => void save({ [spec.field]: value })}
+          />
+        ))}
+        <div className="reflib-row">
+          <span>Citation key</span>
+          <div className="reflib-cite-key">
+            <InlineInput
+              label="Citation key"
+              value={item.citationKey}
+              code
+              disabled={inTrash}
+              onSave={(citationKey) => void save({ citationKey })}
+            />
+            <button
+              type="button"
+              className="reflib-icon-button reflib-small"
+              title="Make a new key from the author, year and title"
+              aria-label="Regenerate the citation key"
+              disabled={inTrash}
+              onClick={() =>
+                void run("", () => window.latexdo.library.regenerateKey(item.id))
+              }
+            >
+              <RefreshCw size={13} aria-hidden="true" />
+            </button>
+          </div>
+        </div>
+        <div className="reflib-row">
+          <span>Copy as</span>
+          <div className="reflib-cite-actions">
+            <button
+              type="button"
+              className="reflib-link-button"
+              onClick={() =>
+                copy(`\\cite{${item.citationKey}}`, `\\cite{${item.citationKey}}`)
+              }
+            >
+              \cite
+            </button>
+            <button
+              type="button"
+              className="reflib-link-button"
+              onClick={() =>
+                void window.latexdo.library
+                  .exportText([item.id], "bibtex")
+                  .then((text) => copy(text, "the BibTeX entry"))
+              }
+            >
+              BibTeX
+            </button>
+            <button
+              type="button"
+              className="reflib-link-button"
+              onClick={() => copy(shortReference(item), "the reference")}
+            >
+              Reference
+            </button>
+          </div>
+        </div>
+        <div className="reflib-row">
+          <span>Added</span>
+          <span>
+            {dateTime(item.addedAt)}
+            {item.source ? ` from ${item.source}` : ""}
+          </span>
+        </div>
+        <div className="reflib-row">
+          <span>Changed</span>
+          <span>{dateTime(item.modifiedAt)}</span>
+        </div>
+        {item.doi ? (
+          <div className="reflib-row">
+            <span />
+            <button
+              type="button"
+              className="reflib-link-button"
+              onClick={() =>
+                void window.latexdo.openExternalUrl(`https://doi.org/${item.doi}`)
+              }
+            >
+              Publisher's page <ExternalLink size={11} aria-hidden="true" />
             </button>
           </div>
         ) : null}
       </section>
 
-      <section className="reflib-detail-section reflib-cite-box" aria-label="Citation">
-        <div className="reflib-cite-key">
-          <InlineInput
-            label="Citation key"
-            value={item.citationKey}
-            code
-            disabled={inTrash}
-            onSave={(citationKey) => void save({ citationKey })}
-          />
-          <button
-            type="button"
-            className="reflib-icon-button reflib-small"
-            title="Make a new key from the author, year and title"
-            aria-label="Regenerate the citation key"
-            disabled={inTrash}
-            onClick={() =>
-              void run("", () => window.latexdo.library.regenerateKey(item.id))
-            }
-          >
-            <RefreshCw size={13} aria-hidden="true" />
-          </button>
-        </div>
-        <div className="reflib-cite-actions">
-          {onCite && !inTrash ? (
-            <IconButton
-              icon={Quote}
-              tone="primary"
-              label="Cite in paper"
-              hint="At the cursor; adds it to the paper's .bib when needed"
-              onClick={() => void run("Citing…", () => onCite([item]))}
-            />
-          ) : null}
-          {/* One icon for the three: only their words tell them apart. */}
-          <span className="reflib-copy-label">
-            <Copy size={14} aria-hidden="true" /> Copy
-          </span>
-          <button
-            type="button"
-            className="reflib-button"
-            onClick={() =>
-              copy(`\\cite{${item.citationKey}}`, `\\cite{${item.citationKey}}`)
-            }
-          >
-            \cite
-          </button>
-          <button
-            type="button"
-            className="reflib-button"
-            onClick={() =>
-              void window.latexdo.library
-                .exportText([item.id], "bibtex")
-                .then((text) => copy(text, "the BibTeX entry"))
-            }
-          >
-            BibTeX
-          </button>
-          <button
-            type="button"
-            className="reflib-button"
-            onClick={() => copy(shortReference(item), "the reference")}
-          >
-            Reference
-          </button>
-        </div>
-      </section>
+      <Section id="abstract" title="Abstract">
+        <TextField
+          label="Abstract"
+          value={item.abstract}
+          multiline
+          disabled={inTrash}
+          onSave={(abstract) => void save({ abstract })}
+        />
+      </Section>
 
-      <section className="reflib-detail-section" aria-label="PDF and files">
-        <h3>PDF and files</h3>
+      <Section id="files" title="PDF and files">
         {item.attachments.length ? (
           <ul className="reflib-attachments">
             {item.attachments.map((attachment) => (
@@ -659,7 +752,7 @@ export function ItemPane({
             ))}
           </ul>
         ) : (
-          <p className="reflib-muted">No PDF yet.</p>
+          <p className="reflib-muted">No PDF yet. Drop one here, or:</p>
         )}
         {pdfReport ? (
           <div className="reflib-pdf-report reflib-muted">
@@ -748,58 +841,37 @@ export function ItemPane({
                 </button>
               </form>
             ) : null}
-            <p className="reflib-drop-hint reflib-muted">
-              Or drop a PDF here to keep a copy in the library.
-            </p>
           </>
         ) : null}
-      </section>
+      </Section>
 
       {item.annotations.length ? (
-        <section className="reflib-detail-section" aria-label="Comments">
-          <h3>
-            {item.annotations.length}{" "}
-            {item.annotations.length === 1 ? "comment" : "comments"} and highlights
-          </h3>
+        <Section
+          id="comments"
+          title={`${item.annotations.length} ${
+            item.annotations.length === 1 ? "comment" : "comments"
+          } and highlights`}
+        >
           <CommentsRows
             items={[item]}
             name={item.title}
             onToast={onToast}
             onDone={() => undefined}
           />
-        </section>
+        </Section>
       ) : null}
 
-      <section className="reflib-detail-section" aria-label="Details">
-        <div className="reflib-field-grid">
-          {fieldsFor(item.type).map((spec) => (
-            <TextField
-              key={spec.field}
-              label={spec.label}
-              value={item[spec.field]}
-              wide={spec.wide}
-              multiline={spec.multiline}
-              code={spec.code}
-              disabled={inTrash}
-              onSave={(value) => void save({ [spec.field]: value })}
-            />
-          ))}
-        </div>
-        {item.doi ? (
-          <button
-            type="button"
-            className="reflib-link-button"
-            onClick={() =>
-              void window.latexdo.openExternalUrl(`https://doi.org/${item.doi}`)
-            }
-          >
-            Open the publisher's page <ExternalLink size={11} aria-hidden="true" />
-          </button>
-        ) : null}
-      </section>
+      <Section id="notes" title="Notes">
+        <TextField
+          label="Notes"
+          value={item.note}
+          multiline
+          disabled={inTrash}
+          onSave={(note) => void save({ note })}
+        />
+      </Section>
 
-      <section className="reflib-detail-section" aria-label="Tags">
-        <h3>Tags</h3>
+      <Section id="tags" title="Tags">
         <div className="reflib-chips">
           {item.tags.map((tag) => (
             <span className="reflib-chip" key={tag}>
@@ -839,11 +911,10 @@ export function ItemPane({
             </form>
           ) : null}
         </div>
-      </section>
+      </Section>
 
       {memberOf.length || others.length || libraries.length > 1 ? (
-        <section className="reflib-detail-section" aria-label="Collections">
-          <h3>Collections</h3>
+        <Section id="collections" title="Collections">
           <div className="reflib-chips">
             {memberOf.map((collection) => (
               <span className="reflib-chip" key={collection.id}>
@@ -903,14 +974,8 @@ export function ItemPane({
               </select>
             ) : null}
           </div>
-        </section>
+        </Section>
       ) : null}
-
-      <p className="reflib-muted reflib-detail-footer">
-        Added {dateTime(item.addedAt)}
-        {item.source ? ` from ${item.source}` : ""} · changed{" "}
-        {dateTime(item.modifiedAt)}
-      </p>
     </div>
   );
 }
@@ -920,7 +985,6 @@ function TextField({
   label,
   value,
   onSave,
-  wide,
   multiline,
   code,
   disabled,
@@ -929,7 +993,6 @@ function TextField({
   label: string;
   value: string;
   onSave: (value: string) => void;
-  wide?: boolean;
   multiline?: boolean;
   code?: boolean;
   disabled?: boolean;
@@ -948,14 +1011,17 @@ function TextField({
   const id = `reflib-field-${label.toLowerCase().replace(/\W+/g, "-")}`;
   return (
     <div
-      className={`reflib-text-field ${wide ? "reflib-wide" : ""} ${className ?? ""}`}
+      className={`reflib-text-field ${multiline ? "" : "reflib-row"} ${className ?? ""}`.trim()}
     >
-      <label htmlFor={id}>{label}</label>
+      <label htmlFor={id} className={multiline ? "reflib-sr-only" : undefined}>
+        {label}
+      </label>
       {multiline ? (
         <textarea
           id={id}
           className={`reflib-input ${code ? "reflib-code" : ""}`}
-          rows={label === "Title" ? 2 : 4}
+          rows={label === "Title" ? 1 : 2}
+          placeholder={label === "Title" ? "Untitled" : `Add ${label.toLowerCase()}…`}
           value={draft}
           disabled={disabled}
           onChange={(event) => setDraft(event.target.value)}

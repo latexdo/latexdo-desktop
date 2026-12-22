@@ -34,7 +34,8 @@ describe("library settings", () => {
       pdfMode: "store",
     });
     expect(screen.getByRole("status")).toHaveTextContent("Saved.");
-    await click(screen.getByLabelText(/Keep the link/));
+    library.saveSettings.mockClear();
+    await click(screen.getByLabelText(/Download a copy/));
     expect(library.saveSettings.mock.lastCall![0].pdfMode).toBe("link");
     await click(screen.getByLabelText(/Look for a free PDF/));
     expect(library.saveSettings.mock.lastCall![0].findPdfOnAdd).toBe(false);
@@ -54,7 +55,7 @@ describe("library settings", () => {
     fireEvent.change(await screen.findByLabelText(/Contact email/), {
       target: { value: "nobody@invalid" },
     });
-    await click(screen.getByRole("button", { name: "Save" }));
+    await act(async () => void fireEvent.blur(screen.getByLabelText(/Contact email/)));
     expect(screen.getByRole("status")).toHaveTextContent("not an email address");
   });
 

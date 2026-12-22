@@ -23,9 +23,9 @@
 .reflib-nav-item {
   display: flex;
   align-items: center;
-  gap: 10px;
+  gap: 8px;
   width: 100%;
-  padding: 8px 10px;
+  padding: 5px 8px;
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -101,11 +101,11 @@
   flex: none;
   align-items: center;
   justify-content: center;
-  min-width: 34px;
-  height: 34px;
-  padding: 0 8px;
+  min-width: 30px;
+  height: 30px;
+  padding: 0 6px;
   border: 0;
-  border-radius: 8px;
+  border-radius: 7px;
   background: transparent;
   color: var(--text-secondary);
   cursor: pointer;
@@ -166,25 +166,12 @@
   right: 21px;
 }
 
-/* Quiet icons line up with the text above them. */
-:is(.reflib-read-box, .reflib-attach-actions)
-  > .reflib-tool:first-child:not(.reflib-tool-primary) {
-  margin-left: -8px;
-}
-
 .reflib-menu-title {
   margin: 0;
   padding: 6px 8px 4px;
   color: var(--text-secondary);
   font-size: 11px;
   font-weight: 600;
-}
-
-.reflib-copy-label {
-  display: inline-flex;
-  align-items: center;
-  color: var(--text-secondary);
-  gap: 5px;
 }
 
 .reflib-comments-head {
@@ -341,6 +328,25 @@
 
 .reflib-muted {
   color: var(--text-muted);
+}
+
+/* In LatexDo's Settings. */
+.reflib-settings-place {
+  display: grid;
+  justify-items: start;
+  gap: 8px;
+}
+
+.reflib-settings-place code {
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
+.reflib-settings-status {
+  min-height: 18px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 11px;
 }
 
 .reflib-loading-line {
@@ -715,27 +721,32 @@
 }
 
 .reflib-library > :not(.reflib-library-body) {
-  margin-right: 24px;
-  margin-left: 24px;
+  margin-right: 14px;
+  margin-left: 14px;
 }
 
 .reflib-library-header {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 12px;
-  margin-bottom: 14px;
+  gap: 14px;
+  margin-bottom: 8px;
 }
 
 .reflib-library-title {
   display: flex;
+  min-width: 70px;
+  flex: 0 100 auto;
   align-items: baseline;
-  gap: 10px;
+  gap: 8px;
+  overflow: hidden;
+  white-space: nowrap;
 }
 
 .reflib-library-title h1 {
-  font-size: 20px;
+  overflow: hidden;
+  font-size: 14px;
+  font-weight: 600;
+  text-overflow: ellipsis;
 }
 
 .reflib-menu-anchor {
@@ -832,7 +843,7 @@
 .reflib-library-body {
   display: grid;
   flex: 1;
-  grid-template-columns: minmax(0, 1fr) minmax(340px, 42%);
+  grid-template-columns: minmax(0, 1fr) clamp(270px, 31%, 380px);
   min-height: 0;
   border-top: 1px solid var(--border-subtle);
 }
@@ -847,6 +858,7 @@
 
 .reflib-item-list-pane {
   display: flex;
+  container: reflib-list / inline-size;
   flex-direction: column;
   min-height: 0;
   border-right: 1px solid var(--border-subtle);
@@ -854,12 +866,10 @@
 
 .reflib-list-controls {
   display: flex;
-  gap: 8px;
-  padding: 10px 16px;
-}
-
-.reflib-list-controls .reflib-search {
-  flex: 1;
+  min-width: 250px;
+  flex: 1 1 250px;
+  justify-content: flex-end;
+  gap: 6px;
 }
 
 .reflib-tag-filter {
@@ -867,7 +877,7 @@
   flex-wrap: wrap;
   gap: 4px;
   max-height: 58px;
-  padding: 0 16px 8px;
+  padding: 8px 14px;
   overflow-y: auto;
 }
 
@@ -890,23 +900,101 @@
   margin: 0;
   padding: 0 8px 24px;
   overflow-y: auto;
+  scrollbar-gutter: stable;
   list-style: none;
 }
 
 .reflib-item-row {
-  display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto auto;
-  align-items: center;
-  gap: 8px;
-  padding: 7px 8px;
-  border-radius: 7px;
+  height: 28px;
+  border-radius: 6px;
   cursor: default;
   user-select: none;
 }
 
-/* Without a ring the key still stands at the end. */
-.reflib-item-row > .reflib-item-key {
-  grid-column: 4;
+/* One table: the headings and the rows share their columns. */
+:is(.reflib-columns, .reflib-item-row) {
+  --reflib-table: minmax(0, 1fr) minmax(70px, 22%) 46px 74px 26px 20px;
+
+  display: grid;
+  grid-template-columns: 18px var(--reflib-table);
+  align-items: center;
+  gap: 10px;
+  padding: 0 8px;
+}
+
+.reflib-columns {
+  height: 30px;
+  flex: none;
+  /* The rows leave room for their scroll bar. */
+  margin: 0 18px 4px 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+}
+
+.reflib-columns > button {
+  display: inline-flex;
+  min-width: 0;
+  height: 100%;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 12px;
+  gap: 3px;
+  white-space: nowrap;
+}
+
+.reflib-columns > button:first-child {
+  grid-column: 2;
+}
+
+.reflib-columns > button:is(:hover, [aria-pressed="true"]) {
+  color: var(--text-primary);
+}
+
+.reflib-item-row > [data-column] {
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-variant-numeric: tabular-nums;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reflib-item-row > :is([data-column="read"], [data-column="pdf"]) {
+  display: grid;
+  overflow: visible;
+  place-items: center;
+}
+
+.reflib-item-row > [data-column="pdf"] {
+  color: var(--accent);
+}
+
+.reflib-item-row:nth-child(even) {
+  background: color-mix(in srgb, var(--text-primary) 3.5%, transparent);
+}
+
+@container reflib-list (max-width: 480px) {
+  :is(.reflib-columns, .reflib-item-row) {
+    --reflib-table: minmax(0, 1fr) minmax(60px, 26%) 40px 26px 20px;
+  }
+
+  :is(.reflib-columns, .reflib-item-row) > [data-column="added"] {
+    display: none;
+  }
+}
+
+@container reflib-list (max-width: 300px) {
+  :is(.reflib-columns, .reflib-item-row) {
+    --reflib-table: minmax(0, 1fr) 40px 20px;
+  }
+
+  :is(.reflib-columns, .reflib-item-row)
+    > :is([data-column="creator"], [data-column="read"]) {
+    display: none;
+  }
 }
 
 .reflib-item-row:hover {
@@ -914,20 +1002,19 @@
 }
 
 .reflib-item-row[aria-selected="true"] {
-  background: var(--accent-soft);
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+}
+
+.reflib-item-row[aria-selected="true"]
+  :is([data-column], .reflib-item-icon, .reflib-ring) {
+  color: inherit;
 }
 
 .reflib-item-icon {
   display: flex;
   justify-content: center;
   color: var(--accent);
-}
-
-.reflib-item-dot {
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: var(--text-dim);
 }
 
 .reflib-item-main {
@@ -949,11 +1036,6 @@
 .reflib-item-meta {
   color: var(--text-muted);
   font-size: 12px;
-}
-
-.reflib-item-key {
-  color: var(--text-muted);
-  font-size: 11px;
 }
 
 .reflib-empty-list {
@@ -998,10 +1080,13 @@
 
 .reflib-item-detail {
   display: grid;
-  gap: 14px;
   min-height: 100%;
-  padding: 14px 20px 40px;
+  grid-template-columns: minmax(0, 1fr);
+  align-content: start;
+  padding: 10px 12px 32px;
   border: 2px solid transparent;
+  font-size: 12px;
+  gap: 8px;
 }
 
 .reflib-item-detail.reflib-dragging {
@@ -1015,75 +1100,21 @@
   font-size: 12px;
 }
 
-.reflib-detail-top {
-  display: flex;
-  justify-content: space-between;
-  gap: 8px;
-}
-
-.reflib-type-select {
-  width: auto;
-}
-
-.reflib-text-field {
-  display: grid;
-  gap: 3px;
-}
-
-.reflib-text-field label {
-  color: var(--text-muted);
-  font-size: 11px;
-}
-
-.reflib-text-field textarea.reflib-input {
-  height: auto;
-  padding: 6px 9px;
-  resize: vertical;
-}
-
-.reflib-title-field textarea.reflib-input {
-  font-size: 15px;
-  font-weight: 600;
-  line-height: 1.3;
-}
-
-.reflib-detail-section {
-  display: grid;
-  gap: 6px;
-}
-
-.reflib-detail-section h3 {
-  color: var(--text-muted);
-  font-size: 11px;
-  letter-spacing: 0.04em;
-  text-transform: uppercase;
-}
-
 .reflib-creator-row {
+  position: relative;
   display: grid;
-  grid-template-columns: 110px minmax(0, 1fr) minmax(0, 1fr) 22px;
-  gap: 6px;
-}
-
-.reflib-creator-row:has(> .reflib-inline-input:nth-of-type(1):last-of-type) {
-  grid-template-columns: 110px minmax(0, 1fr) 22px;
-}
-
-.reflib-inline-input {
-  height: 28px;
+  grid-template-columns: 88px auto minmax(0, 1fr);
+  align-items: center;
+  column-gap: 6px;
 }
 
 .reflib-creator-add {
   display: flex;
-  gap: 14px;
-  font-size: 12px;
-}
-
-.reflib-cite-box {
-  padding: 10px 12px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 9px;
-  background: var(--bg-card);
+  min-height: 24px;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-left: 100px;
+  gap: 0 12px;
 }
 
 .reflib-cite-key {
@@ -1097,6 +1128,178 @@
   display: flex;
   flex-wrap: wrap;
   gap: 6px;
+}
+
+/* The details: a name and its value on each line. A value looks like text
+   until it is pointed at or edited. */
+.reflib-rows {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  padding-bottom: 8px;
+}
+
+.reflib-row {
+  display: grid;
+  min-height: 24px;
+  grid-template-columns: 88px minmax(0, 1fr);
+  align-items: center;
+  column-gap: 6px;
+}
+
+.reflib-row > :is(label, span):first-child {
+  overflow: hidden;
+  color: var(--text-muted);
+  text-align: right;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reflib-row > span:last-child {
+  padding: 0 6px;
+}
+
+.reflib-row > .reflib-link-button,
+.reflib-cite-actions {
+  justify-self: start;
+  padding: 0 6px;
+}
+
+.reflib-item-detail .reflib-cite-actions {
+  gap: 0 10px;
+}
+
+.reflib-item-detail :is(.reflib-rows, .reflib-text-field) :is(.reflib-input, select) {
+  min-width: 0;
+  height: 23px;
+  padding: 0 6px;
+  border-color: transparent;
+  border-radius: 5px;
+  background: transparent;
+  text-overflow: ellipsis;
+  transition: background 140ms ease;
+}
+
+.reflib-item-detail
+  :is(.reflib-rows, .reflib-text-field)
+  :is(.reflib-input, select):hover:not(:disabled) {
+  background: var(--surface-raised-hover);
+}
+
+.reflib-item-detail
+  :is(.reflib-rows, .reflib-text-field)
+  :is(.reflib-input, select):focus {
+  border-color: var(--border-focus);
+  background: var(--bg-input);
+}
+
+/* A menu shows its arrow once it is pointed at. */
+.reflib-rows select.reflib-input:not(:hover, :focus) {
+  appearance: none;
+}
+
+.reflib-creator-row > .reflib-creator-role {
+  color: var(--text-muted);
+  text-align: right;
+  text-align-last: right;
+}
+
+.reflib-creator-row > .reflib-inline-input:nth-of-type(1) {
+  width: auto;
+  max-width: 140px;
+  field-sizing: content;
+}
+
+.reflib-creator-row > .reflib-inline-input:nth-of-type(1):last-of-type {
+  max-width: none;
+  grid-column: 2 / -1;
+}
+
+.reflib-creator-row > .reflib-icon-button {
+  position: absolute;
+  right: 0;
+  background: var(--bg-card);
+  opacity: 0;
+}
+
+.reflib-creator-row:is(:hover, :focus-within) > .reflib-icon-button {
+  opacity: 1;
+}
+
+.reflib-item-detail .reflib-text-field textarea.reflib-input {
+  display: block;
+  height: auto;
+  max-height: 220px;
+  padding: 4px 6px;
+  field-sizing: content;
+  line-height: 1.5;
+  resize: none;
+}
+
+.reflib-item-detail .reflib-title-field {
+  display: block;
+}
+
+.reflib-item-detail .reflib-title-field textarea.reflib-input {
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.35;
+}
+
+.reflib-detail-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  gap: 2px;
+}
+
+.reflib-detail-actions > :last-child {
+  margin-left: auto;
+}
+
+.reflib-item-detail .reflib-tool {
+  min-width: 28px;
+  height: 28px;
+  padding: 0 6px;
+  border-radius: 6px;
+}
+
+.reflib-section {
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.reflib-section[open] {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 6px;
+}
+
+.reflib-section > summary {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-muted);
+  cursor: pointer;
+  list-style: none;
+}
+
+.reflib-section > summary:hover {
+  color: var(--text-primary);
+}
+
+.reflib-section > summary h3 {
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.reflib-section > summary svg {
+  transition: rotate 200ms ease;
+}
+
+.reflib-section:not([open]) > summary svg {
+  rotate: -90deg;
 }
 
 .reflib-attachments {
@@ -1158,21 +1361,6 @@
   gap: 6px;
 }
 
-.reflib-drop-hint {
-  margin: 0;
-  font-size: 11px;
-}
-
-.reflib-field-grid {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px 12px;
-}
-
-.reflib-text-field.reflib-wide {
-  grid-column: 1 / -1;
-}
-
 .reflib-chips {
   display: flex;
   flex-wrap: wrap;
@@ -1206,39 +1394,6 @@
   height: 26px;
 }
 
-.reflib-detail-footer {
-  margin: 0;
-  font-size: 11px;
-}
-
-.reflib-choice-group {
-  display: grid;
-  gap: 8px;
-  margin: 0;
-  padding: 0;
-  border: 0;
-}
-
-.reflib-choice-group legend {
-  margin-bottom: 6px;
-  font-weight: 600;
-}
-
-.reflib-choice {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  cursor: pointer;
-}
-
-.reflib-choice input {
-  margin-top: 3px;
-}
-
-.reflib-choice > span {
-  display: grid;
-}
-
 .reflib-shell h1,
 .reflib-shell h2,
 .reflib-shell h3,
@@ -1255,7 +1410,7 @@
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: 16px 0 0;
+  padding: 8px 0 0;
 }
 
 .reflib-loading-line {
@@ -1263,39 +1418,15 @@
   background: linear-gradient(90deg, transparent, var(--accent), transparent);
 }
 
-.reflib-settings {
-  display: grid;
-  justify-items: start;
-  max-width: 620px;
-  gap: 22px;
-}
-
-.reflib-settings h1 {
-  font-size: 18px;
-}
-
-.reflib-setting {
-  display: grid;
-  justify-items: start;
-  width: 100%;
-  gap: 6px;
-}
-
-.reflib-setting label,
-.reflib-choice-group legend {
-  font-weight: 600;
-}
-
-.reflib-setting .reflib-link-form {
-  width: 100%;
-}
-
-.reflib-setting .reflib-code {
-  word-break: break-all;
-}
-
 /* The tab is often narrow: the AI chat or the file list may sit beside it. */
-@container reflib (max-width: 700px) {
+@container reflib (max-width: 860px) {
+  .reflib-library-header {
+    flex-wrap: wrap;
+    row-gap: 6px;
+  }
+}
+
+@container reflib (max-width: 620px) {
   .reflib-library-body {
     grid-template-columns: minmax(0, 1fr);
     grid-template-rows: minmax(140px, 2fr) minmax(0, 3fr);
@@ -1402,7 +1533,7 @@
 
 .reflib-libraries .reflib-collection-list > .reflib-nav-item {
   gap: 8px;
-  padding: 6px 8px 6px 36px;
+  padding: 4px 8px 4px 36px;
 }
 
 .reflib-library > .reflib-move-library,
@@ -1497,14 +1628,6 @@
   white-space: nowrap;
 }
 
-.reflib-read-box {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  margin: 10px 0;
-}
-
 .reflib-shell [aria-pressed="true"].reflib-button {
   border-color: var(--accent);
   color: var(--accent);
@@ -1518,7 +1641,7 @@
   flex: 1;
   flex-direction: column;
   min-height: 0;
-  margin-top: -16px;
+  margin-top: -8px;
 }
 
 /* The library is a size container, so "fixed" would not mean the window. */
@@ -1898,4 +2021,54 @@
     border-top: 1px solid var(--border-subtle);
     border-left: 0;
   }
+}
+
+.reflib-status-filter {
+  width: auto;
+  flex: 0 1 auto;
+}
+
+.reflib-list-controls .reflib-input {
+  height: 28px;
+}
+
+.reflib-list-controls .reflib-search {
+  max-width: 260px;
+}
+
+.reflib-list-controls .reflib-search svg {
+  top: 7px;
+}
+
+.reflib-creator-row > select.reflib-creator-role {
+  padding-right: 0;
+}
+
+.reflib-rows .reflib-link-button {
+  display: inline-flex;
+  align-items: center;
+  color: var(--accent);
+  gap: 4px;
+  text-decoration: none;
+  white-space: nowrap;
+}
+
+.reflib-rows .reflib-link-button:hover {
+  text-decoration: underline;
+}
+
+.settings-row input[type="email"].reflib-settings-email {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 36px;
+  padding: 0 10px;
+  border: 1px solid var(--border-input);
+  border-radius: 5px;
+  background: var(--bg-select);
+  color: var(--text-primary);
+  font-size: 11px;
+}
+
+.settings-row .reflib-settings-place code {
+  color: var(--text-secondary);
 }

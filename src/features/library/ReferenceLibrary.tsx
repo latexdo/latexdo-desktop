@@ -13,7 +13,6 @@ import {
   LibraryBig,
   Pencil,
   Plus,
-  Settings as SettingsIcon,
   Trash2,
 } from "lucide-react";
 import {
@@ -40,7 +39,6 @@ import { PaperReader } from "./PaperReader";
 import { usePaperChecks } from "./usePaperChecks";
 import { useLibraryDrag, type Undo } from "./useLibraryDrag";
 import { LibraryPage } from "./LibraryPage";
-import { LibrarySettings } from "./LibrarySettings";
 import { LibraryMenu, menuAt, type OpenMenu, type ShowMenu } from "./LibraryMenu";
 import { AddPapersDialog, NewCollectionDialog } from "./CollectionDialogs";
 import "./referenceLibrary.css";
@@ -93,7 +91,6 @@ export function ReferenceLibrary({
   pdfTheme?: PdfReadingTheme;
   onPdfThemeChange?: (theme: PdfReadingTheme) => void;
 }) {
-  const [page, setPage] = useState<"library" | "settings">("library");
   const [view, setView] = useState<View>({ kind: "all" });
   const [snapshot, setSnapshot] = useState<LibrarySnapshot | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
@@ -131,7 +128,6 @@ export function ReferenceLibrary({
   const open = (next: View) => {
     setReading(null);
     setView(next);
-    setPage("library");
   };
 
   const collections = useMemo(() => snapshot?.collections ?? [], [snapshot]);
@@ -277,7 +273,7 @@ export function ReferenceLibrary({
     Icon: typeof Inbox,
     count?: number,
   ) => {
-    const active = page === "library" && sameView(view, target);
+    const active = sameView(view, target);
     return (
       <button
         type="button"
@@ -488,7 +484,7 @@ export function ReferenceLibrary({
                       .filter(({ collection }) => collection.libraryId === entry.id)
                       .map(({ collection, depth }) => {
                         const target: View = { kind: "collection", id: collection.id };
-                        const active = page === "library" && sameView(view, target);
+                        const active = sameView(view, target);
                         if (renaming === collection.id) {
                           return (
                             <NameField
@@ -619,21 +615,9 @@ export function ReferenceLibrary({
             );
           })}
         </div>
-
-        <button
-          type="button"
-          className={`reflib-nav-item ${page === "settings" ? "reflib-active" : ""}`}
-          aria-current={page === "settings" ? "page" : undefined}
-          onClick={() => setPage("settings")}
-        >
-          <SettingsIcon size={16} aria-hidden="true" />
-          Settings
-        </button>
       </nav>
-      <div
-        className={page === "library" ? "reflib-main reflib-list-main" : "reflib-main"}
-      >
-        {page === "library" && openItem ? (
+      <div className="reflib-main reflib-list-main">
+        {openItem ? (
           <PaperReader
             key={reading!.pdf}
             item={openItem}
@@ -644,7 +628,7 @@ export function ReferenceLibrary({
             onClose={() => setReading(null)}
             onToast={report}
           />
-        ) : page === "library" ? (
+        ) : (
           <LibraryPage
             snapshot={snapshot}
             view={view}
@@ -668,8 +652,6 @@ export function ReferenceLibrary({
             projectBibliography={projectBibliography}
             ownOrcid={ownOrcid}
           />
-        ) : (
-          <LibrarySettings />
         )}
       </div>
       {newCollection ? (
