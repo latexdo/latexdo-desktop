@@ -244,6 +244,57 @@ describe("loadProject", () => {
   });
 });
 
+describe("leaving a project", () => {
+  const next = { id: "next", rootPath: "/n", name: "Next" } as any;
+
+  it("saves unsaved tabs in the project they belong to", async () => {
+    const api = stubLatexdo();
+    const { ctx } = makeCtx();
+    ctx.projectIdRef.current = "old";
+    ctx.documentsRef.current = [doc("main.tex", "typed", "saved"), doc("b.tex")];
+    const builds = ctx.compileRunIdRef.current;
+    const { result } = mount(ctx);
+    await act(() => result.current.loadProject(next));
+    expect(api.writeFile.mock.calls).toEqual([["old", "main.tex", "typed"]]);
+    expect(ctx.projectIdRef.current).toBe("next");
+    // A build of the old project no longer shows its PDF here.
+    expect(ctx.compileRunIdRef.current).toBe(builds + 1);
+  });
+
+  it("asks before losing what could not be saved", async () => {
+    stubLatexdo({
+      writeFile: vi.fn(async () => Promise.reject(new Error("disk full"))),
+    });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const { ctx } = makeCtx();
+    ctx.projectIdRef.current = "old";
+    ctx.documentsRef.current = [doc("main.tex", "typed", "saved")];
+    const { result } = mount(ctx);
+    await expect(result.current.loadProject(next)).rejects.toThrow("Stayed in this");
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("disk full"));
+    expect(ctx.projectIdRef.current).toBe("old");
+    confirm.mockReturnValue(true);
+    await act(() => result.current.loadProject(next));
+    expect(ctx.projectIdRef.current).toBe("next");
+  });
+
+  it("compiles the document, not the first chapter in the list", async () => {
+    const sources: Record<string, string> = {
+      "chapters/one.tex": "\\documentclass[../thesis]{subfiles}",
+      "macros.tex": "% \\documentclass{article}",
+      "thesis.tex": "\\documentclass[a4paper]{book}",
+    };
+    stubLatexdo({
+      listProject: vi.fn(async () => Object.keys(sources).map(file)),
+      readFile: vi.fn(async (_project: string, path: string) => sources[path]),
+    });
+    const { ctx } = makeCtx();
+    const { result } = mount(ctx);
+    await act(() => result.current.loadProject(next));
+    expect(ctx.rootFileRef.current).toBe("thesis.tex");
+  });
+});
+
 describe("automatic project open", () => {
   it("does nothing until legal terms are accepted or on unknown runtimes", () => {
     const api = stubLatexdo({ runtime: "browser" });

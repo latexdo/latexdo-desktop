@@ -1,3 +1,4 @@
+import { writeProjectFile } from "../collaboration/liveDocuments";
 import { useCallback, useRef } from "react";
 import { removeUnusedBibliography } from "../features/citations/removeUnusedBibliography";
 import type { CitationSearchContext } from "../components/CitationSearchPopup";
@@ -159,11 +160,7 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
         if (target) {
           await handleAppendBibEntry(target.relativePath, bibtex);
         } else {
-          await window.latexdo.writeFile(
-            currentProject,
-            "references.bib",
-            `${bibtex}\n`,
-          );
+          await writeProjectFile(currentProject, "references.bib", `${bibtex}\n`);
           await refreshProject(currentProject);
         }
       } catch (error) {
@@ -256,7 +253,7 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
     }
     try {
       if (replaced) {
-        await window.latexdo.writeFile(
+        await writeProjectFile(
           currentProject,
           `.latexdo/recovery/bibliography-${Date.now()}.json`,
           JSON.stringify([replaced], null, 2),
@@ -264,7 +261,7 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
       }
       const writes = [{ path: target, content: merged.content }, ...retargeted];
       for (const write of writes) {
-        await window.latexdo.writeFile(currentProject, write.path, write.content);
+        await writeProjectFile(currentProject, write.path, write.content);
       }
       const written = new Map(
         writes.map((write) => [normalizeRelativePath(write.path), write.content]),
@@ -331,7 +328,7 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
       )
         return;
       const backup = `.latexdo/recovery/bibliography-${Date.now()}.json`;
-      await window.latexdo.writeFile(
+      await writeProjectFile(
         project,
         backup,
         JSON.stringify(
@@ -341,7 +338,7 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
         ),
       );
       for (const change of changes) {
-        await window.latexdo.writeFile(project, change.path, change.content);
+        await writeProjectFile(project, change.path, change.content);
         if (projectIdRef.current !== project) continue;
         setDocuments((documents) => {
           const next = documents.map((document) =>

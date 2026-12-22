@@ -315,6 +315,7 @@ export function renderEditorDropZone(ctx: AppCtx) {
     configureMonaco,
     editorTheme,
     handleEditorChange,
+    handleVisualEditorChange,
     handleEditorFileDrop,
     handleEditorMount,
     latexEditorView,
@@ -356,7 +357,7 @@ export function renderEditorDropZone(ctx: AppCtx) {
           readOnly={Boolean(activeCollaborationReadOnlyMessage)}
           projectEntries={ctx.projectEntries}
           importExternalFilePaths={ctx.importExternalFilePaths}
-          onChange={(value) => handleEditorChange(activeDocument.path, value)}
+          onChange={(value) => handleVisualEditorChange(activeDocument.path, value)}
         />
       ) : (
         <Suspense

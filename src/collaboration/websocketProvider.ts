@@ -33,6 +33,7 @@ const outboundDrainDelayMs = 50;
 const maxPresenceFrameBytes = 128 * 1024;
 const maxPresenceUsers = 50;
 const maxJoinRequests = 50;
+const flushTimeoutMs = 10_000;
 
 type AwarenessChange = {
   added: number[];
@@ -149,6 +150,8 @@ export class LatexDoWebsocketProvider {
   private reconnectAttempt = 0;
   private shouldConnect = true;
   private synced = false;
+  /** Waiting for the server to confirm it has everything sent before. */
+  private readonly flushWaiters: ((error?: Error) => void)[] = [];
 
   constructor(options: LatexDoWebsocketProviderOptions) {
     this.url = options.url;
@@ -167,9 +170,41 @@ export class LatexDoWebsocketProvider {
     this.connect();
   }
 
+  /** Connected, with the whole document received. */
+  get live(): boolean {
+    return this.synced && this.socket?.readyState === WebSocket.OPEN;
+  }
+
+  /**
+   * Resolves once the server has every edit made so far. Messages are handled
+   * in order, so its answer to a new question proves the edits before it.
+   */
+  flush(): Promise<void> {
+    const offline = () =>
+      new Error(
+        "Not connected to the shared project. Your edits are kept on this computer and sent when the connection returns.",
+      );
+    if (!this.live) return Promise.reject(offline());
+    return new Promise((resolve, reject) => {
+      const timer = window.setTimeout(() => finish(offline()), flushTimeoutMs);
+      const finish = (error?: Error) => {
+        window.clearTimeout(timer);
+        if (error) reject(offline());
+        else resolve();
+      };
+      this.flushWaiters.push(finish);
+      this.sendSyncStep1();
+    });
+  }
+
+  private failFlushes(): void {
+    for (const finish of this.flushWaiters.splice(0)) finish(new Error("closed"));
+  }
+
   destroy(): void {
     this.shouldConnect = false;
     this.synced = false;
+    this.failFlushes();
     if (this.reconnectTimer !== null) {
       window.clearTimeout(this.reconnectTimer);
       this.reconnectTimer = null;
@@ -252,6 +287,7 @@ export class LatexDoWebsocketProvider {
       }
       this.clearOutboundQueue();
       this.synced = false;
+      this.failFlushes();
       this.reportStatus("disconnected");
       if (event.code === 1008 || event.code === 1009) {
         this.shouldConnect = false;
@@ -316,15 +352,22 @@ export class LatexDoWebsocketProvider {
     if (messageType === messageSync) {
       const encoder = encoding.createEncoder();
       encoding.writeVarUint(encoder, messageSync);
+      let kind: number;
       try {
-        syncProtocol.readSyncMessage(decoder, encoder, this.doc, this);
+        kind = syncProtocol.readSyncMessage(decoder, encoder, this.doc, this);
       } catch {
         return;
       }
       if (encoding.length(encoder) > 1) {
         this.send(encoding.toUint8Array(encoder));
       }
-      if (!this.synced) {
+      // Only the answer to our own question holds the document. The server asks
+      // its question first, and taking that for the text would show the file
+      // as empty, ready to be saved that way.
+      if (kind !== syncProtocol.messageYjsSyncStep2) return;
+      if (this.synced) {
+        this.flushWaiters.shift()?.();
+      } else {
         this.synced = true;
         this.reconnectAttempt = 0;
         this.onSynced?.();

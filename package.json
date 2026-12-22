@@ -158,6 +158,9 @@
       "collaborations/security.mjs",
       "collaborations/discussion.mjs",
       "collaborations/reviewData.mjs",
+      "collaborations/adminOffers.mjs",
+      "collaborations/history.mjs",
+      "collaborations/liveText.mjs",
       "build/icon.png",
       "package.json"
     ],

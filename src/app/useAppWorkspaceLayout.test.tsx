@@ -474,6 +474,25 @@ describe("Git refresh and working buffers", () => {
       savedContent: "disk",
     });
   });
+  it("keeps what was typed while the files were read", async () => {
+    const h = setup();
+    const pending = deferred<string>();
+    api.readFile.mockReturnValue(pending.promise);
+    const reload = h.result.current.reloadOpenDocumentsFromDisk();
+    h.ctx.documentsRef.current = [
+      { ...h.ctx.documentsRef.current[0], content: "typed meanwhile" },
+    ];
+    pending.resolve("disk");
+    await reload;
+    expect(h.ctx.setDocuments).not.toHaveBeenCalled();
+  });
+  it("can leave a tab open while its file is replaced", async () => {
+    const h = setup();
+    api.readFile.mockRejectedValue(new Error("missing"));
+    api.fileExists.mockResolvedValue(false);
+    await h.result.current.reloadOpenDocumentsFromDisk({ keepMissing: true });
+    expect(h.ctx.closeDocument).not.toHaveBeenCalled();
+  });
   it("ignores reload results after the project changes", async () => {
     const h = setup();
     const pending = deferred<string>();

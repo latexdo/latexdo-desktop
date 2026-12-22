@@ -1,4 +1,5 @@
-import { useCallback, useEffect } from "react";
+import { saveOpenDocument, writeProjectFile } from "../collaboration/liveDocuments";
+import { useCallback, useEffect, useRef } from "react";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
 import type { CompileResult, OpenProject, OpenDocument, ProjectEntry } from "../types";
 import { pathForDisplay } from "../pathDisplay";
@@ -12,7 +13,12 @@ import {
   flattenEntries,
   formatDuration,
 } from "../features/project/projectUtils";
-import { compilerSetupIssue, isTextDocument, rememberClosedTab } from "./appShared";
+import {
+  compilerSetupIssue,
+  ipcErrorMessage,
+  isTextDocument,
+  rememberClosedTab,
+} from "./appShared";
 import type { AppCtx03 } from "./appContext";
 import { toolTabKey } from "../features/workspace/toolTabs";
 
@@ -114,7 +120,7 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
       }
 
       content = ensurePreambleMacros(content);
-      await window.latexdo.writeFile(currentProject, rebuttalRoot, content);
+      await writeProjectFile(currentProject, rebuttalRoot, content);
       setStatusMessage(`Generated rebuttal version: ${rebuttalRoot}`);
       await refreshProject(currentProject);
     } catch (e) {
@@ -122,8 +128,69 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
     }
   }, [allProjectEntries, refreshProject, rootFile]);
 
+  const saveDocumentRef = useRef<(document: OpenDocument) => Promise<void>>(
+    async () => undefined,
+  );
+
+  /** Opening another project closes every tab, so unsaved ones are saved first. */
+  const saveBeforeLeaving = useCallback(async () => {
+    if (!projectIdRef.current) return;
+    const unsaved = documentsRef.current.filter(
+      (document) =>
+        isTextDocument(document) && document.content !== document.savedContent,
+    );
+    const failed: string[] = [];
+    let reason = "";
+    for (const document of unsaved) {
+      try {
+        await saveDocumentRef.current(document);
+      } catch (error) {
+        failed.push(pathForDisplay(document.relativePath));
+        reason = ipcErrorMessage(error, "The file could not be written.");
+      }
+    }
+    if (
+      failed.length &&
+      !window.confirm(
+        `Could not save ${failed.join(", ")}: ${reason}\n\nOpen the other project anyway and lose those changes?`,
+      )
+    ) {
+      throw new Error(`Stayed in this project: ${failed.join(", ")} is not saved.`);
+    }
+  }, []);
+
+  /** The file to compile: main.tex, else the topmost one that is a whole document. */
+  const findMainFile = useCallback(async (projectId: string, files: ProjectEntry[]) => {
+    const tex = files.filter(
+      (entry) => entry.type === "file" && /\.tex$/i.test(entry.name),
+    );
+    const main = tex.find((entry) => entry.relativePath === "main.tex");
+    if (main) return main;
+    const depth = (entry: ProjectEntry) => entry.relativePath.split(/[\\/]/).length;
+    // Folders are listed first, so a chapter would otherwise win over thesis.tex.
+    const candidates = [...tex].sort((a, b) => depth(a) - depth(b)).slice(0, 60);
+    let part: ProjectEntry | undefined;
+    for (const entry of candidates) {
+      const source = await window.latexdo
+        .readFile(projectId, entry.relativePath)
+        .catch(() => "");
+      const found =
+        /^[^%\n]*\\document(?:class|style)\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}/m.exec(
+          source ?? "",
+        );
+      if (!found) continue;
+      // A chapter or figure that can also be compiled alone.
+      if (!/^\s*(?:subfiles|standalone)\s*$/.test(found[1])) return entry;
+      part ??= entry;
+    }
+    return part ?? candidates[0];
+  }, []);
+
   const loadProject = useCallback(
     async (project: OpenProject, openFirstDocument = false, hideEntries = false) => {
+      await saveBeforeLeaving();
+      // A build still running belongs to the project being left.
+      compileRunIdRef.current += 1;
       setStatusMessage("Loading project…");
       ctx.reviewDataReadyRef.current = false;
       ctx.setReviewChats([]);
@@ -172,11 +239,8 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
       await loadReviewData(project.id);
       if (projectIdRef.current !== project.id) return;
       const allFiles = flattenEntries(entries);
-      const main =
-        allFiles.find(
-          (entry) => entry.type === "file" && entry.relativePath === "main.tex",
-        ) ??
-        allFiles.find((entry) => entry.type === "file" && entry.name.endsWith(".tex"));
+      const main = await findMainFile(project.id, allFiles);
+      if (projectIdRef.current !== project.id) return;
 
       if (main) {
         setRootFile(main.relativePath);
@@ -192,7 +256,7 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
           : "Ready",
       );
     },
-    [loadReviewData, openDocument],
+    [findMainFile, loadReviewData, openDocument, saveBeforeLeaving],
   );
 
   useEffect(() => {
@@ -270,11 +334,7 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
               : "Wait for secure collaboration sync before saving."),
         );
       }
-      await window.latexdo.writeFile(
-        currentProject,
-        document.relativePath,
-        document.content,
-      );
+      await saveOpenDocument(currentProject, document);
       // Mark only what was written: edits typed during the write stay unsaved.
       setDocuments((current) => {
         const nextDocuments = current.map((item) =>
@@ -290,6 +350,8 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
     },
     [collaborationState.enabled, collaborationState.token, currentUserRole],
   );
+
+  saveDocumentRef.current = saveDocument;
 
   const compile = useCallback(async (): Promise<CompileResult | null> => {
     const currentProject = projectIdRef.current;
@@ -325,7 +387,7 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
       const result = asymptoteDocument
         ? await (async () => {
             if (asymptoteDocument.content !== asymptoteDocument.savedContent) {
-              await window.latexdo.writeFile(
+              await writeProjectFile(
                 currentProject,
                 asymptoteDocument.relativePath,
                 asymptoteDocument.content,

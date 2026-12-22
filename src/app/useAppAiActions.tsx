@@ -1,3 +1,4 @@
+import { writeProjectFile } from "../collaboration/liveDocuments";
 import { useCallback, useMemo, useRef } from "react";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
 import { layoutPresetFlags, type LayoutPreset } from "../features/ai/aiConfig";
@@ -232,9 +233,9 @@ export function useAppAiActions(ctx: AppCtx10) {
 
   // --- AI agent integration -------------------------------------------------
   /** Writes a file and its open tab, or saving the tab would undo the write. */
-  const writeProjectFile = useCallback(
+  const writeFileAndTab = useCallback(
     async (project: string, path: string, content: string) => {
-      await window.latexdo.writeFile(project, path, content);
+      await writeProjectFile(project, path, content);
       if (projectIdRef.current !== project) return;
       const target = normalizeRelativePath(path);
       setDocuments((current) => {
@@ -302,10 +303,10 @@ export function useAppAiActions(ctx: AppCtx10) {
       if (proposal.path === activeTextDocument?.relativePath && editor?.getModel()) {
         editor.getModel()?.setValue(proposal.newText);
       } else if (projectId) {
-        await writeProjectFile(projectId, proposal.path, proposal.newText);
+        await writeFileAndTab(projectId, proposal.path, proposal.newText);
       }
     },
-    [activeTextDocument, insertFigureInEditor, projectId, writeProjectFile],
+    [activeTextDocument, insertFigureInEditor, projectId, writeFileAndTab],
   );
 
   // --- Selection → AI workflows (reformulate / ask about selection) -------
@@ -608,7 +609,7 @@ export function useAppAiActions(ctx: AppCtx10) {
           : Promise.reject(new Error("No project open")),
       writeFile: async (path, content) => {
         if (!hasVisibleProject || !projectId) throw new Error("No project open");
-        await writeProjectFile(projectId, path, content);
+        await writeFileAndTab(projectId, path, content);
       },
       documentText: () =>
         editorRef.current?.getModel()?.getValue() ?? activeTextDocument?.content ?? "",
@@ -727,7 +728,7 @@ export function useAppAiActions(ctx: AppCtx10) {
       hasVisibleProject,
       activeTextDocument,
       projectId,
-      writeProjectFile,
+      writeFileAndTab,
       compileResult,
       compile,
       applyAgentEdit,

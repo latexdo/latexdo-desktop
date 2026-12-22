@@ -8,6 +8,12 @@ import type {
 } from "./collaborationTypes";
 import type { CollaborationJoinRequest, CollaboratorPresence } from "../types";
 import type { EditOrigin } from "../features/editor/nextEdit/nextEditTypes";
+import { replaceLiveText } from "../../collaborations/liveText.mjs";
+import {
+  registerLiveDocument,
+  releaseLiveDocument,
+  type LiveDocument,
+} from "./liveDocuments";
 import type { EditorMutationOrigin } from "./editProvenance";
 import { remoteCursorCss, type RemoteCursor } from "./collaboratorLook";
 import {
@@ -25,7 +31,9 @@ export interface CollaborationTextTransaction {
 }
 
 export interface MonacoCollaborationBindingOptions extends CollaborationRoomOptions {
-  editor: monaco.editor.IStandaloneCodeEditor;
+  /** Null in the visual view, which takes the text from `onTextChange`. */
+  editor: monaco.editor.IStandaloneCodeEditor | null;
+  onTextChange?: (text: string) => void;
   mutationOrigin?: EditorMutationOrigin;
   onTextTransaction?: (event: CollaborationTextTransaction) => void;
   onStatusChange?: (status: CollaborationConnectionStatus) => void;
@@ -39,9 +47,13 @@ export interface MonacoCollaborationBindingOptions extends CollaborationRoomOpti
   onRemoteCursorsChange?: (cursors: RemoteCursorPosition[]) => void;
 }
 
-export class MonacoCollaborationBinding {
+export class MonacoCollaborationBinding implements LiveDocument {
   readonly key: string;
-  private readonly editor: monaco.editor.IStandaloneCodeEditor;
+  readonly projectId: string;
+  readonly relativePath: string;
+  private readonly editor: monaco.editor.IStandaloneCodeEditor | null;
+  private readonly onTextChange?: (text: string) => void;
+  private attached = false;
   private readonly client: CollaborationClient;
   private readonly mutationOrigin: EditorMutationOrigin | null;
   private readonly onTextTransaction?: (event: CollaborationTextTransaction) => void;
@@ -60,7 +72,10 @@ export class MonacoCollaborationBinding {
 
   constructor(options: MonacoCollaborationBindingOptions) {
     this.key = `${options.projectId}:${options.relativePath}:${options.shareToken ?? ""}:${options.clientName}`;
+    this.projectId = options.projectId;
+    this.relativePath = options.relativePath;
     this.editor = options.editor;
+    this.onTextChange = options.onTextChange;
     this.mutationOrigin = options.mutationOrigin ?? null;
     this.onTextTransaction = options.onTextTransaction;
     this.onRemoteCursorsChange = options.onRemoteCursorsChange;
@@ -85,7 +100,30 @@ export class MonacoCollaborationBinding {
     });
   }
 
+  /** Everything typed so far has been handed to a working connection. */
+  get live(): boolean {
+    return this.attached && !this.disposed && this.client.live;
+  }
+
+  replaceText(content: string): void {
+    if (this.attached && !this.disposed) {
+      replaceLiveText(this.client.text, content, this);
+    }
+  }
+
+  flush(): Promise<void> {
+    return this.client.flush();
+  }
+
+  private reportText = (): void => {
+    this.onTextChange?.(this.client.text.toString());
+  };
+
   destroy(): void {
+    if (this.attached) {
+      releaseLiveDocument(this, this.client.text.toString(), this.live);
+      this.client.text.unobserve(this.reportText);
+    }
     this.disposed = true;
     this.client.awareness.off("change", this.updateCursorStyle);
     this.client.awareness.off("change", this.queueRemoteCursorRender);
@@ -105,21 +143,29 @@ export class MonacoCollaborationBinding {
   }
 
   private attach(): void {
-    if (this.disposed || this.binding) {
+    if (this.disposed || this.attached) {
       return;
     }
-    const model = this.editor.getModel();
-    if (!model) {
+    const editor = this.editor;
+    const model = editor?.getModel();
+    if (editor && !model) {
       return;
     }
+    this.attached = true;
+    registerLiveDocument(this);
 
     this.yTextSnapshot = this.client.text.toString();
     this.client.doc.on("beforeObserverCalls", this.beforeObserverCalls);
     this.client.doc.on("afterTransaction", this.afterTransaction);
+    if (!editor || !model) {
+      this.client.text.observe(this.reportText);
+      this.reportText();
+      return;
+    }
     this.binding = new MonacoBinding(
       this.client.text,
       model,
-      new Set([this.editor]),
+      new Set([editor]),
       this.client.awareness,
     );
     // y-monaco redraws remote cursors the moment awareness changes. A cursor
@@ -128,7 +174,7 @@ export class MonacoCollaborationBinding {
     // which Monaco rejects. Redraw once the current editor update is done.
     this.client.awareness.off("change", this.binding._rerenderDecorations);
     this.client.awareness.on("change", this.queueRemoteCursorRender);
-    this.selectionDisposable = this.editor.onDidChangeCursorSelection(() => {
+    this.selectionDisposable = editor.onDidChangeCursorSelection(() => {
       this.updateSelectionAwareness();
     });
     this.updateSelectionAwareness();
@@ -155,13 +201,13 @@ export class MonacoCollaborationBinding {
 
   /** Scrolls to where a person is; false when they are not in this file. */
   revealCollaborator(clientId: string): boolean {
-    if (this.disposed || !this.binding) return false;
+    if (this.disposed || !this.binding || !this.editor) return false;
     return revealRemoteCursor(this.editor, this.remoteCursors, clientId);
   }
 
   private renderRemoteMarkers(): void {
-    const model = this.editor.getModel();
-    if (!this.binding || !model) return;
+    const model = this.editor?.getModel();
+    if (!this.binding || !this.editor || !model) return;
     this.remoteCursors = remoteCursorPositions(
       this.client.awareness,
       this.client.doc,
@@ -229,7 +275,10 @@ export class MonacoCollaborationBinding {
   }
 
   private editOriginForTransaction(transaction: Y.Transaction): EditOrigin {
-    if (transaction.local && transaction.origin === this.binding) {
+    if (
+      transaction.local &&
+      (transaction.origin === this.binding || transaction.origin === this)
+    ) {
       return "user";
     }
     return "remote";
@@ -241,8 +290,8 @@ export class MonacoCollaborationBinding {
   }
 
   private updateSelectionAwareness(): void {
-    const model = this.editor.getModel();
-    const selection = this.editor.getSelection();
+    const model = this.editor?.getModel();
+    const selection = this.editor?.getSelection();
     if (!model || !selection) {
       return;
     }

@@ -1,3 +1,4 @@
+import { writeProjectFile } from "../collaboration/liveDocuments";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
 import type * as Monaco from "monaco-editor";
 import { useCallback, useEffect, useRef } from "react";
@@ -282,11 +283,7 @@ export function useAppTikzFigures(ctx: AppCtx10) {
         const edit = preambleEditFor(content, requirements, snippetLines);
         if (!edit) return null;
         if (edit.text) {
-          await window.latexdo.writeFile(
-            project,
-            rootFile,
-            withPreambleEdit(content, edit),
-          );
+          await writeProjectFile(project, rootFile, withPreambleEdit(content, edit));
         }
         return edit.lines;
       } catch {

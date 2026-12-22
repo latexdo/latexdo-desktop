@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { replaceLiveText } from "./liveText.mjs";
 import { isReviewDataPath, mergeReviewContent } from "./reviewData.mjs";
 import {
   HistoryError,
@@ -261,7 +262,7 @@ async function atomicWriteJson(filePath, value) {
   }
 }
 
-async function atomicWriteText(filePath, value) {
+async function atomicWriteFile(filePath, value) {
   await mkdir(path.dirname(filePath), { recursive: true });
   const temporaryPath = `${filePath}.${randomToken()}.tmp`;
   try {
@@ -814,17 +815,46 @@ async function bumpRevision(projectId) {
   }
 }
 
-function closeRoomsUnder(projectId, relativePath, reason) {
-  for (const [key, room] of rooms) {
+async function closeRoomsUnder(projectId, relativePath, reason) {
+  for (const [key, room] of [...rooms]) {
     if (
       room.projectId === projectId &&
       (room.relativePath === relativePath ||
         room.relativePath.startsWith(`${relativePath}/`))
     ) {
+      await persistRoomState(room);
       rooms.delete(key);
       room.closeAll(1012, reason);
     }
   }
+}
+
+/*
+ * A live document's edit history, kept beside the project's files. Editors
+ * keep their own copy of it; a room rebuilt from the plain text alone would
+ * be a second, unrelated history, and merging the two repeats the whole text.
+ * It outlives the file, which may be deleted and created again.
+ */
+function roomStatePath(projectId, relativePath) {
+  const name = createHash("sha256").update(relativePath).digest("hex");
+  return path.join(projectDir(projectId), "live", `${name}.yjs`);
+}
+
+async function persistRoomState(room) {
+  await atomicWriteFile(
+    roomStatePath(room.projectId, room.relativePath),
+    Y.encodeStateAsUpdate(room.doc),
+  );
+}
+
+/** The text first: a stop in between repeats a last edit, never drops one. */
+async function persistRoom(room) {
+  const state = Y.encodeStateAsUpdate(room.doc);
+  await atomicWriteFile(
+    filePathFor(room.projectId, room.relativePath),
+    room.text.toString(),
+  );
+  await atomicWriteFile(roomStatePath(room.projectId, room.relativePath), state);
 }
 
 async function flushRoomsUnder(projectId, relativePath) {
@@ -834,7 +864,7 @@ async function flushRoomsUnder(projectId, relativePath) {
       (room.relativePath === relativePath ||
         room.relativePath.startsWith(`${relativePath}/`))
     ) {
-      await atomicWriteText(
+      await atomicWriteFile(
         filePathFor(projectId, room.relativePath),
         room.text.toString(),
       );
@@ -867,7 +897,7 @@ async function writeProjectBinary(projectId, relativePath, bytes) {
   const fullPath = filePathFor(projectId, relativePath);
   const created = !(await exists(fullPath));
   await mkdir(path.dirname(fullPath), { recursive: true });
-  closeRoomsUnder(projectId, relativePath, "Replaced by a binary file");
+  await closeRoomsUnder(projectId, relativePath, "Replaced by a binary file");
   const temporaryPath = `${fullPath}.${randomToken()}.tmp`;
   try {
     await writeFile(temporaryPath, bytes, { mode: 0o600, flag: "wx" });
@@ -917,7 +947,7 @@ async function projectBundle(projectId) {
 async function deleteEntry(projectId, relativePath) {
   const fullPath = filePathFor(projectId, relativePath);
   if (!(await exists(fullPath))) throw new HttpError(404, "File not found.");
-  closeRoomsUnder(projectId, relativePath, "File deleted");
+  await closeRoomsUnder(projectId, relativePath, "File deleted");
   await rm(fullPath, { recursive: true, force: true });
   await bumpRevision(projectId);
 }
@@ -1048,10 +1078,10 @@ async function writeProjectFileContent(projectId, relativePath, content) {
     throw new HttpError(413, "File is too large.");
   }
   await assertProjectQuota(projectId, relativePath, Buffer.byteLength(content, "utf8"));
-  await atomicWriteText(filePathFor(projectId, relativePath), content);
+  await atomicWriteFile(filePathFor(projectId, relativePath), content);
   const room = rooms.get(roomKey(projectId, relativePath));
   if (room) {
-    setRoomText(room, content, "http-write");
+    replaceLiveText(room.text, content, "http-write");
   }
 }
 
@@ -1181,23 +1211,14 @@ async function moveEntry(projectId, fromRelativePath, toRelativePath) {
       (room.relativePath === fromRelativePath ||
         room.relativePath.startsWith(`${fromRelativePath}/`))
     ) {
-      await atomicWriteText(
+      await atomicWriteFile(
         filePathFor(projectId, room.relativePath),
         room.text.toString(),
       );
     }
   }
   await rename(fromPath, toPath);
-  for (const [key, room] of rooms) {
-    if (
-      room.projectId === projectId &&
-      (room.relativePath === fromRelativePath ||
-        room.relativePath.startsWith(`${fromRelativePath}/`))
-    ) {
-      rooms.delete(key);
-      room.closeAll(1012, "File moved");
-    }
-  }
+  await closeRoomsUnder(projectId, fromRelativePath, "File moved");
   return toRelativePath;
 }
 
@@ -1948,7 +1969,18 @@ async function getRoom(projectId, relativePath) {
       throw error;
     },
   );
-  doc.transact(() => text.insert(0, initialContent), "initial-load");
+  const saved = await readFile(roomStatePath(projectId, relativePath)).catch(
+    () => null,
+  );
+  if (saved) {
+    try {
+      Y.applyUpdate(doc, saved, "initial-load");
+    } catch (error) {
+      console.error("Could not read a document's edit history", { projectId, error });
+    }
+  }
+  // The file may have changed while nobody had it open.
+  replaceLiveText(text, initialContent, "initial-load");
   const awareness = new Awareness(doc);
   const conns = new Set();
   const room = {
@@ -2015,16 +2047,10 @@ async function getRoom(projectId, relativePath) {
     broadcastRoom(room, encoding.toUint8Array(encoder), origin);
   });
 
+  // Before anyone receives this history: it must be the one found next time.
+  await persistRoomState(room);
   rooms.set(key, room);
   return room;
-}
-
-function setRoomText(room, content, origin) {
-  if (room.text.toString() === content) return;
-  room.doc.transact(() => {
-    room.text.delete(0, room.text.length);
-    room.text.insert(0, content);
-  }, origin);
 }
 
 function scheduleRoomPersist(room) {
@@ -2043,10 +2069,7 @@ function scheduleRoomPersist(room) {
     }
     void withLock(`project:${room.projectId}`, async () => {
       if (rooms.get(roomKey(room.projectId, room.relativePath)) !== room) return;
-      await atomicWriteText(
-        filePathFor(room.projectId, room.relativePath),
-        room.text.toString(),
-      );
+      await persistRoom(room);
     }).catch((error) => {
       console.error("Could not persist collaboration room", {
         projectId: room.projectId,
@@ -2068,10 +2091,9 @@ function evictRoom(room) {
     clearTimeout(room.persistTimer);
     room.persistTimer = null;
     if (room.text.length <= maxCollabDocChars) {
-      void atomicWriteText(
-        filePathFor(room.projectId, room.relativePath),
-        room.text.toString(),
-      ).catch(() => {});
+      void withLock(`project:${room.projectId}`, () => persistRoom(room)).catch(
+        () => {},
+      );
     }
   }
   rooms.delete(key);
@@ -2609,18 +2631,14 @@ function shutdown(signal) {
   );
   clearInterval(heartbeatTimer);
   clearInterval(rateBucketTimer);
+  const writes = [];
   for (const room of rooms.values()) {
     if (room.persistTimer) {
       clearTimeout(room.persistTimer);
-      if (room.text.length <= maxCollabDocChars) {
-        void atomicWriteText(
-          filePathFor(room.projectId, room.relativePath),
-          room.text.toString(),
-        ).catch(() => {});
-      }
+      if (room.text.length <= maxCollabDocChars) writes.push(persistRoom(room));
     }
   }
-  server.close(() => process.exit(0));
+  void Promise.allSettled(writes).then(() => server.close(() => process.exit(0)));
   setTimeout(() => process.exit(0), 5_000).unref?.();
 }
 

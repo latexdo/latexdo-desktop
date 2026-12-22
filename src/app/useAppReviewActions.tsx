@@ -1,3 +1,4 @@
+import { writeProjectFile } from "../collaboration/liveDocuments";
 import type { PdfClickLocation } from "../PdfPreview";
 import { countLatexWords } from "../latex/wordCount";
 import type { OnMount } from "@monaco-editor/react";
@@ -819,7 +820,7 @@ export function useAppReviewActions(ctx: AppCtx13) {
         }
       }
 
-      await window.latexdo.writeFile(currentProject, outName, tex);
+      await writeProjectFile(currentProject, outName, tex);
       await refreshProject(currentProject);
       setRebuttalLetterPath(outName);
       setDocuments((current) => {
@@ -951,11 +952,7 @@ export function useAppReviewActions(ctx: AppCtx13) {
         });
       } else {
         try {
-          await window.latexdo.writeFile(
-            currentProject,
-            chat.filePath,
-            removal.content,
-          );
+          await writeProjectFile(currentProject, chat.filePath, removal.content);
           void compile();
         } catch {
           setStatusMessage("Could not update the file for this review thread.");
@@ -1082,7 +1079,7 @@ export function useAppReviewActions(ctx: AppCtx13) {
           return nextDocuments;
         });
       } else {
-        await window.latexdo.writeFile(currentProject, chat.filePath, nextContent);
+        await writeProjectFile(currentProject, chat.filePath, nextContent);
         void compile();
       }
 

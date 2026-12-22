@@ -1,3 +1,4 @@
+import { languageFor } from "../features/project/projectUtils";
 import type * as Monaco from "monaco-editor";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
@@ -7,6 +8,7 @@ import type {
 } from "../types";
 import type { CollaborationConnectionStatus } from "../collaboration/collaborationTypes";
 import { pathForDisplay } from "../pathDisplay";
+import { setSharedProject } from "../collaboration/liveDocuments";
 import { useAdminOffers } from "../collaboration/adminOffers";
 import { collaborationClientId } from "../collaboration/collaborationStorage";
 import type { RemoteCursorPosition } from "../collaboration/remoteCursors";
@@ -205,13 +207,33 @@ export function useAppCollaboration(ctx: AppCtx08) {
     };
   }, []);
 
+  const handleEditorChangeRef = useRef<(path: string, value?: string) => void>(
+    () => undefined,
+  );
+
+  // Before the binding below connects, so its registration belongs to this project.
+  useEffect(() => {
+    setSharedProject(
+      collaborationState.enabled && collaborationState.token ? projectId : "",
+    );
+  }, [collaborationState.enabled, collaborationState.token, projectId]);
+
   const disposeCollaborationBinding = useCallback(() => {
     setCollaboratorLines((current) => (Object.keys(current).length ? {} : current));
     collaborationBindingRequestIdRef.current += 1;
     historyRecorderRef.current?.dispose();
     historyRecorderRef.current = null;
-    collaborationBindingRef.current?.destroy();
+    const binding = collaborationBindingRef.current;
     collaborationBindingRef.current = null;
+    if (binding && !binding.live) {
+      // Left before its edits were sent: it is not in step any more.
+      const next = new Set(realtimeReadyDocumentsRef.current);
+      if (next.delete(binding.relativePath)) {
+        realtimeReadyDocumentsRef.current = next;
+        setRealtimeReadyDocuments(next);
+      }
+    }
+    binding?.destroy();
   }, []);
 
   const connectCollaborationBinding = useCallback(
@@ -220,16 +242,21 @@ export function useAppCollaboration(ctx: AppCtx08) {
         (item) => item.path === activePathRef.current,
       );
       const token = collaborationState.token;
+      // The visual view has no code editor; it shares the text itself.
+      const visual =
+        latexEditorView === "visual" &&
+        document !== undefined &&
+        languageFor(document.name) === "latex";
 
       if (
-        !editor ||
+        (!editor && !visual) ||
         !document ||
         !isTextDocument(document) ||
         !projectIdRef.current ||
         !collaborationAvailable ||
         !collaborationState.enabled ||
         !token ||
-        !editorModelMatchesPath(editor, document.path)
+        (!visual && !editorModelMatchesPath(editor, document.path))
       ) {
         disposeCollaborationBinding();
         return;
@@ -260,8 +287,9 @@ export function useAppCollaboration(ctx: AppCtx08) {
           );
           if (
             collaborationBindingRequestIdRef.current !== requestId ||
-            editorRef.current !== editor ||
-            !editorModelMatchesPath(editor, document.path) ||
+            (!visual &&
+              (editorRef.current !== editor ||
+                !editorModelMatchesPath(editor, document.path))) ||
             projectIdRef.current !== bindingProjectId ||
             currentDocument?.relativePath !== document.relativePath ||
             !collaborationState.enabled ||
@@ -280,7 +308,10 @@ export function useAppCollaboration(ctx: AppCtx08) {
           historyRecorderRef.current?.dispose();
           historyRecorderRef.current = recorder;
           collaborationBindingRef.current = new MonacoCollaborationBinding({
-            editor,
+            editor: visual ? null : editor,
+            onTextChange: visual
+              ? (text) => handleEditorChangeRef.current(document.path, text)
+              : undefined,
             mutationOrigin: editorMutationOriginRef.current,
             onTextTransaction: recorder ? (event) => recorder.record(event) : undefined,
             projectId: bindingProjectId,
@@ -291,7 +322,9 @@ export function useAppCollaboration(ctx: AppCtx08) {
             clientId: collaborationClientId(),
             color: collaboration.color,
             emoji: collaboration.emoji,
-            onRemoteCursorsChange: (cursors) => showRemoteCursors(editor, cursors),
+            onRemoteCursorsChange: (cursors) => {
+              if (editor) showRemoteCursors(editor, cursors);
+            },
             onStatusChange: (status) => {
               setLiveConnection(status);
               if (status === "connected") {
@@ -385,6 +418,7 @@ export function useAppCollaboration(ctx: AppCtx08) {
       collaborationState.token,
       disposeCollaborationBinding,
       historyUploaderFor,
+      latexEditorView,
       showRemoteCursors,
     ],
   );
@@ -627,6 +661,20 @@ export function useAppCollaboration(ctx: AppCtx08) {
       return nextDocuments;
     });
   }, []);
+  handleEditorChangeRef.current = handleEditorChange;
+
+  /** An edit in the visual view, which has no code editor to pass it on. */
+  const handleVisualEditorChange = useCallback(
+    (documentPath: string, value: string) => {
+      const binding = collaborationBindingRef.current;
+      const document = documentsRef.current.find((item) => item.path === documentPath);
+      if (binding && binding.relativePath === document?.relativePath) {
+        binding.replaceText(value);
+      }
+      handleEditorChange(documentPath, value);
+    },
+    [handleEditorChange],
+  );
 
   useLayoutEffect(() => {
     if (latexEditorView !== "code") {
@@ -1445,6 +1493,7 @@ export function useAppCollaboration(ctx: AppCtx08) {
     connectCollaborationBinding,
     applyEditorBlameDecorations,
     handleEditorChange,
+    handleVisualEditorChange,
     insertLatexBlockAtEditorPosition,
     editorTheme,
     openProject,

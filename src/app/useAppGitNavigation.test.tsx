@@ -26,6 +26,7 @@ function setup(overrides = {}) {
       projectEntriesRef: { current: [entry] },
       projectId: "p",
       projectIdRef: { current: "p" },
+      projectPathRef: { current: "/p" },
       rootFileRef: { current: "main.tex" },
       gitFileHistoryPathRef: { current: "" },
       gitRefreshTimerRef: { current: null },
@@ -155,6 +156,20 @@ describe("Git navigation", () => {
     api.discardAllGit.mockRejectedValue(new Error("denied"));
     await h.result.current.discardAllGitEntries();
     expect(h.state.statusMessage).toBe("denied");
+  });
+  it("reloads open tabs that another program changed, but not shared copies", () => {
+    const h = setup();
+    const reload = h.ctx.reloadOpenDocumentsFromDisk;
+    h.ctx.projectPathRef.current = "";
+    window.dispatchEvent(new Event("focus"));
+    expect(reload).not.toHaveBeenCalled();
+    h.ctx.projectPathRef.current = "/p";
+    window.dispatchEvent(new Event("focus"));
+    expect(reload).toHaveBeenCalledWith({ keepMissing: true });
+    const changed = api.onGitChanged.mock.calls.at(-1)![0];
+    changed({ projectId: "p", reason: "repository" });
+    changed({ projectId: "p", reason: "working-tree" });
+    expect(reload).toHaveBeenCalledTimes(2);
   });
   it("opens commit details and revision diffs", async () => {
     const h = setup();

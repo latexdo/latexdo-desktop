@@ -1,4 +1,4 @@
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { latexTableSnippet } from "../latex/tableSnippet";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
 import type { Diagnostic, GitChangeEntry, GitChangedEvent } from "../types";
@@ -58,6 +58,7 @@ export function useAppGitNavigation(ctx: AppCtx12) {
     projectEntriesRef,
     projectId,
     projectIdRef,
+    projectPathRef,
     refreshGitData,
     refreshProject,
     revealPendingSource,
@@ -184,12 +185,27 @@ export function useAppGitNavigation(ctx: AppCtx12) {
     }
   }, [activeDocument?.relativePath, activeSidebar, projectId, scheduleGitRefresh]);
 
+  // A ref: re-running the effect below would cancel a pending Git refresh.
+  const reloadOpenDocumentsRef = useRef(reloadOpenDocumentsFromDisk);
+  reloadOpenDocumentsRef.current = reloadOpenDocumentsFromDisk;
+
   useEffect(() => {
-    const handleFocus = () => scheduleGitRefresh();
+    // Another program (an AI agent, git pull, another editor) may have changed
+    // files that are open here; saving the old text would undo its work.
+    const reloadChangedTabs = () => {
+      if (projectPathRef.current) {
+        void reloadOpenDocumentsRef.current({ keepMissing: true });
+      }
+    };
+    const handleFocus = () => {
+      scheduleGitRefresh();
+      reloadChangedTabs();
+    };
     window.addEventListener("focus", handleFocus);
     const disposeGitWatcher = window.latexdo.onGitChanged((event: GitChangedEvent) => {
       if (event.projectId === projectIdRef.current) {
         scheduleGitRefresh();
+        if (event.reason === "working-tree") reloadChangedTabs();
       }
     });
     return () => {
@@ -204,7 +220,7 @@ export function useAppGitNavigation(ctx: AppCtx12) {
         gitRowClickTimerRef.current = null;
       }
     };
-  }, [scheduleGitRefresh]);
+  }, [projectPathRef, scheduleGitRefresh]);
 
   useEffect(() => {
     if (!gitContextMenu) return;

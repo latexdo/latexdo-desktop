@@ -1235,9 +1235,18 @@ const api = {
     };
   },
   openProject: (): Promise<OpenProject | null> => ipcRenderer.invoke("project:open"),
-  listLocalProjects: (): Promise<Array<{ rootPath: string; name: string; lastOpened: number | null; available: boolean }>> => ipcRenderer.invoke("project:list-local"),
-  openLocalProject: (rootPath: string): Promise<OpenProject | null> => ipcRenderer.invoke("project:open-local", rootPath),
-  forgetLocalProject: (rootPath: string): Promise<void> => ipcRenderer.invoke("project:forget-local", rootPath),
+  listLocalProjects: (): Promise<
+    Array<{
+      rootPath: string;
+      name: string;
+      lastOpened: number | null;
+      available: boolean;
+    }>
+  > => ipcRenderer.invoke("project:list-local"),
+  openLocalProject: (rootPath: string): Promise<OpenProject | null> =>
+    ipcRenderer.invoke("project:open-local", rootPath),
+  forgetLocalProject: (rootPath: string): Promise<void> =>
+    ipcRenderer.invoke("project:forget-local", rootPath),
   reopenLastProject: (): Promise<OpenProject | null> =>
     ipcRenderer.invoke("project:reopen-last"),
   restoreCloudProject,
@@ -1699,6 +1708,8 @@ const api = {
     };
   },
   usesCollaborationBridge,
+  /** False for a project shared from someone's own computer. */
+  isAlwaysOnServer: (origin: string): boolean => origin === internetCollaborationOrigin,
   // A WebSocket to a host, carried by the main process. Mirrors the small part
   // of the WebSocket API that the collaboration provider uses.
   connectCollaborationSocket: (

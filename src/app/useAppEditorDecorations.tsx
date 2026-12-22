@@ -1,3 +1,4 @@
+import { writeProjectFile } from "../collaboration/liveDocuments";
 import type * as Monaco from "monaco-editor";
 import { useCallback, useEffect, useRef } from "react";
 import type { Diagnostic, DiagnosticFix } from "../types";
@@ -153,11 +154,7 @@ export function useAppEditorDecorations(ctx: AppCtx05) {
         return;
       }
 
-      await window.latexdo.writeFile(
-        currentProject,
-        entry.relativePath,
-        updatedContent,
-      );
+      await writeProjectFile(currentProject, entry.relativePath, updatedContent);
 
       if (openDocumentState) {
         const nextDocuments = documentsRef.current.map((document) =>

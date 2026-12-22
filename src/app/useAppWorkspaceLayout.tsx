@@ -833,7 +833,14 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
    * are closed.
    */
   const reloadOpenDocumentsFromDisk = useCallback(
-    async (options: { paths?: readonly string[]; includeUnsaved?: boolean } = {}) => {
+    async (
+      options: {
+        paths?: readonly string[];
+        includeUnsaved?: boolean;
+        /** Leaves a tab open when its file is gone, perhaps only for a moment. */
+        keepMissing?: boolean;
+      } = {},
+    ) => {
       const currentProject = projectIdRef.current;
       if (!currentProject) return;
       const wanted = options.paths
@@ -871,8 +878,27 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
             : [],
         ),
       );
+      // Typing went on while the files were read: those tabs keep it.
+      const typedIn = new Set(
+        options.includeUnsaved
+          ? []
+          : results
+              .filter(({ document }) => {
+                const now = documentsRef.current.find(
+                  (item) => item.path === document.path,
+                );
+                return now?.content !== document.content;
+              })
+              .map(({ document }) => document.path),
+      );
+      for (const path of typedIn) reloaded.delete(path);
       const missing = results
-        .filter((result) => result.missing)
+        .filter(
+          (result) =>
+            result.missing &&
+            !options.keepMissing &&
+            !typedIn.has(result.document.path),
+        )
         .map((result) => result.document.path);
       if (reloaded.size || missing.length) {
         setDocuments((documents) => {

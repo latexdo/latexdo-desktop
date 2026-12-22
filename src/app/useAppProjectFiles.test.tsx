@@ -135,6 +135,15 @@ describe("project file lifecycle", () => {
       expect(ctx.activePathRef.current).toBe(`/p/${name}`);
     },
   );
+  it("does not open a file of the project that was just left", async () => {
+    const { result, ctx } = setup();
+    api.readFile.mockImplementation(async () => {
+      ctx.projectIdRef.current = "next";
+      return "old project";
+    });
+    await result.current.openDocument(entry());
+    expect(ctx.documentsRef.current).toEqual([]);
+  });
   it("ignores directories and can open silently", async () => {
     const { result, ctx } = setup();
     await result.current.openDocument({ ...entry(), type: "directory" });

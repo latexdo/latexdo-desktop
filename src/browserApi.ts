@@ -723,6 +723,9 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
     usesCollaborationBridge() {
       return false;
     },
+    isAlwaysOnServer() {
+      return false;
+    },
 
     hostsProjectsLocally: false,
 

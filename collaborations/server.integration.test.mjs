@@ -1348,3 +1348,126 @@ describe("sharing server refuses malformed and unsafe requests", () => {
     ).toBe(400);
   });
 });
+
+describe("live documents never repeat or lose text", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 120));
+  const contentRoute = (id) => `/api/projects/${id}/files/content?path=main.tex`;
+
+  /** An editor as LatexDo has it: its document outlives the connection. */
+  async function editor(project, doc = new Y.Doc()) {
+    const query = new URLSearchParams({
+      session: owner.session,
+      clientId: owner.client,
+      name: "Ada",
+      share: project.token,
+      path: "main.tex",
+    });
+    const socket = new WebSocket(
+      `${origin.replace("http", "ws")}/api/projects/${project.id}/files/collaborate?${query}`,
+    );
+    socket.binaryType = "arraybuffer";
+    sockets.add(socket);
+    const first = [];
+    const send = (write) => {
+      const encoder = encoding.createEncoder();
+      encoding.writeVarUint(encoder, 0);
+      write(encoder);
+      if (encoding.length(encoder) > 1 && socket.readyState === 1)
+        socket.send(encoding.toUint8Array(encoder));
+    };
+    const onUpdate = (update, from) => {
+      if (from !== socket) send((encoder) => sync.writeUpdate(encoder, update));
+    };
+    doc.on("update", onUpdate);
+    socket.addEventListener("message", ({ data }) => {
+      const decoder = decoding.createDecoder(new Uint8Array(data));
+      if (decoding.readVarUint(decoder) !== 0) return;
+      send((encoder) => {
+        first.push(sync.readSyncMessage(decoder, encoder, doc, socket));
+      });
+    });
+    await once(socket, "open");
+    send((encoder) => sync.writeSyncStep1(encoder, doc));
+    await settle();
+    return {
+      doc,
+      first,
+      text: doc.getText("content"),
+      async close() {
+        doc.off("update", onUpdate);
+        socket.close();
+        await settle();
+      },
+    };
+  }
+
+  it("does not double a document that is reopened after its room was released", async () => {
+    const project = await shared();
+    await request(contentRoute(project.id), owner, "PUT", { content: "Hello world" });
+    const first = await editor(project);
+    expect(first.text.toString()).toBe("Hello world");
+    await first.close();
+    const again = await editor(project, first.doc);
+    expect(again.text.toString()).toBe("Hello world");
+    await again.close();
+    // The same after someone replaced the file while nobody had it open.
+    await request(contentRoute(project.id), owner, "PUT", { content: "Hello moon" });
+    const last = await editor(project, first.doc);
+    expect(last.text.toString()).toBe("Hello moon");
+    await last.close();
+  });
+
+  it("asks before it answers, so the first message is not the document", async () => {
+    const project = await shared();
+    const open = await editor(project);
+    expect(open.first[0]).toBe(sync.messageYjsSyncStep1);
+    expect(open.first).toContain(sync.messageYjsSyncStep2);
+    await open.close();
+  });
+
+  it("keeps other people's edits when someone replaces the file", async () => {
+    const project = await shared();
+    await request(contentRoute(project.id), owner, "PUT", { content: "one 🦊 two" });
+    const open = await editor(project);
+    const place = Y.createRelativePositionFromTypeIndex(open.text, 7);
+    await request(contentRoute(project.id), owner, "PUT", { content: "one 🦉 two" });
+    await settle();
+    expect(open.text.toString()).toBe("one 🦉 two");
+    expect(Y.createAbsolutePositionFromRelativePosition(place, open.doc).index).toBe(7);
+    await open.close();
+  });
+
+  it("does not bring deleted text back when a file is created again", async () => {
+    const project = await shared();
+    await request(contentRoute(project.id), owner, "PUT", { content: "Old" });
+    const open = await editor(project);
+    await request(`/api/projects/${project.id}/files?path=main.tex`, owner, "DELETE");
+    await open.close();
+    await request(contentRoute(project.id), owner, "PUT", { content: "New" });
+    const again = await editor(project, open.doc);
+    expect(again.text.toString()).toBe("New");
+    await again.close();
+  });
+});
+
+it("ships every file the server needs, in the app and on servers", async () => {
+  const here = import.meta.dirname;
+  const read = (file) => readFile(path.join(here, file), "utf8");
+  const needed = new Set();
+  const visit = async (file) => {
+    if (needed.has(file)) return;
+    needed.add(file);
+    for (const [, next] of (await read(file)).matchAll(/from "\.\/([\w.-]+)"/g)) {
+      await visit(next);
+    }
+  };
+  await visit("server.mjs");
+  expect(needed.size).toBeGreaterThan(4);
+  const app = JSON.parse(await read("../package.json")).build.files;
+  const [dockerfile, installer] = [await read("Dockerfile"), await read("install.sh")];
+  for (const file of needed) {
+    expect(app).toContain(`collaborations/${file}`);
+    expect(dockerfile).toContain(`collaborations/${file} `);
+    expect(installer).toContain(`"${"$"}{SRC_DIR}/${file}"`);
+  }
+});

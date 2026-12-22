@@ -109,12 +109,26 @@ describe("invite keys", () => {
   it("permits owner-authorized project deletion without a decryption key, but still blocks file access", async () => {
     const { e2ee, request } = setup(() => ok({ deleted: true }));
     const headers = { "x-latexdo-session": "owner-session" };
-    expect((await e2ee.request(base, "DELETE", headers, undefined, 1000)).status).toBe(200);
+    expect((await e2ee.request(base, "DELETE", headers, undefined, 1000)).status).toBe(
+      200,
+    );
     expect(request).toHaveBeenCalledWith(base, "DELETE", headers, undefined, 1000);
-    expect((await e2ee.request(`${base}/files/content?path=main.tex`, "GET", headers, undefined, 1000)).status).toBe(403);
+    expect(
+      (
+        await e2ee.request(
+          `${base}/files/content?path=main.tex`,
+          "GET",
+          headers,
+          undefined,
+          1000,
+        )
+      ).status,
+    ).toBe(403);
     expect(request).toHaveBeenCalledTimes(1);
     const denied = setup(() => ok({ error: "Only the owner" }, 403));
-    expect((await denied.e2ee.request(base, "DELETE", headers, undefined, 1000)).status).toBe(403);
+    expect(
+      (await denied.e2ee.request(base, "DELETE", headers, undefined, 1000)).status,
+    ).toBe(403);
   });
   it("remembers and returns keys only for valid tokens with a key", async () => {
     const { e2ee, keys } = setup(() => ok({}));
@@ -1098,10 +1112,15 @@ describe("live sockets", () => {
     );
     live.server.handlers.onError();
     expect(live.handlers.onError).toHaveBeenCalled();
+    live.server.close.mockImplementation(() => {
+      // A closed connection sends nothing more: the edit has to be out by now.
+      expect(live.server.sent).toHaveLength(1);
+    });
     live.socket.close();
-    expect(live.server.close).toHaveBeenCalledWith(undefined, undefined);
     expect(live.handlers.onClose).toHaveBeenCalledWith(1000, "");
-    await vi.waitFor(() => expect(live.server.sent).toHaveLength(1));
+    await vi.waitFor(() =>
+      expect(live.server.close).toHaveBeenCalledWith(undefined, undefined),
+    );
     // A second close (from the server) is ignored.
     live.server.handlers.onClose(1006, "gone");
     expect(live.handlers.onClose).toHaveBeenCalledTimes(1);

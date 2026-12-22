@@ -102,7 +102,24 @@ describe("LatexDoWebsocketProvider", () => {
       socket.receive(encoding.toUint8Array(hello).buffer);
       await Promise.resolve();
       expect(socket.sent.length).toBeGreaterThan(sent);
+      // The server's question is not the document: the file would look empty.
+      expect(onSynced).not.toHaveBeenCalled();
+      await expect(provider.flush()).rejects.toThrow("Not connected");
+      const answer = () => {
+        const encoder = encoding.createEncoder();
+        encoding.writeVarUint(encoder, 0);
+        sync.writeSyncStep2(encoder, remote);
+        socket.receive(encoding.toUint8Array(encoder).buffer);
+      };
+      answer();
+      await Promise.resolve();
       expect(onSynced).toHaveBeenCalledOnce();
+      let flushed = false;
+      const flush = provider.flush().then(() => (flushed = true));
+      await Promise.resolve();
+      expect(flushed).toBe(false);
+      answer();
+      await flush;
       remote.getText("content").insert(0, "Shared document");
       const update = encoding.createEncoder();
       encoding.writeVarUint(update, 0);

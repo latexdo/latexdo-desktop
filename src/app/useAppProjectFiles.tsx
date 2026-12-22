@@ -1,3 +1,4 @@
+import { saveOpenDocument, writeProjectFile } from "../collaboration/liveDocuments";
 import { mergeReviewData } from "../../collaborations/reviewData.mjs";
 import { useCallback, useEffect, useRef } from "react";
 import { ensureMetadataIgnore } from "../features/project/metadataIgnore";
@@ -291,6 +292,8 @@ export function useAppProjectFiles(ctx: AppCtx02) {
       id,
       projectListOptionsFromSettings(settingsRef.current),
     );
+    // Another project was opened while this one was read.
+    if (projectIdRef.current && projectIdRef.current !== id) return entries;
     setProjectEntries(entries);
     if (hasProjectTreeLimitEntry(entries)) {
       setStatusMessage("Project tree was limited. Adjust tree limits in Settings.");
@@ -338,6 +341,7 @@ export function useAppProjectFiles(ctx: AppCtx02) {
             targetProject,
             entry.relativePath,
           );
+          if (projectIdRef.current !== targetProject) return;
           const assetDataUrl = figureBytesToDataUrl(bytes, assetMimeType);
           const document: OpenDocument = {
             path: entry.path,
@@ -390,6 +394,9 @@ export function useAppProjectFiles(ctx: AppCtx02) {
         }
         return;
       }
+      // Opened too late: in another project, saving it would replace that
+      // project's file of the same name.
+      if (projectIdRef.current !== targetProject) return;
       const document: OpenDocument = {
         path: entry.path,
         relativePath: entry.relativePath,
@@ -562,11 +569,7 @@ ${macroEnd}
       const normalizedContent = normalizeLatexDoReviewMarkup(content);
 
       if (normalizedContent !== content) {
-        await window.latexdo.writeFile(
-          currentProject,
-          entry.relativePath,
-          normalizedContent,
-        );
+        await writeProjectFile(currentProject, entry.relativePath, normalizedContent);
         normalizedContents.set(
           normalizeRelativePath(entry.relativePath),
           normalizedContent,
@@ -594,16 +597,20 @@ ${macroEnd}
 
     const reviewMacrosNeeded = await projectUsesLatexDoReviewMacros(currentProject);
     if (reviewMacrosNeeded && rootEntry) {
+      // As it is now: typing went on while the files above were read.
+      const openRoot = findOpenDocument(rootRelativePath);
+      if (openRoot) {
+        contentsAtStart.set(normalizeRelativePath(rootRelativePath), openRoot.content);
+      }
       const rootContent =
-        savedContents.get(normalizeRelativePath(rootEntry.relativePath)) ??
-        rootDocument?.content ??
+        openRoot?.content ??
         (await window.latexdo.readFile(currentProject, rootEntry.relativePath));
       const rootContentWithMacros = ensurePreambleMacros(rootContent);
       if (
         rootContentWithMacros !== rootContent ||
-        rootDocument?.content !== rootDocument?.savedContent
+        openRoot?.content !== openRoot?.savedContent
       ) {
-        await window.latexdo.writeFile(
+        await writeProjectFile(
           currentProject,
           rootEntry.relativePath,
           rootContentWithMacros,
@@ -621,17 +628,15 @@ ${macroEnd}
           (document) =>
             isTextDocument(document) &&
             normalizeRelativePath(document.relativePath) !==
-              normalizeRelativePath(rootRelativePath),
+              normalizeRelativePath(rootRelativePath) &&
+            !savedContents.has(normalizeRelativePath(document.relativePath)),
         )
         .map(async (document) => {
-          const normalizedPath = normalizeRelativePath(document.relativePath);
-          const content = savedContents.get(normalizedPath) ?? document.content;
-          await window.latexdo.writeFile(
-            currentProject,
-            document.relativePath,
-            content,
+          await saveOpenDocument(currentProject, document);
+          savedContents.set(
+            normalizeRelativePath(document.relativePath),
+            document.content,
           );
-          savedContents.set(normalizedPath, content);
         }),
     );
 
@@ -641,13 +646,10 @@ ${macroEnd}
       rootDocument.content !== rootDocument.savedContent
     ) {
       const normalizedPath = normalizeRelativePath(rootDocument.relativePath);
-      const content = savedContents.get(normalizedPath) ?? rootDocument.content;
-      await window.latexdo.writeFile(
-        currentProject,
-        rootDocument.relativePath,
-        content,
-      );
-      savedContents.set(normalizedPath, content);
+      if (!savedContents.has(normalizedPath)) {
+        await saveOpenDocument(currentProject, rootDocument);
+        savedContents.set(normalizedPath, rootDocument.content);
+      }
     }
 
     if (savedContents.size > 0) {
@@ -731,7 +733,7 @@ ${macroEnd}
           2,
         );
         const filePath = resolveProjectDataPath(".latexdo/review_data.json");
-        await window.latexdo.writeFile(currentProject, filePath, data);
+        await writeProjectFile(currentProject, filePath, data);
       });
       reviewSaveQueueRef.current = write.catch(() => undefined);
       try {

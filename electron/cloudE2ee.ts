@@ -1,3 +1,4 @@
+import { replaceLiveText } from "../collaborations/liveText.mjs";
 import { isReviewDataPath } from "../collaborations/reviewData.mjs";
 import { readReviewDocument, writeReviewDocument } from "./reviewDocument.js";
 /*
@@ -456,12 +457,7 @@ export class CloudE2ee {
         }
         const replace = (doc: Y.Doc) => {
           if (isReviewDataPath(filePath)) return writeReviewDocument(doc, content);
-          const text = doc.getText("content");
-          if (text.toString() === content) return;
-          doc.transact(() => {
-            text.delete(0, text.length);
-            text.insert(0, content);
-          }, "http");
+          replaceLiveText(doc.getText("content"), content, "http");
         };
         if (live) {
           live.applyLocal(replace);
@@ -795,11 +791,12 @@ export class CloudE2ee {
       }
       const update = Y.mergeUpdates(outbox);
       outbox = [];
+      const connection = server;
       const sealed = await encryptBytes(key, projectId, "text", update);
       const encoder = encoding.createEncoder();
       encoding.writeVarUint(encoder, messageUpdate);
       encoding.writeVarUint8Array(encoder, sealed);
-      server.send(encoding.toUint8Array(encoder));
+      connection.send(encoding.toUint8Array(encoder));
     };
 
     doc.on("update", (update: Uint8Array, origin: unknown) => {
@@ -1013,8 +1010,12 @@ export class CloudE2ee {
         }
       },
       close: (code, reason) => {
-        server?.close(code, reason);
+        // The last words typed may still be waiting: they go out first.
+        if (flushTimer) clearTimeout(flushTimer);
+        const sent = outbox.length ? flush().catch(() => undefined) : null;
         shutdown(code ?? 1000, reason ?? "");
+        if (sent) void sent.then(() => server?.close(code, reason));
+        else server?.close(code, reason);
       },
     };
   }

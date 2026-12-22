@@ -1,3 +1,4 @@
+import { writeProjectFile } from "../collaboration/liveDocuments";
 import { defaultReviewerName } from "../rebuttalGenerator";
 import { useCallback, useEffect } from "react";
 import {
@@ -109,7 +110,7 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
           await window.latexdo.readFile(currentProject, filePath),
         );
         if (nextContent === null) return false;
-        await window.latexdo.writeFile(currentProject, filePath, nextContent);
+        await writeProjectFile(currentProject, filePath, nextContent);
         return true;
       } catch {
         return false;
@@ -392,7 +393,7 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
           (await window.latexdo.readFile(currentProject, entry.relativePath));
         const nextContent = `${currentContent.replace(/\s*$/, "")}\n\n${bibtex}\n`;
 
-        await window.latexdo.writeFile(currentProject, entry.relativePath, nextContent);
+        await writeProjectFile(currentProject, entry.relativePath, nextContent);
 
         if (openDocumentState) {
           setDocuments((current) => {
