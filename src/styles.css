@@ -328,6 +328,7 @@ button {
 .small-icon {
   width: 24px;
   height: 24px;
+  padding: 0;
   border-radius: 4px;
 }
 
@@ -5796,8 +5797,8 @@ button {
 .sidebar[data-view="ai"] > .ai-sidebar-app-close {
   position: absolute;
   z-index: 3;
-  top: 9px;
-  right: 8px;
+  top: 6px;
+  right: 12px;
 }
 
 .settings-list {
@@ -34398,4 +34399,30 @@ body.pane-resizing-row .preview-pane > * {
 .tex-format-divider {
   height: 20px;
   background: color-mix(in srgb, var(--text-secondary) 40%, transparent);
+}
+
+/* Small alignments: what stands on one line shares one middle. */
+.settings-backdrop .settings-header {
+  align-items: center;
+}
+
+.settings-header .dialog-copy h2 {
+  margin: 0;
+}
+
+.settings-row:not(.settings-row-stack) input[type="range"] {
+  margin: 0;
+}
+
+/* Every menu draws the same arrow. The system's comes with its own padding, so
+   a menu's text would not start where the text of a field does. A menu that
+   shows no arrow sets --select-arrow to none and --select-room to what it
+   needs; both win over the backgrounds and paddings set per component. */
+select:not([multiple]) {
+  padding-right: var(--select-room) !important;
+  appearance: none;
+  background-image: var(--select-arrow) !important;
+  background-position: right 8px center !important;
+  background-repeat: no-repeat !important;
+  text-overflow: ellipsis;
 }

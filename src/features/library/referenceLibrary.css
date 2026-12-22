@@ -25,7 +25,8 @@
   align-items: center;
   gap: 8px;
   width: 100%;
-  padding: 5px 8px;
+  height: 28px;
+  padding: 0 8px;
   border: 0;
   border-radius: 7px;
   background: transparent;
@@ -41,7 +42,8 @@
 
 .reflib-nav-item.reflib-active {
   background: var(--bg-card);
-  box-shadow: 0 0 0 1px var(--border-subtle);
+  /* Inside, so the scrolling list does not cut it off. */
+  box-shadow: inset 0 0 0 1px var(--border-subtle);
   color: var(--text-primary);
   font-weight: 600;
 }
@@ -61,7 +63,7 @@
 }
 
 .reflib-nav-section {
-  margin: 14px 10px 4px;
+  margin: 4px 4px 4px 8px;
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
@@ -396,6 +398,7 @@
   grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   min-height: 0;
+  margin-top: 2px;
   overflow-y: auto;
 }
 
@@ -416,7 +419,7 @@
   display: grid;
   flex: none;
   width: 18px;
-  height: 26px;
+  height: 28px;
   padding: 0;
   place-items: center;
   border: 0;
@@ -428,7 +431,7 @@
 .reflib-collection-row .reflib-nav-item {
   min-width: 0;
   gap: 8px;
-  padding: 7px 8px 7px 4px;
+  padding: 0 8px 0 4px;
 }
 
 .reflib-folders {
@@ -436,7 +439,7 @@
   grid-template-columns: repeat(auto-fill, minmax(140px, 1fr));
   gap: 6px;
   max-height: 150px;
-  padding: 0 16px 10px;
+  padding: 0 14px 8px;
   overflow-y: auto;
 }
 
@@ -950,6 +953,14 @@
   grid-column: 2;
 }
 
+.reflib-columns > :is([data-column="read"], span) {
+  display: inline-flex;
+  height: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+}
+
 .reflib-columns > button:is(:hover, [aria-pressed="true"]) {
   color: var(--text-primary);
 }
@@ -1103,6 +1114,7 @@
 .reflib-creator-row {
   position: relative;
   display: grid;
+  min-height: 24px;
   grid-template-columns: 88px auto minmax(0, 1fr);
   align-items: center;
   column-gap: 6px;
@@ -1142,8 +1154,12 @@
   display: grid;
   min-height: 24px;
   grid-template-columns: 88px minmax(0, 1fr);
-  align-items: center;
+  align-items: start;
   column-gap: 6px;
+}
+
+.reflib-row > :is(label, span) {
+  line-height: 24px;
 }
 
 .reflib-row > :is(label, span):first-child {
@@ -1155,26 +1171,34 @@
 }
 
 .reflib-row > span:last-child {
-  padding: 0 6px;
+  padding: 3px 7px;
+  line-height: 18px;
+}
+
+.reflib-row > .reflib-link-button {
+  align-self: center;
 }
 
 .reflib-row > .reflib-link-button,
 .reflib-cite-actions {
   justify-self: start;
-  padding: 0 6px;
+  padding: 0 7px;
 }
 
 .reflib-item-detail .reflib-cite-actions {
+  min-height: 24px;
+  align-items: center;
   gap: 0 10px;
 }
 
 .reflib-item-detail :is(.reflib-rows, .reflib-text-field) :is(.reflib-input, select) {
   min-width: 0;
-  height: 23px;
-  padding: 0 6px;
+  height: 24px;
+  padding-right: 6px;
+  padding-left: 6px;
   border-color: transparent;
   border-radius: 5px;
-  background: transparent;
+  background-color: transparent;
   text-overflow: ellipsis;
   transition: background 140ms ease;
 }
@@ -1182,19 +1206,14 @@
 .reflib-item-detail
   :is(.reflib-rows, .reflib-text-field)
   :is(.reflib-input, select):hover:not(:disabled) {
-  background: var(--surface-raised-hover);
+  background-color: var(--surface-raised-hover);
 }
 
 .reflib-item-detail
   :is(.reflib-rows, .reflib-text-field)
   :is(.reflib-input, select):focus {
   border-color: var(--border-focus);
-  background: var(--bg-input);
-}
-
-/* A menu shows its arrow once it is pointed at. */
-.reflib-rows select.reflib-input:not(:hover, :focus) {
-  appearance: none;
+  background-color: var(--bg-input);
 }
 
 .reflib-creator-row > .reflib-creator-role {
@@ -1259,9 +1278,10 @@
 }
 
 .reflib-item-detail .reflib-tool {
-  min-width: 28px;
+  width: 28px;
+  min-width: 0;
   height: 28px;
-  padding: 0 6px;
+  padding: 0;
   border-radius: 6px;
 }
 
@@ -1533,7 +1553,7 @@
 
 .reflib-libraries .reflib-collection-list > .reflib-nav-item {
   gap: 8px;
-  padding: 4px 8px 4px 36px;
+  padding: 0 8px 0 36px;
 }
 
 .reflib-library > .reflib-move-library,
@@ -2029,7 +2049,7 @@
 }
 
 .reflib-list-controls .reflib-input {
-  height: 28px;
+  height: 30px;
 }
 
 .reflib-list-controls .reflib-search {
@@ -2037,11 +2057,13 @@
 }
 
 .reflib-list-controls .reflib-search svg {
-  top: 7px;
+  top: 8px;
 }
 
-.reflib-creator-row > select.reflib-creator-role {
-  padding-right: 0;
+.reflib-item-detail .reflib-creator-row > select.reflib-creator-role {
+  --select-arrow: none;
+  --select-room: 0;
+  padding: 1px 0 0;
 }
 
 .reflib-rows .reflib-link-button {
@@ -2071,4 +2093,29 @@
 
 .settings-row .reflib-settings-place code {
   color: var(--text-secondary);
+}
+
+/* A menu's text sits half a pixel higher than a field's. */
+.reflib-shell select.reflib-input {
+  padding-top: 1px;
+}
+
+/* In the details a menu shows its arrow once it is pointed at. */
+.reflib-rows .reflib-row > select.reflib-input:not(:hover, :focus) {
+  --select-arrow: none;
+}
+
+/* The title, the texts and the first icons start where the headings do. */
+.reflib-item-detail .reflib-text-field:not(.reflib-row) {
+  margin: 0 -7px;
+}
+
+.reflib-item-detail
+  :is(.reflib-detail-actions, .reflib-attach-actions)
+  > .reflib-tool:first-child:not(.reflib-tool-primary) {
+  margin-left: -6px;
+}
+
+.reflib-detail-actions > .reflib-tool:last-child {
+  margin-right: -6px;
 }

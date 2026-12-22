@@ -550,8 +550,8 @@ export function ReferenceLibrary({
                               onDoubleClick={() => setRenaming(collection.id)}
                             >
                               <span className="reflib-folder-icon">
-                                <Folder size={15} aria-hidden="true" />
-                                <FolderOpen size={15} aria-hidden="true" />
+                                <Folder size={16} aria-hidden="true" />
+                                <FolderOpen size={16} aria-hidden="true" />
                               </span>
                               <span className="reflib-collection-name">
                                 {collection.name}
@@ -732,7 +732,7 @@ function NewCollectionRow({
         onNew(JSON.parse(dragged) as string[]);
       }}
     >
-      <Plus size={15} aria-hidden="true" />
+      <Plus size={16} aria-hidden="true" />
       <span className="reflib-collection-name">
         {over ? "New collection with these" : "New collection"}
       </span>

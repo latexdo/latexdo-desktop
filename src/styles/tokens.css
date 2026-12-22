@@ -71,6 +71,8 @@
   --shadow-xl: 0 24px 64px rgb(0 0 0 / 38%);
 
   /* Motion ---------------------------------------------------------------- */
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237b8698' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --select-room: 26px;
   --motion-fast: 120ms;
   --motion-med: 200ms;
   --motion-slow: 320ms;

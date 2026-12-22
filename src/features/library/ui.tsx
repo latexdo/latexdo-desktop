@@ -43,7 +43,7 @@ export function IconButton({
           button.onClick?.(event);
         }}
       >
-        <Icon size={17} strokeWidth={1.8} aria-hidden="true" />
+        <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
         {button["aria-haspopup"] ? <ChevronDown size={12} aria-hidden="true" /> : null}
         {badge ? <span className="reflib-tool-badge">{badge}</span> : null}
       </button>
