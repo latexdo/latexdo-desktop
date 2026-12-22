@@ -64,6 +64,9 @@ import type {
   CrashReportSendResult,
   CrashReportSettings,
 } from "./crashReports.js" with { "resolution-mode": "import" };
+import type { ReproductionOutcome } from "./linkedResultsReproduce.js" with {
+  "resolution-mode": "import",
+};
 import type { PdfResultsReport } from "./linkedResultsPdf.js" with {
   "resolution-mode": "import",
 };
@@ -2297,8 +2300,20 @@ const api = {
   inspectPdfResults: (
     projectId: string,
     rootFile: string,
-  ): Promise<(PdfResultsReport & { fileName: string }) | null> =>
+  ): Promise<(PdfResultsReport & { fileName: string; inspectionId: string }) | null> =>
     ipcRenderer.invoke("results:inspect-pdf", projectId, rootFile),
+  /** Asks first, then runs the code behind an inspected PDF in Docker. */
+  reproducePdfResults: (inspectionId: string): Promise<ReproductionOutcome> =>
+    ipcRenderer.invoke("results:reproduce", inspectionId),
+  cancelReproduction: (): Promise<boolean> =>
+    ipcRenderer.invoke("results:cancel-reproduction"),
+  onReproductionProgress: (callback: (message: string) => void) => {
+    const listener = (_event: unknown, message: string) => callback(message);
+    ipcRenderer.on("results:reproduce-progress", listener);
+    return () => {
+      ipcRenderer.removeListener("results:reproduce-progress", listener);
+    };
+  },
   cancelLinkedResultsRun: (projectId: string, rootFile: string): Promise<boolean> =>
     ipcRenderer.invoke("results:cancel-run", projectId, rootFile),
   acceptLinkedResults: (

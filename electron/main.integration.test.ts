@@ -591,6 +591,11 @@ describe("compilation and settings", () => {
         await rm(file(name), { force: true });
     }
   });
+  it("reproduces only a PDF that was inspected in this window", async () => {
+    expect(await call("results:inspect-pdf", project.id, "main.tex")).toBeNull();
+    await expect(call("results:reproduce", "made-up")).rejects.toThrow("again");
+    expect(await call("results:cancel-reproduction")).toBe(false);
+  });
   it("runs a linked result's command only after confirmation", async () => {
     const file = (name: string) => path.join(project.rootPath, name);
     await writeFile(file("eval.js"), "");

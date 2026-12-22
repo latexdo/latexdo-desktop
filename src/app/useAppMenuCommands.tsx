@@ -71,7 +71,7 @@ export function useAppMenuCommands(ctx: AppCtx20) {
     results: LinkedResult[];
   } | null>(null);
   const [pdfResults, setPdfResults] = useState<
-    (PdfResultsReport & { fileName: string }) | null
+    (PdfResultsReport & { fileName: string; inspectionId: string }) | null
   >(null);
   const runMenuCommandRef = useRef<(command: string) => void>(() => undefined);
   // The listener is registered once; commands always see the latest state.

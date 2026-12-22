@@ -347,7 +347,7 @@ describe("useAppMenuCommands", () => {
       latexdo.inspectPdfResults.mockResolvedValueOnce(null);
       await send("tools.inspectPdfResults");
       expect(hook.result.current.pdfResults).toBeNull();
-      const found = { fileName: "a.pdf", results: [], problems: [] };
+      const found = { fileName: "a.pdf", inspectionId: "i", results: [], problems: [] };
       latexdo.inspectPdfResults.mockResolvedValueOnce(found);
       await send("tools.inspectPdfResults");
       await waitFor(() => expect(hook.result.current.pdfResults).toBe(found));

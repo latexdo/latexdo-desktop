@@ -138,7 +138,10 @@ export function commandForScript(
   return runner && `${runner} ${quoted}`;
 }
 
-export function parseLinkedResults(text: string): ParsedResults {
+export function parseLinkedResults(
+  text: string,
+  platform: NodeJS.Platform = process.platform,
+): ParsedResults {
   const failed = (problem: string): ParsedResults => ({
     document: {},
     results: [],
@@ -210,7 +213,7 @@ export function parseLinkedResults(text: string): ParsedResults {
     const command =
       run ??
       (scriptPath && !/[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/u.test(scriptPath)
-        ? commandForScript(scriptPath)
+        ? commandForScript(scriptPath, platform)
         : undefined);
     results.push({
       name,

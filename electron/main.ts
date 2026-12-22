@@ -70,7 +70,13 @@ import {
   recordLinkedResults,
   syncLinkedResultsTex,
 } from "./linkedResults.js";
-import { inspectPdfResults } from "./linkedResultsPdf.js";
+import { compareWithFolder, readPdfResults } from "./linkedResultsPdf.js";
+import {
+  cancelReproduction,
+  findDocker,
+  planReproduction,
+  reproduceResults,
+} from "./linkedResultsReproduce.js";
 import {
   acceptLinkedResults,
   cancelAllLinkedResultsRuns,
@@ -8565,6 +8571,10 @@ async function startApp(): Promise<void> {
     );
     return projectPath;
   };
+  const inspectedPdfResults = new WeakMap<
+    Electron.WebContents,
+    { inspectionId: string; manifest: string }
+  >();
   const parseResultNames = (channel: string, value: unknown): string[] => {
     if (!Array.isArray(value) || !value.length || value.length > 4000) {
       invalidIpcInput(channel);
@@ -8642,11 +8652,65 @@ async function startApp(): Promise<void> {
     if (!info.isFile() || info.size > maxRevisionPdfBytes) {
       throw new Error("Choose a PDF smaller than 128 MB.");
     }
-    return {
-      fileName: path.basename(filePath),
-      ...(await inspectPdfResults(new Uint8Array(await readFile(filePath)), folder)),
-    };
+    const manifest = await readPdfResults(new Uint8Array(await readFile(filePath)));
+    const report = await compareWithFolder(manifest, folder);
+    // Kept here, so what runs later is what the PDF said and nothing else.
+    const inspectionId = randomUUID();
+    inspectedPdfResults.set(event.sender, { inspectionId, manifest });
+    return { fileName: path.basename(filePath), inspectionId, ...report };
   });
+  ipcMain.handle("results:reproduce", async (event, ...rawArgs: unknown[]) => {
+    const channel = "results:reproduce";
+    const [rawId] = expectIpcArgs(channel, rawArgs, 1);
+    const inspectionId = parseString(channel, rawId, { maxLength: 100 });
+    const inspected = inspectedPdfResults.get(event.sender);
+    if (inspected?.inspectionId !== inspectionId) {
+      throw new Error("Choose the PDF again to reproduce it.");
+    }
+    const plan = planReproduction(inspected.manifest);
+    const docker = await findDocker();
+    const options = {
+      type: "warning" as const,
+      buttons: ["Reproduce", "Cancel"],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+      title: "Reproduce This Paper",
+      message: "Download and run this paper's code in Docker?",
+      detail:
+        `Code:\n${plan.repository}\n\n` +
+        `Environment:\n${plan.image ?? "The repository's Dockerfile, or a standard image"}\n\n` +
+        `Commands:\n${plan.commands.join("\n")}\n\n` +
+        "The commands run in a container without network access or your files. Building the environment can download packages. Docker lowers the risk of running unknown code but cannot remove it.",
+    } satisfies Electron.MessageBoxOptions;
+    const targetWindow = BrowserWindow.fromWebContents(event.sender);
+    const { response } = targetWindow
+      ? await dialog.showMessageBox(targetWindow, options)
+      : await dialog.showMessageBox(options);
+    if (response !== 0) return { status: "cancelled" };
+    const stop = () => cancelReproduction();
+    event.sender.once("destroyed", stop);
+    try {
+      return await reproduceResults(plan, {
+        docker,
+        workspaceRoot: userDataFilePath("reproductions"),
+        onProgress: (message) => {
+          if (!event.sender.isDestroyed()) {
+            event.sender.send("results:reproduce-progress", message);
+          }
+        },
+      });
+    } finally {
+      event.sender.removeListener("destroyed", stop);
+    }
+  });
+  ipcMain.handle(
+    "results:cancel-reproduction",
+    async (_event, ...rawArgs: unknown[]) => {
+      expectIpcArgs("results:cancel-reproduction", rawArgs, 0);
+      return cancelReproduction();
+    },
+  );
   ipcMain.handle("results:cancel-run", async (_event, ...rawArgs: unknown[]) => {
     const channel = "results:cancel-run";
     const [projectId, rootFile] = expectIpcArgs(channel, rawArgs, 2);
@@ -8975,6 +9039,7 @@ app.on("before-quit", () => {
   appIsQuitting = true;
   for (const projectId of gitWatchStates.keys()) closeGitWatchers(projectId);
   cancelAllLinkedResultsRuns();
+  cancelReproduction();
   stopBundledSpeechServer();
   disposePeerCollab();
   projectGarbageCollector.dispose();

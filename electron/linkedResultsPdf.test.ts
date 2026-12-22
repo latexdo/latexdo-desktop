@@ -4,7 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { recordLinkedResults, syncLinkedResultsTex } from "./linkedResults.js";
-import { inspectPdfResults } from "./linkedResultsPdf.js";
+import { compareWithFolder, readPdfResults } from "./linkedResultsPdf.js";
 
 let root: string;
 const at = (name: string) => path.join(root, name);
@@ -57,8 +57,9 @@ describe("linked results in a PDF", () => {
       await writeFile(at("a.csv"), "edited");
       await rm(at("b.csv"));
       await writeFile(at("latexdo-results.json"), '{"results":{"acc":"90%"}}');
-      expect(await inspectPdfResults(pdf, root)).toMatchObject({
+      expect(await compareWithFolder(await readPdfResults(pdf), root)).toMatchObject({
         repository: "https://example.org/code",
+        reproducible: true,
         problems: [],
         results: [
           {
@@ -83,7 +84,7 @@ describe("linked results in a PDF", () => {
     "explains a PDF without them",
     async () => {
       const pdf = await build("pdflatex", false);
-      await expect(inspectPdfResults(pdf, root)).rejects.toThrow("no linked results");
+      await expect(readPdfResults(pdf)).rejects.toThrow("no linked results");
     },
     60_000,
   );
@@ -92,7 +93,7 @@ describe("linked results in a PDF", () => {
     "still compiles with XeLaTeX, which cannot embed them",
     async () => {
       const pdf = await build("xelatex", true);
-      await expect(inspectPdfResults(pdf, root)).rejects.toThrow("no linked results");
+      await expect(readPdfResults(pdf)).rejects.toThrow("no linked results");
     },
     60_000,
   );

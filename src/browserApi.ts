@@ -1151,6 +1151,16 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
       throw new Error("Linked results need the desktop app.");
     },
 
+    async reproducePdfResults() {
+      throw new Error("Reproducing a paper needs the desktop app.");
+    },
+
+    async cancelReproduction() {
+      return false;
+    },
+
+    onReproductionProgress: () => () => {},
+
     async cancelLinkedResultsRun() {
       return false;
     },

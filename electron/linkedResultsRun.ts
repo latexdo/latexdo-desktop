@@ -5,7 +5,6 @@
 // author accepts. The caller must show the commands and get consent first: they
 // come from the project folder, which someone else may have written.
 
-import { spawn, type ChildProcess } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { access, stat } from "node:fs/promises";
 import path from "node:path";
@@ -24,10 +23,9 @@ import {
   type ParsedResult,
   type WriteText,
 } from "./linkedResults.js";
+import { runProcess } from "./runProcess.js";
 
 const maxCommands = 20;
-const maxOutputLength = 64 * 1024;
-const forceKillDelayMs = 3000;
 
 export interface LinkedResultProposal {
   name: string;
@@ -100,64 +98,6 @@ async function defaultShell(): Promise<ResultsShell> {
     if (usable) return { file, args: ["-l", "-i", "-c"] };
   }
   return { file: "/bin/sh", args: ["-c"] };
-}
-
-function killTree(child: ChildProcess, signal: NodeJS.Signals): void {
-  if (!child.pid) return;
-  if (process.platform === "win32") {
-    spawn("taskkill.exe", ["/PID", String(child.pid), "/T", "/F"], {
-      windowsHide: true,
-      stdio: "ignore",
-    }).on("error", () => child.kill());
-    return;
-  }
-  try {
-    process.kill(-child.pid, signal);
-  } catch {
-    // The group has already exited.
-  }
-}
-
-function runCommand(
-  command: string,
-  cwd: string,
-  shell: ResultsShell,
-  signal: AbortSignal,
-): Promise<{ code: number | null; output: string }> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(shell.file, [...shell.args, command], {
-      cwd,
-      windowsHide: true,
-      // Its own process group, so cancelling also stops what the script started.
-      detached: process.platform !== "win32",
-      stdio: ["ignore", "pipe", "pipe"],
-    });
-    let output = "";
-    let forceKill: NodeJS.Timeout | undefined;
-    const collect = (chunk: string) => {
-      output = (output + chunk).slice(-maxOutputLength);
-    };
-    child.stdout.setEncoding("utf8").on("data", collect);
-    child.stderr.setEncoding("utf8").on("data", collect);
-    const stop = () => {
-      killTree(child, "SIGTERM");
-      forceKill = setTimeout(() => killTree(child, "SIGKILL"), forceKillDelayMs);
-    };
-    const finish = () => {
-      clearTimeout(forceKill);
-      signal.removeEventListener("abort", stop);
-    };
-    child.on("error", (error) => {
-      finish();
-      reject(error);
-    });
-    child.on("close", (code) => {
-      finish();
-      resolve({ code, output });
-    });
-    if (signal.aborted) stop();
-    else signal.addEventListener("abort", stop, { once: true });
-  });
 }
 
 /** The commands for the chosen results, each with every result it produces. */
@@ -255,7 +195,10 @@ export async function runLinkedResults(
       let output: string;
       let written: boolean;
       try {
-        const run = await runCommand(command, projectPath, shell, signal);
+        const run = await runProcess(shell.file, [...shell.args, command], {
+          cwd: projectPath,
+          signal,
+        });
         output = run.output;
         if (signal.aborted) return { status: "cancelled" };
         if (run.code !== 0) {

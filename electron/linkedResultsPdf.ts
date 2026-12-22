@@ -8,6 +8,7 @@ import {
   parseLinkedResults,
   readLinkedResults,
 } from "./linkedResults.js";
+import { repositoryUrl } from "./linkedResultsReproduce.js";
 
 const maxAttachmentBytes = 5 * 1024 * 1024;
 
@@ -29,6 +30,8 @@ export interface PdfResult {
 }
 
 export interface PdfResultsReport {
+  /** The code can be fetched and run again. */
+  reproducible: boolean;
   /** Where the authors say the code is. */
   repository?: string;
   results: PdfResult[];
@@ -42,7 +45,8 @@ interface PdfDocument {
   > | null>;
 }
 
-async function readEmbeddedResults(data: Uint8Array): Promise<string | null> {
+/** The results file inside a PDF, as its authors wrote it. */
+export async function readPdfResults(data: Uint8Array): Promise<string> {
   const pdfjs = (await import("pdfjs-dist/legacy/build/pdf.mjs")) as unknown as {
     getDocument(parameters: Record<string, unknown>): {
       promise: Promise<PdfDocument>;
@@ -62,7 +66,11 @@ async function readEmbeddedResults(data: Uint8Array): Promise<string | null> {
     const content = Object.values(attachments ?? {}).find(
       (attachment) => attachment.filename === linkedResultsFile,
     )?.content;
-    if (!content) return null;
+    if (!content) {
+      throw new Error(
+        `This PDF carries no linked results. Its authors can add them with "embed": true in ${linkedResultsFile}.`,
+      );
+    }
     if (content.byteLength > maxAttachmentBytes) {
       throw new Error("The linked results in this PDF are too large to read.");
     }
@@ -72,16 +80,10 @@ async function readEmbeddedResults(data: Uint8Array): Promise<string | null> {
   }
 }
 
-export async function inspectPdfResults(
-  data: Uint8Array,
+export async function compareWithFolder(
+  text: string,
   projectPath: string,
 ): Promise<PdfResultsReport> {
-  const text = await readEmbeddedResults(data);
-  if (text === null) {
-    throw new Error(
-      `This PDF carries no linked results. Its authors can add them with "embed": true in ${linkedResultsFile}.`,
-    );
-  }
   const { document, results, problems } = parseLinkedResults(text);
   const local = new Map(
     (await readLinkedResults(projectPath)).results.map((r) => [r.name, r.value]),
@@ -89,6 +91,9 @@ export async function inspectPdfResults(
   const hashes = await hashInputs(projectPath, results);
   const { repository } = document;
   return {
+    reproducible:
+      repositoryUrl(repository) !== null &&
+      results.some((result) => result.command && result.inputs.length),
     ...(typeof repository === "string" && isRecord(document.results)
       ? { repository: repository.slice(0, 500) }
       : {}),
