@@ -22,6 +22,7 @@ const mocks = vi.hoisted(() => ({
   },
   speech: vi.fn(),
   install: vi.fn(),
+  installTex: vi.fn(),
   dialog: vi.fn(),
   window: vi.fn(),
   system: {
@@ -75,6 +76,11 @@ vi.mock("./secretStorage.js", () => ({
 }));
 vi.mock("../voiceStt.js", () => ({ ensureBundledSpeechServer: mocks.speech }));
 vi.mock("../speechRuntime.js", () => ({ installSpeechRuntime: mocks.install }));
+vi.mock("../texRuntime.js", () => ({
+  installTexRuntime: mocks.installTex,
+  findBundledTexBinDirectory: async () => null,
+  texDownloadBytes: () => 100,
+}));
 import { registerAiIpc } from "./aiIpc.js";
 import { latexDoAiTiers } from "./productTiers.js";
 const sender = { isDestroyed: vi.fn(() => false), send: vi.fn() };
@@ -272,6 +278,27 @@ describe("catalog downloads and local model management", () => {
     });
     await call("ai:cancel-download", tier.id);
     expect(await first).toEqual({ ok: false, error: "cancelled" });
+  });
+  it.each([
+    ["ai:install-speech-runtime", "ai:cancel-speech-install", "install"],
+    ["setup:install-tex", "setup:cancel-tex-install", "installTex"],
+  ] as const)("cancels %s and lets it start again", async (start, cancel, name) => {
+    const install = mocks[name];
+    await call(cancel);
+    let ready!: () => void;
+    const started = new Promise<void>((r) => (ready = r));
+    install.mockImplementationOnce(async ({ signal }: { signal: AbortSignal }) => {
+      ready();
+      await new Promise<void>((_r, reject) =>
+        signal.addEventListener("abort", () => reject(new Error("cancelled"))),
+      );
+    });
+    const first = call(start);
+    await started;
+    await call(cancel);
+    expect(await first).toEqual({ ok: false, error: "cancelled" });
+    install.mockResolvedValueOnce(undefined);
+    expect(await call(start)).toEqual({ ok: true });
   });
   it.each(["ram", "free", "storage", "runtime"])(
     "blocks unavailable tiers due to %s",

@@ -300,13 +300,7 @@ export function registerAiIpc(): void {
       if (activeDownloads.has(tierId)) {
         return { ok: false, error: "This model is already downloading." };
       }
-      if (await modelExists(fileName)) return { ok: true };
-      const blocked = tierAvailabilityMessage(
-        tier.name,
-        fastTierAvailability(tier, getAiSystemCapabilities()),
-      );
-      if (blocked) return { ok: false, error: blocked };
-
+      // Known from the start, so a cancel that comes right away is not missed.
       const controller = new AbortController();
       activeDownloads.set(tierId, controller);
       const sendProgress = (progress: {
@@ -320,6 +314,12 @@ export function registerAiIpc(): void {
         event.sender.send("ai:download-progress", { modelId, ...progress });
       };
       try {
+        if (await modelExists(fileName)) return { ok: true };
+        const blocked = tierAvailabilityMessage(
+          tier.name,
+          fastTierAvailability(tier, getAiSystemCapabilities()),
+        );
+        if (blocked) return { ok: false, error: blocked };
         await downloadModelFile(
           downloadUrl,
           fileName,
@@ -360,8 +360,8 @@ export function registerAiIpc(): void {
   );
 
   ipcMain.handle("ai:cancel-download", async (_event, modelId: string) => {
+    // The download itself lets go of its entry once it has stopped.
     activeDownloads.get(modelId)?.abort();
-    activeDownloads.delete(modelId);
   });
 
   ipcMain.handle("ai:delete-model", async (_event, fileName: string) => {
@@ -423,6 +423,8 @@ export function registerAiIpc(): void {
     }
   });
 
+  ipcMain.handle("ai:cancel-speech-install", () => activeSpeechInstall?.abort());
+
   ipcMain.handle("setup:speech-status", async () => ({
     installed: await isSpeechRuntimeInstalled(),
     downloadBytes: speechDownloadBytes(),
@@ -464,6 +466,8 @@ export function registerAiIpc(): void {
       activeTexInstall = null;
     }
   });
+
+  ipcMain.handle("setup:cancel-tex-install", () => activeTexInstall?.abort());
 
   ipcMain.handle("ai:system-capabilities", async () => {
     return getAiSystemCapabilities();

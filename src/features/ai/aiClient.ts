@@ -43,6 +43,7 @@ export interface AiBridge {
    * checks from its own catalog.
    */
   downloadModel(tierId: string): Promise<{ ok: boolean; error?: string }>;
+  cancelDownload?(tierId: string): Promise<void>;
   subscribeDownload(cb: (p: DownloadProgress) => void): () => void;
   deleteModel(fileName: string): Promise<void>;
   importModel?(): Promise<ImportedModelManifest | null>;
@@ -63,10 +64,12 @@ export interface AiBridge {
       }
   >;
   installSpeechRuntime?(): Promise<{ ok: boolean; error?: string }>;
+  cancelSpeechInstall?(): Promise<void>;
   subscribeSpeechInstall?(cb: (p: SpeechInstallProgress) => void): () => void;
   getSpeechRuntimeStatus?(): Promise<SetupRuntimeStatus>;
   getTexRuntimeStatus?(): Promise<SetupRuntimeStatus>;
   installTexRuntime?(): Promise<{ ok: boolean; error?: string }>;
+  cancelTexInstall?(): Promise<void>;
   subscribeTexInstall?(cb: (p: TexInstallProgress) => void): () => void;
   getSystemCapabilities?(): Promise<AiSystemCapabilities>;
   getTierAvailability?(tierId: LatexDoAiTier): Promise<TierAvailability>;
@@ -147,6 +150,19 @@ export async function downloadModel(
   const ai = bridge();
   if (!ai) return { ok: false, error: "Model download requires the desktop app." };
   return ai.downloadModel(tierId);
+}
+
+/** Stops a download; the pending `downloadModel` then answers with an error. */
+export async function cancelModelDownload(tierId: string): Promise<void> {
+  await bridge()?.cancelDownload?.(tierId);
+}
+
+export async function cancelSpeechInstall(): Promise<void> {
+  await bridge()?.cancelSpeechInstall?.();
+}
+
+export async function cancelTexInstall(): Promise<void> {
+  await bridge()?.cancelTexInstall?.();
 }
 
 export function subscribeDownload(cb: (p: DownloadProgress) => void): () => void {

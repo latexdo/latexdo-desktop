@@ -2713,6 +2713,9 @@ const aiApi = {
   installSpeechRuntime: (): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke("ai:install-speech-runtime"),
 
+  cancelSpeechInstall: (): Promise<void> =>
+    ipcRenderer.invoke("ai:cancel-speech-install"),
+
   subscribeSpeechInstall: (callback: (payload: unknown) => void) => {
     const listener = (_event: unknown, payload: unknown) => callback(payload);
     ipcRenderer.on("ai:speech-install-progress", listener);
@@ -2726,6 +2729,8 @@ const aiApi = {
 
   installTexRuntime: (): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke("setup:install-tex"),
+
+  cancelTexInstall: (): Promise<void> => ipcRenderer.invoke("setup:cancel-tex-install"),
 
   subscribeTexInstall: (callback: (payload: unknown) => void) => {
     const listener = (_event: unknown, payload: unknown) => callback(payload);

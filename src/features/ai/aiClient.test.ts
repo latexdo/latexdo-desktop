@@ -162,6 +162,9 @@ describe("browser fallbacks", () => {
       error: "Model download requires the desktop app.",
     });
     expect(client.subscribeDownload(vi.fn())()).toBeUndefined();
+    expect(await client.cancelModelDownload("t")).toBeUndefined();
+    expect(await client.cancelSpeechInstall()).toBeUndefined();
+    expect(await client.cancelTexInstall()).toBeUndefined();
     expect((await client.installSpeechRuntime()).ok).toBe(false);
     expect(client.subscribeSpeechInstall(vi.fn())()).toBeUndefined();
     expect(await client.getSpeechRuntimeStatus()).toBeNull();
@@ -202,6 +205,9 @@ describe("desktop bridge delegation", () => {
       listModels: vi.fn(async () => [{ fileName: "m" }] as never),
       downloadModel: vi.fn(async () => ({ ok: true })),
       subscribeDownload: vi.fn(() => unsub),
+      cancelDownload: vi.fn(async () => undefined),
+      cancelSpeechInstall: vi.fn(async () => undefined),
+      cancelTexInstall: vi.fn(async () => undefined),
       installSpeechRuntime: vi.fn(async () => ({ ok: true })),
       subscribeSpeechInstall: vi.fn(() => unsub),
       getSpeechRuntimeStatus: vi.fn(async () => status),
@@ -219,6 +225,12 @@ describe("desktop bridge delegation", () => {
     expect(await client.downloadModel("tier")).toEqual({ ok: true });
     expect(bridge.downloadModel).toHaveBeenCalledWith("tier");
     expect(client.subscribeDownload(vi.fn())).toBe(unsub);
+    await client.cancelModelDownload("tier");
+    expect(bridge.cancelDownload).toHaveBeenCalledWith("tier");
+    await client.cancelSpeechInstall();
+    expect(bridge.cancelSpeechInstall).toHaveBeenCalledOnce();
+    await client.cancelTexInstall();
+    expect(bridge.cancelTexInstall).toHaveBeenCalledOnce();
     expect(await client.installSpeechRuntime()).toEqual({ ok: true });
     expect(client.subscribeSpeechInstall(vi.fn())).toBe(unsub);
     expect(await client.getSpeechRuntimeStatus()).toBe(status);

@@ -26,6 +26,12 @@
       "description": "Import a BibTeX or CSL-JSON file, or the library of the separate LatexDo Library app. You can also add all the references of the open project at once."
     },
     {
+      "id": "setup-downloads",
+      "category": "new",
+      "title": "Choose what setup downloads",
+      "description": "The AI model, local speech and the PDF builder each have a small × during setup. Use it to skip or cancel that download, and start it again whenever you want."
+    },
+    {
       "id": "linked-results",
       "category": "new",
       "title": "Numbers that follow your results",

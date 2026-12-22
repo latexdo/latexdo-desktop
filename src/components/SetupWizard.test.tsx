@@ -27,6 +27,9 @@ const aiClientMock = vi.hoisted(() => ({
   getTexRuntimeStatus: vi.fn(),
   installTexRuntime: vi.fn(),
   subscribeTexInstall: vi.fn(),
+  cancelModelDownload: vi.fn(),
+  cancelSpeechInstall: vi.fn(),
+  cancelTexInstall: vi.fn(),
 }));
 
 vi.mock("../features/ai/aiClient", () => ({
@@ -40,6 +43,9 @@ vi.mock("../features/ai/aiClient", () => ({
   getTexRuntimeStatus: aiClientMock.getTexRuntimeStatus,
   installTexRuntime: aiClientMock.installTexRuntime,
   subscribeTexInstall: aiClientMock.subscribeTexInstall,
+  cancelModelDownload: aiClientMock.cancelModelDownload,
+  cancelSpeechInstall: aiClientMock.cancelSpeechInstall,
+  cancelTexInstall: aiClientMock.cancelTexInstall,
 }));
 
 type AiConfigOverrides = Omit<Partial<AiConfig>, "cloud" | "profile"> & {
@@ -605,6 +611,191 @@ describe("SetupWizard", () => {
     expect(await screen.findByText("Installing your selected setup")).toBeVisible();
     expect(await screen.findByText("Download failed")).toBeVisible();
     expect(screen.getByRole("button", { name: /Retry install/i })).toBeVisible();
+  });
+
+  describe("cancelling, skipping and retrying downloads", () => {
+    type Result = { ok: boolean; error?: string };
+    /** A download that runs until the test ends it, or until it is cancelled. */
+    function pendingDownload(start: ReturnType<typeof vi.fn>, cancel: typeof start) {
+      const finish: Array<(result: Result) => void> = [];
+      start.mockImplementation(
+        () => new Promise<Result>((resolve) => finish.push(resolve)),
+      );
+      cancel.mockReset();
+      cancel.mockImplementation(async () =>
+        finish.at(-1)?.({ ok: false, error: "This operation was aborted" }),
+      );
+      return finish;
+    }
+    function startSetup(overrides: AiConfigOverrides = { provider: "local" }) {
+      const onComplete = vi.fn();
+      render(
+        <SetupWizard
+          initialConfig={makeConfig({ modelDownloaded: false, ...overrides })}
+          isDesktop
+          systemCapabilities={highRamCapabilities}
+          systemCapabilitiesState="ready"
+          onApplyTheme={vi.fn()}
+          onComplete={onComplete}
+        />,
+      );
+      advanceToModelStep();
+      startSelectedInstall();
+      return onComplete;
+    }
+    const click = (name: string | RegExp) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    const row = (title: string) =>
+      within(screen.getByText(title).closest(".ai-wizard-install-row") as HTMLElement);
+
+    beforeEach(() => {
+      aiClientMock.getTexRuntimeStatus.mockResolvedValue({
+        installed: false,
+        supported: true,
+        downloadBytes: 200,
+      });
+      aiClientMock.installTexRuntime.mockResolvedValue({ ok: true });
+      aiClientMock.subscribeTexInstall.mockReturnValue(vi.fn());
+    });
+
+    it("cancels the model, carries on with the rest and leaves the assistant off", async () => {
+      pendingDownload(aiClientMock.downloadModel, aiClientMock.cancelModelDownload);
+      const onComplete = startSetup();
+      await waitFor(() => expect(aiClientMock.downloadModel).toHaveBeenCalled());
+      click("Cancel the download of LatexDo AI Plus");
+
+      expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+      expect(aiClientMock.cancelModelDownload).toHaveBeenCalledWith("latexdo-ai-plus");
+      expect(row("LatexDo AI Plus").getByText("Skipped")).toBeVisible();
+      expect(row("Local speech-to-text").getByText("Ready")).toBeVisible();
+      expect(row("PDF builder (TeX)").getByText("Ready")).toBeVisible();
+      expect(screen.queryByText(/aborted/)).toBeNull();
+      click(/Start writing/);
+      expect(onComplete).toHaveBeenCalledWith(
+        expect.objectContaining({
+          setupComplete: true,
+          provider: "off",
+          selection: { mode: "off" },
+          modelDownloaded: false,
+        }),
+      );
+    });
+
+    it("downloads a cancelled model again and turns the assistant on", async () => {
+      const finish = pendingDownload(
+        aiClientMock.downloadModel,
+        aiClientMock.cancelModelDownload,
+      );
+      const onComplete = startSetup();
+      await waitFor(() => expect(finish).toHaveLength(1));
+      click("Cancel the download of LatexDo AI Plus");
+      expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+
+      click("Download LatexDo AI Plus");
+      await waitFor(() => expect(finish).toHaveLength(2));
+      act(() => finish[1]({ ok: true }));
+      expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+      expect(aiClientMock.installSpeechRuntime).toHaveBeenCalledTimes(1);
+      click(/Start writing/);
+      expect(onComplete).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provider: "local",
+          selection: { mode: "latexdo", tier: "latexdo-ai-plus" },
+          modelDownloaded: true,
+        }),
+      );
+    });
+
+    it("starts again when asked before the cancelled download has stopped", async () => {
+      const finish = pendingDownload(
+        aiClientMock.downloadModel,
+        aiClientMock.cancelModelDownload,
+      );
+      aiClientMock.cancelModelDownload.mockResolvedValue(undefined);
+      startSetup();
+      await waitFor(() => expect(finish).toHaveLength(1));
+      click("Cancel the download of LatexDo AI Plus");
+      click("Download LatexDo AI Plus");
+      expect(finish).toHaveLength(1);
+      act(() => finish[0]({ ok: false, error: "aborted" }));
+      await waitFor(() => expect(finish).toHaveLength(2));
+      act(() => finish[1]({ ok: true }));
+      expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+      expect(row("LatexDo AI Plus").getByText("Ready")).toBeVisible();
+    });
+
+    it("skips waiting downloads without ever starting them", async () => {
+      const finish = pendingDownload(
+        aiClientMock.downloadModel,
+        aiClientMock.cancelModelDownload,
+      );
+      startSetup();
+      await waitFor(() => expect(finish).toHaveLength(1));
+      click("Skip Local speech-to-text");
+      click("Skip PDF builder (TeX)");
+      act(() => finish[0]({ ok: true }));
+      expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+      expect(aiClientMock.installSpeechRuntime).not.toHaveBeenCalled();
+      expect(aiClientMock.installTexRuntime).not.toHaveBeenCalled();
+      expect(aiClientMock.cancelSpeechInstall).not.toHaveBeenCalled();
+    });
+
+    it("cancels speech and the PDF builder while they download", async () => {
+      pendingDownload(
+        aiClientMock.installSpeechRuntime,
+        aiClientMock.cancelSpeechInstall,
+      );
+      pendingDownload(aiClientMock.installTexRuntime, aiClientMock.cancelTexInstall);
+      startSetup({ provider: "off" });
+      await waitFor(() => expect(aiClientMock.installSpeechRuntime).toHaveBeenCalled());
+      click("Cancel the download of Local speech-to-text");
+      await waitFor(() => expect(aiClientMock.installTexRuntime).toHaveBeenCalled());
+      act(() =>
+        aiClientMock.subscribeTexInstall.mock.calls[0][0]({
+          stage: "downloading",
+          receivedBytes: 50,
+          totalBytes: 200,
+          done: false,
+          message: "Downloading the PDF builder",
+        }),
+      );
+      expect(screen.getByText("50 B / 200 B")).toBeVisible();
+      click("Cancel the download of PDF builder (TeX)");
+      expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+      expect(aiClientMock.cancelSpeechInstall).toHaveBeenCalledTimes(1);
+      expect(aiClientMock.cancelTexInstall).toHaveBeenCalledTimes(1);
+      expect(row("Local speech-to-text").getByText("Skipped")).toBeVisible();
+      expect(row("PDF builder (TeX)").getByText("Skipped")).toBeVisible();
+    });
+
+    it("keeps going after a failure, then retries only what failed", async () => {
+      aiClientMock.downloadModel.mockResolvedValueOnce({
+        ok: false,
+        error: "No network",
+      });
+      startSetup();
+      expect(await screen.findByText("No network")).toBeVisible();
+      const retry = await screen.findByRole("button", { name: /Retry install/ });
+      expect(screen.getByText("Some downloads did not finish")).toBeVisible();
+      expect(row("Local speech-to-text").getByText("Ready")).toBeVisible();
+      fireEvent.click(retry);
+      expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+      expect(aiClientMock.downloadModel).toHaveBeenCalledTimes(2);
+      expect(aiClientMock.installSpeechRuntime).toHaveBeenCalledTimes(1);
+      expect(aiClientMock.installTexRuntime).toHaveBeenCalledTimes(1);
+    });
+
+    it("can finish without a download that failed", async () => {
+      aiClientMock.installTexRuntime.mockResolvedValue({
+        ok: false,
+        error: "Disk full",
+      });
+      startSetup({ provider: "off" });
+      expect(await screen.findByText("Disk full")).toBeVisible();
+      fireEvent.click(await screen.findByRole("button", { name: "Continue without" }));
+      expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+      expect(row("PDF builder (TeX)").getByText("Skipped")).toBeVisible();
+    });
   });
 
   it("shows a resource scanner while local AI capabilities are loading", () => {

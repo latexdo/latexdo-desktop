@@ -743,6 +743,8 @@ describe("terminal and AI bridges", () => {
     ["getSpeechRuntimeStatus", "setup:speech-status", []],
     ["getTexRuntimeStatus", "setup:tex-status", []],
     ["installTexRuntime", "setup:install-tex", []],
+    ["cancelSpeechInstall", "ai:cancel-speech-install", []],
+    ["cancelTexInstall", "setup:cancel-tex-install", []],
     ["getSystemCapabilities", "ai:system-capabilities", []],
     ["getTierAvailability", "ai:tier-availability", ["tier"]],
     ["credentialsSupported", "ai:credentials-supported", []],

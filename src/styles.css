@@ -24219,6 +24219,45 @@ button {
   font-weight: 750;
   text-transform: uppercase;
 }
+.ai-wizard-install-actions {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+.ai-wizard-install-again,
+.ai-wizard-install-skip {
+  display: grid;
+  height: 26px;
+  place-items: center;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 12px;
+}
+.ai-wizard-install-again {
+  padding: 0 9px;
+  border-color: var(--border-card);
+  color: var(--text-primary);
+}
+.ai-wizard-install-skip {
+  width: 26px;
+  padding: 0;
+}
+.ai-wizard-install-again:hover,
+.ai-wizard-install-skip:hover {
+  background: var(--bg-button-secondary);
+  color: var(--text-primary);
+}
+.ai-wizard-install-again:focus-visible,
+.ai-wizard-install-skip:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.ai-wizard-install-copy .ai-wizard-install-problem {
+  color: var(--error);
+}
 .ai-wizard-install-progress {
   grid-column: 2 / 4;
   display: flex;

@@ -12,6 +12,7 @@ import {
   ArrowLeft,
   Loader2,
   RefreshCw,
+  X,
   ShieldCheck,
   GitCompareArrows,
   HardDrive,
@@ -37,6 +38,9 @@ import {
   type LatexDoAiTierDefinition,
 } from "../features/ai/product/latexDoAiTiers";
 import {
+  cancelModelDownload,
+  cancelSpeechInstall,
+  cancelTexInstall,
   detectOllama,
   downloadModel,
   importModel,
@@ -113,11 +117,14 @@ interface SetupWizardProps {
 }
 
 type Step = "welcome" | "personalize" | "model" | "install" | "ready";
-type InstallStage = "idle" | "ai" | "speech" | "tex" | "ready";
 type InstallPart = "ai" | "speech" | "tex";
+/** "none": there is nothing to download for it here. */
+type PartState = "queued" | "running" | "ready" | "none" | "skipped" | "failed";
 type InstallBytes = Record<InstallPart, { received: number; total: number }>;
 /** How the PDF builder (TeX) ended up on this computer during setup. */
-type TexSetupState = "pending" | "present" | "installed" | "unsupported" | "skipped";
+type TexSetupState = "pending" | "present" | "installed" | "unsupported" | "browser";
+
+const installParts: InstallPart[] = ["ai", "speech", "tex"];
 
 const emptyInstallBytes: InstallBytes = {
   ai: { received: 0, total: 0 },
@@ -247,6 +254,104 @@ function availabilityLabel(availability: TierAvailability): string {
   return availability.reason;
 }
 
+const partStateLabels: Record<PartState, string> = {
+  queued: "Queued",
+  running: "Downloading",
+  ready: "Ready",
+  none: "Skipped",
+  skipped: "Skipped",
+  failed: "Failed",
+};
+
+/** One download of the setup, which can be skipped, cancelled or started again. */
+function InstallRow({
+  title,
+  status,
+  state,
+  noneLabel = partStateLabels.none,
+  error,
+  percent,
+  amount,
+  onSkip,
+  onDownload,
+}: {
+  title: string;
+  status: string;
+  state: PartState;
+  noneLabel?: string;
+  error?: string;
+  percent: number | null;
+  amount: string;
+  onSkip: () => void;
+  onDownload: () => void;
+}) {
+  const running = state === "running";
+  const again = state === "failed" ? "Retry" : "Download";
+  const stop = running ? `Cancel the download of ${title}` : `Skip ${title}`;
+  return (
+    <div className="ai-wizard-install-row">
+      <div className="ai-wizard-install-marker">
+        {running ? (
+          <Loader2 size={15} className="spin" />
+        ) : state === "ready" || (state === "none" && noneLabel === "Ready") ? (
+          <Check size={15} />
+        ) : state === "skipped" ? (
+          <CircleSlash size={15} />
+        ) : (
+          <Download size={15} />
+        )}
+      </div>
+      <div className="ai-wizard-install-copy">
+        <strong>{title}</strong>
+        {state === "failed" && error ? (
+          <span className="ai-wizard-install-problem" role="alert">
+            {error}
+          </span>
+        ) : (
+          <span>{status}</span>
+        )}
+      </div>
+      <div className="ai-wizard-install-actions">
+        <span className="ai-wizard-install-state">
+          {state === "none" ? noneLabel : partStateLabels[state]}
+        </span>
+        {state === "skipped" || state === "failed" ? (
+          <button
+            type="button"
+            className="ai-wizard-install-again"
+            aria-label={`${again} ${title}`}
+            onClick={onDownload}
+          >
+            {again}
+          </button>
+        ) : null}
+        {state === "queued" || running || state === "failed" ? (
+          <button
+            type="button"
+            className="ai-wizard-install-skip"
+            aria-label={stop}
+            title={running ? "Cancel this download" : "Skip this download"}
+            onClick={onSkip}
+          >
+            <X size={14} aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+      {running ? (
+        <div className="ai-wizard-install-progress">
+          <div className="ai-wizard-progress-bar">
+            <div
+              className="ai-wizard-progress-fill"
+              style={{ width: `${percent ?? 40}%` }}
+            />
+          </div>
+          <span>{amount}</span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export const SetupWizard: React.FC<SetupWizardProps> = ({
   initialConfig,
   isDesktop,
@@ -267,7 +372,6 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const [stepIndex, setStepIndex] = React.useState(0);
   const [config, setConfig] = React.useState<AiConfig>(initialConfig);
   const [legalConsent, setLegalConsent] = React.useState(legalAccepted);
-  const [downloading, setDownloading] = React.useState(false);
   const [progress, setProgress] = React.useState<{
     received: number;
     total: number | null;
@@ -278,12 +382,28 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const [downloadError, setDownloadError] = React.useState("");
   const [downloaded, setDownloaded] = React.useState(false);
   const [installing, setInstalling] = React.useState(false);
-  const [installStage, setInstallStage] = React.useState<InstallStage>("idle");
-  const [installError, setInstallError] = React.useState("");
-  const [speechInstalling, setSpeechInstalling] = React.useState(false);
+  // Each download on its own: any of them can be skipped, cancelled or retried
+  // while the others go on. The ref is what the running queue reads.
+  const partsRef = React.useRef<Record<InstallPart, PartState>>({
+    ai: "queued",
+    speech: "queued",
+    tex: "queued",
+  });
+  const [parts, setParts] = React.useState(partsRef.current);
+  const [partErrors, setPartErrors] = React.useState<
+    Partial<Record<InstallPart, string>>
+  >({});
+  const partBytesRef = React.useRef<Record<InstallPart, number>>({
+    ai: 0,
+    speech: 0,
+    tex: 0,
+  });
+  /** Running downloads the person cancelled; they may take a moment to stop. */
+  const cancelledRef = React.useRef(new Set<InstallPart>());
+  const queueRunningRef = React.useRef(false);
+  const installConfigRef = React.useRef<AiConfig | null>(null);
   const [speechInstallProgress, setSpeechInstallProgress] =
     React.useState<SpeechInstallProgress>(() => initialSpeechInstallProgress());
-  const [texInstalling, setTexInstalling] = React.useState(false);
   const [texInstallProgress, setTexInstallProgress] =
     React.useState<TexInstallProgress | null>(null);
   const [texSetupState, setTexSetupState] = React.useState<TexSetupState>("pending");
@@ -308,7 +428,13 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
 
   const step = steps[stepIndex];
   const introSlide = useSetupIntroSlide(step === "welcome");
-  const setupBusy = installing || downloading || speechInstalling || texInstalling;
+  const setupBusy = installing;
+  const installFailed = installParts.some((part) => parts[part] === "failed");
+  const setPart = (part: InstallPart, state: PartState, error = "") => {
+    partsRef.current = { ...partsRef.current, [part]: state };
+    setParts(partsRef.current);
+    setPartErrors((current) => ({ ...current, [part]: error }));
+  };
   const setInstallPart = (part: InstallPart, received: number, total: number) =>
     setInstallBytes((current) => ({
       ...current,
@@ -343,8 +469,6 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const patch = (p: Partial<AiConfig>) => {
     setPendingCompleteConfig(null);
     setReadyConfig(null);
-    setInstallError("");
-    setInstallStage("idle");
     setConfig((c) => ({ ...c, ...p }));
   };
 
@@ -588,208 +712,236 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
     );
   };
 
-  const runFinalInstall = async (nextConfig: AiConfig) => {
-    let completedConfig = nextConfig;
-    let currentStage: InstallStage = "ai";
-    setPendingCompleteConfig(nextConfig);
-    setReadyConfig(null);
-    setInstalling(true);
-    setInstallStage(currentStage);
-    setInstallError("");
-    setDownloadError("");
+  const downloadAiModel = async (tier: LatexDoAiTierDefinition) => {
     setProgress({ received: 0, total: null });
-    setSpeechInstallProgress(initialSpeechInstallProgress());
-    setTexInstallProgress(null);
-    setTexSetupState("pending");
-    setInstallBytes(emptyInstallBytes);
-
+    const capabilities =
+      systemCapabilities ?? (await onRefreshSystemCapabilities?.()) ?? null;
+    if (capabilities) {
+      const availability = fastTierAvailability(tier, capabilities);
+      if (availability.state !== "available") {
+        throw new Error(availabilityLabel(availability));
+      }
+    }
+    if (cancelledRef.current.has("ai")) throw new Error("Cancelled.");
+    const unsub = subscribeDownload((p) => {
+      if (p.modelId !== tier.runtime.modelId || cancelledRef.current.has("ai")) return;
+      // Checking the file and finishing carry no byte counts.
+      if (p.error || p.done || p.stage === "verifying") return;
+      setProgress({ received: p.receivedBytes, total: p.totalBytes });
+      setInstallPart("ai", p.receivedBytes, p.totalBytes ?? partBytesRef.current.ai);
+    });
     try {
-      const tierToDownload = tierForConfig(nextConfig);
-      const aiModelReady =
-        tierToDownload &&
-        nextConfig.modelId === tierToDownload.runtime.modelId &&
-        (downloaded || nextConfig.modelDownloaded);
+      const result = await downloadModel(tier.id);
+      if (!result.ok) throw new Error(result.error ?? "Model download failed.");
+    } finally {
+      unsub();
+    }
+    setDownloaded(true);
+  };
 
-      // Check what this computer already has, so the bar covers only what is
-      // really downloaded.
-      const [speechStatus, texStatus] = isDesktop
-        ? await Promise.all([
-            getSpeechRuntimeStatus().catch(() => null),
-            getTexRuntimeStatus().catch(() => null),
-          ])
-        : [null, null];
-      const aiBytes =
-        tierToDownload && !aiModelReady ? tierToDownload.runtime.downloadBytes : 0;
-      const speechBytes =
-        speechStatus && !speechStatus.installed ? (speechStatus.downloadBytes ?? 0) : 0;
-      const texNeeded = Boolean(
-        texStatus && !texStatus.installed && texStatus.supported !== false,
-      );
-      const texBytes = texNeeded ? (texStatus?.downloadBytes ?? 0) : 0;
-      setInstallBytes({
-        ai: { received: 0, total: aiBytes },
-        speech: { received: 0, total: speechBytes },
-        tex: { received: 0, total: texBytes },
-      });
-
-      if (tierToDownload && !aiModelReady) {
-        const capabilities =
-          systemCapabilities ?? (await onRefreshSystemCapabilities?.()) ?? null;
-        if (capabilities) {
-          const availability = fastTierAvailability(tierToDownload, capabilities);
-          if (availability.state !== "available") {
-            throw new Error(availabilityLabel(availability));
-          }
-        }
-
-        setDownloading(true);
-        const unsub = subscribeDownload((p) => {
-          if (p.modelId !== tierToDownload.runtime.modelId) return;
-          if (p.error) {
-            setInstallError(p.error);
-            setDownloadError(p.error);
-            return;
-          }
-          setProgress({ received: p.receivedBytes, total: p.totalBytes });
-          setInstallPart("ai", p.receivedBytes, p.totalBytes ?? aiBytes);
-        });
-        try {
-          const result = await downloadModel(tierToDownload.id);
-          if (!result.ok) {
-            throw new Error(result.error ?? "Model download failed.");
-          }
-        } finally {
-          unsub();
-          setDownloading(false);
-        }
-
-        setDownloaded(true);
-        setInstallBytes((current) => ({
-          ...current,
-          ai: { received: current.ai.total, total: current.ai.total },
-        }));
-        completedConfig = {
-          ...completedConfig,
-          provider: "local",
-          selection: { mode: "latexdo", tier: tierToDownload.id },
-          modelId: tierToDownload.runtime.modelId,
-          modelDownloaded: true,
-        };
-        setConfig(completedConfig);
-      } else if (completedConfig.provider !== "local") {
-        completedConfig = {
-          ...completedConfig,
-          modelDownloaded: false,
-        };
-      }
-
-      setPendingCompleteConfig(completedConfig);
-      currentStage = "speech";
-      setInstallStage(currentStage);
-
-      if (isDesktop) {
-        setSpeechInstalling(true);
-        const unsub = subscribeSpeechInstall((speechProgress) => {
-          setSpeechInstallProgress(speechProgress);
-          if (speechProgress.error) setInstallError(speechProgress.error);
-          else if (speechBytes > 0) {
-            setInstallPart("speech", speechProgress.receivedBytes, speechBytes);
-          }
-        });
-        try {
-          const result = await installSpeechRuntime();
-          if (!result.ok) {
-            throw new Error(result.error ?? "Speech support install failed.");
-          }
-        } finally {
-          unsub();
-          setSpeechInstalling(false);
-        }
-        setSpeechInstallProgress({
-          stage: "ready",
-          receivedBytes: 0,
-          totalBytes: null,
-          done: true,
-          message: "Local speech support is ready",
-        });
-      } else {
-        setSpeechInstallProgress({
-          stage: "ready",
-          receivedBytes: 0,
-          totalBytes: null,
-          done: true,
-          message: "Local speech support is only installed in the desktop app.",
-        });
-      }
-
-      setInstallBytes((current) => ({
-        ...current,
-        speech: { received: current.speech.total, total: current.speech.total },
-      }));
-      currentStage = "tex";
-      setInstallStage(currentStage);
-
-      if (texNeeded) {
-        setTexInstalling(true);
-        const unsub = subscribeTexInstall((texProgress) => {
-          setTexInstallProgress(texProgress);
-          setInstallPart("tex", texProgress.receivedBytes, texBytes);
-        });
-        try {
-          const result = await installTexRuntime();
-          if (!result.ok) {
-            throw new Error(result.error ?? "PDF builder install failed.");
-          }
-        } finally {
-          unsub();
-          setTexInstalling(false);
-        }
-        setInstallBytes((current) => ({
-          ...current,
-          tex: { received: current.tex.total, total: current.tex.total },
-        }));
-        setTexSetupState("installed");
-      } else {
-        setTexSetupState(
-          texStatus?.installed
-            ? "present"
-            : texStatus?.supported === false
-              ? "unsupported"
-              : "skipped",
+  const installSpeech = async () => {
+    setSpeechInstallProgress(initialSpeechInstallProgress());
+    const unsub = subscribeSpeechInstall((speechProgress) => {
+      if (speechProgress.error || cancelledRef.current.has("speech")) return;
+      setSpeechInstallProgress(speechProgress);
+      if (partBytesRef.current.speech > 0) {
+        setInstallPart(
+          "speech",
+          speechProgress.receivedBytes,
+          partBytesRef.current.speech,
         );
       }
-
-      setInstallStage("ready");
-      setInstalling(false);
-      setPendingCompleteConfig(completedConfig);
-      setReadyConfig(completedConfig);
-      setConfig(completedConfig);
-      setStepIndex(readyStepIndex);
-    } catch (error) {
-      const message = messageFromError(error, "Setup install failed.");
-      setInstallError(message);
-      if (currentStage === "speech") {
-        setSpeechInstallProgress((speechProgress) => ({
-          ...speechProgress,
-          done: true,
-          error: message,
-          message,
-        }));
-      } else if (currentStage === "ai") {
-        setDownloadError(message);
-      }
-      setDownloading(false);
-      setSpeechInstalling(false);
-      setTexInstalling(false);
-      setInstalling(false);
-      return;
+    });
+    try {
+      const result = await installSpeechRuntime();
+      if (!result.ok) throw new Error(result.error ?? "Speech support install failed.");
+    } finally {
+      unsub();
     }
+  };
+
+  const installTex = async () => {
+    setTexInstallProgress(null);
+    const unsub = subscribeTexInstall((texProgress) => {
+      if (cancelledRef.current.has("tex")) return;
+      setTexInstallProgress(texProgress);
+      setInstallPart("tex", texProgress.receivedBytes, partBytesRef.current.tex);
+    });
+    try {
+      const result = await installTexRuntime();
+      if (!result.ok) throw new Error(result.error ?? "PDF builder install failed.");
+    } finally {
+      unsub();
+    }
+    setTexSetupState("installed");
+  };
+
+  /** Shows the summary once nothing is left to download, retry or skip. */
+  const completeInstall = () => {
+    const source = installConfigRef.current;
+    const states = partsRef.current;
+    const settled = installParts.every((part) =>
+      ["ready", "none", "skipped"].includes(states[part]),
+    );
+    if (!source || !settled) return;
+    const tier = tierForConfig(source);
+    let completed = source;
+    if (tier && states.ai === "ready") {
+      completed = {
+        ...source,
+        provider: "local",
+        selection: { mode: "latexdo", tier: tier.id },
+        modelId: tier.runtime.modelId,
+        modelDownloaded: true,
+      };
+      setConfig(completed);
+    } else if (tier) {
+      // Without its model the assistant could not answer: it stays off until
+      // the model is downloaded.
+      completed = {
+        ...source,
+        provider: "off",
+        selection: { mode: "off" },
+        modelDownloaded: false,
+      };
+    } else if (source.provider !== "local") {
+      completed = { ...source, modelDownloaded: false };
+    }
+    setReadyConfig(completed);
+    setStepIndex(readyStepIndex);
+  };
+
+  /** Checks what this computer has, so the bar covers only real downloads. */
+  const checkInstalledParts = async () => {
+    const [speechStatus, texStatus] = isDesktop
+      ? await Promise.all([
+          getSpeechRuntimeStatus().catch(() => null),
+          getTexRuntimeStatus().catch(() => null),
+        ])
+      : [null, null];
+    if (speechStatus && !speechStatus.installed) {
+      partBytesRef.current.speech = speechStatus.downloadBytes ?? 0;
+    }
+    if (texStatus && !texStatus.installed && texStatus.supported !== false) {
+      partBytesRef.current.tex = texStatus.downloadBytes ?? 0;
+    } else if (texStatus?.installed) {
+      setTexSetupState((current) => (current === "installed" ? current : "present"));
+      setPart("tex", "ready");
+    } else {
+      setTexSetupState(texStatus ? "unsupported" : "browser");
+      setPart("tex", "none");
+    }
+    for (const part of installParts) {
+      setInstallPart(
+        part,
+        0,
+        partsRef.current[part] === "queued" ? partBytesRef.current[part] : 0,
+      );
+    }
+  };
+
+  /** Downloads whatever is queued, one after the other. */
+  const runInstallQueue = async (check = false) => {
+    if (queueRunningRef.current) return;
+    queueRunningRef.current = true;
+    setInstalling(true);
+    try {
+      if (check) await checkInstalledParts();
+      for (;;) {
+        const part = installParts.find((item) => partsRef.current[item] === "queued");
+        if (!part) break;
+        cancelledRef.current.delete(part);
+        setPart(part, "running");
+        try {
+          const tier =
+            installConfigRef.current && tierForConfig(installConfigRef.current);
+          if (part === "ai" && tier) await downloadAiModel(tier);
+          else if (part === "speech") await installSpeech();
+          else if (part === "tex") await installTex();
+          // Even when cancelled: it had already finished.
+          setPart(part, "ready");
+          setInstallPart(part, partBytesRef.current[part], partBytesRef.current[part]);
+        } catch (error) {
+          // Cancelled: it is already shown as skipped, or waiting to start again.
+          if (cancelledRef.current.has(part)) continue;
+          const message = messageFromError(error, "Setup install failed.");
+          setPart(part, "failed", message);
+          if (part === "ai") setDownloadError(message);
+        }
+      }
+    } finally {
+      queueRunningRef.current = false;
+      setInstalling(false);
+    }
+    completeInstall();
+  };
+
+  const startInstall = (nextConfig: AiConfig) => {
+    const tier = tierForConfig(nextConfig);
+    const modelReady =
+      tier &&
+      nextConfig.modelId === tier.runtime.modelId &&
+      (downloaded || nextConfig.modelDownloaded);
+    installConfigRef.current = nextConfig;
+    setPendingCompleteConfig(nextConfig);
+    setReadyConfig(null);
+    setDownloadError("");
+    setProgress({ received: 0, total: null });
+    setInstallBytes(emptyInstallBytes);
+    partBytesRef.current = {
+      ai: tier && !modelReady ? tier.runtime.downloadBytes : 0,
+      speech: 0,
+      tex: 0,
+    };
+    setPart("ai", !tier ? "none" : modelReady ? "ready" : "queued");
+    // Back and Continue again: what was skipped or installed stays that way.
+    for (const part of ["speech", "tex"] as const) {
+      if (!isDesktop) setPart(part, "none");
+      else if (partsRef.current[part] === "failed") setPart(part, "queued");
+    }
+    setStepIndex(installStepIndex);
+    void runInstallQueue(true);
+  };
+
+  const skipPart = (part: InstallPart) => {
+    const state = partsRef.current[part];
+    if (!["queued", "running", "failed"].includes(state)) return;
+    setPart(part, "skipped");
+    setInstallPart(part, 0, 0);
+    installSamplesRef.current = [];
+    if (state === "running") {
+      cancelledRef.current.add(part);
+      const cancel = {
+        ai: () => {
+          const tier =
+            installConfigRef.current && tierForConfig(installConfigRef.current);
+          return tier ? cancelModelDownload(tier.id) : Promise.resolve();
+        },
+        speech: cancelSpeechInstall,
+        tex: cancelTexInstall,
+      }[part];
+      void cancel().catch(() => undefined);
+    } else if (!queueRunningRef.current) {
+      completeInstall();
+    }
+  };
+
+  const retryParts = (wanted: InstallPart[]) => {
+    for (const part of wanted) {
+      if (!["skipped", "failed"].includes(partsRef.current[part])) continue;
+      setPart(part, "queued");
+      setInstallPart(part, 0, partBytesRef.current[part]);
+      installSamplesRef.current = [];
+    }
+    setDownloadError("");
+    setReadyConfig(null);
+    setStepIndex(installStepIndex);
+    void runInstallQueue();
   };
 
   const finish = () => {
     const nextConfig = finalConfigForInstall(config);
-    setStepIndex(installStepIndex);
-    void runFinalInstall(nextConfig);
+    startInstall(nextConfig);
   };
 
   const skipAiSetup = () => {
@@ -799,8 +951,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
       selection: { mode: "off" },
       modelDownloaded: false,
     });
-    setStepIndex(installStepIndex);
-    void runFinalInstall(nextConfig);
+    startInstall(nextConfig);
   };
 
   // "Skip setup" keeps the defaults. The default assistant is a local model,
@@ -810,11 +961,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
     else finish();
   };
 
-  const retryInstall = () => {
-    if (!pendingCompleteConfig) return;
-    setStepIndex(installStepIndex);
-    void runFinalInstall(pendingCompleteConfig);
-  };
+  const failedParts = installParts.filter((part) => parts[part] === "failed");
 
   const completeReady = () => {
     onComplete(readyConfig ?? pendingCompleteConfig ?? finalConfigForInstall(config));
@@ -927,14 +1074,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               importedCompatibility.state === "compatible" ||
               importedCompatibility.state === "unknown")
           : true;
-  const installConfig = readyConfig ?? pendingCompleteConfig;
+  const installConfig = pendingCompleteConfig ?? readyConfig;
   const installTier = installConfig ? tierForConfig(installConfig) : null;
-  const installAiReady = Boolean(
-    readyConfig ||
-    downloaded ||
-    installConfig?.modelDownloaded ||
-    (installConfig && !installTier),
-  );
   const installAiPercent = progress.total
     ? Math.min(100, Math.round((progress.received / progress.total) * 100))
     : null;
@@ -944,6 +1085,14 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
         Math.round(
           (speechInstallProgress.receivedBytes / speechInstallProgress.totalBytes) *
             100,
+        ),
+      )
+    : null;
+  const texInstallPercent = texInstallProgress?.totalBytes
+    ? Math.min(
+        100,
+        Math.round(
+          (texInstallProgress.receivedBytes / texInstallProgress.totalBytes) * 100,
         ),
       )
     : null;
@@ -957,11 +1106,13 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
           ? "Imported local model"
           : "AI assistant";
   const installAiStatus = installTier
-    ? installAiReady
+    ? parts.ai === "ready"
       ? "Local AI model is ready."
-      : downloading
+      : parts.ai === "running"
         ? "Downloading the selected local AI model."
-        : "Selected local AI model will download here."
+        : parts.ai === "skipped"
+          ? "Skipped, so the assistant is off. You can download it later in AI settings."
+          : "Selected local AI model will download here."
     : installConfig?.provider === "cloud"
       ? "No local AI download needed. Your configured provider will be used."
       : installConfig?.provider === "ollama"
@@ -969,36 +1120,43 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
         : installConfig?.provider === "local"
           ? "No LatexDo model download needed. Your imported GGUF model is selected."
           : "AI is turned off.";
-  const speechInstallStatus = isDesktop
-    ? speechInstallMessage(speechInstallProgress)
-    : "No local speech download is needed in the browser build.";
+  const speechInstallStatus = !isDesktop
+    ? "No local speech download is needed in the browser build."
+    : parts.speech === "ready"
+      ? "Local speech support is ready"
+      : parts.speech === "skipped"
+        ? "Skipped. You can install it later in Voice settings."
+        : parts.speech === "running"
+          ? speechInstallMessage(speechInstallProgress)
+          : "Turns what you say into text, on this computer.";
   const texInstallStatus =
-    texSetupState === "present"
-      ? "Already installed on this computer."
-      : texSetupState === "installed"
-        ? "PDF builder is ready."
-        : texSetupState === "unsupported"
-          ? "Automatic install is not available on this system. Install TeX Live with latexmk."
-          : texSetupState === "skipped"
-            ? "PDF building runs in the desktop app."
-            : (texInstallProgress?.message ??
-              `${productName} checks this computer and installs it if missing.`);
-  const texInstallDone = texSetupState !== "pending";
+    parts.tex === "skipped"
+      ? "Skipped. LatexDo offers it again when you build a PDF."
+      : texSetupState === "present"
+        ? "Already installed on this computer."
+        : texSetupState === "installed"
+          ? "PDF builder is ready."
+          : texSetupState === "unsupported"
+            ? "Automatic install is not available on this system. Install TeX Live with latexmk."
+            : texSetupState === "browser"
+              ? "PDF building runs in the desktop app."
+              : (texInstallProgress?.message ??
+                `${productName} checks this computer and installs it if missing.`);
   const installPercent =
     installTotalBytes > 0
       ? Math.min(100, Math.round((installReceivedBytes / installTotalBytes) * 100))
       : installing
         ? null
         : 100;
-  const installTimeLabel = installError
-    ? "Setup stopped"
-    : !installing
-      ? "Ready"
-      : installTotalBytes > 0 && installReceivedBytes < installTotalBytes
-        ? installSecondsLeft === null
-          ? "Estimating time left…"
-          : formatTimeLeft(installSecondsLeft)
-        : "Finishing installation…";
+  const installTimeLabel = !installing
+    ? installFailed
+      ? "Some downloads did not finish"
+      : "Ready"
+    : installTotalBytes > 0 && installReceivedBytes < installTotalBytes
+      ? installSecondsLeft === null
+        ? "Estimating time left…"
+        : formatTimeLeft(installSecondsLeft)
+      : "Finishing installation…";
 
   return (
     <div className="ai-wizard-overlay">
@@ -1688,154 +1846,52 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                     {installPercent !== null ? <span>{installPercent}%</span> : null}
                   </div>
                 </div>
-                {installError ? (
-                  <div className="ai-wizard-install-error" role="alert">
-                    {installError}
-                  </div>
-                ) : null}
                 <div
-                  className={`ai-wizard-install-panel ${
-                    installError ? "has-error" : ""
-                  } stage-${installStage}`}
+                  className={`ai-wizard-install-panel ${installFailed ? "has-error" : ""}`}
                 >
-                  <div className="ai-wizard-install-row">
-                    <div className="ai-wizard-install-marker">
-                      {downloading ? (
-                        <Loader2 size={15} className="spin" />
-                      ) : installAiReady ? (
-                        <Check size={15} />
-                      ) : (
-                        <Download size={15} />
-                      )}
-                    </div>
-                    <div className="ai-wizard-install-copy">
-                      <strong>{installAiTitle}</strong>
-                      <span>{installAiStatus}</span>
-                    </div>
-                    <span className="ai-wizard-install-state">
-                      {downloading
-                        ? "Downloading"
-                        : installAiReady
-                          ? "Ready"
-                          : installTier
-                            ? "Queued"
-                            : "No download"}
-                    </span>
-                    {downloading ? (
-                      <div className="ai-wizard-install-progress">
-                        <div className="ai-wizard-progress-bar">
-                          <div
-                            className="ai-wizard-progress-fill"
-                            style={{ width: `${installAiPercent ?? 40}%` }}
-                          />
-                        </div>
-                        <span>
-                          {progress.total
-                            ? `${formatBytes(progress.received)} / ${formatBytes(
-                                progress.total,
-                              )}`
-                            : `${formatBytes(progress.received)} received`}
-                        </span>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div className="ai-wizard-install-row">
-                    <div className="ai-wizard-install-marker">
-                      {speechInstalling ? (
-                        <Loader2 size={15} className="spin" />
-                      ) : speechInstallProgress.done &&
-                        !speechInstallProgress.error &&
-                        isDesktop ? (
-                        <Check size={15} />
-                      ) : (
-                        <Download size={15} />
-                      )}
-                    </div>
-                    <div className="ai-wizard-install-copy">
-                      <strong>Local speech-to-text</strong>
-                      <span>{speechInstallStatus}</span>
-                    </div>
-                    <span className="ai-wizard-install-state">
-                      {speechInstalling
-                        ? "Downloading"
-                        : speechInstallProgress.error
-                          ? "Failed"
-                          : !isDesktop
-                            ? "Skipped"
-                            : speechInstallProgress.done
-                              ? "Ready"
-                              : isDesktop
-                                ? "Queued"
-                                : "Skipped"}
-                    </span>
-                    {speechInstalling ? (
-                      <div className="ai-wizard-install-progress">
-                        <div className="ai-wizard-progress-bar">
-                          <div
-                            className="ai-wizard-progress-fill"
-                            style={{ width: `${speechInstallPercent ?? 40}%` }}
-                          />
-                        </div>
-                        <span>
-                          {speechInstallProgress.totalBytes
-                            ? `${formatBytes(
-                                speechInstallProgress.receivedBytes,
-                              )} / ${formatBytes(speechInstallProgress.totalBytes)}`
-                            : "Preparing download"}
-                        </span>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div className="ai-wizard-install-row">
-                    <div className="ai-wizard-install-marker">
-                      {texInstalling ? (
-                        <Loader2 size={15} className="spin" />
-                      ) : texSetupState === "present" ||
-                        texSetupState === "installed" ? (
-                        <Check size={15} />
-                      ) : (
-                        <Download size={15} />
-                      )}
-                    </div>
-                    <div className="ai-wizard-install-copy">
-                      <strong>PDF builder (TeX)</strong>
-                      <span>{texInstallStatus}</span>
-                    </div>
-                    <span className="ai-wizard-install-state">
-                      {texInstalling
-                        ? "Downloading"
-                        : texSetupState === "present" || texSetupState === "installed"
-                          ? "Ready"
-                          : texInstallDone
-                            ? "Skipped"
-                            : "Queued"}
-                    </span>
-                    {texInstalling && texInstallProgress?.totalBytes ? (
-                      <div className="ai-wizard-install-progress">
-                        <div className="ai-wizard-progress-bar">
-                          <div
-                            className="ai-wizard-progress-fill"
-                            style={{
-                              width: `${Math.min(
-                                100,
-                                Math.round(
-                                  (texInstallProgress.receivedBytes /
-                                    texInstallProgress.totalBytes) *
-                                    100,
-                                ),
-                              )}%`,
-                            }}
-                          />
-                        </div>
-                        <span>
-                          {formatBytes(texInstallProgress.receivedBytes)} /{" "}
-                          {formatBytes(texInstallProgress.totalBytes)}
-                        </span>
-                      </div>
-                    ) : null}
-                  </div>
+                  <InstallRow
+                    title={installAiTitle}
+                    status={installAiStatus}
+                    state={parts.ai}
+                    noneLabel="Ready"
+                    error={partErrors.ai}
+                    percent={installAiPercent}
+                    amount={
+                      progress.total
+                        ? `${formatBytes(progress.received)} / ${formatBytes(progress.total)}`
+                        : `${formatBytes(progress.received)} received`
+                    }
+                    onSkip={() => skipPart("ai")}
+                    onDownload={() => retryParts(["ai"])}
+                  />
+                  <InstallRow
+                    title="Local speech-to-text"
+                    status={speechInstallStatus}
+                    state={parts.speech}
+                    error={partErrors.speech}
+                    percent={speechInstallPercent}
+                    amount={
+                      speechInstallProgress.totalBytes
+                        ? `${formatBytes(speechInstallProgress.receivedBytes)} / ${formatBytes(speechInstallProgress.totalBytes)}`
+                        : "Preparing download"
+                    }
+                    onSkip={() => skipPart("speech")}
+                    onDownload={() => retryParts(["speech"])}
+                  />
+                  <InstallRow
+                    title="PDF builder (TeX)"
+                    status={texInstallStatus}
+                    state={parts.tex}
+                    error={partErrors.tex}
+                    percent={texInstallPercent}
+                    amount={
+                      texInstallProgress?.totalBytes
+                        ? `${formatBytes(texInstallProgress.receivedBytes)} / ${formatBytes(texInstallProgress.totalBytes)}`
+                        : "Preparing download"
+                    }
+                    onSkip={() => skipPart("tex")}
+                    onDownload={() => retryParts(["tex"])}
+                  />
                 </div>
               </div>
             )}
@@ -1843,15 +1899,16 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
 
           <div className="ai-wizard-footer">
             <div>
-              {stepIndex > 0 && (step !== "install" || installError) && (
-                <button
-                  className="ai-wizard-ghost"
-                  onClick={goBack}
-                  disabled={setupBusy}
-                >
-                  <ArrowLeft size={14} /> Back
-                </button>
-              )}
+              {stepIndex > 0 &&
+                (step !== "install" || (installFailed && !installing)) && (
+                  <button
+                    className="ai-wizard-ghost"
+                    onClick={goBack}
+                    disabled={setupBusy}
+                  >
+                    <ArrowLeft size={14} /> Back
+                  </button>
+                )}
             </div>
             <div className="ai-wizard-footer-right">
               {step === "personalize" && (
@@ -1859,7 +1916,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   className="ai-wizard-ghost"
                   onClick={skipSetup}
                   disabled={setupBusy}
-                  title="Keep the defaults and finish setup now."
+                  title="Keep the defaults. You can still cancel each download on the next screen."
                 >
                   Skip setup
                 </button>
@@ -1880,10 +1937,21 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   </button>
                 </>
               ) : step === "install" ? (
-                installError ? (
-                  <button className="ai-wizard-primary" onClick={retryInstall}>
-                    <RefreshCw size={13} /> Retry install
-                  </button>
+                installFailed && !installing ? (
+                  <>
+                    <button
+                      className="ai-wizard-ghost"
+                      onClick={() => failedParts.forEach(skipPart)}
+                    >
+                      Continue without
+                    </button>
+                    <button
+                      className="ai-wizard-primary"
+                      onClick={() => retryParts(failedParts)}
+                    >
+                      <RefreshCw size={13} /> Retry install
+                    </button>
+                  </>
                 ) : (
                   <button className="ai-wizard-primary" disabled>
                     <Loader2 size={13} className="spin" /> Installing
