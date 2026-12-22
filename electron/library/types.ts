@@ -131,6 +131,12 @@ export interface Collection {
   parentId: string | null;
 }
 
+/** Items to put in a folder, or (null) to leave outside every folder. */
+export interface ItemMove {
+  ids: string[];
+  to: string | null;
+}
+
 export interface LibrarySnapshot {
   items: Item[];
   collections: Collection[];

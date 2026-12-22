@@ -1,0 +1,313 @@
+// @vitest-environment node
+import { mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { LibraryStore } from "../../../electron/library/store";
+import type { AddOutcome } from "../../../electron/library/types";
+import { defaultAiConfig } from "../ai/aiConfig";
+import {
+  agentToolSchemas,
+  availableAgentToolSchemas,
+  executeTool,
+  isMutatingAgentTool,
+  unavailableToolMessage,
+  type AgentContext,
+  type EditProposal,
+} from "../ai/aiTools";
+import { buildSystemPrompt } from "../ai/aiSystemPrompt";
+import { libraryToolSchemas, type LibraryAccess } from "./libraryTools";
+import { folderPath } from "./view";
+
+let directory: string;
+let store: LibraryStore;
+let approvals: EditProposal[];
+let approve: boolean;
+const searchOnline = vi.fn();
+const addToPaper = vi.fn();
+
+beforeEach(async () => {
+  directory = await mkdtemp(path.join(os.tmpdir(), "library-tools-"));
+  store = new LibraryStore({ directory });
+  await store.load();
+  approvals = [];
+  approve = true;
+  vi.clearAllMocks();
+  const thesis = await store.createCollection("Thesis", null);
+  await store.createCollection("Methods", thesis.id);
+  const add = (family: string, title: string, collection: string | null, doi = "") =>
+    store.add(
+      { title, doi, date: "2020", creators: [{ role: "author", family, given: "" }] },
+      collection,
+    );
+  await add("Doe", "Graph networks", thesis.id, "10.1/graph");
+  await add("Roe", "Deep parsing", null);
+  await add("Poe", "Old survey", null);
+});
+afterEach(() => rm(directory, { recursive: true, force: true }));
+
+const api = (): LibraryAccess["api"] => ({
+  snapshot: async () => structuredClone(store.snapshot()),
+  add: async (text) =>
+    Promise.all(
+      text.split("\n").map(async (input): Promise<AddOutcome> => {
+        if (input === "bad") return { input, status: "failed", error: "Unknown DOI." };
+        const item = await store.add({ title: `Paper ${input}`, doi: input });
+        return { input, status: "added", itemId: item.id, title: item.title };
+      }),
+    ),
+  update: (id, changes) => store.update(id, changes),
+  trash: (ids, deleted = true) => store.setDeleted(ids, deleted),
+  createCollection: (name, parent) => store.createCollection(name, parent),
+  renameCollection: (id, name) => store.renameCollection(id, name),
+  moveCollection: (id, parent) => store.moveCollection(id, parent),
+  deleteCollection: (id) => store.deleteCollection(id),
+  fileItems: (moves, from) => store.fileItems(moves, from),
+});
+const callTool = (name: string, args: object = {}, paper = true) =>
+  executeTool(
+    name,
+    args as Record<string, unknown>,
+    {
+      library: { api: api(), searchOnline, addToPaper: paper ? addToPaper : null },
+      requestApproval: async (proposal: EditProposal) => {
+        approvals.push(proposal);
+        return approve;
+      },
+    } as unknown as AgentContext,
+    { autoApprove: false },
+  );
+const paths = () => {
+  const { collections } = store.snapshot();
+  return collections.map(({ id }) => folderPath(collections, id)).sort();
+};
+const item = (key: string) =>
+  store.snapshot().items.find((entry) => entry.citationKey === key)!;
+const foldersOf = (key: string) =>
+  item(key).collections.map((id) => folderPath(store.snapshot().collections, id));
+
+describe("looking around", () => {
+  it("lists folders and items, by folder and by words", async () => {
+    const all = JSON.parse((await callTool("list_library")).content);
+    expect(all.folders).toEqual([
+      { path: "Thesis", items: 1 },
+      { path: "Thesis/Methods", items: 0 },
+    ]);
+    expect(all).toMatchObject({ totalItems: 3, nextOffset: null });
+    const keys = async (args: object) =>
+      JSON.parse((await callTool("list_library", args)).content).items.map(
+        (entry: { key: string }) => entry.key,
+      );
+    expect(await keys({ folder: "thesis" })).toEqual(["doe2020"]);
+    expect(await keys({ folder: "Unfiled", query: "survey" })).toEqual(["poe2020"]);
+    expect(await keys({ offset: 60 })).toEqual([]);
+    expect(await callTool("list_library", { folder: "Nope" })).toMatchObject({
+      ok: false,
+      content: expect.stringContaining("Folders: Thesis, Thesis/Methods"),
+    });
+    expect(approvals).toEqual([]);
+  });
+
+  it("finds papers online and says which are already here", async () => {
+    searchOnline.mockResolvedValue([
+      { title: "Graph networks", authors: ["Doe"], year: 2020, doi: "10.1/GRAPH" },
+      { title: "New", authors: [], year: 2024, url: "https://example.org" },
+    ]);
+    const found = JSON.parse(
+      (await callTool("find_papers", { query: "graphs" })).content,
+    );
+    expect(found[0].inLibrary).toBe("doe2020");
+    expect(found[1]).toMatchObject({ title: "New", url: "https://example.org" });
+    expect(found[1].inLibrary).toBeUndefined();
+    searchOnline.mockResolvedValue([]);
+    expect((await callTool("find_papers", { query: "x" })).content).toContain(
+      "No paper",
+    );
+    expect((await callTool("find_papers")).ok).toBe(false);
+  });
+});
+
+describe("adding and organizing", () => {
+  it("adds papers to a folder it makes, reporting what failed", async () => {
+    const result = await callTool("add_to_library", {
+      references: "10.2/a\nbad",
+      folder: "Reading/New",
+    });
+    expect(result.ok).toBe(true);
+    expect(result.content).toMatch(/Added: .*Paper 10\.2\/a/);
+    expect(result.content).toContain("Not added: bad. Unknown DOI.");
+    expect(paths()).toContain("Reading/New");
+    const failed = await callTool("add_to_library", {
+      references: "bad",
+      folder: "Empty",
+    });
+    expect(failed.ok).toBe(false);
+    expect(paths()).not.toContain("Empty");
+    expect(approvals).toEqual([]);
+  });
+
+  it("creates nested folders once", async () => {
+    const { content } = await callTool("create_library_folders", {
+      paths: "Course/Week 1\nthesis / methods",
+    });
+    expect(content).toBe("Created: Course/Week 1\nAlready there: thesis / methods");
+    expect(paths()).toEqual(["Course", "Course/Week 1", "Thesis", "Thesis/Methods"]);
+  });
+
+  it("sorts items with one approval, and changes nothing without it", async () => {
+    const plan = "Parsing: roe2020, poe2020\nThesis/Methods: doe2020";
+    approve = false;
+    expect((await callTool("organize_library", { plan })).content).toContain(
+      "declined",
+    );
+    expect(paths()).toEqual(["Thesis", "Thesis/Methods"]);
+    approve = true;
+    await callTool("organize_library", { plan });
+    expect(approvals.at(-1)).toMatchObject({
+      kind: "library",
+      path: "Move 3 items in the library",
+      newText:
+        "Parsing (new folder)\n  Deep parsing\n  Old survey\nThesis/Methods\n  Graph networks",
+    });
+    expect(foldersOf("doe2020")).toEqual(["Thesis/Methods"]);
+    expect(foldersOf("roe2020")).toEqual(["Parsing"]);
+    await callTool("organize_library", {
+      plan: "Thesis: roe2020",
+      keep_existing: true,
+    });
+    expect(foldersOf("roe2020").sort()).toEqual(["Parsing", "Thesis"]);
+    await callTool("organize_library", { plan: "Unfiled: roe2020" });
+    expect(foldersOf("roe2020")).toEqual([]);
+  });
+
+  it("refuses made-up keys and unreadable plans before asking", async () => {
+    for (const plan of ["Thesis: fake2020", "no colon here", "", "Thesis:"])
+      expect((await callTool("organize_library", { plan })).ok).toBe(false);
+    expect(approvals).toEqual([]);
+  });
+
+  it("renames, moves and deletes folders", async () => {
+    await callTool("move_library_folder", {
+      path: "Methods",
+      new_path: "Archive/Ways",
+    });
+    expect(paths()).toEqual(["Archive", "Archive/Ways", "Thesis"]);
+    const bad = [
+      { path: "Archive", new_path: "Archive/Ways/Archive" },
+      { path: "Archive", new_path: "Thesis" },
+      { path: "Archive", new_path: " / " },
+    ];
+    for (const args of bad)
+      expect((await callTool("move_library_folder", args)).ok).toBe(false);
+    await callTool("delete_library_folder", { path: "Thesis" });
+    expect(paths()).toEqual(["Archive", "Archive/Ways"]);
+    expect(item("doe2020").deleted).toBe(false);
+    approve = false;
+    await callTool("delete_library_folder", { path: "Archive" });
+    await callTool("move_library_folder", { path: "Archive", new_path: "Old" });
+    expect(paths()).toEqual(["Archive", "Archive/Ways"]);
+  });
+});
+
+describe("items", () => {
+  it("edits tags and notes, keeping what is there", async () => {
+    await store.update(item("doe2020").id, { tags: ["Old", "keep"], note: "Mine" });
+    await callTool("edit_library_items", {
+      keys: "doe2020",
+      add_tags: "gnn",
+      remove_tags: "old",
+      note: "Key paper",
+    });
+    expect(item("doe2020")).toMatchObject({
+      tags: ["keep", "gnn"],
+      note: "Mine\nKey paper",
+    });
+    await callTool("edit_library_items", { keys: "roe2020", note: "First" });
+    expect(item("roe2020").note).toBe("First");
+    expect((await callTool("edit_library_items", { keys: "doe2020" })).ok).toBe(false);
+    approve = false;
+    await callTool("edit_library_items", { keys: "doe2020", add_tags: "no" });
+    expect(item("doe2020").tags).toEqual(["keep", "gnn"]);
+  });
+
+  it("only ever trashes, after asking", async () => {
+    approve = false;
+    await callTool("trash_library_items", { keys: "poe2020" });
+    expect(item("poe2020").deleted).toBe(false);
+    approve = true;
+    await callTool("trash_library_items", { keys: "poe2020" });
+    expect(item("poe2020").deleted).toBe(true);
+    expect((await callTool("trash_library_items", { keys: "" })).ok).toBe(false);
+  });
+
+  it("writes references to the open paper", async () => {
+    addToPaper.mockResolvedValue(["doe"]);
+    const args = { keys: "doe2020" };
+    expect((await callTool("add_library_items_to_paper", args)).content).toContain(
+      "doe",
+    );
+    addToPaper.mockResolvedValue(null);
+    expect((await callTool("add_library_items_to_paper", args)).ok).toBe(false);
+    expect((await callTool("add_library_items_to_paper", args, false)).ok).toBe(false);
+    approve = false;
+    addToPaper.mockClear();
+    await callTool("add_library_items_to_paper", args);
+    expect(addToPaper).not.toHaveBeenCalled();
+  });
+});
+
+describe("when the tools are offered", () => {
+  const access = { ...defaultAiConfig.access, bibliography: true, projectFiles: true };
+  const caps = {
+    hasLibrary: true,
+    hasProject: false,
+    hasActiveDocument: false,
+    hasSelection: false,
+    access,
+  };
+  const offered = (changes: object) =>
+    availableAgentToolSchemas({ ...caps, ...changes }).map((tool) => tool.name);
+
+  it("works without a project, but follows the access settings", () => {
+    const names = libraryToolSchemas.map((tool) => tool.name);
+    expect(offered({})).toEqual(
+      names.filter((name) => name !== "add_library_items_to_paper"),
+    );
+    expect(offered({ hasProject: true })).toEqual(expect.arrayContaining(names));
+    expect(offered({ hasLibrary: false })).toEqual([]);
+    expect(offered({ access: { ...access, bibliography: false } })).toEqual([]);
+    expect(isMutatingAgentTool("organize_library")).toBe(true);
+    expect(isMutatingAgentTool("find_papers")).toBe(false);
+  });
+
+  it("explains why one is missing", async () => {
+    const why = (changes: object) =>
+      unavailableToolMessage("add_library_items_to_paper", { ...caps, ...changes });
+    expect(why({})).toContain("No LatexDo project is open");
+    expect(why({ hasLibrary: false })).toContain("desktop app");
+    expect(why({ access: { ...access, bibliography: false } })).toContain(
+      "Bibliography and citations",
+    );
+    expect(why({ hasProject: true })).toContain("Project files");
+    const bare = {} as AgentContext;
+    expect(
+      (await executeTool("list_library", {}, bare, { autoApprove: true })).ok,
+    ).toBe(false);
+  });
+
+  it("tells the model about the library only when it has it", () => {
+    const prompt = (availableTools: typeof agentToolSchemas) =>
+      buildSystemPrompt({
+        projectName: "",
+        userName: "",
+        hasProject: false,
+        activeFilePath: null,
+        hasSelection: false,
+        providerSupportsNativeTools: true,
+        availableTools,
+      });
+    expect(prompt(agentToolSchemas)).toContain("organize_library plan");
+    expect(prompt(agentToolSchemas)).toContain("do work without a project");
+    expect(prompt([])).not.toContain("reference library");
+  });
+});

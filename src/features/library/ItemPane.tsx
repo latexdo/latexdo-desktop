@@ -26,7 +26,7 @@ import {
   type ItemChanges,
 } from "../../../electron/library/types";
 import { errorText, LoadingLine } from "./ui";
-import { bytes, dateTime, shortReference, typeLabels } from "./view";
+import { bytes, dateTime, folderPath, shortReference, typeLabels } from "./view";
 
 const sourceLabels: Record<Attachment["source"], string> = {
   doi: "publisher",
@@ -705,12 +705,12 @@ export function ItemPane({
       </section>
 
       {collections.length ? (
-        <section className="reflib-detail-section" aria-label="Collections">
-          <h3>Collections</h3>
+        <section className="reflib-detail-section" aria-label="Folders">
+          <h3>Folders</h3>
           <div className="reflib-chips">
             {memberOf.map((collection) => (
               <span className="reflib-chip" key={collection.id}>
-                {collection.name}
+                {folderPath(collections, collection.id)}
                 {!inTrash ? (
                   <button
                     type="button"
@@ -731,7 +731,7 @@ export function ItemPane({
             {!inTrash && others.length ? (
               <select
                 className="reflib-input reflib-chip-input"
-                aria-label="Add to a collection"
+                aria-label="Add to a folder"
                 value=""
                 onChange={(event) => {
                   if (event.target.value)
@@ -743,7 +743,7 @@ export function ItemPane({
                 <option value="">Add to…</option>
                 {others.map((collection) => (
                   <option key={collection.id} value={collection.id}>
-                    {collection.name}
+                    {folderPath(collections, collection.id)}
                   </option>
                 ))}
               </select>

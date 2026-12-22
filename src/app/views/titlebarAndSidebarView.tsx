@@ -493,7 +493,17 @@ export function renderSidebar(ctx: AppCtx) {
               <AiSidebar
                 storageKey={aiChatStateStorageKey(chat.id)}
                 config={aiConfig}
-                ctx={contextForWorkspaceTab(resolvedTarget)}
+                ctx={{
+                  ...contextForWorkspaceTab(resolvedTarget),
+                  library: aiIsDesktop
+                    ? {
+                        api: window.latexdo.library,
+                        searchOnline: (query) =>
+                          ctx.searchCitationsOnline(query, AbortSignal.timeout(30_000)),
+                        addToPaper: ctx.projectId ? ctx.addLibraryItemsToProject : null,
+                      }
+                    : undefined,
+                }}
                 workspaceTarget={{
                   value: targetId,
                   tabs: workspaceTabs.map((tab) => ({

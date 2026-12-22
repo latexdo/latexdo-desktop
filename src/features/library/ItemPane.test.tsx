@@ -276,7 +276,7 @@ describe("the details of a reference", () => {
     await click("Remove the tag deep");
     expect(saved()).toEqual({ tags: [] });
     await act(async () => {
-      fireEvent.change(screen.getByLabelText("Add to a collection"), {
+      fireEvent.change(screen.getByLabelText("Add to a folder"), {
         target: { value: "DDDD2222" },
       });
     });

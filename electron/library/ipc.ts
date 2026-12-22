@@ -221,6 +221,25 @@ export function registerLibraryIpc(deps: LibraryIpcDeps): void {
     ),
   );
 
+  handle("library:collection-move", (collection, parent) =>
+    store.moveCollection(
+      id("library:collection-move", collection),
+      optionalId("library:collection-move", parent),
+    ),
+  );
+  handle("library:items-file", (moves, from) => {
+    const channel = "library:items-file";
+    if (!Array.isArray(moves) || moves.length > 10_000) invalid(channel);
+    return store.fileItems(
+      moves.map((move: unknown) => {
+        if (!move || typeof move !== "object") invalid(channel);
+        const { ids: items, to } = move as Record<string, unknown>;
+        return { ids: ids(channel, items), to: optionalId(channel, to) };
+      }),
+      from === "all" ? from : optionalId(channel, from),
+    );
+  });
+
   handle("library:pdf-find", (item) => library.findPdf(id("library:pdf-find", item)));
   handle("library:pdf-keep", (item, attachment) =>
     library.keepCopy(id("library:pdf-keep", item), id("library:pdf-keep", attachment)),

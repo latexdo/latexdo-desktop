@@ -149,6 +149,7 @@ const editKindLabel: Record<string, string> = {
   "replace-selection": "Replace selection",
   "insert-at-cursor": "Insert at cursor",
   "replace-file": "Overwrite file",
+  library: "Reference library",
 };
 
 /** Empty-chat greeting, by first name when the profile has one. */
@@ -867,7 +868,10 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                 </pre>
               )}
             <pre className="ai-approval-diff new">
-              {pendingApproval.newText.slice(0, 600)}
+              {/* A library plan is approved as a whole, so all of it is shown. */}
+              {pendingApproval.kind === "library"
+                ? pendingApproval.newText
+                : pendingApproval.newText.slice(0, 600)}
             </pre>
             {pendingApproval.preambleLines?.length ? (
               <div className="ai-approval-preamble">

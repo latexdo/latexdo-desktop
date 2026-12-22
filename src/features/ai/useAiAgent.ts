@@ -360,6 +360,7 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
       const toolCapabilities = {
         hasKnowledgeGraph:
           access.currentEditor && ctx.workspaceTab?.()?.kind === "knowledge-graph",
+        hasLibrary: Boolean(ctx.library),
         hasProject,
         hasActiveDocument: Boolean(activePath),
         hasSelection: sel.hasSelection,

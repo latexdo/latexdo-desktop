@@ -43,6 +43,7 @@ import {
 } from "../../features/pdfDiff/revisionSources";
 import type { GitDiffSession } from "../../types";
 import { ReferenceLibrary } from "../../features/library/ReferenceLibrary";
+import { askAiAboutLibrary } from "../askAiAboutLibrary";
 import { CitationManager } from "../../components/CitationManager";
 import { ProjectVisualEditor } from "../../components/visualEditor/ProjectVisualEditor";
 import { ResearchPdfReader } from "../../features/pdfResearch/reader/ResearchPdfReader";
@@ -903,6 +904,9 @@ export function renderToolTabs(ctx: AppCtx) {
         "Reference library",
         <ReferenceLibrary
           active={activePath === toolTabIds.referenceLibrary}
+          onAskAi={
+            ctx.aiIsDesktop ? (request) => askAiAboutLibrary(ctx, request) : undefined
+          }
           projectBibliography={citationProjectFiles
             .filter((file) => file.path.endsWith(".bib"))
             .map((file) => file.content)

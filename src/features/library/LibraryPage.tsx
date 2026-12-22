@@ -6,12 +6,15 @@ import {
   Copy,
   FileDown,
   FilePlus2,
+  Folder,
+  FolderPlus,
   FileText,
   FolderMinus,
   Link2,
   Plus,
   Quote,
   Search,
+  Sparkles,
   Trash2,
   Upload,
 } from "lucide-react";
@@ -24,7 +27,10 @@ import type {
 } from "../../../electron/library/types";
 import { errorText, LoadingLine, Notice } from "./ui";
 import {
+  collectionTree,
   creatorSummary,
+  folderPath,
+  folderTrail,
   itemsDragType,
   tagCounts,
   typeLabels,
@@ -35,6 +41,7 @@ import {
 } from "./view";
 import { isPastedReference } from "./citeFromLibrary";
 import { ItemPane } from "./ItemPane";
+import type { LibraryDrag, Report } from "./useLibraryDrag";
 
 /** Rows drawn at once; a library can hold thousands. */
 const pageSize = 300;
@@ -50,9 +57,7 @@ function viewTitle(snapshot: LibrarySnapshot | null, view: View): string {
   if (view.kind === "all") return "My library";
   if (view.kind === "unfiled") return "Unfiled";
   if (view.kind === "trash") return "Trash";
-  return (
-    snapshot?.collections.find((entry) => entry.id === view.id)?.name ?? "Collection"
-  );
+  return snapshot?.collections.find((entry) => entry.id === view.id)?.name ?? "Folder";
 }
 
 export function LibraryPage({
@@ -62,6 +67,11 @@ export function LibraryPage({
   problem,
   onProblem,
   onCite,
+  onAskAi,
+  onOpen,
+  onNewFolder,
+  drag,
+  onToast,
   projectBibliography = "",
 }: {
   snapshot: LibrarySnapshot | null;
@@ -70,6 +80,11 @@ export function LibraryPage({
   problem: string;
   onProblem: (message: string) => void;
   onCite?: (items: Item[]) => Promise<void>;
+  onAskAi?: (request: string) => Promise<void>;
+  onOpen: (view: View) => void;
+  onNewFolder: () => void;
+  drag: LibraryDrag;
+  onToast: Report;
   projectBibliography?: string;
 }) {
   const [search, setSearch] = useState("");
@@ -83,7 +98,8 @@ export function LibraryPage({
   const [busy, setBusy] = useState("");
   const [exportOpen, setExportOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(pageSize);
-  const [toast, setToast] = useState("");
+  const [asking, setAsking] = useState(false);
+  const [askText, setAskText] = useState("");
   const addRef = useRef<HTMLTextAreaElement>(null);
 
   const items = useMemo(() => snapshot?.items ?? [], [snapshot]);
@@ -111,12 +127,6 @@ export function LibraryPage({
   }, [list]);
 
   useEffect(() => setVisibleCount(pageSize), [view, search, tag, sort]);
-
-  useEffect(() => {
-    if (!toast) return;
-    const timer = setTimeout(() => setToast(""), 3500);
-    return () => clearTimeout(timer);
-  }, [toast]);
 
   const run = async (label: string, work: () => Promise<unknown>) => {
     setBusy(label);
@@ -195,12 +205,12 @@ export function LibraryPage({
         await navigator.clipboard.writeText(
           await window.latexdo.library.exportText(ids, format),
         );
-        setToast(
+        onToast(
           `Copied ${ids.length} ${ids.length === 1 ? "reference" : "references"} as ${exportLabels[format]}.`,
         );
       } else {
         const file = await window.latexdo.library.exportFile(ids, format);
-        if (file) setToast(`Saved ${file}`);
+        if (file) onToast(`Saved ${file}`);
       }
     });
 
@@ -208,7 +218,7 @@ export function LibraryPage({
     run("Importing…", async () => {
       const result = await source();
       if (result) {
-        setToast(
+        onToast(
           `Imported ${result.added} ${result.added === 1 ? "item" : "items"}` +
             (result.duplicates ? `, ${result.duplicates} already in the library` : "") +
             (result.failed ? `, ${result.failed} unreadable` : "") +
@@ -220,11 +230,51 @@ export function LibraryPage({
   const selectedItems = list.filter((item) => selected.includes(item.id));
   const single = selectedItems.length === 1 ? selectedItems[0] : null;
   const trash = view.kind === "trash";
+  const trail = collectionId ? folderTrail(collections, collectionId) : [];
+  // Like a file manager: the folders in here come before the items.
+  const folders =
+    (view.kind === "all" || collectionId) && !search && !tag
+      ? collections
+          .filter((folder) => folder.parentId === collectionId)
+          .sort((a, b) => a.name.localeCompare(b.name))
+      : [];
+  const ask = (request: string) =>
+    run("Asking…", async () => {
+      await onAskAi!(request);
+      setAskText("");
+      setAsking(false);
+    });
 
   return (
     <div className="reflib-library">
       <header className="reflib-library-header">
         <div className="reflib-library-title">
+          {trail.length ? (
+            <nav className="reflib-trail" aria-label="Folder path">
+              <button
+                type="button"
+                className="reflib-link-button"
+                onClick={() => onOpen({ kind: "all" })}
+              >
+                Library
+              </button>
+              {trail.slice(0, -1).map((folder) => (
+                <span key={folder.id}>
+                  /{" "}
+                  <button
+                    type="button"
+                    className="reflib-link-button"
+                    aria-label={`Go to ${folder.name}`}
+                    onClick={() => onOpen({ kind: "collection", id: folder.id })}
+                    {...drag.target({ kind: "collection", id: folder.id }, "trail")}
+                  >
+                    {folder.name}
+                  </button>
+                </span>
+              ))}
+              <span>/</span>
+            </nav>
+          ) : null}
           <h1>{viewTitle(snapshot, view)}</h1>
           <span className="reflib-muted">
             {list.length} {list.length === 1 ? "item" : "items"}
@@ -244,6 +294,22 @@ export function LibraryPage({
               >
                 <Plus size={14} aria-hidden="true" />
                 Add by identifier or link
+              </button>
+              {onAskAi ? (
+                <button
+                  type="button"
+                  className="reflib-button"
+                  aria-expanded={asking}
+                  title="The assistant can search for papers, add them and sort them into folders"
+                  onClick={() => setAsking((open) => !open)}
+                >
+                  <Sparkles size={14} aria-hidden="true" />
+                  Ask AI
+                </button>
+              ) : null}
+              <button type="button" className="reflib-button" onClick={onNewFolder}>
+                <FolderPlus size={14} aria-hidden="true" />
+                New folder
               </button>
               <button
                 type="button"
@@ -354,6 +420,54 @@ export function LibraryPage({
         </div>
       </header>
 
+      {asking && onAskAi && !trash ? (
+        <form
+          className="reflib-add-panel reflib-card"
+          onSubmit={(event) => {
+            event.preventDefault();
+            if (askText.trim() && !busy) void ask(askText.trim());
+          }}
+        >
+          <label htmlFor="reflib-ask-text">
+            What should the assistant do in your library?
+          </label>
+          <input
+            id="reflib-ask-text"
+            className="reflib-input"
+            autoFocus
+            placeholder="Find 5 key papers on graph neural networks and put them in a new folder"
+            value={askText}
+            onChange={(event) => setAskText(event.target.value)}
+          />
+          <div className="reflib-add-actions">
+            <button
+              type="submit"
+              className="reflib-button reflib-primary"
+              disabled={!askText.trim() || Boolean(busy)}
+            >
+              Ask
+            </button>
+            {items.some((item) => !item.deleted) ? (
+              <button
+                type="button"
+                className="reflib-button"
+                disabled={Boolean(busy)}
+                onClick={() =>
+                  void ask(
+                    "Sort my library into folders by topic. Reuse the folders that fit and create the ones that are missing.",
+                  )
+                }
+              >
+                Sort my library into folders
+              </button>
+            ) : null}
+            <span className="reflib-muted">
+              It answers in the AI chat and asks before it changes what you have.
+            </span>
+          </div>
+        </form>
+      ) : null}
+
       {adding ? (
         <form
           className="reflib-add-panel reflib-card"
@@ -456,11 +570,6 @@ export function LibraryPage({
           {problem}
         </Notice>
       ) : null}
-      {toast ? (
-        <div className="reflib-toast" role="status">
-          {toast}
-        </div>
-      ) : null}
       <LoadingLine active={Boolean(busy)} />
 
       <div className="reflib-library-body">
@@ -507,6 +616,25 @@ export function LibraryPage({
             </div>
           ) : null}
 
+          {folders.length ? (
+            <div className="reflib-folders" role="group" aria-label="Folders">
+              {folders.map((folder) => (
+                <button
+                  key={folder.id}
+                  type="button"
+                  className="reflib-folder"
+                  aria-label={`Open the folder ${folder.name}`}
+                  onClick={() => onOpen({ kind: "collection", id: folder.id })}
+                  {...drag.folderSource(folder.id)}
+                  {...drag.target({ kind: "collection", id: folder.id }, "tile")}
+                >
+                  <Folder size={15} aria-hidden="true" />
+                  <span className="reflib-collection-name">{folder.name}</span>
+                </button>
+              ))}
+            </div>
+          ) : null}
+
           {!snapshot ? null : list.length ? (
             <ul
               className="reflib-item-list"
@@ -528,7 +656,7 @@ export function LibraryPage({
                     onDragStart={(event) => {
                       const ids = isSelected ? selected : [item.id];
                       event.dataTransfer.setData(itemsDragType, JSON.stringify(ids));
-                      event.dataTransfer.effectAllowed = "copy";
+                      event.dataTransfer.effectAllowed = "copyMove";
                     }}
                     onClick={(event) => select(item, event)}
                     onKeyDown={(event) => {
@@ -635,12 +763,12 @@ export function LibraryPage({
               inTrash={trash}
               onCite={onCite}
               onProblem={onProblem}
-              onToast={setToast}
+              onToast={onToast}
             />
           ) : selectedItems.length > 1 ? (
             <div className="reflib-multi-pane">
               <h2>{selectedItems.length} items selected</h2>
-              <p className="reflib-muted">Drag them onto a collection, or:</p>
+              <p className="reflib-muted">Drag them onto a folder, or:</p>
               <div className="reflib-stack-tight">
                 {trash ? (
                   <>
@@ -695,11 +823,32 @@ export function LibraryPage({
                           .join(",");
                         void navigator.clipboard
                           .writeText(`\\cite{${keys}}`)
-                          .then(() => setToast(`Copied \\cite{${keys}}`));
+                          .then(() => onToast(`Copied \\cite{${keys}}`));
                       }}
                     >
                       <Copy size={14} aria-hidden="true" /> Copy \cite{"{…}"}
                     </button>
+                    {collections.length ? (
+                      <select
+                        className="reflib-input"
+                        aria-label="Move to a folder"
+                        value=""
+                        onChange={(event) =>
+                          drag.moveItems(selected, event.target.value)
+                        }
+                      >
+                        <option value="">
+                          {collectionId ? "Move to folder…" : "Add to folder…"}
+                        </option>
+                        {collectionTree(collections)
+                          .filter(({ collection }) => collection.id !== collectionId)
+                          .map(({ collection }) => (
+                            <option key={collection.id} value={collection.id}>
+                              {folderPath(collections, collection.id)}
+                            </option>
+                          ))}
+                      </select>
+                    ) : null}
                     {collectionId ? (
                       <button
                         type="button"
@@ -714,7 +863,7 @@ export function LibraryPage({
                         }
                       >
                         <FolderMinus size={14} aria-hidden="true" /> Remove from this
-                        collection
+                        folder
                       </button>
                     ) : null}
                     <button
@@ -759,23 +908,21 @@ function EmptyState({
   if (view.kind === "trash")
     return <p className="reflib-empty-list reflib-muted">The trash is empty.</p>;
   if (view.kind === "unfiled")
-    return (
-      <p className="reflib-empty-list reflib-muted">Every item is in a collection.</p>
-    );
+    return <p className="reflib-empty-list reflib-muted">Every item is in a folder.</p>;
   return (
     <div className="reflib-empty-list">
       <h2>
-        {view.kind === "collection"
-          ? "This collection is empty"
-          : "Your library is empty"}
+        {view.kind === "collection" ? "This folder is empty" : "Your library is empty"}
       </h2>
       <p className="reflib-muted">
         Paste a DOI, an arXiv ID, an ISBN, a PubMed ID or a link to an article anywhere
         on this page. Its details are fetched, with a free PDF when there is one, and
         you can cite it in any project.
+        {view.kind === "collection" ? " You can also drag items onto the folder." : ""}
       </p>
       <button type="button" className="reflib-button reflib-primary" onClick={onAdd}>
-        <Plus size={14} aria-hidden="true" /> Add the first item
+        <Plus size={14} aria-hidden="true" />{" "}
+        {view.kind === "collection" ? "Add an item" : "Add the first item"}
       </button>
     </div>
   );

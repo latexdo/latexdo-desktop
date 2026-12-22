@@ -7,8 +7,9 @@ export type View =
   | { kind: "trash" }
   | { kind: "collection"; id: string };
 
-/** Drag data type for items dragged onto a collection. */
+/** Drag data types: items, or a folder, dragged onto a folder. */
 export const itemsDragType = "application/x-latexdo-library-items";
+export const folderDragType = "application/x-latexdo-library-folder";
 
 export type SortKey = "added" | "title" | "creator" | "year";
 
@@ -40,6 +41,25 @@ export function creatorSummary(item: Pick<Item, "creators">): string {
 
 export function year(item: Pick<Item, "date">): string {
   return /^\d{4}/.exec(item.date)?.[0] ?? "";
+}
+
+/** A folder and the ones it is in, outermost first. */
+export function folderTrail(collections: Collection[], id: string): Collection[] {
+  const trail: Collection[] = [];
+  for (let next: string | null = id; next; ) {
+    const folder = collections.find((entry) => entry.id === next);
+    if (!folder || trail.includes(folder)) break;
+    trail.unshift(folder);
+    next = folder.parentId;
+  }
+  return trail;
+}
+
+/** "Thesis/Methods" */
+export function folderPath(collections: Collection[], id: string): string {
+  return folderTrail(collections, id)
+    .map((folder) => folder.name)
+    .join("/");
 }
 
 /** Collections inside a collection, all the way down. */
@@ -148,7 +168,7 @@ export function collectionTree(
       .sort((a, b) => a.name.localeCompare(b.name))
       .forEach((collection) => {
         rows.push({ collection, depth });
-        if (depth < 12) visit(collection.id, depth + 1);
+        if (depth < 100) visit(collection.id, depth + 1);
       });
   };
   visit(null, 0);

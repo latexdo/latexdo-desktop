@@ -1,0 +1,547 @@
+/*
+ * What the AI assistant can do in the person's reference library: look around,
+ * search for papers online, add them, and keep everything in folders. Folders
+ * are named by path ("Thesis/Methods"), items by citation key.
+ *
+ * Adding never touches what is there, so it does not ask first. Everything that
+ * changes existing items or folders shows its plan for approval, and nothing
+ * here deletes for good: items only ever go to the library's trash.
+ */
+import type {
+  AddOutcome,
+  Collection,
+  Item,
+  ItemMove,
+} from "../../../electron/library/types";
+import type { LatexDoApi } from "../../../electron/preload.cjs";
+import type { ToolResult, ToolSchema } from "../ai/aiTypes";
+import type { ScholarlyPaper } from "../scholarly/scholarlyTypes";
+import { cleanDoi } from "../../../electron/library/identifiers";
+import { normalizedTitle } from "../../../electron/library/text";
+import { creatorSummary, folderPath, visibleItems, year } from "./view";
+
+export interface LibraryAccess {
+  api: Pick<
+    LatexDoApi["library"],
+    | "snapshot"
+    | "add"
+    | "update"
+    | "trash"
+    | "createCollection"
+    | "renameCollection"
+    | "moveCollection"
+    | "deleteCollection"
+    | "fileItems"
+  >;
+  searchOnline: (query: string) => Promise<ScholarlyPaper[]>;
+  /** Writes items to the open paper's .bib; null when no paper is open. */
+  addToPaper: ((items: Item[]) => Promise<string[] | null>) | null;
+}
+
+const pageSize = 60;
+const keysParam = {
+  type: "string",
+  description: "Citation keys from list_library, separated by commas.",
+} as const;
+
+export const libraryToolSchemas: ToolSchema[] = [
+  {
+    name: "list_library",
+    description:
+      "Look into the user's personal reference library (shared by all their projects, separate from the paper's .bib): its folders and its items with their citation keys. Filter with query and folder. Shows 60 items at a time; use offset for more.",
+    params: {
+      query: {
+        type: "string",
+        description:
+          "Words that must appear in the title, authors, tags, year or note.",
+      },
+      folder: {
+        type: "string",
+        description: 'Folder path such as "Thesis/Methods", or "Unfiled".',
+      },
+      offset: { type: "integer", description: "Item offset, starting at 0." },
+    },
+    required: [],
+  },
+  {
+    name: "find_papers",
+    description:
+      "Search Crossref and OpenAlex online for published papers on a topic, title or author. Returns real papers with their DOI and whether the library already has them. Use this to find papers; never invent a DOI.",
+    params: {
+      query: { type: "string", description: "Topic, title words or author." },
+    },
+    required: ["query"],
+  },
+  {
+    name: "add_to_library",
+    description:
+      "Save papers in the user's library by DOI, arXiv ID, ISBN, PubMed ID or link; the details are looked up. Use only identifiers from find_papers or from the user. At most 50 at once.",
+    params: {
+      references: {
+        type: "string",
+        description: "Identifiers or links, one per line.",
+      },
+      folder: {
+        type: "string",
+        description: "Folder path to put them in; it is created when missing.",
+      },
+    },
+    required: ["references"],
+  },
+  {
+    name: "create_library_folders",
+    description: "Create folders in the library. Existing ones are left as they are.",
+    params: {
+      paths: {
+        type: "string",
+        description:
+          'Folder paths, one per line. "Thesis/Methods" makes Methods inside Thesis.',
+      },
+    },
+    required: ["paths"],
+  },
+  {
+    name: "organize_library",
+    description:
+      "Sort library items into folders, many at once. Read the items with list_library first. Missing folders are created. Items leave the folders they were in unless keep_existing is true.",
+    params: {
+      plan: {
+        type: "string",
+        description:
+          'One line per folder: "Folder/Subfolder: key1, key2". Use "Unfiled: key" to take items out of all folders.',
+      },
+      keep_existing: {
+        type: "boolean",
+        description: "Keep the items in their present folders as well.",
+      },
+    },
+    required: ["plan"],
+  },
+  {
+    name: "move_library_folder",
+    description:
+      "Rename a library folder or move it, with everything inside, to a new path.",
+    params: {
+      path: { type: "string", description: "The folder's present path." },
+      new_path: {
+        type: "string",
+        description: 'Its new full path, for example "Archive/Old thesis".',
+      },
+    },
+    required: ["path", "new_path"],
+  },
+  {
+    name: "delete_library_folder",
+    description:
+      "Delete a library folder. Its items stay in the library and its subfolders move up a level.",
+    params: { path: { type: "string", description: "The folder's path." } },
+    required: ["path"],
+  },
+  {
+    name: "edit_library_items",
+    description: "Add or remove tags on library items, or add a line to their notes.",
+    params: {
+      keys: keysParam,
+      add_tags: { type: "string", description: "Tags to add, separated by commas." },
+      remove_tags: {
+        type: "string",
+        description: "Tags to remove, separated by commas.",
+      },
+      note: { type: "string", description: "Text added at the end of the note." },
+    },
+    required: ["keys"],
+  },
+  {
+    name: "trash_library_items",
+    description:
+      "Move library items to the library's trash, where they can be restored.",
+    params: { keys: keysParam },
+    required: ["keys"],
+  },
+  {
+    name: "add_library_items_to_paper",
+    description:
+      "Write library items to the open paper's .bib file and return the keys to cite them with. Then insert the citation with the paper's own citation command.",
+    params: { keys: keysParam },
+    required: ["keys"],
+  },
+];
+
+const names = new Set(libraryToolSchemas.map((tool) => tool.name));
+export const isLibraryTool = (name: string) => names.has(name);
+/** Library tools that only read. */
+export const isReadingLibraryTool = (name: string) =>
+  name === "list_library" || name === "find_papers";
+
+const normal = (path: string) =>
+  path
+    .split("/")
+    .map((part) => part.trim())
+    .filter(Boolean)
+    .join("/")
+    .toLowerCase();
+
+const list = (value: unknown, separator: RegExp) =>
+  typeof value === "string"
+    ? [
+        ...new Set(
+          value
+            .split(separator)
+            .map((entry) => entry.trim())
+            .filter(Boolean),
+        ),
+      ]
+    : [];
+
+const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
+
+function exactFolder(folders: Collection[], path: string): Collection | undefined {
+  const wanted = normal(path);
+  return folders.find((folder) => normal(folderPath(folders, folder.id)) === wanted);
+}
+
+/** By full path, or by its own name when only one folder has it. */
+function requireFolder(folders: Collection[], path: string): Collection {
+  const exact = exactFolder(folders, path);
+  if (exact) return exact;
+  const named = folders.filter((folder) => normal(folder.name) === normal(path));
+  if (named.length === 1) return named[0];
+  const known = folders.map((folder) => folderPath(folders, folder.id)).sort();
+  throw new Error(
+    `There is no folder "${path}". Folders: ${known.join(", ") || "none yet"}.`,
+  );
+}
+
+function requireItems(items: Item[], keys: string[]): Item[] {
+  if (!keys.length) throw new Error("Give at least one citation key.");
+  const byKey = new Map(
+    items.filter((item) => !item.deleted).map((item) => [item.citationKey, item]),
+  );
+  const unknown = keys.filter((key) => !byKey.has(key));
+  if (unknown.length)
+    throw new Error(
+      `Not in the library: ${unknown.join(", ")}. Nothing was changed. Use the keys list_library returns.`,
+    );
+  return keys.map((key) => byKey.get(key)!);
+}
+
+/** The folder at a path, made with its parents when missing. */
+async function ensureFolder(library: LibraryAccess, path: string) {
+  const { collections } = await library.api.snapshot();
+  const existing = exactFolder(collections, path);
+  if (existing) return { id: existing.id, created: false };
+  let parentId: string | null = null;
+  const parts = path
+    .split("/")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (!parts.length) throw new Error("A folder needs a name.");
+  for (const [index, name] of parts.entries()) {
+    const found = exactFolder(collections, parts.slice(0, index + 1).join("/"));
+    parentId = found
+      ? found.id
+      : (await library.api.createCollection(name, parentId)).id;
+  }
+  return { id: parentId!, created: true };
+}
+
+const count = (value: number, noun: string) =>
+  `${value} ${noun}${value === 1 ? "" : "s"}`;
+const titles = (items: Item[]) =>
+  items.map((item) => `${item.citationKey}: ${item.title}`).join("\n");
+
+/**
+ * Runs one library tool. `approve` shows what will change and resolves to
+ * false when the person says no.
+ */
+export async function executeLibraryTool(
+  name: string,
+  args: Record<string, unknown>,
+  library: LibraryAccess,
+  approve: (title: string, plan: string) => Promise<boolean>,
+): Promise<ToolResult> {
+  const ok = (content: string): ToolResult => ({ ok: true, content });
+  const declined = ok("The user declined this change. Nothing was changed.");
+  const { items, collections } = await library.api.snapshot();
+
+  switch (name) {
+    case "list_library": {
+      const folder = text(args.folder);
+      const view =
+        !folder || /^my library$/i.test(folder)
+          ? ({ kind: "all" } as const)
+          : /^unfiled$/i.test(folder) && !exactFolder(collections, folder)
+            ? ({ kind: "unfiled" } as const)
+            : ({
+                kind: "collection",
+                id: requireFolder(collections, folder).id,
+              } as const);
+      const found = visibleItems(
+        items,
+        collections,
+        view,
+        text(args.query),
+        null,
+        "added",
+      );
+      const offset =
+        typeof args.offset === "number" && args.offset > 0
+          ? Math.floor(args.offset)
+          : 0;
+      return ok(
+        JSON.stringify({
+          folders: collections
+            .map(({ id }) => ({
+              path: folderPath(collections, id),
+              items: visibleItems(
+                items,
+                collections,
+                { kind: "collection", id },
+                "",
+                null,
+                "added",
+              ).length,
+            }))
+            .sort((a, b) => a.path.localeCompare(b.path)),
+          totalItems: found.length,
+          items: found.slice(offset, offset + pageSize).map((item) => ({
+            key: item.citationKey,
+            title: item.title,
+            authors: creatorSummary(item),
+            year: year(item),
+            venue: item.containerTitle || undefined,
+            doi: item.doi || undefined,
+            folders: item.collections.map((id) => folderPath(collections, id)),
+            tags: item.tags.length ? item.tags : undefined,
+            note: item.note.slice(0, 200) || undefined,
+          })),
+          nextOffset: offset + pageSize < found.length ? offset + pageSize : null,
+        }),
+      );
+    }
+
+    case "find_papers": {
+      const query = text(args.query).slice(0, 300);
+      if (!query) throw new Error("Missing 'query'.");
+      const papers = await library.searchOnline(query);
+      if (!papers.length) return ok(`No paper was found for "${query}".`);
+      const kept = items.filter((item) => !item.deleted);
+      const byDoi = new Map(
+        kept.filter((item) => item.doi).map((item) => [item.doi.toLowerCase(), item]),
+      );
+      const byTitle = new Map(kept.map((item) => [normalizedTitle(item.title), item]));
+      return ok(
+        JSON.stringify(
+          papers.map((paper) => ({
+            title: paper.title,
+            authors: paper.authors.slice(0, 4),
+            year: paper.year,
+            venue: paper.venue,
+            doi: paper.doi,
+            url: paper.doi ? undefined : paper.url,
+            citations: paper.citationCount,
+            inLibrary: (
+              byDoi.get(cleanDoi(paper.doi ?? "").toLowerCase()) ??
+              byTitle.get(normalizedTitle(paper.title))
+            )?.citationKey,
+          })),
+        ),
+      );
+    }
+
+    case "add_to_library": {
+      const references = text(args.references);
+      if (!references) throw new Error("Missing 'references'.");
+      const folder = text(args.folder);
+      const outcomes = await library.api.add(references, null);
+      const ids = outcomes.flatMap(({ itemId }) => (itemId ? [itemId] : []));
+      if (folder && ids.length) {
+        const { id } = await ensureFolder(library, folder);
+        await library.api.fileItems([{ ids, to: id }], null);
+      }
+      const now = await library.api.snapshot();
+      const line = (outcome: AddOutcome) => {
+        const key = now.items.find((item) => item.id === outcome.itemId)?.citationKey;
+        return outcome.status === "failed"
+          ? `Not added: ${outcome.input}. ${outcome.error ?? ""}`.trim()
+          : `${outcome.status === "added" ? "Added" : "Already in the library"}: ${key} (${outcome.title})`;
+      };
+      return {
+        ok: ids.length > 0,
+        content: [
+          ...outcomes.map(line),
+          ...(folder && ids.length ? [`In the folder ${folder}.`] : []),
+        ].join("\n"),
+      };
+    }
+
+    case "create_library_folders": {
+      const paths = list(args.paths, /\r?\n/);
+      if (!paths.length) throw new Error("Missing 'paths'.");
+      const lines: string[] = [];
+      for (const path of paths) {
+        const { created } = await ensureFolder(library, path);
+        lines.push(`${created ? "Created" : "Already there"}: ${path}`);
+      }
+      return ok(lines.join("\n"));
+    }
+
+    case "organize_library": {
+      const steps = list(args.plan, /\r?\n/).map((line) => {
+        const colon = line.indexOf(":");
+        if (colon < 1)
+          throw new Error(`Write each line as "Folder: key1, key2". Got: ${line}`);
+        const path = line.slice(0, colon).trim();
+        return {
+          path:
+            /^unfiled$/i.test(path) && !exactFolder(collections, path) ? null : path,
+          items: requireItems(items, list(line.slice(colon + 1), /,/)),
+        };
+      });
+      if (!steps.length) throw new Error("Missing 'plan'.");
+      const keep = args.keep_existing === true;
+      const plan = steps
+        .map(({ path, items: own }) => {
+          const heading =
+            path === null
+              ? "Out of all folders"
+              : `${path}${exactFolder(collections, path) ? "" : " (new folder)"}`;
+          return `${heading}\n${own.map((item) => `  ${item.title}`).join("\n")}`;
+        })
+        .join("\n");
+      const total = new Set(steps.flatMap((step) => step.items)).size;
+      if (
+        !(await approve(
+          `${keep ? "Also file" : "Move"} ${count(total, "item")} in the library`,
+          plan,
+        ))
+      )
+        return declined;
+      const moves: ItemMove[] = [];
+      for (const { path, items: own } of steps)
+        moves.push({
+          ids: own.map((item) => item.id),
+          to: path === null ? null : (await ensureFolder(library, path)).id,
+        });
+      await library.api.fileItems(moves, keep ? null : "all");
+      return ok(
+        `Done: ${count(total, "item")} filed. ${steps
+          .map(({ path, items: own }) => `${path ?? "Unfiled"}: ${own.length}`)
+          .join(", ")}.`,
+      );
+    }
+
+    case "move_library_folder": {
+      const folder = requireFolder(collections, text(args.path));
+      const from = folderPath(collections, folder.id);
+      const parts = text(args.new_path)
+        .split("/")
+        .map((part) => part.trim())
+        .filter(Boolean);
+      const newName = parts.at(-1);
+      if (!newName) throw new Error("Missing 'new_path'.");
+      const to = parts.join("/");
+      const taken = exactFolder(collections, to);
+      if (taken && taken.id !== folder.id)
+        throw new Error(`There is already a folder ${to}.`);
+      const parentPath = parts.slice(0, -1).join("/");
+      if (`${normal(parentPath)}/`.startsWith(`${normal(from)}/`))
+        throw new Error("A folder cannot be moved inside itself.");
+      if (!(await approve("Move a library folder", `${from}\n→ ${to}`)))
+        return declined;
+      const parentId = parentPath ? (await ensureFolder(library, parentPath)).id : null;
+      if (parentId !== folder.parentId)
+        await library.api.moveCollection(folder.id, parentId);
+      if (newName !== folder.name)
+        await library.api.renameCollection(folder.id, newName);
+      return ok(`${from} is now ${to}.`);
+    }
+
+    case "delete_library_folder": {
+      const folder = requireFolder(collections, text(args.path));
+      const path = folderPath(collections, folder.id);
+      if (
+        !(await approve(
+          "Delete a library folder",
+          `${path}\nIts items stay in the library.`,
+        ))
+      )
+        return declined;
+      await library.api.deleteCollection(folder.id);
+      return ok(`Deleted the folder ${path}. Its items are still in the library.`);
+    }
+
+    case "edit_library_items": {
+      const chosen = requireItems(items, list(args.keys, /,/));
+      const add = list(args.add_tags, /,/);
+      const remove = new Set(
+        list(args.remove_tags, /,/).map((tag) => tag.toLowerCase()),
+      );
+      const note = text(args.note);
+      if (!add.length && !remove.size && !note)
+        throw new Error("Give add_tags, remove_tags or note.");
+      const plan = [
+        add.length ? `Add tags: ${add.join(", ")}` : "",
+        remove.size ? `Remove tags: ${[...remove].join(", ")}` : "",
+        note ? `Add to the note: ${note}` : "",
+        titles(chosen),
+      ];
+      if (
+        !(await approve(
+          `Edit ${count(chosen.length, "library item")}`,
+          plan.filter(Boolean).join("\n"),
+        ))
+      )
+        return declined;
+      // As they are now: they may have been edited while this waited.
+      const now = new Map(
+        (await library.api.snapshot()).items.map((item) => [item.id, item]),
+      );
+      for (const { id } of chosen) {
+        const item = now.get(id);
+        if (!item) continue;
+        await library.api.update(id, {
+          tags: [
+            ...new Set([
+              ...item.tags.filter((tag) => !remove.has(tag.toLowerCase())),
+              ...add,
+            ]),
+          ],
+          ...(note ? { note: item.note ? `${item.note}\n${note}` : note } : {}),
+        });
+      }
+      return ok(`Edited ${count(chosen.length, "item")}.`);
+    }
+
+    case "trash_library_items": {
+      const chosen = requireItems(items, list(args.keys, /,/));
+      if (
+        !(await approve(
+          `Move ${count(chosen.length, "library item")} to the trash`,
+          titles(chosen),
+        ))
+      )
+        return declined;
+      await library.api.trash(chosen.map((item) => item.id));
+      return ok(
+        `Moved ${count(chosen.length, "item")} to the library's trash. They can be restored from there.`,
+      );
+    }
+
+    case "add_library_items_to_paper": {
+      const chosen = requireItems(items, list(args.keys, /,/));
+      if (!library.addToPaper) throw new Error("No LatexDo project is open.");
+      if (!(await approve("Add references to the paper's .bib", titles(chosen))))
+        return declined;
+      const keys = await library.addToPaper(chosen);
+      if (!keys?.length)
+        throw new Error("The references could not be added to this project.");
+      return ok(
+        `In the paper's bibliography. Cite with these keys: ${keys.join(", ")}`,
+      );
+    }
+
+    default:
+      throw new Error(`Unknown tool: ${name}`);
+  }
+}

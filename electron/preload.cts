@@ -81,6 +81,7 @@ import type {
   ImportResult,
   Item,
   ItemChanges,
+  ItemMove,
   LibrarySettings,
   LibrarySettingsState,
   LibrarySnapshot,
@@ -2179,6 +2180,15 @@ const api = {
       ipcRenderer.invoke("library:collection-add", ids, collectionId),
     removeFromCollection: (ids: string[], collectionId: string): Promise<void> =>
       ipcRenderer.invoke("library:collection-remove", ids, collectionId),
+    /** Puts a folder inside another one, or (null) at the top level. */
+    moveCollection: (id: string, parentId: string | null): Promise<void> =>
+      ipcRenderer.invoke("library:collection-move", id, parentId),
+    /**
+     * Files items in folders, taking them out of `from` first: a folder with
+     * its subfolders, "all" folders, or (null) none.
+     */
+    fileItems: (moves: ItemMove[], from: string | null): Promise<void> =>
+      ipcRenderer.invoke("library:items-file", moves, from),
     findPdf: (itemId: string): Promise<FindPdfResult> =>
       ipcRenderer.invoke("library:pdf-find", itemId),
     keepPdfCopy: (itemId: string, attachmentId: string): Promise<void> =>

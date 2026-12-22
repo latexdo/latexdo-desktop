@@ -311,6 +311,8 @@ describe("the reference library's bridge", () => {
     ["deleteCollection", "library:collection-delete", ["CCCC2222"]],
     ["addToCollection", "library:collection-add", [["AAAA2222"], "CCCC2222"]],
     ["removeFromCollection", "library:collection-remove", [["AAAA2222"], "CCCC2222"]],
+    ["moveCollection", "library:collection-move", ["CCCC2222", null]],
+    ["fileItems", "library:items-file", [[{ ids: ["AAAA2222"], to: null }], "all"]],
     ["findPdf", "library:pdf-find", ["AAAA2222"]],
     ["keepPdfCopy", "library:pdf-keep", ["AAAA2222", "LLLL2222"]],
     ["addPdfLink", "library:pdf-link", ["AAAA2222", "https://example.org/a.pdf"]],

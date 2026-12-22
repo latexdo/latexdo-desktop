@@ -126,6 +126,44 @@ describe("LibraryStore", () => {
     );
   });
 
+  it("files items in one step and moves folders, never into themselves", async () => {
+    const store = await open();
+    const top = await store.createCollection("Top", null);
+    const sub = await store.createCollection("Sub", top.id);
+    const other = await store.createCollection("Other", null);
+    const one = await store.add({ title: "One" }, sub.id);
+    const two = await store.add({ title: "Two" }, other.id);
+    const folders = (id: string) => store.get(id)!.collections;
+
+    await store.fileItems([{ ids: [one.id, two.id], to: top.id }], null);
+    expect(folders(one.id)).toEqual([sub.id, top.id]);
+    // Out of a folder means out of everything inside it as well.
+    await store.fileItems([{ ids: [one.id, two.id], to: other.id }], top.id);
+    expect([folders(one.id), folders(two.id)]).toEqual([[other.id], [other.id]]);
+    await store.fileItems(
+      [
+        { ids: [one.id], to: top.id },
+        { ids: [one.id], to: sub.id },
+        { ids: [two.id], to: null },
+      ],
+      "all",
+    );
+    expect([folders(one.id), folders(two.id)]).toEqual([[top.id, sub.id], []]);
+    await expect(
+      store.fileItems([{ ids: [one.id], to: "NOPE2345" }], "all"),
+    ).rejects.toThrow("no longer exists");
+    expect(folders(one.id)).toHaveLength(2);
+
+    await expect(store.moveCollection(top.id, sub.id)).rejects.toThrow("inside itself");
+    await expect(store.moveCollection(top.id, top.id)).rejects.toThrow("inside itself");
+    await expect(store.moveCollection(top.id, "NOPE2345")).rejects.toThrow();
+    await store.moveCollection(sub.id, other.id);
+    const parents = (await open())
+      .snapshot()
+      .collections.map((entry) => entry.parentId);
+    expect(parents).toEqual([null, other.id, null]);
+  });
+
   it("deletes a collection without its items and lifts its subcollections", async () => {
     const store = await open();
     const parent = await store.createCollection("Thesis", null);

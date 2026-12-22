@@ -11,13 +11,25 @@
       "id": "reference-library",
       "category": "new",
       "title": "Your reference library, in every project",
-      "description": "Paste a DOI, a link, an arXiv ID, an ISBN or a PubMed ID and LatexDo saves the reference with its details. Sort references into collections, add notes and tags, and keep a link to the PDF or a copy of it. Open it from the Reference library button in the left bar."
+      "description": "Paste a DOI, a link, an arXiv ID, an ISBN or a PubMed ID and LatexDo saves the reference with its details. Sort references into folders, add notes and tags, and keep a link to the PDF or a copy of it. Open it from the Reference library button in the left bar."
     },
     {
       "id": "cite-from-library",
       "category": "editor",
       "title": "Cite from your library while you write",
       "description": "Type \\cite{ and choose My library, or paste a DOI or link there to look it up, save it and cite it in one step. The paper's .bib file gets the entry only when you cite it."
+    },
+    {
+      "id": "library-folders",
+      "category": "new",
+      "title": "Folders you can drag and drop",
+      "description": "Drag references onto a folder to file them, and drag folders into each other. Drop a link from your browser on a folder to add it there. Every move can be undone."
+    },
+    {
+      "id": "library-assistant",
+      "category": "new",
+      "title": "Let the assistant look after your library",
+      "description": "Choose Ask AI in the library to search for papers online, add them, and sort everything into folders. It asks before it changes what you already have, and never deletes for good."
     },
     {
       "id": "library-import",

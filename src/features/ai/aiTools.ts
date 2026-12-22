@@ -7,6 +7,13 @@
 
 import type { AiAccessConfig } from "./aiConfig";
 import type { ToolResult, ToolSchema } from "./aiTypes";
+import {
+  executeLibraryTool,
+  isLibraryTool,
+  isReadingLibraryTool,
+  libraryToolSchemas,
+  type LibraryAccess,
+} from "../library/libraryTools";
 import type { GraphFilterRequest } from "../graph/graphWorkspace";
 import {
   containsTikz,
@@ -17,10 +24,10 @@ import {
 } from "../tikz/tikzSnippet";
 
 export interface EditProposal {
-  /** File the edit targets (relative path). */
+  /** File the edit targets (relative path); for the library, what it does. */
   path: string;
   /** Whole-file replacement or a selection replacement. */
-  kind: "replace-selection" | "insert-at-cursor" | "replace-file";
+  kind: "replace-selection" | "insert-at-cursor" | "replace-file" | "library";
   newText: string;
   /** For diff UI. */
   oldText?: string;
@@ -48,6 +55,8 @@ export interface AgentContext {
   } | null;
   getKnowledgeGraph?: (offset: number) => Promise<string>;
   filterKnowledgeGraph?: (request: GraphFilterRequest) => Promise<string>;
+  /** The person's reference library; absent in the browser build. */
+  library?: LibraryAccess;
   /** True only when a real LatexDo project/workspace is open. */
   hasProject?: () => boolean;
   projectName: () => string;
@@ -74,6 +83,7 @@ export interface AgentContext {
 
 export interface AgentToolCapabilities {
   hasKnowledgeGraph?: boolean;
+  hasLibrary?: boolean;
   hasProject: boolean;
   hasActiveDocument: boolean;
   hasSelection: boolean;
@@ -275,6 +285,7 @@ export const agentToolSchemas: ToolSchema[] = [
     },
     required: ["passage"],
   },
+  ...libraryToolSchemas,
 ];
 
 const mutatingToolNames = new Set([
@@ -286,12 +297,22 @@ const mutatingToolNames = new Set([
 ]);
 
 export function isMutatingAgentTool(name: string): boolean {
-  return mutatingToolNames.has(name);
+  return (
+    mutatingToolNames.has(name) || (isLibraryTool(name) && !isReadingLibraryTool(name))
+  );
 }
 
 export function availableAgentToolSchemas(caps: AgentToolCapabilities): ToolSchema[] {
-  if (!caps.hasProject) return [];
   return agentToolSchemas.filter((tool) => {
+    // The library belongs to the person, not to a project.
+    if (isLibraryTool(tool.name))
+      return Boolean(
+        caps.hasLibrary &&
+        caps.access.bibliography &&
+        (tool.name !== "add_library_items_to_paper" ||
+          (caps.hasProject && caps.access.projectFiles)),
+      );
+    if (!caps.hasProject) return false;
     switch (tool.name) {
       case "get_knowledge_graph":
       case "filter_knowledge_graph":
@@ -328,6 +349,14 @@ export function unavailableToolMessage(
   toolName: string,
   caps: AgentToolCapabilities,
 ): string {
+  if (isLibraryTool(toolName)) {
+    if (!caps.hasLibrary)
+      return "The reference library is available in the LatexDo desktop app only.";
+    if (!caps.access.bibliography)
+      return "Library tools are disabled in AI settings. Enable Bibliography and citations access before asking me to use the reference library.";
+    if (caps.hasProject)
+      return "Project file tools are disabled in AI settings. Enable Project files access so I can add references to the paper.";
+  }
   if (!caps.hasProject) {
     return "No LatexDo project is open, so I do not have project tools for that action. Open or create a project first, then I can inspect files or propose edits.";
   }
@@ -454,6 +483,13 @@ export async function executeTool(
   const approve = (proposal: EditProposal) =>
     opts.autoApprove ? Promise.resolve(true) : ctx.requestApproval(proposal);
   try {
+    if (isLibraryTool(name)) {
+      if (!ctx.library)
+        return fail("The reference library is available in the LatexDo app only.");
+      return await executeLibraryTool(name, args, ctx.library, (title, plan) =>
+        approve({ path: title, kind: "library", newText: plan }),
+      );
+    }
     switch (name) {
       case "get_knowledge_graph": {
         if (!ctx.getKnowledgeGraph)

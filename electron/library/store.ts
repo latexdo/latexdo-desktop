@@ -33,6 +33,7 @@ import {
   type Item,
   type ItemChanges,
   type ItemDraft,
+  type ItemMove,
   type ItemType,
   type LibrarySettings,
   type LibrarySnapshot,
@@ -567,6 +568,59 @@ export class LibraryStore {
     const clean = text(name, 200);
     if (!collection || !clean) throw new Error("That collection cannot be renamed.");
     collection.name = clean;
+    await this.changed();
+  }
+
+  /** Puts a collection inside another one, or (null) at the top level. */
+  async moveCollection(id: string, parentId: string | null): Promise<void> {
+    const byId = new Map(this.collections.map((entry) => [entry.id, entry]));
+    const collection = byId.get(id);
+    if (!collection || (parentId && !byId.has(parentId)))
+      throw new Error("That folder no longer exists.");
+    const above = new Set<string>();
+    for (let next = parentId; next && !above.has(next); ) {
+      above.add(next);
+      next = byId.get(next)?.parentId ?? null;
+    }
+    if (above.has(id)) throw new Error("A folder cannot be moved inside itself.");
+    collection.parentId = parentId;
+    await this.changed();
+  }
+
+  /**
+   * Files items in one step: first out of `from` (a folder with everything
+   * inside it, or "all" folders), then into the folders given. With `from`
+   * null they also stay where they are.
+   */
+  async fileItems(moves: ItemMove[], from: string | null): Promise<void> {
+    const known = new Set(this.collections.map((entry) => entry.id));
+    if (moves.some(({ to }) => to && !known.has(to)))
+      throw new Error("That folder no longer exists.");
+    const leaving = new Set(from === "all" ? known : from ? [from] : []);
+    for (let grew = leaving.size > 0; grew; ) {
+      const before = leaving.size;
+      for (const { id, parentId } of this.collections)
+        if (parentId && leaving.has(parentId)) leaving.add(id);
+      grew = leaving.size > before;
+    }
+    const targets = new Map<string, Set<string>>();
+    for (const { ids, to } of moves) {
+      for (const id of ids) {
+        const folders = targets.get(id) ?? new Set<string>();
+        if (to) folders.add(to);
+        targets.set(id, folders);
+      }
+    }
+    for (const item of this.items) {
+      const folders = targets.get(item.id);
+      if (!folders) continue;
+      item.collections = [
+        ...new Set([
+          ...item.collections.filter((entry) => !leaving.has(entry)),
+          ...folders,
+        ]),
+      ];
+    }
     await this.changed();
   }
 

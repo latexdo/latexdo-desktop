@@ -148,6 +148,7 @@ export async function runAgent(args: RunAgentArgs): Promise<ChatMessage[]> {
   let changedFiles = false;
   const lastUserText =
     [...messages].reverse().find((message) => message.role === "user")?.content ?? "";
+  const canEditFiles = availableToolNames.has("replace_in_file");
   const canEdit = tools.some((tool) => isMutatingAgentTool(tool.name));
   // Calls that failed this turn, keyed by name and arguments. Repeating one
   // fails the same way, so the model is told to change approach instead.
@@ -230,8 +231,9 @@ export async function runAgent(args: RunAgentArgs): Promise<ChatMessage[]> {
         messages.push({ role: "assistant", content: finalText });
         messages.push({
           role: "user",
-          content:
-            "You have not changed any file yet. Make the change now with a tool (replace_in_file for part of a file), then compile if it affects the build. If no change is needed, say so in one sentence.",
+          content: canEditFiles
+            ? "You have not changed any file yet. Make the change now with a tool (replace_in_file for part of a file), then compile if it affects the build. If no change is needed, say so in one sentence."
+            : "You have not changed anything yet. Make the change now with one of your tools. If no change is needed, say so in one sentence.",
         });
         continue;
       }
