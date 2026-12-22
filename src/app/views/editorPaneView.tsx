@@ -904,6 +904,7 @@ export function renderToolTabs(ctx: AppCtx) {
         "Reference library",
         <ReferenceLibrary
           active={activePath === toolTabIds.referenceLibrary}
+          ownOrcid={ctx.aiConfig.profile.orcidId || undefined}
           onAskAi={
             ctx.aiIsDesktop ? (request) => askAiAboutLibrary(ctx, request) : undefined
           }

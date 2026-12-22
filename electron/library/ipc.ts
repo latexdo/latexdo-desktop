@@ -14,10 +14,12 @@ import { LibraryStore } from "./store.js";
 import {
   creatorRoles,
   editableFields,
+  sourceKinds,
   type Creator,
   type ExportFormat,
   type ItemChanges,
   type LibrarySettingsState,
+  type SourceKind,
 } from "./types.js";
 
 export const libraryChangedChannel = "library:changed";
@@ -173,6 +175,25 @@ export function registerLibraryIpc(deps: LibraryIpcDeps): void {
       false,
     ),
   );
+  handle("library:source-list", (text, kind) => {
+    const channel = "library:source-list";
+    if (!sourceKinds.includes(kind as SourceKind)) invalid(channel);
+    return library.sources.list(shortText(channel, text, 2000), kind as SourceKind);
+  });
+  handle("library:source-add", (listing, indexes, collection) => {
+    const channel = "library:source-add";
+    if (
+      !Array.isArray(indexes) ||
+      indexes.length > 10_000 ||
+      !indexes.every((index) => Number.isInteger(index) && index >= 0)
+    )
+      invalid(channel);
+    return library.sources.add(
+      id(channel, listing),
+      indexes as number[],
+      optionalId(channel, collection),
+    );
+  });
   handle("library:create", async (collection) => {
     const item = await store.add(
       { title: "Untitled", type: "article-journal", source: "manual" },

@@ -10,6 +10,7 @@ import { PdfFinder, type PdfCandidate } from "./findPdf.js";
 import { Http, webUrl } from "./http.js";
 import { extractIdentifiers } from "./identifiers.js";
 import { itemToRis } from "./ris.js";
+import { LibrarySources } from "./sources.js";
 import { LibraryStore, sanitizeItem } from "./store.js";
 import type {
   AddOutcome,
@@ -27,16 +28,28 @@ export interface LibraryDeps {
   store: LibraryStore;
   http: Http;
   settings: () => LibrarySettings;
+  /** Between requests that must not follow at once (tests set 0). */
+  arxivPause?: number;
 }
 
 export class Library {
   readonly fetchers: Fetchers;
   readonly finder: PdfFinder;
+  readonly sources: LibrarySources;
 
   constructor(private readonly deps: LibraryDeps) {
     const contactEmail = () => deps.settings().contactEmail;
     this.fetchers = new Fetchers({ http: deps.http, contactEmail });
     this.finder = new PdfFinder(deps.http, contactEmail);
+    this.sources = new LibrarySources({
+      http: deps.http,
+      fetchers: this.fetchers,
+      store: deps.store,
+      parse: (text) => parseReferences(text).drafts,
+      wantsPdfLinks: () => deps.settings().findPdfOnAdd,
+      arxivPause: deps.arxivPause,
+      retryPause: deps.arxivPause,
+    });
   }
 
   private get store() {
@@ -214,31 +227,11 @@ export class Library {
 
   /** BibTeX/biblatex or CSL-JSON text → items (duplicates skipped). */
   async import(text: string, collectionId: string | null): Promise<ImportResult> {
-    const trimmed = text.trim();
-    let drafts: ItemDraft[];
-    let failed = 0;
-    if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
-      let parsed: unknown;
-      try {
-        parsed = JSON.parse(trimmed);
-      } catch {
-        throw new Error("That file is not valid JSON.");
-      }
-      const saved = savedLibraryItems(parsed);
-      if (saved)
-        return { ...(await this.store.addAll(saved, collectionId)), failed: 0 };
-      const records = Array.isArray(parsed) ? parsed : [parsed];
-      drafts = records.flatMap((record) =>
-        record && typeof record === "object"
-          ? [draftFromCsl(record as Record<string, unknown>)]
-          : [],
-      );
-      failed = records.length - drafts.length;
-    } else {
-      const entries = parseBibtex(trimmed);
-      if (!entries.length) throw new Error("No BibTeX entries or CSL-JSON were found.");
-      drafts = entries.map(draftFromBibEntry);
-    }
+    const parsed = parseReferences(text);
+    const { drafts } = parsed;
+    let failed = parsed.failed;
+    if (parsed.saved)
+      return { ...(await this.store.addAll(drafts, collectionId)), failed: 0 };
     const usable = drafts.filter((draft) => draft.title).slice(0, 10_000);
     failed += drafts.length - usable.length;
     const { added, duplicates } = await this.store.addAll(
@@ -260,6 +253,35 @@ export class Library {
         return items.map(itemToRis).join("\r\n");
     }
   }
+}
+
+/** BibTeX/biblatex, CSL-JSON, or a saved library. */
+function parseReferences(text: string): {
+  drafts: ItemDraft[];
+  failed: number;
+  saved?: boolean;
+} {
+  const trimmed = text.trim();
+  if (!/^[[{]/.test(trimmed)) {
+    const entries = parseBibtex(trimmed);
+    if (!entries.length) throw new Error("No BibTeX entries or CSL-JSON were found.");
+    return { drafts: entries.map(draftFromBibEntry), failed: 0 };
+  }
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(trimmed);
+  } catch {
+    throw new Error("That file is not valid JSON.");
+  }
+  const saved = savedLibraryItems(parsed);
+  if (saved) return { drafts: saved, failed: 0, saved: true };
+  const records: unknown[] = Array.isArray(parsed) ? parsed : [parsed];
+  const drafts = records.flatMap((record) =>
+    record && typeof record === "object"
+      ? [draftFromCsl(record as Record<string, unknown>)]
+      : [],
+  );
+  return { drafts, failed: records.length - drafts.length };
 }
 
 /**

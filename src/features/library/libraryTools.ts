@@ -13,6 +13,7 @@ import type {
   Item,
   ItemMove,
 } from "../../../electron/library/types";
+import { sourceKinds } from "../../../electron/library/types";
 import type { LatexDoApi } from "../../../electron/preload.cjs";
 import type { ToolResult, ToolSchema } from "../ai/aiTypes";
 import type { ScholarlyPaper } from "../scholarly/scholarlyTypes";
@@ -25,6 +26,8 @@ export interface LibraryAccess {
     LatexDoApi["library"],
     | "snapshot"
     | "add"
+    | "listSource"
+    | "addFromSource"
     | "update"
     | "trash"
     | "createCollection"
@@ -36,6 +39,21 @@ export interface LibraryAccess {
   searchOnline: (query: string) => Promise<ScholarlyPaper[]>;
   /** Writes items to the open paper's .bib; null when no paper is open. */
   addToPaper: ((items: Item[]) => Promise<string[] | null>) | null;
+}
+
+/** "1-3, 7" or "all" → places in a list. */
+function pickNumbers(value: string, count: number): number[] {
+  if (/^all$/i.test(value)) return Array.from({ length: count }, (_, index) => index);
+  const picked = new Set<number>();
+  for (const part of value.split(/[,\s]+(?![-–])/).filter(Boolean)) {
+    const range = /^(\d+)(?:\s*[-–]\s*(\d+))?$/.exec(part);
+    if (!range) throw new Error(`Write numbers as "1-12, 15" or "all". Got: ${part}`);
+    const last = Math.min(Number(range[2] ?? range[1]), count);
+    for (let number = Math.max(1, Number(range[1])); number <= last; number += 1)
+      picked.add(number - 1);
+  }
+  if (!picked.size) throw new Error(`Choose numbers from 1 to ${count}.`);
+  return [...picked];
 }
 
 const pageSize = 60;
@@ -87,6 +105,32 @@ export const libraryToolSchemas: ToolSchema[] = [
       },
     },
     required: ["references"],
+  },
+  {
+    name: "import_papers_from_source",
+    description:
+      "List all papers of an ORCID record, an arXiv author, topic or category, a HAL author page, a public Zotero group or a .bib link, and save them in the user's library. First call it without numbers to see the numbered list, then again with the numbers to save.",
+    params: {
+      source: {
+        type: "string",
+        description:
+          "ORCID iD, author name, topic words, arXiv query such as cat:cs.SE, or web address.",
+      },
+      kind: {
+        type: "string",
+        description: "What source is.",
+        enum: ["orcid", "arxiv-author", "arxiv-topic", "link"],
+      },
+      numbers: {
+        type: "string",
+        description: 'Which papers to save, such as "1-12, 15", or "all".',
+      },
+      folder: {
+        type: "string",
+        description: "Folder path to put them in; it is created when missing.",
+      },
+    },
+    required: ["source", "kind"],
   },
   {
     name: "create_library_folders",
@@ -373,6 +417,38 @@ export async function executeLibraryTool(
           ...(folder && ids.length ? [`In the folder ${folder}.`] : []),
         ].join("\n"),
       };
+    }
+
+    case "import_papers_from_source": {
+      const source = text(args.source).slice(0, 2000);
+      const kind = sourceKinds.find((entry) => entry === args.kind);
+      if (!source || !kind) throw new Error("Missing 'source' or 'kind'.");
+      const listing = await library.api.listSource(source, kind);
+      const numbers = text(args.numbers);
+      if (!numbers) {
+        const shown = listing.entries.slice(0, 200);
+        return ok(
+          [
+            `${listing.name} (${listing.service}): ${listing.entries.length} of ${listing.total} papers.`,
+            ...shown.map(
+              (entry, index) =>
+                `${index + 1}. ${entry.title} (${[entry.authors, entry.year].filter(Boolean).join(", ")})${entry.itemId ? " [in the library]" : ""}`,
+            ),
+            ...(shown.length < listing.entries.length
+              ? [`…and more, up to number ${listing.entries.length}.`]
+              : []),
+            "Nothing is saved yet. Call again with numbers to save.",
+          ].join("\n"),
+        );
+      }
+      const indexes = pickNumbers(numbers, listing.entries.length);
+      const folder = text(args.folder);
+      const target = folder ? (await ensureFolder(library, folder)).id : null;
+      const result = await library.api.addFromSource(listing.id, indexes, target);
+      return ok(
+        `Added ${result.added} from ${listing.name}; ${result.duplicates} were already in the library.` +
+          (folder ? ` In the folder ${folder}.` : ""),
+      );
     }
 
     case "create_library_folders": {

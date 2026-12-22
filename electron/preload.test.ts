@@ -301,6 +301,8 @@ describe("the reference library's bridge", () => {
   it.each([
     ["snapshot", "library:snapshot", []],
     ["add", "library:add", ["10.1234/x", null]],
+    ["listSource", "library:source-list", ["0000-0002-1825-0097", "orcid"]],
+    ["addFromSource", "library:source-add", ["AAAA2222", [0, 2], null]],
     ["create", "library:create", [null]],
     ["update", "library:update", ["AAAA2222", { title: "A" }]],
     ["regenerateKey", "library:regenerate-key", ["AAAA2222"]],

@@ -28,6 +28,8 @@ const names = [
   "fileItems",
   "removeFromCollection",
   "getSettings",
+  "listSource",
+  "addFromSource",
 ] as const;
 const library = Object.fromEntries(names.map((name) => [name, vi.fn()])) as Record<
   (typeof names)[number],
@@ -92,6 +94,40 @@ beforeEach(() => {
   } as unknown as typeof window.latexdo;
 });
 afterEach(() => vi.unstubAllGlobals());
+
+describe("papers from a source", () => {
+  it("opens the list for an ORCID iD pasted as a reference, and shows the result", async () => {
+    library.listSource.mockResolvedValue({
+      id: "LLLL2222",
+      name: "Thesis",
+      service: "ORCID",
+      total: 1,
+      entries: [{ title: "New", authors: "", year: "", venue: "", itemId: null }],
+    });
+    library.addFromSource.mockResolvedValue({ added: 1, duplicates: 2, failed: 0 });
+    await open();
+    await click(/Add by identifier/);
+    fireEvent.change(screen.getByLabelText(/Paste DOIs/), {
+      target: { value: "0000-0002-1825-0097" },
+    });
+    await click(/^Add to library/);
+    expect(library.add).not.toHaveBeenCalled();
+    expect(screen.getByLabelText(/ORCID iD or link/)).toHaveValue(
+      "0000-0002-1825-0097",
+    );
+    await click("Show papers");
+    await click("Add 1 paper");
+    expect(library.addFromSource).toHaveBeenCalledWith("LLLL2222", [0], "CCCC2222");
+    expect(screen.getByRole("status")).toHaveTextContent(
+      "Added 1 item, 2 already in the library.",
+    );
+    expect(screen.getByRole("heading", { name: "Thesis" })).toBeInTheDocument();
+    await click(/Get from ORCID/);
+    expect(screen.getByLabelText(/ORCID iD or link/)).toHaveValue("");
+    await click(/Get from ORCID/);
+    expect(screen.queryByLabelText(/ORCID iD or link/)).toBeNull();
+  });
+});
 
 describe("finding references", () => {
   it("searches, sorts and filters by tag", async () => {

@@ -70,6 +70,22 @@ beforeEach(async () => {
 afterEach(() => rm(root, { recursive: true, force: true }));
 
 describe("reference library IPC", () => {
+  it("lists a source and saves from it, checking what the window sends", async () => {
+    await expect(call("library:source-list", "x", "dblp")).rejects.toThrow(
+      "Invalid IPC",
+    );
+    await expect(call("library:source-list", 5, "link")).rejects.toThrow("Invalid IPC");
+    await expect(call("library:source-add", "AAAA2222", [-1], null)).rejects.toThrow(
+      "Invalid IPC",
+    );
+    await expect(call("library:source-add", "AAAA2222", [0], null)).rejects.toThrow(
+      "Look it up again",
+    );
+    await expect(
+      call("library:source-list", "0000-0002-1825-0097", "orcid"),
+    ).rejects.toThrow("no public ORCID record");
+  });
+
   it("adds a pasted DOI, keeps it on disk and finds it again", async () => {
     const added = await call<AddOutcome[]>("library:add", "10.1234/example", null);
     expect(added[0]).toMatchObject({ status: "added", title: "A study of citations" });

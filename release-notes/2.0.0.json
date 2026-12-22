@@ -20,6 +20,12 @@
       "description": "Type \\cite{ and choose My library, or paste a DOI or link there to look it up, save it and cite it in one step. The paper's .bib file gets the entry only when you cite it."
     },
     {
+      "id": "library-sources",
+      "category": "new",
+      "title": "Build your library from ORCID, arXiv and more",
+      "description": "Give an ORCID iD, an arXiv author or topic, a HAL author page, a public Zotero group or the address of a .bib file. LatexDo lists the papers, and you choose which ones to keep and in which folder."
+    },
+    {
       "id": "library-folders",
       "category": "new",
       "title": "Folders you can drag and drop",
@@ -72,6 +78,12 @@
       "category": "review",
       "title": "More reliable paper checks",
       "description": "Citations, labels, acronyms, notation, structure and conference rules are now read the same way everywhere, including in papers split over several files."
+    },
+    {
+      "id": "natural-reading",
+      "category": "editor",
+      "title": "Listen to a paper as a person would read it",
+      "description": "Reading aloud now follows the text across pages and columns. It leaves out author lists, page headers, footnotes, tables and citation marks, reads captions after the paragraph, and says simple math in words."
     }
   ],
   "fixes": [

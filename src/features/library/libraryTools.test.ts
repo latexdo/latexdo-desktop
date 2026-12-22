@@ -25,6 +25,7 @@ let approvals: EditProposal[];
 let approve: boolean;
 const searchOnline = vi.fn();
 const addToPaper = vi.fn();
+const listSource = vi.fn();
 
 beforeEach(async () => {
   directory = await mkdtemp(path.join(os.tmpdir(), "library-tools-"));
@@ -56,6 +57,14 @@ const api = (): LibraryAccess["api"] => ({
         return { input, status: "added", itemId: item.id, title: item.title };
       }),
     ),
+  listSource,
+  addFromSource: async (_id, indexes, folder) => ({
+    ...(await store.addAll(
+      indexes.map((index) => ({ title: `Work number ${index + 1} of the list` })),
+      folder,
+    )),
+    failed: 0,
+  }),
   update: (id, changes) => store.update(id, changes),
   trash: (ids, deleted = true) => store.setDeleted(ids, deleted),
   createCollection: (name, parent) => store.createCollection(name, parent),
@@ -144,6 +153,50 @@ describe("adding and organizing", () => {
     expect(failed.ok).toBe(false);
     expect(paths()).not.toContain("Empty");
     expect(approvals).toEqual([]);
+  });
+
+  it("lists a source first, then saves the chosen numbers", async () => {
+    const entry = (title: string, itemId: string | null) => ({
+      title,
+      authors: "Doe",
+      year: "2020",
+      venue: "",
+      itemId,
+    });
+    listSource.mockResolvedValue({
+      id: "LLLL2222",
+      name: "Ada Doe",
+      service: "ORCID",
+      total: 201,
+      entries: Array.from({ length: 201 }, (_, i) =>
+        entry(`Work ${i}`, i ? null : "X"),
+      ),
+    });
+    const source = { source: "0000-0002-1825-0097", kind: "orcid" };
+    const shown = await callTool("import_papers_from_source", source);
+    expect(shown.content).toContain("1. Work 0 (Doe, 2020) [in the library]");
+    expect(shown.content).toContain("Nothing is saved yet");
+    expect(store.snapshot().items).toHaveLength(3);
+    const done = await callTool("import_papers_from_source", {
+      ...source,
+      numbers: "1-3, 7",
+      folder: "Thesis/Mine",
+    });
+    expect(done.content).toBe(
+      "Added 4 from Ada Doe; 0 were already in the library. In the folder Thesis/Mine.",
+    );
+    expect(approvals).toHaveLength(0);
+    expect(
+      (await callTool("import_papers_from_source", { ...source, numbers: "all" }))
+        .content,
+    ).toContain("Added 197");
+    for (const numbers of ["some", "900"])
+      expect(
+        (await callTool("import_papers_from_source", { ...source, numbers })).ok,
+      ).toBe(false);
+    expect((await callTool("import_papers_from_source", { source: "x" })).ok).toBe(
+      false,
+    );
   });
 
   it("creates nested folders once", async () => {

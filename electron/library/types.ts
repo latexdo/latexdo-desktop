@@ -177,6 +177,30 @@ export interface FindPdfResult {
 
 export type ExportFormat = "bibtex" | "biblatex" | "csl-json" | "ris";
 
+/** Where a list of papers comes from; "link" is any web address. */
+export const sourceKinds = ["orcid", "arxiv-author", "arxiv-topic", "link"] as const;
+export type SourceKind = (typeof sourceKinds)[number];
+
+export interface SourceEntry {
+  title: string;
+  authors: string;
+  year: string;
+  venue: string;
+  /** The library item, when the paper is there already. */
+  itemId: string | null;
+}
+
+/** The papers a source lists; the app keeps the full records under `id`. */
+export interface SourceListing {
+  id: string;
+  /** A person, a topic or a file: also a good name for a folder. */
+  name: string;
+  service: string;
+  /** All the source has, which can be more than it lists here. */
+  total: number;
+  entries: SourceEntry[];
+}
+
 export interface ImportResult {
   added: number;
   duplicates: number;

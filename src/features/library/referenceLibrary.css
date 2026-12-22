@@ -270,6 +270,7 @@
 
 .reflib-collection-list {
   display: grid;
+  grid-template-columns: minmax(0, 1fr);
   gap: 2px;
   min-height: 0;
   overflow-y: auto;
@@ -302,6 +303,7 @@
 }
 
 .reflib-collection-row .reflib-nav-item {
+  min-width: 0;
   gap: 8px;
   padding: 7px 8px 7px 4px;
 }
@@ -970,4 +972,72 @@
     border-right: 0;
     border-bottom: 1px solid var(--border-subtle);
   }
+}
+
+.reflib-source-kinds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.reflib-source-kinds [aria-pressed="true"] {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.reflib-source-form {
+  display: grid;
+  gap: 6px;
+}
+
+.reflib-source-form .reflib-input {
+  flex: 1 1 260px;
+}
+
+.reflib-source-summary {
+  margin: 0;
+}
+
+.reflib-source-all {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.reflib-source-filter {
+  flex: 1 1 200px;
+}
+
+.reflib-source-list {
+  max-height: min(46vh, 420px);
+  margin: 0;
+  padding: 0;
+  overflow-y: auto;
+  border: 1px solid var(--border-subtle);
+  border-radius: 8px;
+  list-style: none;
+}
+
+.reflib-source-list label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 7px 12px;
+}
+
+.reflib-source-list label > span {
+  display: grid;
+  min-width: 0;
+}
+
+.reflib-source-list li + li {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.reflib-source-list input {
+  margin-top: 3px;
+}
+
+.reflib-source-title {
+  overflow-wrap: anywhere;
 }

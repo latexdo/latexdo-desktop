@@ -799,14 +799,26 @@ function ReadAloudOptions({
           onChange={(skipCitations) => update({ skipCitations })}
         />
         <Toggle
-          label="Stop at the references"
+          label="Skip the reference list"
           checked={settings.skipReferences}
           onChange={(skipReferences) => update({ skipReferences })}
         />
         <Toggle
-          label="Skip equations and number tables"
+          label="Skip equations and tables"
+          hint="Also code and the labels inside figures"
           checked={settings.skipEquations}
           onChange={(skipEquations) => update({ skipEquations })}
+        />
+        <Toggle
+          label="Skip footnotes"
+          checked={settings.skipFootnotes}
+          onChange={(skipFootnotes) => update({ skipFootnotes })}
+        />
+        <Toggle
+          label="Skip figure and table captions"
+          hint="Otherwise read after the paragraph"
+          checked={settings.skipCaptions}
+          onChange={(skipCaptions) => update({ skipCaptions })}
         />
         <Toggle
           label="Say abbreviations in full"

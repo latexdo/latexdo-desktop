@@ -46,6 +46,7 @@ export function ReferenceLibrary({
   onCite,
   onAskAi,
   projectBibliography,
+  ownOrcid,
 }: {
   /** Whether the tab is the one shown; pasting works only then. */
   active: boolean;
@@ -55,6 +56,8 @@ export function ReferenceLibrary({
   onAskAi?: (request: string) => Promise<void>;
   /** The open project's .bib files, to save its references here. */
   projectBibliography?: string;
+  /** The ORCID iD of the person's profile, to fetch their own papers. */
+  ownOrcid?: string;
 }) {
   const [page, setPage] = useState<"library" | "settings">("library");
   const [view, setView] = useState<View>({ kind: "all" });
@@ -368,6 +371,7 @@ export function ReferenceLibrary({
             drag={drag}
             onToast={report}
             projectBibliography={projectBibliography}
+            ownOrcid={ownOrcid}
           />
         ) : (
           <LibrarySettings />

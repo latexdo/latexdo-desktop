@@ -1,0 +1,135 @@
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { Collection, SourceListing } from "../../../electron/library/types";
+import { SourcePanel, sourceOf } from "./SourcePanel";
+
+const entry = (title: string, itemId: string | null = null) => ({
+  title,
+  authors: "Doe",
+  year: "2024",
+  venue: "Journal",
+  itemId,
+});
+const listing: SourceListing = {
+  id: "LLLL2222",
+  name: "Ada Doe",
+  service: "ORCID",
+  total: 300,
+  entries: [entry("On graphs"), entry("Here already", "AAAA2222"), entry("On trees")],
+};
+const library = {
+  listSource: vi.fn(),
+  addFromSource: vi.fn(),
+  createCollection: vi.fn(),
+};
+const onAdded = vi.fn();
+const onClose = vi.fn();
+const collections: Collection[] = [{ id: "CCCC2222", name: "Thesis", parentId: null }];
+const result = { added: 2, duplicates: 0, failed: 0 };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  library.listSource.mockResolvedValue(listing);
+  library.addFromSource.mockResolvedValue(result);
+  library.createCollection.mockResolvedValue({ id: "NNNN2222" });
+  window.latexdo = { library } as unknown as typeof window.latexdo;
+});
+afterEach(() => vi.unstubAllGlobals());
+
+const open = (props: Partial<Parameters<typeof SourcePanel>[0]> = {}) =>
+  render(
+    <SourcePanel
+      collections={collections}
+      collectionId={null}
+      onAdded={onAdded}
+      onClose={onClose}
+      {...props}
+    />,
+  );
+const click = async (name: string | RegExp) => {
+  fireEvent.click(screen.getByRole("button", { name }));
+  await act(async () => undefined);
+};
+const look = async (field: RegExp, text: string) => {
+  fireEvent.change(screen.getByLabelText(field), { target: { value: text } });
+  await click("Show papers");
+};
+
+describe("getting papers from a source", () => {
+  it("shows the papers first and adds the ticked ones to a new folder", async () => {
+    open();
+    await look(/ORCID iD/, " 0000-0002-1825-0097 ");
+    expect(library.listSource).toHaveBeenCalledWith("0000-0002-1825-0097", "orcid");
+    expect(screen.getByText(/3 of 300 papers · 1 already/)).toBeInTheDocument();
+    expect(screen.getByRole("checkbox", { name: /Here already/ })).toBeDisabled();
+    fireEvent.click(screen.getByRole("checkbox", { name: /On trees/ }));
+    await click("Add 1 paper");
+    expect(library.createCollection).toHaveBeenCalledWith("Ada Doe", null);
+    expect(library.addFromSource).toHaveBeenCalledWith("LLLL2222", [0], "NNNN2222");
+    expect(onAdded).toHaveBeenCalledWith(result, "NNNN2222");
+  });
+
+  it("ticks only what the filter shows", async () => {
+    open({ collectionId: "CCCC2222" });
+    await click("arXiv author");
+    await look(/full name/, "Ada Doe");
+    expect(library.listSource).toHaveBeenCalledWith("Ada Doe", "arxiv-author");
+    const everything = screen.getByRole("checkbox", { name: "All new papers" });
+    expect(everything).toBeChecked();
+    fireEvent.click(everything);
+    expect(screen.getByRole("button", { name: "Add 0 papers" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("Filter these papers"), {
+      target: { value: "trees doe" },
+    });
+    fireEvent.click(screen.getByRole("checkbox", { name: "All that match" }));
+    await click("Add 1 paper");
+    expect(library.addFromSource).toHaveBeenCalledWith("LLLL2222", [2], "CCCC2222");
+    expect(library.createCollection).not.toHaveBeenCalled();
+  });
+
+  it("uses a folder of the same name, or none", async () => {
+    open({ collections: [{ id: "DDDD2222", name: "Ada Doe", parentId: null }] });
+    await look(/ORCID iD/, "x");
+    await click("Add 2 papers");
+    expect(library.addFromSource).toHaveBeenLastCalledWith(
+      "LLLL2222",
+      [0, 2],
+      "DDDD2222",
+    );
+    fireEvent.change(screen.getByLabelText("Put them in"), {
+      target: { value: "library" },
+    });
+    await click("Add 2 papers");
+    expect(library.addFromSource).toHaveBeenLastCalledWith("LLLL2222", [0, 2], null);
+  });
+
+  it("fetches the person's own papers in one click, and shows what went wrong", async () => {
+    library.listSource.mockRejectedValue(
+      new Error("pub.orcid.org could not be reached."),
+    );
+    open({ ownOrcid: "0000-0002-1825-0097" });
+    await click("My own papers");
+    expect(library.listSource).toHaveBeenCalledWith("0000-0002-1825-0097", "orcid");
+    await waitFor(() =>
+      expect(screen.getByText(/could not be reached/)).toBeInTheDocument(),
+    );
+    await click("Close");
+    expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("sourceOf", () => {
+  it.each([
+    ["0000-0002-1825-0097", "orcid"],
+    ["https://orcid.org/0000-0002-1825-0097", "orcid"],
+    ["https://arxiv.org/list/cs.CL/recent", "link"],
+    ["https://cv.hal.science/ada-doe", "link"],
+    ["https://www.zotero.org/groups/12/x", "link"],
+    ["https://example.org/papers.bib", "link"],
+    ["https://arxiv.org/abs/1706.03762", null],
+    ["10.1234/x", null],
+    ["0000-0002-1825-0097 and more", null],
+  ])("tells a list from a paper: %s", (text, kind) => {
+    expect(sourceOf(text)).toBe(kind);
+  });
+});

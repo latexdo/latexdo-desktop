@@ -10,6 +10,7 @@ import {
   FolderPlus,
   FileText,
   FolderMinus,
+  Library,
   Link2,
   Plus,
   Quote,
@@ -24,6 +25,7 @@ import type {
   ImportResult,
   Item,
   LibrarySnapshot,
+  SourceKind,
 } from "../../../electron/library/types";
 import { errorText, LoadingLine, Notice } from "./ui";
 import {
@@ -41,6 +43,7 @@ import {
 } from "./view";
 import { isPastedReference } from "./citeFromLibrary";
 import { ItemPane } from "./ItemPane";
+import { SourcePanel, sourceOf } from "./SourcePanel";
 import type { LibraryDrag, Report } from "./useLibraryDrag";
 
 /** Rows drawn at once; a library can hold thousands. */
@@ -52,6 +55,12 @@ export const exportLabels: Record<ExportFormat, string> = {
   "csl-json": "CSL-JSON",
   ris: "RIS",
 };
+
+const importSummary = (verb: string, result: ImportResult) =>
+  `${verb} ${result.added} ${result.added === 1 ? "item" : "items"}` +
+  (result.duplicates ? `, ${result.duplicates} already in the library` : "") +
+  (result.failed ? `, ${result.failed} unreadable` : "") +
+  ".";
 
 function viewTitle(snapshot: LibrarySnapshot | null, view: View): string {
   if (view.kind === "all") return "My library";
@@ -73,6 +82,7 @@ export function LibraryPage({
   drag,
   onToast,
   projectBibliography = "",
+  ownOrcid,
 }: {
   snapshot: LibrarySnapshot | null;
   view: View;
@@ -86,6 +96,7 @@ export function LibraryPage({
   drag: LibraryDrag;
   onToast: Report;
   projectBibliography?: string;
+  ownOrcid?: string;
 }) {
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState<string | null>(null);
@@ -99,6 +110,7 @@ export function LibraryPage({
   const [exportOpen, setExportOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(pageSize);
   const [asking, setAsking] = useState(false);
+  const [source, setSource] = useState<{ text: string; kind: SourceKind } | null>(null);
   const [askText, setAskText] = useState("");
   const addRef = useRef<HTMLTextAreaElement>(null);
 
@@ -140,8 +152,16 @@ export function LibraryPage({
     }
   };
 
-  const add = (text: string) =>
-    run("Looking up…", async () => {
+  const add = (text: string) => {
+    // An ORCID iD or a list's address names many papers: show them first.
+    const kind = sourceOf(text);
+    if (kind) {
+      setSource({ text: text.trim(), kind });
+      setAddText("");
+      setAdding(false);
+      return Promise.resolve();
+    }
+    return run("Looking up…", async () => {
       const result = await window.latexdo.library.add(text, collectionId);
       setOutcomes(result);
       const added = result.filter((outcome) => outcome.itemId);
@@ -151,11 +171,13 @@ export function LibraryPage({
         setAdding(false);
       }
     });
+  };
 
   // A DOI or link pasted anywhere on the page is added, no field needed first.
   const pasteRef = useRef<(text: string) => boolean>(() => false);
   pasteRef.current = (text) => {
-    if (view.kind === "trash" || busy || !isPastedReference(text)) return false;
+    if (view.kind === "trash" || busy || !(isPastedReference(text) || sourceOf(text)))
+      return false;
     void add(text);
     return true;
   };
@@ -218,12 +240,7 @@ export function LibraryPage({
     run("Importing…", async () => {
       const result = await source();
       if (result) {
-        onToast(
-          `Imported ${result.added} ${result.added === 1 ? "item" : "items"}` +
-            (result.duplicates ? `, ${result.duplicates} already in the library` : "") +
-            (result.failed ? `, ${result.failed} unreadable` : "") +
-            ".",
-        );
+        onToast(importSummary("Imported", result));
       }
     });
 
@@ -294,6 +311,18 @@ export function LibraryPage({
               >
                 <Plus size={14} aria-hidden="true" />
                 Add by identifier or link
+              </button>
+              <button
+                type="button"
+                className="reflib-button"
+                aria-expanded={Boolean(source)}
+                title="All the papers of an ORCID record, an arXiv author or topic, HAL, a Zotero group or a .bib link"
+                onClick={() =>
+                  setSource((open) => (open ? null : { text: "", kind: "orcid" }))
+                }
+              >
+                <Library size={14} aria-hidden="true" />
+                Get from ORCID, arXiv…
               </button>
               {onAskAi ? (
                 <button
@@ -419,6 +448,22 @@ export function LibraryPage({
           </div>
         </div>
       </header>
+
+      {source && !trash ? (
+        <SourcePanel
+          key={`${source.kind}:${source.text}`}
+          collections={collections}
+          collectionId={collectionId}
+          ownOrcid={ownOrcid}
+          initial={source}
+          onClose={() => setSource(null)}
+          onAdded={(result, folder) => {
+            setSource(null);
+            if (folder) onOpen({ kind: "collection", id: folder });
+            onToast(importSummary("Added", result));
+          }}
+        />
+      ) : null}
 
       {asking && onAskAi && !trash ? (
         <form

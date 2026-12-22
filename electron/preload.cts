@@ -85,6 +85,8 @@ import type {
   LibrarySettings,
   LibrarySettingsState,
   LibrarySnapshot,
+  SourceKind,
+  SourceListing,
 } from "./library/types.js" with { "resolution-mode": "import" };
 import type { LinkedResultsReport } from "./linkedResults.js" with {
   "resolution-mode": "import",
@@ -2160,6 +2162,19 @@ const api = {
      */
     add: (text: string, collectionId: string | null): Promise<AddOutcome[]> =>
       ipcRenderer.invoke("library:add", text, collectionId),
+    /**
+     * The papers of an ORCID record, an arXiv author, topic or category, a HAL
+     * author, a public Zotero group, or a .bib file on the web.
+     */
+    listSource: (text: string, kind: SourceKind): Promise<SourceListing> =>
+      ipcRenderer.invoke("library:source-list", text, kind),
+    /** Saves entries of such a list, by their place in it. */
+    addFromSource: (
+      listingId: string,
+      indexes: number[],
+      collectionId: string | null,
+    ): Promise<ImportResult> =>
+      ipcRenderer.invoke("library:source-add", listingId, indexes, collectionId),
     create: (collectionId: string | null): Promise<string> =>
       ipcRenderer.invoke("library:create", collectionId),
     update: (id: string, changes: ItemChanges): Promise<Item> =>
