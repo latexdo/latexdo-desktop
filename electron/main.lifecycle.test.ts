@@ -934,6 +934,7 @@ describe("platform differences", () => {
       keys: "Ctrl+S",
       editorOnly: false,
       id: "file.save",
+      accelerator: "CmdOrCtrl+S",
     });
     expect(shortcuts).toContainEqual(
       expect.objectContaining({ label: "Zoom In", keys: "Ctrl++" }),
@@ -948,6 +949,15 @@ describe("platform differences", () => {
     expect(boot.window.close).toHaveBeenCalled();
     H.focusedWindow = null;
     expect(() => close.click()).not.toThrow();
+    // A dialog or the developer tools can hold the focus; commands still arrive.
+    template
+      .find((item: any) => item.label === "File")
+      .submenu.find((item: any) => item.label === "Save")
+      .click(null, null, {});
+    expect(boot.window.webContents.send).toHaveBeenCalledWith(
+      "menu:command",
+      "file.save",
+    );
   });
 
   it("chooses spell checker languages from the system locale", async () => {

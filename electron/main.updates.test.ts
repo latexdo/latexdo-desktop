@@ -281,7 +281,7 @@ describe("verified automatic update installation", () => {
     expect(await readdir(H.paths.temp)).toEqual([]);
   });
   it.each([
-    ["HTTP error", () => new Response("down", { status: 503 }), "503"],
+    ["HTTP error", () => new Response("", { status: 404 }), "404"],
     ["missing body", () => new Response(null), "response body"],
     [
       "untrusted redirect",

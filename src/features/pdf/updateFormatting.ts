@@ -102,3 +102,8 @@ export function updateIdentity(update: {
 export function formatBuildLabel(version: string, commit?: string | null): string {
   return commit ? `${version} (${commit.slice(0, 7)})` : version;
 }
+
+/** True when an update moves to a higher first number, such as 1.0.0 → 2.0.0. */
+export function isMajorUpgrade(from: string | null | undefined, to: string): boolean {
+  return Boolean(from) && Number.parseInt(to, 10) > Number.parseInt(from!, 10);
+}

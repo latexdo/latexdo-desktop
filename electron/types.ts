@@ -692,6 +692,8 @@ export interface MenuShortcut {
   editorOnly: boolean;
   /** Set when the user can change this command's key. */
   id?: string;
+  /** The key in Electron's notation, for commands the user can change. */
+  accelerator?: string;
   /** The default keys, present only when the user changed them ("" = none). */
   defaultKeys?: string;
 }

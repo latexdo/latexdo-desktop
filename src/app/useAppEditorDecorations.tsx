@@ -1,3 +1,4 @@
+import { leaveMenuKeysToMenu, menuOwnsKeys } from "../features/shortcuts/menuKeys";
 import { writeProjectFile } from "../collaboration/liveDocuments";
 import type * as Monaco from "monaco-editor";
 import { useCallback, useEffect, useRef } from "react";
@@ -273,20 +274,23 @@ export function useAppEditorDecorations(ctx: AppCtx05) {
         }
         return;
       }
-      const modifier = event.metaKey || event.ctrlKey;
-      if (modifier && event.key.toLowerCase() === "s") {
-        event.preventDefault();
-        void saveActiveAndCompile();
-      }
-      if (modifier && event.key === "Enter") {
+      const modifier =
+        (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
+      if (modifier && event.key === "Enter" && !event.defaultPrevented) {
         event.preventDefault();
         void compile();
       }
-      if (modifier && event.key.toLowerCase() === "b" && !event.defaultPrevented) {
+      // The desktop menu runs these itself, with the keys the user chose.
+      const pageModifier = modifier && !menuOwnsKeys();
+      if (pageModifier && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        void saveActiveAndCompile();
+      }
+      if (pageModifier && event.key.toLowerCase() === "b" && !event.defaultPrevented) {
         event.preventDefault();
         setSidebarVisible((visible) => !visible);
       }
-      if (modifier && event.key.toLowerCase() === "n") {
+      if (pageModifier && event.key.toLowerCase() === "n") {
         event.preventDefault();
         setCreatePath(defaultCreateRelativePath("file"));
         setCreateError("");
@@ -329,10 +333,34 @@ export function useAppEditorDecorations(ctx: AppCtx05) {
     tableCanvasOpen,
   ]);
 
+  useEffect(() => leaveMenuKeysToMenu(), []);
+
+  // Monaco would add a line on Cmd/Ctrl+Enter before the page compiles.
+  useEffect(() => {
+    const handleEditorCompileKey = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Enter" ||
+        !(event.metaKey || event.ctrlKey) ||
+        event.altKey ||
+        event.shiftKey ||
+        !(event.target instanceof Element) ||
+        !event.target.matches(".monaco-editor .inputarea, .native-edit-context")
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      void compile();
+    };
+    window.addEventListener("keydown", handleEditorCompileKey, true);
+    return () => window.removeEventListener("keydown", handleEditorCompileKey, true);
+  }, [compile]);
+
   useEffect(() => {
     const handleCloseTabKeyDown = (event: KeyboardEvent) => {
       const modifier = event.metaKey || event.ctrlKey;
       if (
+        menuOwnsKeys() ||
         !modifier ||
         event.altKey ||
         event.shiftKey ||

@@ -8,17 +8,24 @@ on:
     tags:
       - "v[0-9]*.[0-9]*.[0-9]*"
   workflow_dispatch:
+  schedule:
+    # Renews the signed update feed, nothing else. It is valid for 30 days and
+    # installed apps refuse an expired one, so without this automatic updates
+    # stop a month after every release.
+    - cron: "17 5 * * 1,4"
 
 permissions:
   contents: read
 
 concurrency:
-  group: latexdo-ci-${{ github.ref }}
+  # A renewal must not take the queue place of a waiting release.
+  group: latexdo-ci-${{ github.event_name == 'schedule' && 'renewal' || github.ref }}
   cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 
 jobs:
   pipeline:
     name: pipeline / explain
+    if: ${{ github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
     outputs:
@@ -58,6 +65,8 @@ jobs:
             echo
             echo "- Pull requests run quality checks, package installers, verify smoke tests, and upload artifacts."
             echo "- Pushes to main, version tags, and manual runs on main also publish the GitHub release and update the downloads data in latexdo/latexdo.org."
+            echo "- Installers are published only after released LatexDo apps have updated themselves to them on Windows, macOS and Linux."
+            echo "- Twice a week the signed update feed is renewed, so installed apps keep accepting it."
             echo "- The release publication stage only stages downloads/ and, when signing is configured, updates/ in latexdo/latexdo.org."
             echo
             echo '```mermaid'
@@ -66,9 +75,10 @@ jobs:
             echo "  quality --> macos[\"package macOS: Apple Silicon + Intel DMG\"]"
             echo "  quality --> windows[\"package Windows: x64 EXE\"]"
             echo "  quality --> linux[\"package Linux: x64 AppImage\"]"
-            echo "  macos --> installers[\"verify installer bundle + checksums\"]"
-            echo "  windows --> installers"
-            echo "  linux --> installers"
+            echo "  macos --> updates[\"update released apps to this build\"]"
+            echo "  windows --> updates"
+            echo "  linux --> updates"
+            echo "  updates --> installers[\"verify installer bundle + checksums\"]"
             echo "  installers --> release{\"main, tag, or manual main?\"}"
             echo "  release -->|yes| github[\"publish GitHub Release assets\"]"
             echo "  github --> website[\"commit downloads/ and updates/ to latexdo.org\"]"
@@ -639,12 +649,154 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
+  # People update with the code of the LatexDo they already have, which a new
+  # build cannot fix. These jobs start from a released version, pinned so that it
+  # stays the last LatexDo 1, and let its own updater install this build.
+  update_unix:
+    name: verify / update from LatexDo 1 (${{ matrix.label }})
+    needs:
+      - pipeline
+      - package_macos
+      - package_linux
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - label: macOS Apple Silicon
+            runner: macos-15
+            artifact: latexdo-macos-arm64
+            file: LatexDo-macos-arm64.dmg
+          - label: macOS Intel
+            runner: macos-15-intel
+            artifact: latexdo-macos-x64
+            file: LatexDo-macos-x64.dmg
+          - label: Linux
+            runner: ubuntu-latest
+            artifact: latexdo-linux-x64
+            file: LatexDo-linux-x64.AppImage
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.pipeline.outputs.target_sha }}
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22.22.2
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Download this build
+        uses: actions/download-artifact@v8
+        with:
+          name: ${{ matrix.artifact }}
+          path: candidate
+
+      - name: Download the released LatexDo 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEXDO_BASELINE_TAG: v1.0.0-build.200.1.15105ca33c31
+        run: gh release download "$LATEXDO_BASELINE_TAG" --repo "$GITHUB_REPOSITORY" --pattern "${{ matrix.file }}" --dir baseline
+
+      - name: Update the released app to this build
+        shell: bash
+        run: |
+          display=()
+          if [ "$RUNNER_OS" = "Linux" ]; then display=(xvfb-run -a); fi
+          "${display[@]}" node scripts/test-unix-update.mjs \
+            "baseline/${{ matrix.file }}" "candidate/${{ matrix.file }}"
+
+  update_windows:
+    name: verify / update from LatexDo 1 (Windows, ${{ matrix.scenario }})
+    needs:
+      - pipeline
+      - package_windows
+    strategy:
+      fail-fast: false
+      matrix:
+        # The first three let the released app check, download and install the
+        # update by itself. "next-updater" runs the updater of this build, which
+        # the update after this one will use.
+        scenario: [same-volume, cross-volume, manual, next-updater]
+    runs-on: windows-2025
+    timeout-minutes: 35
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.pipeline.outputs.target_sha }}
+          fetch-depth: 200
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22.22.2
+          cache: npm
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Compile updater test support
+        shell: bash
+        run: |
+          npx tsc -p tsconfig.electron.json
+          node scripts/write-build-info.mjs dist-electron
+
+      - name: Download this build
+        uses: actions/download-artifact@v8
+        with:
+          name: latexdo-windows-x64
+          path: release/windows
+
+      - name: Download the released LatexDo 1
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEXDO_BASELINE_TAG: v1.0.0-build.200.1.15105ca33c31
+        run: |
+          gh release download "$LATEXDO_BASELINE_TAG" --repo "$GITHUB_REPOSITORY" --pattern LatexDo-windows-x64.exe --dir baseline
+          echo "LATEXDO_BASELINE_TAG=$LATEXDO_BASELINE_TAG" >> "$GITHUB_ENV"
+          echo "LATEXDO_BASELINE_INSTALLER=$(cygpath -w "$PWD/baseline/LatexDo-windows-x64.exe")" >> "$GITHUB_ENV"
+
+      - name: Update the released app to this build
+        if: ${{ matrix.scenario != 'next-updater' }}
+        run: node scripts/test-windows-self-update.mjs
+        env:
+          LATEXDO_SELF_UPDATE_SCENARIO: ${{ matrix.scenario }}
+          LATEXDO_EXPECT_CROSS_VOLUME: succeeds
+
+      - name: Update with the updater of this build
+        if: ${{ matrix.scenario == 'next-updater' }}
+        run: node scripts/test-windows-updater.mjs
+        env:
+          LATEXDO_TEST_HELPER: candidate
+
+      - name: Keep the evidence
+        if: ${{ always() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-update-${{ matrix.scenario }}
+          path: test-results/
+          if-no-files-found: warn
+          retention-days: 14
+
   installers:
     name: verify / installers
     needs:
       - package_macos
       - package_windows
       - package_linux
+      - update_unix
+      - update_windows
     runs-on: ubuntu-latest
     timeout-minutes: 10
 
@@ -1105,6 +1257,50 @@ jobs:
 
           echo "Triggered ${TARGET_REPOSITORY}/${TARGET_WORKFLOW} after publication."
 
+  renew_update_feed:
+    name: publish / renew the signed update feed
+    if: ${{ github.event_name == 'schedule' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    concurrency:
+      group: latexdo-org-downloads
+      cancel-in-progress: false
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22.22.2
+
+      - name: Checkout latexdo.org
+        uses: actions/checkout@v6
+        with:
+          repository: latexdo/latexdo.org
+          ref: main
+          path: latexdo-site
+          token: ${{ secrets.LATEXDO_WEBSITE_TOKEN }}
+
+      - name: Renew the feed of the current release
+        env:
+          LATEXDO_UPDATE_SIGNING_KEY: ${{ secrets.LATEXDO_UPDATE_SIGNING_KEY }}
+        run: |
+          node scripts/renew-update-feed.mjs latexdo-site/updates/latest.json latexdo-site/downloads
+          node scripts/verify-update-feed.mjs latexdo-site/updates/latest.json
+
+      - name: Publish the renewed feed
+        shell: bash
+        run: |
+          git -C latexdo-site config user.name "github-actions[bot]"
+          git -C latexdo-site config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git -C latexdo-site add -- updates/latest.json
+          git -C latexdo-site commit -m "Renew the LatexDo update feed"
+          git -C latexdo-site push origin HEAD:main
+
   ci_summary:
     name: summary / pipeline results
     needs:
@@ -1113,9 +1309,11 @@ jobs:
       - package_macos
       - package_windows
       - package_linux
+      - update_unix
+      - update_windows
       - installers
       - publish_release
-    if: ${{ always() }}
+    if: ${{ always() && github.event_name != 'schedule' }}
     runs-on: ubuntu-latest
     timeout-minutes: 5
 
@@ -1133,6 +1331,8 @@ jobs:
             echo "| package / macOS | ${{ needs.package_macos.result }} |"
             echo "| package / Windows EXE | ${{ needs.package_windows.result }} |"
             echo "| package / Linux AppImage | ${{ needs.package_linux.result }} |"
+            echo "| verify / update from LatexDo 1 (macOS, Linux) | ${{ needs.update_unix.result }} |"
+            echo "| verify / update from LatexDo 1 (Windows) | ${{ needs.update_windows.result }} |"
             echo "| verify / installers | ${{ needs.installers.result }} |"
             echo "| publish / GitHub release and latexdo.org downloads | ${{ needs.publish_release.result }} |"
             echo

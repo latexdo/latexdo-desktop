@@ -3,7 +3,7 @@
   "product": "LatexDo",
   "version": "2.0.0",
   "title": "LatexDo 2.0",
-  "summary": "Your own reference library inside LatexDo, numbers in your paper that stay linked to your results, one window for all your projects, and paper checks that give fewer false alarms.",
+  "summary": "LatexDo 2.0 takes the place of LatexDo 1, which is now retired. Update from inside LatexDo or install it over the version you have: your projects and settings stay where they are. What it brings: your own reference library inside LatexDo, numbers in your paper that stay linked to your results, one window for all your projects, and paper checks that give fewer false alarms.",
   "publishedAt": "2026-12-22T12:00:00.000Z",
   "releaseUrl": "https://github.com/latexdo/latexdo-desktop/releases",
   "highlights": [
@@ -105,6 +105,8 @@
     }
   ],
   "fixes": [
+    "Keyboard shortcuts in the menu work wherever the cursor is, also after you change them and on AZERTY keyboards.",
+    "Updates download over slow connections, and go on where they stopped when the connection drops.",
     "Opening another project or closing the window no longer loses unsaved tabs.",
     "An open tab no longer overwrites a file that another program or a co-author changed.",
     "Choosing a reference for an empty \\cite{} no longer removes the closing brace.",

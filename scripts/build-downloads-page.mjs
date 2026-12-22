@@ -383,6 +383,18 @@ function renderDownloadsPage({
           <a href="${htmlEscape(`${releaseSlug}/`)}">${htmlEscape(releaseSlug)}</a>.
         </p>`;
 
+  // LatexDo 1 opens this page when it cannot install an update by itself.
+  const major = Number.parseInt(releaseVersion, 10);
+  const upgradeNote =
+    major > 1
+      ? `
+        <p>
+          <strong>Coming from LatexDo ${major - 1}?</strong> It is now retired, and LatexDo ${major} takes
+          its place: better, more reliable, and ready for you. Install it over the version you
+          have. Your projects and settings stay where they are.
+        </p>`
+      : "";
+
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -411,7 +423,7 @@ function renderDownloadsPage({
       <section class="downloads-hero">
         <p class="eyebrow">Desktop app</p>
         <h1>Download LatexDo</h1>
-        ${releaseLink}
+        ${releaseLink}${upgradeNote}
       </section>
 
       <input class="dev-mode-input" type="checkbox" id="dev-mode-toggle" />

@@ -77,6 +77,7 @@ describe("build-downloads-page defaults", () => {
       "utf8",
     );
     expect(html).toContain("<dd>local</dd>");
+    expect(html).not.toContain("Coming from");
     // Without a signing key the update feed is skipped.
     await expect(
       readFile(path.join(root, "public-downloads/updates/latest.json")),
@@ -84,6 +85,17 @@ describe("build-downloads-page defaults", () => {
     expect(console.log).toHaveBeenCalledWith(
       expect.stringContaining("without signed update feed"),
     );
+  });
+
+  it("tells people on the previous major version that it is retired", async () => {
+    vi.stubEnv("LATEXDO_RELEASE_VERSION", "2.0.0");
+    vi.stubEnv("LATEXDO_RELEASE_SLUG", "v2.0.0");
+    await run();
+    for (const page of ["index.html", "v2.0.0/index.html"]) {
+      expect(
+        await readFile(path.join(root, "public-downloads/downloads", page), "utf8"),
+      ).toContain("Coming from LatexDo 1?");
+    }
   });
 
   it("takes the commit from GITHUB_SHA and a custom asset host", async () => {

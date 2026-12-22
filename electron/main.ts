@@ -23,7 +23,6 @@ import {
 import {
   constants as fsConstants,
   createReadStream,
-  createWriteStream,
   watch,
   type FSWatcher,
 } from "node:fs";
@@ -46,9 +45,6 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises";
-import { Readable, Transform } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -213,6 +209,7 @@ import {
   linuxUpdateHelper,
   windowsUpdateHelper,
 } from "./updateHelpers.js";
+import { downloadResumably } from "./resumableDownload.js";
 import { runUpdateVersionProbe } from "./updateVersionProbe.js";
 import { readBuildInfo } from "./buildInfo.js";
 import { createCrashReporter } from "./crashReports.js";
@@ -3157,8 +3154,21 @@ function installSpellCheckerContextMenu(window: BrowserWindow): void {
   });
 }
 
+let lastFocusedWindow: BrowserWindow | null = null;
+
 function sendToFocusedWindow(channel: string, ...args: unknown[]): void {
-  BrowserWindow.getFocusedWindow()?.webContents.send(channel, ...args);
+  // No window counts as focused while a dialog or the developer tools have the
+  // keyboard, but the menu's keys still arrive here.
+  const target =
+    BrowserWindow.getFocusedWindow() ??
+    lastFocusedWindow ??
+    BrowserWindow.getAllWindows()[0];
+  if (target && !target.isDestroyed()) {
+    target.webContents.send(channel, ...args);
+    return;
+  }
+  // On a Mac the menu stays when the last window is closed.
+  createWindow();
 }
 
 /**
@@ -3347,6 +3357,7 @@ function listMenuShortcuts(
     };
     if (shortcutId) {
       shortcut.id = shortcutId;
+      if (accelerator) shortcut.accelerator = accelerator;
       const fallback = defaultAccelerators.get(item) ?? accelerator;
       if (shortcutOverrides[shortcutId] !== undefined && fallback !== accelerator) {
         shortcut.defaultKeys = fallback ? formatAccelerator(fallback) : "";
@@ -4819,49 +4830,7 @@ async function downloadUpdateInstaller(
   latestVersion: string | null,
   onProgress?: UpdateProgressSink,
 ): Promise<string> {
-  const maxInstallerBytes = 1_500_000_000;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20 * 60 * 1000);
-  let response: Response;
-  try {
-    response = await fetch(file.url, {
-      headers: {
-        "User-Agent": `latexdo/${currentVersion}`,
-      },
-      redirect: "follow",
-      signal: controller.signal,
-    });
-  } catch (error) {
-    clearTimeout(timeout);
-    if (controller.signal.aborted) {
-      throw new Error("Update installer download timed out.");
-    }
-    throw error;
-  }
-
-  if (!response.ok) {
-    clearTimeout(timeout);
-    throw new Error(`Update installer download returned ${response.status}.`);
-  }
-  if (!response.body) {
-    clearTimeout(timeout);
-    throw new Error("Update installer download did not include a response body.");
-  }
-  if (!isSafeUpdateResponseUrl(response.url)) {
-    clearTimeout(timeout);
-    throw new Error("Update installer redirected to an untrusted host.");
-  }
-
-  const contentLength = response.headers.get("content-length");
-  const parsedContentLength = contentLength ? Number.parseInt(contentLength, 10) : NaN;
-  const totalBytes =
-    Number.isFinite(parsedContentLength) && parsedContentLength > 0
-      ? parsedContentLength
-      : null;
-  if (totalBytes !== null && totalBytes > maxInstallerBytes) {
-    clearTimeout(timeout);
-    throw new Error("Update installer exceeds the maximum download size.");
-  }
+  let totalBytes: number | null = null;
   let transferredBytes = 0;
   let lastProgressSentAt = 0;
   const emitDownloadProgress = (force = false) => {
@@ -4893,24 +4862,18 @@ async function downloadUpdateInstaller(
   try {
     await mkdir(app.getPath("downloads"), { recursive: true });
     emitDownloadProgress(true);
-    await pipeline(
-      Readable.fromWeb(response.body as unknown as NodeReadableStream<Uint8Array>),
-      new Transform({
-        transform(chunk, _encoding, callback) {
-          transferredBytes +=
-            typeof chunk === "string"
-              ? Buffer.byteLength(chunk)
-              : (chunk as Uint8Array).byteLength;
-          if (transferredBytes > maxInstallerBytes) {
-            callback(new Error("Update installer exceeds the maximum download size."));
-            return;
-          }
-          emitDownloadProgress();
-          callback(null, chunk);
-        },
-      }),
-      createWriteStream(temporaryPath, { flags: "wx" }),
-    );
+    await downloadResumably({
+      url: file.url,
+      headers: { "User-Agent": `latexdo/${currentVersion}` },
+      destination: temporaryPath,
+      maxBytes: 1_500_000_000,
+      isTrustedUrl: isSafeUpdateResponseUrl,
+      onProgress: (transferred, total) => {
+        transferredBytes = transferred;
+        totalBytes = total;
+        emitDownloadProgress();
+      },
+    });
     emitDownloadProgress(true);
 
     onProgress?.(
@@ -4936,8 +4899,6 @@ async function downloadUpdateInstaller(
   } catch (error) {
     await unlink(temporaryPath).catch(() => undefined);
     throw error;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
@@ -6287,6 +6248,12 @@ function createWindow(
         ? ["--latexdo-empty-workspace"]
         : [],
     },
+  });
+  window.on("focus", () => {
+    lastFocusedWindow = window;
+  });
+  window.on("closed", () => {
+    if (lastFocusedWindow === window) lastFocusedWindow = null;
   });
   console.log("[latexdo] createWindow:created");
   trustIpcRenderer(window.webContents, rendererEntryUrl());

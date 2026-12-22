@@ -2106,6 +2106,22 @@ describe("App critical UI controls", () => {
     expect(await screen.findByText("Opened LatexDo 0.3.0 downloads.")).toBeVisible();
   });
 
+  it("says that a new major version replaces the one in use", async () => {
+    installLatexDoMock({
+      updateResult: {
+        currentVersion: "2.4.1",
+        latestVersion: "3.0.0",
+        releaseUrl: "https://latexdo.org/downloads/",
+        updateAvailable: true,
+      },
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText("LatexDo 3.0 is ready for you")).toBeVisible();
+    expect(screen.getByText(/gets no more updates/)).toBeVisible();
+  });
+
   it("hides the update notice with Later", async () => {
     installLatexDoMock({
       updateResult: {

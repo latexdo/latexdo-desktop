@@ -1,3 +1,4 @@
+import { isMajorUpgrade } from "../../features/pdf/updateFormatting";
 import {
   Check,
   CircleAlert,
@@ -167,6 +168,11 @@ export function renderUpdateBanner(ctx: AppCtx) {
   const availableUpdateVersion = ctx.availableUpdateVersion!;
   const updateProgressLabel = ctx.updateProgressLabel!;
   const updateProgressPercent = ctx.updateProgressPercent!;
+  const major =
+    updateInfo?.latestVersion &&
+    isMajorUpgrade(updateInfo.currentVersion, updateInfo.latestVersion)
+      ? updateInfo.latestVersion.replace(/\.0$/, "")
+      : null;
   return (
     <section
       className="update-banner"
@@ -177,11 +183,17 @@ export function renderUpdateBanner(ctx: AppCtx) {
       <div className="update-banner-main">
         <Download size={17} />
         <span>
-          <strong>Update available</strong>
+          <strong>
+            {major
+              ? `${productConfig.shortName} ${major} is ready for you`
+              : "Update available"}
+          </strong>
           <small>
             {updateProgressActive && updateProgressLabel
               ? updateProgressLabel
-              : `A new version of ${productConfig.shortName} is ready.`}
+              : major
+                ? "It replaces your version, which gets no more updates. Your projects and settings stay."
+                : `A new version of ${productConfig.shortName} is ready.`}
           </small>
           {updateProgressActive ? (
             <div

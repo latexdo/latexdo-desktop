@@ -159,6 +159,11 @@ for (const requiredReleaseControl of [
   "TARGET_REPOSITORY: latexdo/latexdo.org",
   "TARGET_WORKFLOW: validate.yml",
   "Triggered ${TARGET_REPOSITORY}/${TARGET_WORKFLOW} after publication.",
+  // Installed apps refuse an expired feed, and update with their own old code.
+  "node scripts/renew-update-feed.mjs latexdo-site/updates/latest.json latexdo-site/downloads",
+  "node scripts/test-unix-update.mjs",
+  "node scripts/test-windows-self-update.mjs",
+  "      - update_unix\n      - update_windows\n    runs-on",
 ]) {
   if (!ciWorkflow.includes(requiredReleaseControl)) {
     throw new Error(

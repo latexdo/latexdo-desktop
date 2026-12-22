@@ -22,7 +22,7 @@ import { ExtensionsSidebar } from "./components/ExtensionsSidebar";
 import { SetupWizard } from "./components/SetupWizard";
 import { LegalAcceptanceGate } from "./components/LegalAcceptanceGate";
 import { ProfileDialog } from "./components/ProfileDialog";
-import { WhatsNewModal } from "./components/WhatsNewModal";
+import { WhatsNew } from "./components/WhatsNew";
 import { UpdateRestartCountdown } from "./components/UpdateRestartCountdown";
 import { NotificationCenter } from "./components/NotificationCenter";
 import { CrashReportPrompt } from "./components/CrashReportPrompt";
@@ -1012,14 +1012,8 @@ export default function App() {
         onClose={() => ctx.setShortcutsOpen(false)}
       />
       {whatsNewOpen && whatsNew ? (
-        <WhatsNewModal
-          fromVersion={whatsNew.fromVersion}
-          toVersion={whatsNew.toVersion}
-          currentCommit={whatsNew.currentCommit}
-          releases={whatsNew.releases}
-          notesAvailable={whatsNew.notesAvailable}
-          buildChanges={whatsNew.buildChanges}
-          buildChangesSinceUpdate={whatsNew.buildChangesSinceUpdate}
+        <WhatsNew
+          result={whatsNew}
           onClose={closeWhatsNewDialog}
           onViewFullNotes={viewFullReleaseNotes}
         />

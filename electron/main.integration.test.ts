@@ -1234,6 +1234,7 @@ describe("application menu", () => {
       keys: mac ? "⌘S" : "Ctrl+S",
       editorOnly: false,
       id: "file.save",
+      accelerator: "CmdOrCtrl+S",
     });
     // Compile defaults to ⌘T; ⌘S saves and compiles too.
     expect(shortcuts).toContainEqual({
@@ -1242,6 +1243,7 @@ describe("application menu", () => {
       keys: mac ? "⌘T" : "Ctrl+T",
       editorOnly: false,
       id: "build.compile",
+      accelerator: "CmdOrCtrl+T",
     });
     expect(shortcuts).toContainEqual({
       menu: "Edit",
@@ -1318,6 +1320,7 @@ describe("application menu", () => {
         keys: mac ? "⌘⇧B" : "Ctrl+Shift+B",
         editorOnly: false,
         id: "build.compile",
+        accelerator: "CmdOrCtrl+Shift+B",
         defaultKeys: mac ? "⌘T" : "Ctrl+T",
       });
       expect(await stored()).toEqual({
