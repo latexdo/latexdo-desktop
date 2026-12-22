@@ -2,126 +2,111 @@ import React from "react";
 import {
   ArrowLeft,
   ArrowRight,
+  BookOpen,
   Check,
   FileText,
   Folder,
+  Folders,
+  Library,
+  Link2,
   MessageSquare,
+  Quote,
   Search,
+  ShieldCheck,
+  Sparkles,
+  type LucideIcon,
 } from "lucide-react";
 import "./WhatsNewTour.css";
 
 /** The major version this tour presents. */
 export const whatsNewTourMajor = 2;
-export const whatsNewTourSlideMs = 7000;
+export const whatsNewTourSlideMs = 6000;
+
+/** How far a drag or a swipe goes before the slide changes, in pixels. */
+const swipeDistance = 70;
 
 interface TourSlide {
   id: string;
-  eyebrow: string;
+  /** Names the slide in the dock. */
+  name: string;
+  Icon: LucideIcon;
+  /** The only words on the slide. */
   title: string;
-  body: string;
+  /** What the picture shows, for people who cannot see it. */
+  description: string;
   Scene: React.FC;
 }
 
 const HelloScene: React.FC = () => (
   <div className="tour-hello">
-    <div className="tour-hello-pages">
-      <i />
-      <i />
-      <i />
-    </div>
+    <i />
+    <i />
+    <i />
     <div className="tour-hello-number">
-      <span className="tour-hello-wheel">
+      <span>
         <b>1</b>
         <b>2</b>
       </span>
       <b>.0</b>
     </div>
-    <div className="tour-hello-chips">
-      {["Your library", "Paper reader", "Linked results", "Steadier checks"].map(
-        (label) => (
-          <span key={label}>
-            <Check size={11} /> {label}
-          </span>
-        ),
-      )}
-    </div>
+  </div>
+);
+
+/** A small sheet of paper with lines instead of words. */
+const Sheet: React.FC<{ className?: string }> = ({ className = "" }) => (
+  <div className={`tour-sheet ${className}`}>
+    <strong />
+    <u />
+    <u />
+    <u />
+    <u />
   </div>
 );
 
 const LibraryScene: React.FC = () => (
-  <div className="tour-stack">
+  <div className="tour-library">
     <div className="tour-field">
-      <Search size={13} />
-      <span className="tour-typed">10.1000/retrieval.2024</span>
+      <Search />
+      <span className="tour-typed">10.1000/retrieval</span>
     </div>
-    {[
-      ["Efficient Retrieval at Scale", "A. Rivera, K. Osei · 2024", "PDF"],
-      ["Notes on Dense Search", "M. Lind · 2022", "arXiv"],
-      ["A Survey of Rerankers", "J. Park, T. Weiss · 2021", "DOI"],
-    ].map(([title, by, source]) => (
-      <div className="tour-paper" key={title}>
-        <FileText size={16} />
-        <span>
-          <strong>{title}</strong>
-          <small>{by}</small>
-        </span>
-        <em>{source}</em>
-      </div>
-    ))}
+    <div className="tour-shelf">
+      <Sheet />
+      <Sheet />
+      <Sheet />
+      <Sheet />
+    </div>
   </div>
 );
 
 const CollectionsScene: React.FC = () => (
   <div className="tour-collections">
-    <div className="tour-folders">
-      {["Related work", "Baselines", "To read"].map((name) => (
-        <div key={name} className={name === "Baselines" ? "is-target" : ""}>
-          <Folder size={14} />
-          <span>{name}</span>
-          {name === "Baselines" ? (
-            <b className="tour-count">
-              <i>4</i>
-              <i>5</i>
-            </b>
-          ) : (
-            <b>{name === "To read" ? 12 : 9}</b>
-          )}
-        </div>
-      ))}
-    </div>
-    <div className="tour-paper tour-dragged">
-      <FileText size={16} />
-      <span>
-        <strong>Notes on Dense Search</strong>
-        <small>M. Lind · 2022</small>
-      </span>
-    </div>
+    {["Related", "Baselines", "To read"].map((name) => (
+      <div key={name} className="tour-folder">
+        <Folder />
+        <span>{name}</span>
+      </div>
+    ))}
+    <div className="tour-count">5</div>
+    <Sheet className="tour-dragged" />
   </div>
 );
 
 const CiteScene: React.FC = () => (
-  <div className="tour-card">
-    <div className="tour-bar">main.tex</div>
-    <div className="tour-code">
-      <p>
-        <b>7</b>
-        <span className="k">\section</span>
-        {"{Introduction}"}
-      </p>
-      <p>
-        <b>8</b>Recall improves <span className="k">\cite</span>
-        {"{"}
-        <span className="tour-key">lind2022</span>
-        {"}"}
-      </p>
-    </div>
+  <div className="tour-cite">
+    <p>
+      Recall improves <b>\cite{"{"}</b>
+      <span className="tour-key">lind2022</span>
+      <b>{"}"}</b>
+    </p>
     <div className="tour-popup">
-      <small>My library</small>
       <div className="is-picked">
-        <strong>lind2022</strong> Notes on Dense Search
+        <FileText /> lind2022
       </div>
       <div>
-        <strong>rivera2024</strong> Efficient Retrieval at Scale
+        <FileText /> rivera2024
+      </div>
+      <div>
+        <FileText /> park2021
       </div>
     </div>
   </div>
@@ -135,7 +120,7 @@ const ReaderScene: React.FC = () => (
       ))}
     </div>
     <div className="tour-page">
-      <strong>Notes on Dense Search</strong>
+      <strong />
       <u />
       <u />
       <mark>Short queries gain the most.</mark>
@@ -143,54 +128,58 @@ const ReaderScene: React.FC = () => (
       <u />
     </div>
     <div className="tour-comment">
-      <MessageSquare size={12} /> Use this in the introduction
+      <MessageSquare />
+    </div>
+    <div className="tour-voice">
+      {[0, 1, 2, 3, 4, 5, 6].map((bar) => (
+        <i key={bar} />
+      ))}
     </div>
   </div>
 );
 
+const NewNumber: React.FC<{ late?: boolean }> = ({ late }) => (
+  <span className={`tour-swap ${late ? "is-late" : ""}`}>
+    <s>0.81</s>
+    <ins>0.85</ins>
+  </span>
+);
+
 const ResultsScene: React.FC = () => (
-  <div className="tour-stack">
-    <div className="tour-card">
-      <div className="tour-bar">results.json</div>
-      <div className="tour-code">
-        <p>
-          <span className="k">"accuracy"</span>:{" "}
-          <span className="tour-swap">
-            <s>0.812</s>
-            <ins>0.847</ins>
-          </span>
-        </p>
-      </div>
+  <div className="tour-results">
+    <div className="tour-chart">
+      <i />
+      <i />
+      <i />
+      <i>
+        <NewNumber />
+      </i>
     </div>
-    <div className="tour-link" />
-    <div className="tour-card">
-      <div className="tour-bar">Your paper</div>
-      <p className="tour-sentence">
-        The model reaches an accuracy of{" "}
-        <span className="tour-swap is-late">
-          <s>0.812</s>
-          <ins>0.847</ins>
-        </span>
-        .
+    <div className="tour-wire" />
+    <div className="tour-page">
+      <strong />
+      <u />
+      <u />
+      <p>
+        accuracy of <NewNumber late />
       </p>
-      <span className="tour-accept">
-        <Check size={11} /> Accept
-      </span>
+      <u />
+      <u />
     </div>
   </div>
 );
 
 const ReadyScene: React.FC = () => (
-  <div className="tour-card tour-ready">
-    <div className="tour-bar">Paper checks</div>
-    {["Citations", "Labels", "Acronyms", "Notation", "Structure"].map((label) => (
-      <div key={label}>
-        <span className="tour-tick">
-          <Check size={12} />
-        </span>
-        {label}
-        <small>all good</small>
-      </div>
+  <div className="tour-ready">
+    <svg viewBox="0 0 100 100">
+      <circle cx="50" cy="50" r="44" pathLength="1" />
+      <circle cx="50" cy="50" r="44" pathLength="1" />
+      <path d="M31 51.5 44.5 65 70 37.5" pathLength="1" />
+    </svg>
+    {["Citations", "Labels", "Notation", "Structure"].map((label) => (
+      <span key={label}>
+        <Check /> {label}
+      </span>
     ))}
   </div>
 );
@@ -199,53 +188,62 @@ function tourSlides(fromVersion: string | null): TourSlide[] {
   return [
     {
       id: "hello",
-      eyebrow: fromVersion ? "Thank you for using LatexDo 1" : "What’s new",
-      title: "Welcome to LatexDo 2.0.",
-      body: fromVersion
-        ? `Version ${fromVersion} is retired, and everything new now goes into 2.0. It is better, more reliable, and it is yours already. Your projects and settings are where you left them.`
-        : "A library for your references, a reader for your papers, and results that stay linked to your text.",
+      name: "Welcome",
+      Icon: Sparkles,
+      title: fromVersion ? "LatexDo 1 is now 2.0." : "Welcome to LatexDo 2.0.",
+      description: fromVersion
+        ? `Version ${fromVersion} is retired and gets no more updates. Your projects and settings are where you left them.`
+        : "The number 1 rolls over to 2.",
       Scene: HelloScene,
     },
     {
       id: "library",
-      eyebrow: "Reference library",
-      title: "All your papers, in one place.",
-      body: "Paste a DOI, a link or an arXiv ID, or add the PDFs you already have. LatexDo fills in the details.",
+      name: "Library",
+      Icon: Library,
+      title: "All your papers. One place.",
+      description: "A DOI is typed into the library and the papers arrive.",
       Scene: LibraryScene,
     },
     {
       id: "collections",
-      eyebrow: "Collections",
-      title: "Drag, drop, sorted.",
-      body: "Make a collection, drop papers on it, and keep as many libraries as you need. Every move can be undone.",
+      name: "Collections",
+      Icon: Folders,
+      title: "Drag. Drop. Sorted.",
+      description: "A paper is dropped on a collection.",
       Scene: CollectionsScene,
     },
     {
       id: "cite",
-      eyebrow: "While you write",
-      title: "Cite without leaving the sentence.",
-      body: "Type \\cite{ and pick from your library. The paper’s .bib file gets the entry when you use it.",
+      name: "Citations",
+      Icon: Quote,
+      title: "Cite as you type.",
+      description: "Typing a cite command offers the papers in the library.",
       Scene: CiteScene,
     },
     {
       id: "reader",
-      eyebrow: "Paper reader",
-      title: "Pick up where you stopped reading.",
-      body: "Highlight, comment, and let LatexDo read a paper aloud the way a person would.",
+      name: "Reader",
+      Icon: BookOpen,
+      title: "Read. Mark. Listen.",
+      description:
+        "A sentence is highlighted, a comment is added, and the paper is read aloud.",
       Scene: ReaderScene,
     },
     {
       id: "results",
-      eyebrow: "Linked results",
-      title: "Numbers that follow your results.",
-      body: "When an experiment changes, LatexDo shows the difference and updates the paper once you accept it.",
+      name: "Linked results",
+      Icon: Link2,
+      title: "New result. New number.",
+      description:
+        "An experiment's result changes, and the number in the paper follows once accepted.",
       Scene: ResultsScene,
     },
     {
       id: "ready",
-      eyebrow: "Everywhere else",
-      title: "Steadier checks, fewer false alarms.",
-      body: "Citations, labels, acronyms and notation are read the same way everywhere. That’s the tour. Enjoy 2.0!",
+      name: "Checks",
+      Icon: ShieldCheck,
+      title: "Checked. Ready to write.",
+      description: "Citations, labels, notation and structure are all checked.",
       Scene: ReadyScene,
     },
   ];
@@ -274,6 +272,8 @@ export const WhatsNewTour: React.FC<WhatsNewTourProps> = ({
   const [hovered, setHovered] = React.useState(false);
   const dialogRef = React.useRef<HTMLElement | null>(null);
   const previousFocus = React.useRef(document.activeElement as HTMLElement | null);
+  const drag = React.useRef<{ from: number; moved: boolean } | null>(null);
+  const swipe = React.useRef({ distance: 0, at: 0, done: false });
   const last = index === slides.length - 1;
   const running = playing && !hovered && !last;
 
@@ -321,8 +321,56 @@ export const WhatsNewTour: React.FC<WhatsNewTourProps> = ({
     return () => window.removeEventListener("keydown", onKeyDown, true);
   }, [index, onClose, show]);
 
+  /** The slides follow the pointer while dragged, and lean towards it otherwise. */
+  const onPointerMove = (event: React.PointerEvent<HTMLDivElement>) => {
+    const track = event.currentTarget;
+    if (drag.current) {
+      const distance = event.clientX - drag.current.from;
+      if (Math.abs(distance) > 5) drag.current.moved = true;
+      if (drag.current.moved) {
+        track.dataset.dragging = "";
+        track.style.setProperty("--drag", `${distance}px`);
+      }
+      return;
+    }
+    const box = track.getBoundingClientRect();
+    track.style.setProperty(
+      "--x",
+      String((event.clientX - box.left) / box.width - 0.5),
+    );
+    track.style.setProperty(
+      "--y",
+      String((event.clientY - box.top) / box.height - 0.5),
+    );
+  };
+
+  const endDrag = (event: React.PointerEvent<HTMLDivElement>) => {
+    const track = event.currentTarget;
+    const started = drag.current;
+    drag.current = null;
+    delete track.dataset.dragging;
+    for (const name of ["--drag", "--x", "--y"]) track.style.removeProperty(name);
+    if (!started?.moved || event.type !== "pointerup") return;
+    const distance = event.clientX - started.from;
+    if (Math.abs(distance) > swipeDistance) show(index - Math.sign(distance));
+  };
+
+  /** One swipe on the trackpad, however long it glides, is one slide. */
+  const onWheel = (event: React.WheelEvent) => {
+    if (Math.abs(event.deltaX) <= Math.abs(event.deltaY)) return;
+    const current = swipe.current;
+    if (event.timeStamp - current.at > 180) {
+      current.distance = 0;
+      current.done = false;
+    }
+    current.at = event.timeStamp;
+    current.distance += event.deltaX;
+    if (current.done || Math.abs(current.distance) < swipeDistance) return;
+    current.done = true;
+    show(index + Math.sign(current.distance));
+  };
+
   const slide = slides[index];
-  const { Scene } = slide;
   return (
     <div className="tour-backdrop">
       <section
@@ -331,60 +379,89 @@ export const WhatsNewTour: React.FC<WhatsNewTourProps> = ({
         role="dialog"
         aria-modal="true"
         aria-labelledby="tour-title"
+        aria-describedby="tour-description"
+        data-slide={slide.id}
         onMouseEnter={() => setHovered(true)}
         onMouseLeave={() => setHovered(false)}
       >
-        <div className="tour-stage" aria-hidden="true">
-          {/* Re-keyed so every scene plays from its first frame. */}
-          <div className="tour-scene" key={slide.id} data-slide={slide.id}>
-            <Scene />
-          </div>
+        <button type="button" className="tour-skip" onClick={onClose}>
+          {last ? "Close" : "Skip"}
+        </button>
+        <div
+          className="tour-track"
+          aria-hidden="true"
+          onPointerDown={(event) => {
+            if (event.button === 0)
+              drag.current = { from: event.clientX, moved: false };
+          }}
+          onPointerMove={onPointerMove}
+          onPointerUp={endDrag}
+          onPointerLeave={endDrag}
+          onPointerCancel={endDrag}
+          onWheel={onWheel}
+        >
+          {slides.map(({ id, Scene }, at) => {
+            const active = at === index;
+            return (
+              <div
+                key={id}
+                className={`tour-slide ${active ? "is-active" : ""}`}
+                data-slide={id}
+                data-far={Math.abs(at - index) > 1 || undefined}
+                style={{ "--at": at - index } as React.CSSProperties}
+                onPointerUp={() => {
+                  if (!active && !drag.current?.moved) show(at);
+                }}
+              >
+                {/* Re-keyed so the scene in front plays from its first frame. */}
+                <div className="tour-scene" key={String(active)}>
+                  <Scene />
+                </div>
+              </div>
+            );
+          })}
         </div>
-        <div className="tour-side">
-          <button type="button" className="tour-skip" onClick={onClose}>
-            {last ? "Close" : "Skip"}
+        <div className="tour-title" key={slide.id} aria-live="polite">
+          <h2 id="tour-title">{slide.title}</h2>
+          <p id="tour-description">{slide.description}</p>
+        </div>
+        <div className="tour-controls">
+          <button
+            type="button"
+            className="tour-back"
+            aria-label="Back"
+            disabled={index === 0}
+            onClick={() => show(index - 1)}
+          >
+            <ArrowLeft size={18} />
           </button>
-          <div className="tour-text" key={slide.id} aria-live="polite">
-            <span className="tour-eyebrow">{slide.eyebrow}</span>
-            <h2 id="tour-title">{slide.title}</h2>
-            <p>{slide.body}</p>
-          </div>
-          <div className="tour-dots">
-            {slides.map((item, itemIndex) => (
+          <div className="tour-dock">
+            {slides.map(({ id, name, Icon }, at) => (
               <button
-                key={item.id}
+                key={id}
                 type="button"
-                className={itemIndex === index ? "on" : itemIndex < index ? "seen" : ""}
-                aria-label={`${itemIndex + 1} of ${slides.length}: ${item.eyebrow}`}
-                aria-current={itemIndex === index ? "step" : undefined}
-                onClick={() => show(itemIndex)}
-              />
+                title={name}
+                aria-label={`${at + 1} of ${slides.length}: ${name}`}
+                aria-current={at === index ? "step" : undefined}
+                onClick={() => show(at)}
+              >
+                <Icon size={19} strokeWidth={1.8} />
+              </button>
             ))}
           </div>
-          <div className="tour-actions">
-            <button type="button" className="tour-all" onClick={onShowAll}>
-              See all changes
-            </button>
-            <button
-              type="button"
-              className="tour-back"
-              aria-label="Back"
-              disabled={index === 0}
-              onClick={() => show(index - 1)}
-            >
-              <ArrowLeft size={15} />
-            </button>
-            <button
-              type="button"
-              className="tour-next"
-              autoFocus
-              onClick={() => (last ? onClose() : show(index + 1))}
-            >
-              {last ? "Start writing" : "Next"}
-              {last ? null : <ArrowRight size={14} />}
-            </button>
-          </div>
+          <button
+            type="button"
+            className="tour-next"
+            aria-label={last ? "Start writing" : "Next"}
+            autoFocus
+            onClick={() => (last ? onClose() : show(index + 1))}
+          >
+            {last ? <Check size={18} /> : <ArrowRight size={18} />}
+          </button>
         </div>
+        <button type="button" className="tour-all" onClick={onShowAll}>
+          See all changes
+        </button>
       </section>
     </div>
   );

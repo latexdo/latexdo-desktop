@@ -7,655 +7,778 @@
   inset: 0;
   place-items: center;
   animation: tour-fade 250ms ease-out both;
+  backdrop-filter: blur(14px);
 }
 
 .tour-dialog {
+  --spring: cubic-bezier(0.3, 1.7, 0.5, 1);
+  --glide: cubic-bezier(0.2, 0.8, 0.15, 1);
+
+  position: relative;
   display: grid;
   overflow: hidden;
-  width: min(920px, calc(100vw - 48px));
-  height: min(500px, calc(100vh - 48px));
+  width: min(1060px, calc(100vw - 40px));
+  height: min(680px, calc(100vh - 40px));
   border: 1px solid var(--border-dialog);
-  border-radius: 16px;
+  border-radius: 24px;
   background: var(--bg-dialog);
-  box-shadow: 0 24px 80px rgb(0 0 0 / 48%);
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  animation: tour-open 420ms cubic-bezier(0.2, 0.7, 0.1, 1) both;
-}
-
-.tour-stage {
-  display: grid;
-  overflow: hidden;
-  min-width: 0;
-  align-items: center;
-  padding: 32px;
-  border-right: 1px solid var(--border-card);
-  background:
-    radial-gradient(
-      120% 90% at 0% 0%,
-      color-mix(in srgb, var(--accent) 20%, transparent),
-      transparent 62%
-    ),
-    var(--bg-card);
-}
-
-.tour-scene {
-  min-width: 0;
+  box-shadow: 0 30px 100px rgb(0 0 0 / 46%);
   color: var(--text-primary);
-  animation: tour-slide 520ms cubic-bezier(0.2, 0.7, 0.1, 1) both;
+  grid-template-rows: minmax(0, 1fr) auto auto auto;
+  animation: tour-open 520ms var(--glide) both;
 }
 
-.tour-side {
-  display: flex;
-  overflow-y: auto;
-  min-width: 0;
-  flex-direction: column;
-  padding: 18px 26px 24px 30px;
+/* Each slide has its own light. */
+[data-slide="hello"] {
+  --tone: #4c7dff;
+  --tone-2: #9a6bff;
+}
+[data-slide="library"] {
+  --tone: #2f9bff;
+  --tone-2: #3fd0c9;
+}
+[data-slide="collections"] {
+  --tone: #ff9b3d;
+  --tone-2: #ff5f7a;
+}
+[data-slide="cite"] {
+  --tone: #8a63ff;
+  --tone-2: #e667d8;
+}
+[data-slide="reader"] {
+  --tone: #ffb52e;
+  --tone-2: #ff7d4d;
+}
+[data-slide="results"] {
+  --tone: #17b890;
+  --tone-2: #3b9dff;
+}
+[data-slide="ready"] {
+  --tone: #34c264;
+  --tone-2: #22b8b0;
 }
 
-.tour-side button {
+.tour-dialog button {
+  border: 0;
+  background: none;
   cursor: pointer;
 }
 
-.tour-side button:focus-visible {
+.tour-dialog button:focus-visible {
   outline: 2px solid var(--accent);
   outline-offset: 2px;
 }
 
 .tour-skip,
 .tour-all {
-  border: 0;
-  background: none;
+  padding: 7px 14px;
+  border-radius: 999px;
   color: var(--text-muted);
-  font-size: 12.5px;
+  font-size: 13px;
+  transition:
+    background 160ms ease,
+    color 160ms ease;
 }
 
 .tour-skip {
-  align-self: flex-end;
-  padding: 4px 8px;
+  position: absolute;
+  z-index: 2;
+  top: 16px;
+  right: 16px;
+}
+
+.tour-all {
+  margin-bottom: 14px;
+  justify-self: center;
 }
 
 .tour-skip:hover,
 .tour-all:hover {
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
   color: var(--text-primary);
 }
 
-.tour-text {
-  display: grid;
-  flex: 1;
-  align-content: center;
-  gap: 12px;
-  animation: tour-slide 460ms cubic-bezier(0.2, 0.7, 0.1, 1) both;
-}
-
-.tour-eyebrow {
-  color: var(--accent);
-  font-size: 12px;
-  font-weight: 700;
-}
-
-.tour-text h2 {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: 27px;
-  font-weight: 700;
-  letter-spacing: -0.02em;
-  line-height: 1.15;
-  text-wrap: balance;
-}
-
-.tour-text p {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 13.5px;
-  line-height: 1.6;
-}
-
-.tour-dots {
-  display: flex;
-  margin: 18px 0;
-}
-
-/* The mark is thin; the button around it is easy to hit. */
-.tour-dots button {
+/* The slides: one in front, its neighbours showing at the sides. */
+.tour-track {
   position: relative;
-  width: 22px;
-  height: 20px;
-  padding: 0;
-  border: 0;
-  background: none;
-  transition: width 300ms ease;
+  min-height: 0;
+  margin-top: 52px;
+  cursor: grab;
+  perspective: 1400px;
+  touch-action: pan-y;
+  user-select: none;
 }
 
-.tour-dots button.on {
-  width: 46px;
+.tour-track[data-dragging] {
+  cursor: grabbing;
 }
 
-.tour-dots button::before,
-.tour-dots button.on::after {
+.tour-slide {
   position: absolute;
-  top: 8px;
-  right: 6px;
-  left: 0;
-  height: 4px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text-muted) 38%, transparent);
+  overflow: hidden;
+  width: 66%;
+  border-radius: 22px;
+  background:
+    radial-gradient(
+      90% 100% at 8% 0%,
+      color-mix(in srgb, var(--tone) 46%, transparent),
+      transparent 70%
+    ),
+    radial-gradient(
+      90% 110% at 100% 100%,
+      color-mix(in srgb, var(--tone-2) 42%, transparent),
+      transparent 70%
+    ),
+    var(--bg-card);
+  container-type: size;
+  inset: 0 auto 0 17%;
+  opacity: 0.45;
+  transform: translateX(calc(var(--at) * 104% + var(--drag, 0px))) scale(0.86);
+  transition:
+    transform 680ms var(--glide),
+    opacity 420ms ease,
+    box-shadow 420ms ease;
+}
+
+.tour-slide.is-active {
+  z-index: 1;
+  box-shadow: 0 22px 60px color-mix(in srgb, var(--tone) 34%, transparent);
+  opacity: 1;
+  transform: translateX(var(--drag, 0px)) rotateY(calc(var(--x, 0) * 9deg))
+    rotateX(calc(var(--y, 0) * -9deg));
+}
+
+.tour-slide[data-far] {
+  opacity: 0;
+  pointer-events: none;
+}
+
+.tour-slide:not(.is-active) {
+  cursor: pointer;
+}
+
+.tour-slide:not(.is-active):hover {
+  opacity: 0.75;
+}
+
+/* The light moves with the pointer. */
+.tour-slide.is-active::after {
+  position: absolute;
+  background: radial-gradient(
+    42% 55% at calc(50% + var(--x, 0) * 90%) calc(50% + var(--y, 0) * 90%),
+    rgb(255 255 255 / 20%),
+    transparent
+  );
   content: "";
-  transition: background 200ms ease;
+  inset: 0;
+  opacity: 0;
+  pointer-events: none;
+  transition: opacity 300ms ease;
 }
 
-.tour-dots button:hover::before {
-  background: var(--text-muted);
+.tour-track:hover .tour-slide.is-active::after {
+  opacity: 1;
 }
 
-.tour-dots button.seen::before {
-  background: color-mix(in srgb, var(--accent) 55%, transparent);
+.tour-track[data-dragging] .tour-slide {
+  transition: none;
 }
 
-.tour-dots button.on::after {
-  background: var(--accent);
-  transform-origin: left center;
-}
-
-/* As long as whatsNewTourSlideMs. */
-.is-running .tour-dots button.on::after {
-  animation: tour-progress 7000ms linear both;
-}
-
-.tour-actions {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-
-.tour-all {
-  margin-right: auto;
-  padding: 6px 0;
-}
-
-.tour-back,
-.tour-next {
-  display: inline-flex;
-  height: 34px;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  border-radius: 8px;
-  font-size: 13px;
-  font-weight: 600;
-}
-
-.tour-back {
-  width: 34px;
-  border: 1px solid var(--border-card);
-  background: none;
-  color: var(--text-secondary);
-}
-
-.tour-back:disabled {
-  opacity: 0.35;
-  cursor: default;
-}
-
-.tour-next {
-  padding: 0 16px;
-  border: 0;
-  background: var(--accent-bg);
-  color: var(--text-on-accent);
-  transition: transform 160ms ease;
-}
-
-.tour-next:hover {
-  transform: translateY(-1px);
-}
-
-/* Shared pieces of the scenes. */
-.tour-stack {
+/* The scenes are drawn in em, so they grow with the slide. */
+.tour-scene {
+  position: absolute;
   display: grid;
-  gap: 10px;
+  font-size: min(2.5cqw, 4.1cqh);
+  inset: 0;
+  place-items: center;
+  animation: tour-fade 420ms ease both;
 }
 
-.tour-card,
-.tour-paper,
-.tour-field,
-.tour-popup,
-.tour-comment,
-.tour-folders {
-  border: 1px solid var(--border-default);
-  border-radius: 10px;
-  background: var(--bg-input);
+/* A slide at the side shows its last frame. */
+.tour-slide:not(.is-active) *,
+.tour-slide:not(.is-active) *::after {
+  animation-delay: -30s !important;
 }
 
-.tour-card {
-  position: relative;
-  box-shadow: 0 12px 30px rgb(0 0 0 / 16%);
+.tour-title {
+  padding: 22px 24px 0;
+  text-align: center;
+  animation: tour-title 560ms var(--glide) both;
 }
 
-.tour-bar {
-  padding: 8px 12px;
-  border-bottom: 1px solid var(--border-subtle);
-  color: var(--text-muted);
-  font-size: 11px;
-  font-weight: 600;
-}
-
-.tour-code {
-  padding: 12px;
-  font-family: "SFMono-Regular", "Cascadia Code", Menlo, monospace;
-  font-size: 11.5px;
-}
-
-.tour-code p {
+.tour-title h2 {
   margin: 0;
-  line-height: 24px;
+  font-size: clamp(24px, 3.6vw, 38px);
+  font-weight: 700;
+  letter-spacing: -0.03em;
+  line-height: 1.15;
+  word-spacing: 0.08em;
+}
+
+/* Said by screen readers only: the picture says it to everyone else. */
+.tour-title p {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  clip-path: inset(50%);
   white-space: nowrap;
 }
 
-.tour-code b {
-  display: inline-block;
-  width: 24px;
-  color: var(--text-muted);
-  font-weight: 400;
-}
-
-.tour-code .k {
-  color: var(--accent);
-}
-
-.tour-paper {
+.tour-controls {
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 11px 13px;
-  box-shadow: 0 6px 18px rgb(0 0 0 / 10%);
+  justify-content: center;
+  gap: 16px;
+  padding: 18px 20px 8px;
 }
 
-.tour-paper svg {
-  flex: none;
-  color: var(--accent);
-}
-
-.tour-paper span {
+.tour-dialog :is(.tour-back, .tour-next) {
   display: grid;
-  min-width: 0;
-  flex: 1;
-  gap: 2px;
-}
-
-.tour-paper strong {
-  font-size: 12.5px;
-}
-
-.tour-paper small {
-  color: var(--text-muted);
-  font-size: 11px;
-}
-
-.tour-paper em {
-  padding: 2px 7px;
+  width: 42px;
+  height: 42px;
+  flex: none;
   border-radius: 999px;
-  background: color-mix(in srgb, var(--accent) 16%, transparent);
-  color: var(--accent);
-  font-size: 10px;
-  font-style: normal;
-  font-weight: 700;
+  place-items: center;
+  transition:
+    scale 260ms var(--spring),
+    background 200ms ease,
+    opacity 200ms ease;
+}
+
+.tour-dialog .tour-back {
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+}
+
+.tour-dialog .tour-back:disabled {
+  cursor: default;
+  opacity: 0.3;
+}
+
+.tour-dialog .tour-next {
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+}
+
+.tour-dialog :is(.tour-back, .tour-next):hover:not(:disabled) {
+  scale: 1.09;
+}
+
+.tour-dialog :is(.tour-back, .tour-next):active:not(:disabled) {
+  scale: 0.94;
+}
+
+/* The dock: icons swell under the pointer, their neighbours a little. */
+.tour-dock {
+  display: flex;
+  align-items: flex-end;
+  padding: 7px;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  gap: 5px;
+}
+
+.tour-dock button {
+  position: relative;
+  display: grid;
+  overflow: hidden;
+  width: 40px;
+  height: 40px;
+  padding: 0;
+  border-radius: 12px;
+  color: var(--text-secondary);
+  place-items: center;
+  transform-origin: bottom;
+  transition:
+    scale 260ms var(--spring),
+    margin 260ms var(--spring),
+    background 200ms ease,
+    color 200ms ease;
+}
+
+.tour-dock button:hover {
+  margin: 0 7px;
+  background: var(--bg-dialog);
+  color: var(--text-primary);
+  scale: 1.36;
+}
+
+.tour-dock button:hover + button,
+.tour-dock button:has(+ button:hover) {
+  margin: 0 2px;
+  scale: 1.14;
+}
+
+.tour-dock button:active {
+  scale: 1.2;
+}
+
+.tour-dock button[aria-current] {
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+}
+
+/* The time left on this slide. As long as whatsNewTourSlideMs. */
+.is-running .tour-dock button[aria-current]::after {
+  position: absolute;
+  background: rgb(255 255 255 / 24%);
+  content: "";
+  inset: 0;
+  transform-origin: left;
+  animation: tour-time 6000ms linear both;
+}
+
+/* Shared pieces. Paper stays white in every theme. */
+.tour-scene svg {
+  width: 1.3em;
+  height: 1.3em;
+  flex: none;
+}
+
+.tour-sheet,
+.tour-page {
+  display: grid;
+  align-content: start;
+  border-radius: 0.4em;
+  background: #fff;
+  box-shadow: 0 1em 2.4em rgb(20 25 40 / 22%);
+  color: #1f242c;
+}
+
+.tour-sheet {
+  width: 7.4em;
+  height: 9.8em;
+  gap: 0.75em;
+  padding: 1.1em 1em;
+}
+
+.tour-sheet strong,
+.tour-page strong {
+  height: 0.75em;
+  border-radius: 1em;
+  background: var(--tone);
+}
+
+.tour-sheet u,
+.tour-page u {
+  height: 0.5em;
+  border-radius: 1em;
+  background: #e2e5ec;
+}
+
+.tour-sheet u:last-child,
+.tour-page u:last-child {
+  width: 62%;
+}
+
+.tour-page {
+  width: 16em;
+  height: 20em;
+  gap: 1.05em;
+  padding: 2em 1.8em;
+}
+
+.tour-page strong {
+  width: 70%;
+  height: 0.95em;
+  margin-bottom: 0.4em;
+}
+
+.tour-field,
+.tour-popup {
+  border-radius: 1em;
+  background: var(--bg-dialog);
+  box-shadow: 0 1em 2.4em rgb(20 25 40 / 20%);
 }
 
 /* Hello: the 1 rolls over to 2. */
 .tour-hello {
   position: relative;
   display: grid;
-  min-height: 340px;
-  align-content: center;
-  justify-items: center;
-  gap: 26px;
+  place-items: center;
+}
+
+.tour-hello > * {
+  grid-area: 1 / 1;
+}
+
+.tour-hello i {
+  width: 14em;
+  height: 18.4em;
+  border-radius: 0.8em;
+  background: var(--bg-dialog);
+  box-shadow: 0 1.2em 3em rgb(20 25 40 / 24%);
+  animation: tour-fan 1100ms var(--glide) 350ms both;
+}
+
+.tour-hello i:nth-child(1) {
+  --turn: -14deg;
+  --shift: -6.5em;
+}
+.tour-hello i:nth-child(2) {
+  --turn: 14deg;
+  --shift: 6.5em;
 }
 
 .tour-hello-number {
-  position: relative;
+  z-index: 1;
   display: flex;
-  height: 120px;
-  font-size: 112px;
-  letter-spacing: -0.05em;
-  line-height: 120px;
+  height: 1em;
+  font-size: 8.6em;
+  font-weight: 800;
+  letter-spacing: -0.06em;
+  line-height: 1;
 }
 
-.tour-hello-wheel {
-  display: block;
+.tour-hello-number span {
   overflow: hidden;
-  height: 120px;
-  padding: 0 6px 0 4px;
+  padding-right: 0.07em;
 }
 
-.tour-hello-wheel b {
+.tour-hello-number span b {
   display: block;
-  height: 120px;
-  animation: tour-roll 900ms cubic-bezier(0.6, 0, 0.1, 1) 700ms both;
-}
-
-.tour-hello-wheel b:last-child {
-  color: var(--accent);
-}
-
-.tour-hello-pages i {
-  position: absolute;
-  top: 50%;
-  left: 50%;
-  width: 190px;
-  height: 246px;
-  border: 1px solid var(--border-default);
-  border-radius: 6px;
-  margin: -140px 0 0 -95px;
-  background: var(--bg-input);
-  box-shadow: 0 14px 34px rgb(0 0 0 / 14%);
-  animation: tour-fan 900ms cubic-bezier(0.2, 0.7, 0.1, 1) 500ms both;
-}
-
-.tour-hello-pages i:nth-child(1) {
-  --turn: -11deg;
-  --shift: -46px;
-}
-
-.tour-hello-pages i:nth-child(2) {
-  --turn: 11deg;
-  --shift: 46px;
-}
-
-.tour-hello-chips {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  gap: 7px;
-}
-
-.tour-hello-chips span {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 10px;
-  border: 1px solid var(--border-default);
-  border-radius: 999px;
-  background: var(--bg-dialog);
-  font-size: 11.5px;
-  animation: tour-pop 420ms cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
-}
-
-.tour-hello-chips svg {
-  color: var(--accent);
-}
-
-.tour-hello-chips span:nth-child(1) {
-  animation-delay: 1700ms;
-}
-.tour-hello-chips span:nth-child(2) {
-  animation-delay: 1900ms;
-}
-.tour-hello-chips span:nth-child(3) {
-  animation-delay: 2100ms;
-}
-.tour-hello-chips span:nth-child(4) {
-  animation-delay: 2300ms;
+  height: 1em;
+  background: linear-gradient(150deg, var(--tone), var(--tone-2));
+  background-clip: text;
+  color: transparent;
+  animation: tour-roll 1000ms cubic-bezier(0.6, 0, 0.1, 1) 800ms both;
 }
 
 /* Library: a DOI is typed, the papers arrive. */
+.tour-library {
+  display: grid;
+  gap: 2.2em;
+  justify-items: center;
+}
+
 .tour-field {
   display: flex;
+  width: 23em;
   align-items: center;
-  gap: 9px;
-  padding: 11px 13px;
-  margin-bottom: 6px;
-  color: var(--text-muted);
+  gap: 0.8em;
+  padding: 1em 1.2em;
+}
+
+.tour-field svg {
+  color: var(--tone);
 }
 
 .tour-typed {
   overflow: hidden;
-  width: 0;
-  border-right: 1.5px solid var(--accent);
-  color: var(--text-primary);
+  width: 17ch;
+  border-right: 2px solid var(--tone);
   font-family: "SFMono-Regular", "Cascadia Code", Menlo, monospace;
-  font-size: 12px;
+  font-size: 1.15em;
   white-space: nowrap;
-  animation: tour-type 1300ms steps(22, end) 400ms forwards;
+  animation: tour-type 1000ms steps(17, end) 400ms both;
 }
 
-[data-slide="library"] .tour-paper {
-  animation: tour-rise 480ms cubic-bezier(0.2, 0.7, 0.1, 1) both;
+.tour-shelf {
+  display: flex;
+  gap: 1.2em;
 }
 
-[data-slide="library"] .tour-paper:nth-child(2) {
-  animation-delay: 1900ms;
+.tour-shelf > div {
+  animation: tour-arrive 780ms var(--spring) both;
 }
-[data-slide="library"] .tour-paper:nth-child(3) {
-  animation-delay: 2250ms;
+
+.tour-shelf > :nth-child(1) {
+  animation-delay: 1500ms;
 }
-[data-slide="library"] .tour-paper:nth-child(4) {
-  animation-delay: 2600ms;
+.tour-shelf > :nth-child(2) {
+  animation-delay: 1640ms;
+}
+.tour-shelf > :nth-child(3) {
+  animation-delay: 1780ms;
+}
+.tour-shelf > :nth-child(4) {
+  animation-delay: 1920ms;
 }
 
 /* Collections: a paper is dropped on a folder. */
 .tour-collections {
   position: relative;
-  height: 290px;
-}
-
-.tour-folders {
-  padding: 8px;
-}
-
-.tour-folders div {
   display: flex;
-  align-items: center;
-  gap: 10px;
-  padding: 11px 12px;
-  border-radius: 7px;
-  font-size: 12.5px;
+  height: 12em;
+  align-items: flex-start;
+  gap: 1.6em;
 }
 
-.tour-folders svg {
-  color: var(--accent);
+.tour-folder {
+  display: grid;
+  width: 9.4em;
+  border-radius: 1.4em;
+  background: var(--bg-dialog);
+  box-shadow: 0 1em 2.4em rgb(20 25 40 / 16%);
+  gap: 0.5em;
+  justify-items: center;
+  padding: 1.5em 0 1.2em;
 }
 
-.tour-folders span {
-  flex: 1;
+.tour-folder svg {
+  width: 4.2em;
+  height: 4.2em;
+  color: var(--tone);
+  fill: color-mix(in srgb, var(--tone) 30%, transparent);
+  stroke-width: 1.4;
 }
 
-.tour-folders b {
-  color: var(--text-muted);
-  font-size: 11.5px;
+.tour-folder span {
+  font-size: 1.05em;
   font-weight: 600;
 }
 
-.tour-folders .is-target {
-  animation: tour-target 1500ms ease 1300ms both;
+.tour-folder:nth-child(2) {
+  animation: tour-catch 1100ms ease 1500ms both;
 }
 
 .tour-count {
-  overflow: hidden;
-  height: 16px;
-}
-
-.tour-count i {
-  display: block;
-  height: 16px;
-  font-style: normal;
-  line-height: 16px;
-  animation: tour-roll 400ms ease 2300ms both;
+  position: absolute;
+  top: -0.8em;
+  left: 18.6em;
+  display: grid;
+  width: 2.2em;
+  height: 2.2em;
+  border-radius: 999px;
+  background: var(--tone-2);
+  color: #fff;
+  font-weight: 700;
+  place-items: center;
+  animation: tour-pop 420ms var(--spring) 2400ms both;
 }
 
 .tour-dragged {
   position: absolute;
-  right: 0;
-  bottom: 0;
-  width: 250px;
-  animation: tour-drop 1900ms cubic-bezier(0.5, 0, 0.2, 1) 600ms both;
+  bottom: -7em;
+  left: 23em;
+  animation: tour-drop 1700ms cubic-bezier(0.5, 0, 0.2, 1) 600ms both;
 }
 
-/* Cite: the popup opens, a key is chosen. */
+/* Cite: the list opens, a paper is chosen. */
+.tour-cite {
+  display: grid;
+  width: 32em;
+  gap: 1.4em;
+}
+
+.tour-cite p {
+  margin: 0;
+  font-family: "SFMono-Regular", "Cascadia Code", Menlo, monospace;
+  font-size: 1.45em;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.tour-cite p b,
+.tour-key {
+  color: var(--tone);
+}
+
 .tour-key {
   display: inline-block;
   overflow: hidden;
-  width: 0;
-  color: var(--accent);
+  width: 9ch;
   vertical-align: bottom;
-  animation: tour-key 260ms steps(8, end) 2300ms forwards;
+  animation: tour-type 320ms steps(8, end) 2100ms both;
 }
 
 .tour-popup {
   display: grid;
-  gap: 2px;
-  padding: 7px;
-  margin: 0 14px 16px 90px;
-  background: var(--bg-dialog);
-  box-shadow: 0 12px 28px rgb(0 0 0 / 22%);
-  font-size: 11.5px;
-  animation: tour-rise 380ms cubic-bezier(0.2, 0.7, 0.1, 1) 900ms both;
-}
-
-.tour-popup small {
-  padding: 3px 7px;
-  color: var(--text-muted);
+  width: 18em;
+  gap: 0.2em;
+  justify-self: end;
+  padding: 0.6em;
+  animation: tour-arrive 520ms var(--spring) 700ms both;
 }
 
 .tour-popup div {
-  overflow: hidden;
-  padding: 7px;
-  border-radius: 6px;
-  color: var(--text-secondary);
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 0.8em;
+  padding: 0.75em 0.9em;
+  border-radius: 0.7em;
+  font-size: 1.1em;
+  font-weight: 600;
 }
 
-.tour-popup strong {
-  margin-right: 6px;
-  color: var(--text-primary);
+.tour-popup svg {
+  color: var(--tone);
 }
 
 .tour-popup .is-picked {
-  animation: tour-pick 300ms ease 1700ms both;
+  background: color-mix(in srgb, var(--tone) 26%, transparent);
+  animation: tour-pick 260ms ease 1500ms both;
 }
 
-/* Reader: pages fill, a sentence is highlighted, a comment appears. */
+/* Reader: pages fill, a sentence is marked, a comment, a voice. */
 .tour-reader {
   position: relative;
   display: flex;
-  justify-content: center;
-  gap: 14px;
+  align-items: center;
+  gap: 1.4em;
 }
 
 .tour-trail {
   display: grid;
-  align-content: center;
-  gap: 7px;
+  gap: 0.5em;
 }
 
 .tour-trail i {
   overflow: hidden;
-  width: 7px;
-  height: 34px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text-muted) 26%, transparent);
+  width: 0.6em;
+  height: 2.5em;
+  border-radius: 1em;
+  background: color-mix(in srgb, var(--text-primary) 16%, transparent);
 }
 
 .tour-trail i::after {
   display: block;
   height: 100%;
-  background: var(--accent);
+  background: var(--tone-2);
   content: "";
   transform-origin: top;
-  animation: tour-grow 600ms ease-in-out both;
+  animation: tour-grow 500ms ease-in-out both;
 }
 
 .tour-trail i:nth-child(1)::after {
-  animation-delay: 400ms;
+  animation-delay: 300ms;
 }
 .tour-trail i:nth-child(2)::after {
-  animation-delay: 950ms;
+  animation-delay: 700ms;
 }
 .tour-trail i:nth-child(3)::after {
-  animation-delay: 1500ms;
+  animation-delay: 1100ms;
 }
 .tour-trail i:nth-child(4)::after {
-  animation-delay: 2050ms;
+  animation-delay: 1500ms;
 }
 .tour-trail i:nth-child(n + 5)::after {
   display: none;
 }
 
-/* Paper stays white in every theme. */
-.tour-page {
-  display: grid;
-  width: 250px;
-  height: 320px;
-  align-content: start;
-  gap: 15px;
-  padding: 30px 26px;
-  border-radius: 3px;
-  background: #fdfdfb;
-  box-shadow: 0 12px 32px rgb(0 0 0 / 24%);
-  color: #23262b;
-  font-family: "Iowan Old Style", Georgia, "Times New Roman", serif;
-}
-
-.tour-page strong {
-  margin-bottom: 6px;
-  font-size: 15px;
-  text-align: center;
-}
-
-.tour-page u {
-  height: 6px;
-  border-radius: 3px;
-  background: #e3e3de;
-}
-
-.tour-page u:nth-child(3),
-.tour-page u:last-child {
-  width: 72%;
-}
-
 .tour-page mark {
-  background: linear-gradient(#ffe27a, #ffe27a) no-repeat 0 0 / 0% 100%;
+  margin: 0 -0.3em;
+  background: linear-gradient(#ffe27a, #ffe27a) no-repeat 0 0 / 100% 100%;
   color: inherit;
-  font-size: 13.5px;
-  animation: tour-highlight 700ms ease-out 1500ms forwards;
+  font-family: "Iowan Old Style", Georgia, "Times New Roman", serif;
+  font-size: 0.98em;
+  line-height: 1.7;
+  text-align: center;
+  white-space: nowrap;
+  animation: tour-highlight 700ms ease-out 1100ms both;
 }
 
 .tour-comment {
   position: absolute;
-  right: 0;
-  bottom: 62px;
+  top: 6.4em;
+  right: -2.2em;
+  display: grid;
+  width: 3.8em;
+  height: 3.8em;
+  border-radius: 1.3em 1.3em 1.3em 0.3em;
+  background: var(--tone-2);
+  box-shadow: 0 0.8em 2em color-mix(in srgb, var(--tone-2) 50%, transparent);
+  color: #fff;
+  place-items: center;
+  animation: tour-pop 460ms var(--spring) 1900ms both;
+}
+
+.tour-voice {
+  position: absolute;
+  right: -4.6em;
+  bottom: 1.6em;
+  display: flex;
+  height: 3.8em;
+  align-items: center;
+  border-radius: 2em;
+  background: var(--bg-dialog);
+  box-shadow: 0 1em 2.4em rgb(20 25 40 / 24%);
+  gap: 0.35em;
+  padding: 0 1.4em;
+  animation: tour-pop 460ms var(--spring) 2500ms both;
+}
+
+.tour-voice i {
+  width: 0.35em;
+  height: 1.7em;
+  border-radius: 1em;
+  background: var(--tone);
+  animation: tour-speak 620ms ease-in-out infinite alternate;
+}
+
+.tour-voice i:nth-child(3n + 1) {
+  animation-delay: -200ms;
+}
+.tour-voice i:nth-child(3n + 2) {
+  animation-delay: -480ms;
+}
+
+/* Results: a bar grows, the number in the paper follows. */
+.tour-results {
   display: flex;
   align-items: center;
-  gap: 7px;
-  padding: 9px 12px;
+}
+
+.tour-chart {
+  display: flex;
+  width: 15em;
+  height: 15em;
+  align-items: flex-end;
+  border-radius: 1.4em;
   background: var(--bg-dialog);
-  box-shadow: 0 10px 26px rgb(0 0 0 / 24%);
-  font-size: 11.5px;
-  animation: tour-pop 420ms cubic-bezier(0.2, 0.9, 0.3, 1.3) 2500ms both;
+  box-shadow: 0 1em 2.4em rgb(20 25 40 / 18%);
+  gap: 0.8em;
+  padding: 1.4em;
 }
 
-.tour-comment svg {
-  color: var(--accent);
+.tour-chart i {
+  position: relative;
+  height: 38%;
+  flex: 1;
+  border-radius: 0.5em;
+  background: color-mix(in srgb, var(--tone) 34%, transparent);
+  font-style: normal;
 }
 
-/* Results: a number changes, the paper follows. */
-.tour-link {
-  width: 2px;
-  height: 30px;
-  margin: -4px auto;
-  background: var(--accent);
-  transform-origin: top;
-  animation: tour-grow 500ms ease-in-out 1700ms both;
+.tour-chart i:nth-child(2) {
+  height: 52%;
+}
+.tour-chart i:nth-child(3) {
+  height: 46%;
 }
 
-.tour-sentence {
-  padding: 14px 12px 6px;
+.tour-chart i:nth-child(4) {
+  height: 80%;
+  background: var(--tone);
+  animation: tour-bar 900ms var(--spring) 700ms both;
+}
+
+.tour-chart .tour-swap {
+  position: absolute;
+  bottom: calc(100% + 0.2em);
+  left: 50%;
+  translate: -50%;
+}
+
+.tour-wire {
+  width: 4.4em;
+  height: 0.25em;
+  background: var(--tone);
+  transform-origin: left;
+  animation: tour-wire 480ms ease-in-out 1700ms both;
+}
+
+.tour-results .tour-page p {
   margin: 0;
-  font-size: 13px;
+  font-family: "Iowan Old Style", Georgia, "Times New Roman", serif;
+  font-size: 1.15em;
+  white-space: nowrap;
 }
 
 .tour-swap {
   display: inline-grid;
+  font-weight: 800;
 }
 
 .tour-swap > * {
@@ -664,76 +787,103 @@
 }
 
 .tour-swap s {
-  animation: tour-out 300ms ease 1100ms both;
+  opacity: 0;
+  animation: tour-out 260ms ease 1000ms both;
 }
 
 .tour-swap ins {
-  color: var(--accent);
-  font-weight: 700;
-  animation: tour-rise 400ms ease 1200ms both;
+  color: color-mix(in srgb, var(--tone) 82%, black);
+  animation: tour-arrive 480ms var(--spring) 1100ms both;
+}
+
+.tour-chart .tour-swap ins {
+  color: inherit;
 }
 
 .tour-swap.is-late s {
-  animation-delay: 3300ms;
+  animation-delay: 2150ms;
 }
-
 .tour-swap.is-late ins {
-  animation-delay: 3400ms;
+  animation-delay: 2250ms;
 }
 
-.tour-accept {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  padding: 5px 11px;
-  border-radius: 6px;
-  margin: 6px 12px 13px;
-  background: var(--accent-bg);
-  color: var(--text-on-accent);
-  font-size: 11px;
-  font-weight: 700;
-  animation: tour-press 1300ms ease 2200ms both;
+/* Checks: the ring closes, the ticks land around it. */
+.tour-ready {
+  position: relative;
+  width: 34em;
+  height: 18em;
 }
 
-/* Checks: one tick after another. */
-.tour-ready > div:not(.tour-bar) {
+.tour-ready > svg {
+  position: absolute;
+  top: 2em;
+  left: 10em;
+  overflow: visible;
+  width: 14em;
+  height: 14em;
+  fill: none;
+  stroke: var(--tone);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 7;
+}
+
+.tour-ready circle:first-child {
+  stroke: color-mix(in srgb, var(--tone) 24%, transparent);
+}
+
+.tour-ready :is(circle:nth-child(2), path) {
+  stroke-dasharray: 1;
+  animation: tour-draw 1200ms cubic-bezier(0.5, 0, 0.2, 1) 300ms both;
+}
+
+.tour-ready circle:nth-child(2) {
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+
+.tour-ready path {
+  animation-delay: 1300ms;
+  animation-duration: 420ms;
+}
+
+.tour-ready span {
+  position: absolute;
   display: flex;
   align-items: center;
-  gap: 11px;
-  padding: 11px 14px;
-  font-size: 13px;
+  gap: 0.5em;
+  padding: 0.7em 1.1em;
+  border-radius: 2em;
+  background: var(--bg-dialog);
+  box-shadow: 0 0.8em 2em rgb(20 25 40 / 18%);
+  font-size: 1.05em;
+  font-weight: 600;
+  animation: tour-pop 480ms var(--spring) 1700ms both;
 }
 
-.tour-ready small {
-  margin-left: auto;
-  color: var(--text-muted);
+.tour-ready span svg {
+  color: var(--tone);
+  stroke-width: 3;
 }
 
-.tour-tick {
-  display: grid;
-  width: 20px;
-  height: 20px;
-  border-radius: 999px;
-  background: var(--accent-bg);
-  color: var(--text-on-accent);
-  place-items: center;
-  animation: tour-pop 380ms cubic-bezier(0.2, 0.9, 0.3, 1.3) both;
+.tour-ready span:nth-of-type(1) {
+  top: 1.6em;
+  left: 1.6em;
 }
-
-.tour-ready div:nth-child(2) .tour-tick {
-  animation-delay: 500ms;
+.tour-ready span:nth-of-type(2) {
+  top: 2.4em;
+  right: 2em;
+  animation-delay: 1850ms;
 }
-.tour-ready div:nth-child(3) .tour-tick {
-  animation-delay: 800ms;
+.tour-ready span:nth-of-type(3) {
+  bottom: 2.2em;
+  left: 0.6em;
+  animation-delay: 2000ms;
 }
-.tour-ready div:nth-child(4) .tour-tick {
-  animation-delay: 1100ms;
-}
-.tour-ready div:nth-child(5) .tour-tick {
-  animation-delay: 1400ms;
-}
-.tour-ready div:nth-child(6) .tour-tick {
-  animation-delay: 1700ms;
+.tour-ready span:nth-of-type(4) {
+  right: 0.6em;
+  bottom: 1.6em;
+  animation-delay: 2150ms;
 }
 
 @keyframes tour-fade {
@@ -742,35 +892,36 @@
   }
 }
 @keyframes tour-out {
-  to {
-    opacity: 0;
+  from {
+    opacity: 1;
   }
 }
 @keyframes tour-open {
   from {
     opacity: 0;
-    transform: translateY(14px) scale(0.98);
+    transform: translateY(22px) scale(0.96);
   }
 }
-@keyframes tour-slide {
+@keyframes tour-title {
   from {
-    opacity: 0;
-    transform: translateX(18px);
-  }
-}
-@keyframes tour-rise {
-  from {
+    filter: blur(8px);
     opacity: 0;
     transform: translateY(12px);
+  }
+}
+@keyframes tour-arrive {
+  from {
+    opacity: 0;
+    transform: translateY(2.4em) scale(0.86);
   }
 }
 @keyframes tour-pop {
   from {
     opacity: 0;
-    transform: scale(0.6);
+    transform: scale(0.4);
   }
 }
-@keyframes tour-progress {
+@keyframes tour-time {
   from {
     transform: scaleX(0);
   }
@@ -778,6 +929,27 @@
 @keyframes tour-grow {
   from {
     transform: scaleY(0);
+  }
+}
+@keyframes tour-wire {
+  from {
+    transform: scaleX(0);
+  }
+}
+@keyframes tour-bar {
+  from {
+    height: 58%;
+  }
+}
+@keyframes tour-speak {
+  from {
+    height: 0.5em;
+  }
+}
+@keyframes tour-draw {
+  from {
+    stroke-dashoffset: 1;
+    stroke-opacity: 0;
   }
 }
 @keyframes tour-roll {
@@ -791,63 +963,53 @@
   }
 }
 @keyframes tour-type {
-  to {
-    width: 22ch;
-  }
-}
-@keyframes tour-key {
-  to {
-    width: 8.5ch;
+  from {
+    width: 0;
   }
 }
 @keyframes tour-highlight {
-  to {
-    background-size: 100% 100%;
+  from {
+    background-size: 0% 100%;
   }
 }
 @keyframes tour-pick {
-  to {
-    background: color-mix(in srgb, var(--accent) 18%, transparent);
+  from {
+    background: transparent;
   }
 }
-@keyframes tour-target {
+@keyframes tour-catch {
   50% {
-    background: color-mix(in srgb, var(--accent) 22%, transparent);
-  }
-}
-@keyframes tour-press {
-  45% {
-    transform: scale(1);
-  }
-  60% {
-    transform: scale(0.9);
+    background: color-mix(in srgb, var(--tone) 30%, var(--bg-dialog));
+    transform: scale(1.09);
   }
 }
 @keyframes tour-drop {
-  25% {
-    transform: scale(1.04) rotate(-2deg);
+  20% {
+    transform: scale(1.06) rotate(-3deg);
   }
   80% {
     opacity: 1;
-    transform: translate(-60px, -170px) scale(0.8) rotate(-2deg);
+    transform: translate(-10em, -6em) scale(0.6) rotate(-3deg);
   }
   100% {
     opacity: 0;
-    transform: translate(-60px, -178px) scale(0.3);
+    transform: translate(-10em, -7em) scale(0.2);
   }
 }
 
-@media (width <= 760px) {
-  .tour-dialog {
-    height: min(640px, calc(100vh - 32px));
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: minmax(0, 1fr) auto;
+@media (width <= 700px) {
+  .tour-slide {
+    width: 84%;
+    inset-inline-start: 8%;
   }
 
-  .tour-stage {
-    padding: 18px 24px;
-    border-right: 0;
-    border-bottom: 1px solid var(--border-card);
+  .tour-dock button {
+    width: 32px;
+    height: 32px;
+  }
+
+  .tour-controls {
+    gap: 8px;
   }
 }
 
@@ -858,6 +1020,11 @@
   .tour-backdrop *::after {
     animation-delay: 0ms !important;
     animation-duration: 1ms !important;
+    animation-iteration-count: 1 !important;
     transition: none !important;
+  }
+
+  .tour-slide.is-active {
+    transform: translateX(var(--drag, 0px));
   }
 }

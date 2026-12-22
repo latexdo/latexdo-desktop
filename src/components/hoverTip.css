@@ -2,7 +2,7 @@
    area cuts it off. */
 .hover-tip {
   position: fixed;
-  z-index: 1000;
+  z-index: 1200;
   display: grid;
   width: max-content;
   padding: 7px 10px;
@@ -33,6 +33,32 @@
 
 .hover-tip span {
   color: #c3cad5;
+}
+
+/* From an element's `title`: any length, with its shortcut as a key. */
+.hover-tip-title {
+  display: flex;
+  max-width: 340px;
+  align-items: center;
+  animation-delay: 0ms;
+  gap: 8px;
+  overflow-wrap: anywhere;
+  white-space: pre-line;
+}
+
+.hover-tip-title strong {
+  min-width: 0;
+  font-weight: 500;
+}
+
+.hover-tip kbd {
+  flex: none;
+  padding: 1px 6px;
+  border-radius: 5px;
+  background: rgb(255 255 255 / 15%);
+  color: #dfe5ee;
+  font: inherit;
+  font-size: 11px;
 }
 
 @keyframes hover-tip-in {

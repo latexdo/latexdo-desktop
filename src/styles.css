@@ -29016,7 +29016,10 @@ body.pane-resizing .preview-pane > * {
 /* Alive under the pointer: the icon grows, its neighbours a little, and it
    gives when pressed. */
 .activity-button > svg {
-  transition: scale 220ms cubic-bezier(0.3, 1.7, 0.5, 1);
+  transition:
+    scale 220ms cubic-bezier(0.3, 1.7, 0.5, 1),
+    rotate 320ms cubic-bezier(0.3, 1.7, 0.5, 1),
+    translate 220ms cubic-bezier(0.3, 1.7, 0.5, 1);
 }
 .activity-items > div:has(+ div .activity-button:hover) .activity-button > svg,
 .activity-items > div:has(.activity-button:hover) + div .activity-button > svg {

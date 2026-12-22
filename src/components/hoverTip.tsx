@@ -89,7 +89,7 @@ export function TipBeside({
   const { title, "aria-label": name = title } = children.props;
   const { shown, hide, on, tip } = useHoverTip(title, hint, "right");
   return (
-    <div {...on} onClick={hide} onDragStart={hide}>
+    <div {...on} data-own-tip="" onClick={hide} onDragStart={hide}>
       {cloneElement(children, {
         title: shown ? undefined : title,
         "aria-label": name,
