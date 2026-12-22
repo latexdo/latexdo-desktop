@@ -386,6 +386,11 @@ export function ShareProjectDialog({
                     {busy ? "Creating link…" : "Create link"}
                   </button>
                 </div>
+                <p className="share-hint">
+                  Online copies are deleted 365 days after creation, even while active.
+                  Keep your invite safe. Reopen your copy from File → My Online
+                  Projects.
+                </p>
                 {state.hosted && (onReturnToFolder || onSaveToFolder) ? (
                   <div className="share-links">
                     {onReturnToFolder ? (
@@ -413,7 +418,8 @@ export function ShareProjectDialog({
               <span className="share-status-dot" aria-hidden="true" />
               You joined
               {state.projectName ? ` “${state.projectName}”` : " this project"}. It
-              stays available while the owner keeps sharing.
+              stays available while the owner keeps sharing and the online copy has not
+              expired.
             </p>
           </div>
         ) : null}

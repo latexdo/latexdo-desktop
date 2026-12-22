@@ -62,6 +62,7 @@ function makeCtx(overrides: Partial<Record<string, unknown>> = {}) {
     saveActiveAndCompile: vi.fn(),
     reloadOpenDocumentsFromDisk: vi.fn(),
     openShareDialog: vi.fn(),
+    setOnlineProjectsOpen: vi.fn(),
     exportSharedProject: vi.fn(),
     toggleSidebar: vi.fn(),
     togglePanel: vi.fn(),
@@ -165,6 +166,14 @@ describe("useAppMenuCommands", () => {
     mount(ctx);
     await send(command);
     expect(ctx[method as keyof typeof ctx]).toHaveBeenCalledWith(argument);
+  });
+
+  it("opens online recovery from the File menu", async () => {
+    const { ctx } = makeCtx();
+    mount(ctx);
+    await send("file.onlineProjects");
+    expect(ctx.showWelcomePage).not.toHaveBeenCalled();
+    expect(ctx.setOnlineProjectsOpen).toHaveBeenCalledWith(true);
   });
 
   it("toggles focus mode and resets pane sizes", async () => {

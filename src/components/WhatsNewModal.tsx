@@ -1,9 +1,11 @@
 import React, { useEffect, useRef } from "react";
 import type { BuildChangeNote, ReleaseNotesDocument } from "../types";
+import { formatBuildLabel } from "../features/pdf/updateFormatting";
 
 export interface WhatsNewModalProps {
   fromVersion: string | null;
   toVersion: string;
+  currentCommit?: string | null;
   releases: ReleaseNotesDocument[];
   notesAvailable: boolean;
   /** Changes in this build since the one installed before the update. */
@@ -37,6 +39,7 @@ function whatsNewHeaderText(
 export function WhatsNewModal({
   fromVersion,
   toVersion,
+  currentCommit,
   releases,
   notesAvailable,
   buildChanges = [],
@@ -97,7 +100,12 @@ export function WhatsNewModal({
   }, [onClose]);
 
   const showNotes = notesAvailable && releases.length > 0;
-  const headerText = whatsNewHeaderText(fromVersion, releases);
+  const sameVersionUpdate = fromVersion === toVersion;
+  const headerText = sameVersionUpdate
+    ? "You've updated to a newer build of this version."
+    : whatsNewHeaderText(fromVersion, releases);
+  const buildLabel = formatBuildLabel(toVersion, currentCommit);
+  const showVersionNotes = showNotes && !sameVersionUpdate;
 
   return (
     <div
@@ -117,7 +125,7 @@ export function WhatsNewModal({
         tabIndex={-1}
       >
         <header className="whats-new-header">
-          <h2 id="whats-new-dialog-title">What&rsquo;s new in LatexDo {toVersion}</h2>
+          <h2 id="whats-new-dialog-title">What&rsquo;s new in LatexDo {buildLabel}</h2>
           {headerText ? <p className="whats-new-subtitle">{headerText}</p> : null}
         </header>
         <div className="whats-new-content">
@@ -141,7 +149,7 @@ export function WhatsNewModal({
               </ul>
             </section>
           ) : null}
-          {showNotes ? (
+          {showVersionNotes ? (
             releases.map((release, index) => (
               <WhatsNewReleaseSection
                 key={release.version}
@@ -149,17 +157,21 @@ export function WhatsNewModal({
                 prominent={index === 0}
               />
             ))
-          ) : (
+          ) : !buildChanges.length ? (
             <div className="whats-new-fallback">
               <p>
-                <strong>LatexDo {toVersion} is installed.</strong>
+                <strong>LatexDo {buildLabel} is installed.</strong>
               </p>
-              {fromVersion ? (
+              {fromVersion && !sameVersionUpdate ? (
                 <p>You&rsquo;ve successfully updated from {fromVersion}.</p>
               ) : null}
-              <p>Release notes aren&rsquo;t available right now.</p>
+              <p>
+                {sameVersionUpdate
+                  ? "No build-specific changes are available for this update."
+                  : "Release notes aren’t available right now."}
+              </p>
             </div>
-          )}
+          ) : null}
         </div>
         <footer className="whats-new-footer">
           <button

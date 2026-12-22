@@ -458,6 +458,41 @@ describe("project files and data preservation", () => {
       expect((await call("project:reopen-last"))?.rootPath).toBe(opened.rootPath),
     );
   });
+  it("lists saved local projects, reopens them and rejects paths outside the library", async () => {
+    native.open.mockResolvedValueOnce({ canceled: false, filePaths: [project.rootPath] });
+    await call("project:open");
+    const listed = await call("project:list-local");
+    expect(listed).toContainEqual(expect.objectContaining({ rootPath: project.rootPath, available: true, lastOpened: expect.any(Number) }));
+    expect((await call("project:open-local", project.rootPath)).rootPath).toBe(project.rootPath);
+    expect((await call("project:list-local")).filter((item: { rootPath: string }) => item.rootPath === project.rootPath)).toHaveLength(1);
+    const persisted = JSON.parse(await readFile(path.join(native.path, "local-projects.json"), "utf8"));
+    expect(persisted[0].rootPath).toBe(project.rootPath);
+    await expect(call("project:open-local", path.join(root, "never-opened"))).rejects.toThrow("Choose a saved local project");
+  });
+  it("marks a removed local folder unavailable instead of recreating it", async () => {
+    const moved = path.join(root, "moved-project");
+    await mkdir(moved);
+    native.open.mockResolvedValueOnce({ canceled: false, filePaths: [moved] });
+    await call("project:open");
+    await rm(moved, { recursive: true });
+    expect(await call("project:list-local")).toContainEqual(expect.objectContaining({ rootPath: moved, available: false }));
+    await expect(call("project:open-local", moved)).rejects.toThrow("moved or is unavailable");
+  });
+  it("forgets a local library entry without deleting files or re-importing it on refresh", async () => {
+    native.open.mockResolvedValueOnce({ canceled: false, filePaths: [project.rootPath] });
+    await call("project:open");
+    const before = await readFile(path.join(project.rootPath, "main.tex"), "utf8");
+    await call("project:forget-local", project.rootPath);
+    for (let i = 0; i < 2; i++) {
+      expect((await call("project:list-local")).some((item: { rootPath: string }) => item.rootPath === project.rootPath)).toBe(false);
+    }
+    expect(await readFile(path.join(project.rootPath, "main.tex"), "utf8")).toBe(before);
+    const persisted = JSON.parse(await readFile(path.join(native.path, "local-projects.json"), "utf8"));
+    expect(persisted.some((item: { rootPath: string }) => item.rootPath === project.rootPath)).toBe(false);
+    native.open.mockResolvedValueOnce({ canceled: false, filePaths: [project.rootPath] });
+    await call("project:open");
+    expect((await call("project:list-local")).some((item: { rootPath: string }) => item.rootPath === project.rootPath)).toBe(true);
+  });
   it("remembers a newly created project instead of the previously opened folder", async () => {
     native.open.mockResolvedValueOnce({
       canceled: false,

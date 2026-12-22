@@ -71,6 +71,120 @@ afterEach(() => {
   vi.restoreAllMocks();
 });
 
+describe("desktop online project recovery", () => {
+  const id = `project_${"a".repeat(32)}`;
+  const otherId = `project_${"b".repeat(32)}`;
+  const saved = { id, name: "My paper", expiresAt: 1900000000000 };
+  it("deletes only a freshly listed owned project using the owner session and online origin", async () => {
+    localStorage.setItem("latexdo.cloud.session", "private-owner-session");
+    localStorage.setItem("latexdo.cloud.activeProject", id);
+    setTokens({ [id]: "invite-token" });
+    setOrigins({ [id]: host });
+    const request = vi.fn((req: { path: string }) => req.path === "/api/projects" ? reply({ projects: [saved] }) : reply({ deleted: true }));
+    routeInvoke({ "peer:request": request });
+    const api = await load();
+    await api.deleteOnlineProject(id);
+    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ origin: internet, path: `/api/projects/${id}`, method: "DELETE", headers: expect.objectContaining({ "x-latexdo-session": "private-owner-session" }) }));
+    expect(request.mock.calls.at(-1)?.[0]).not.toHaveProperty("headers.x-latexdo-share-token");
+    expect(localStorage.getItem("latexdo.cloud.activeProject")).toBeNull();
+    request.mockClear();
+    await expect(api.deleteOnlineProject(otherId)).rejects.toThrow("Only your own");
+    expect(request).toHaveBeenCalledTimes(1);
+  });
+  it("does not forget credentials if the server refuses deletion", async () => {
+    localStorage.setItem("latexdo.cloud.activeProject", id);
+    routeInvoke({ "peer:request": (req: { path: string }) => req.path === "/api/projects" ? reply({ projects: [saved] }) : reply({ error: "Only the owner" }, 403) });
+    const api = await load();
+    await expect(api.deleteOnlineProject(id)).rejects.toThrow("Only the owner");
+    expect(localStorage.getItem("latexdo.cloud.activeProject")).toBe(id);
+  });
+
+  it("lists only the authenticated owner's projects without changing the active workspace", async () => {
+    localStorage.setItem("latexdo.cloud.session", "private-owner-session");
+    localStorage.setItem("latexdo.cloud.activeProject", "current");
+    const request = vi.fn(() => reply({ projects: [saved] }));
+    routeInvoke({ "peer:request": request });
+    const api = await load();
+    expect(await api.listOnlineProjects()).toEqual([{ ...saved, needsKey: false }]);
+    expect(request).toHaveBeenCalledWith(
+      expect.objectContaining({
+        origin: internet,
+        path: "/api/projects",
+        method: "GET",
+        headers: expect.objectContaining({
+          "x-latexdo-session": "private-owner-session",
+        }),
+      }),
+    );
+    expect(localStorage.getItem("latexdo.cloud.activeProject")).toBe("current");
+    expect(fetchMock).not.toHaveBeenCalled();
+  });
+
+  it("rechecks ownership and opens with the saved credentials, without a local folder", async () => {
+    const request = vi.fn((request: { path: string }) =>
+      request.path === "/api/projects"
+        ? reply({ projects: [saved] })
+        : reply({ enabled: true, projectId: id, token: "private-token", users: [] }),
+    );
+    routeInvoke({
+      "peer:request": request,
+      "peer:has-folder": () => false,
+      "peer:cloud-invite": () => "complete-invite",
+    });
+    const api = await load();
+    const opened = await api.openOnlineProject(id);
+    expect(opened.project).toEqual({ id, name: "My paper", rootPath: "" });
+    expect(opened.collaboration.apiBaseUrl).toBe(internet);
+    expect(request.mock.calls.map(([r]) => r.path)).toEqual([
+      "/api/projects",
+      `/api/projects/${id}/share`,
+    ]);
+    expect(localStorage.getItem("latexdo.cloud.activeProject")).toBe(id);
+    expect(JSON.parse(localStorage.getItem("latexdo.cloud.projectOrigins")!)[id]).toBe(
+      internet,
+    );
+  });
+
+  it("rejects another person's project ID before requesting its data", async () => {
+    const request = vi.fn(() => reply({ projects: [saved] }));
+    routeInvoke({ "peer:request": request });
+    const api = await load();
+    await expect(api.openOnlineProject(otherId)).rejects.toThrow("does not belong");
+    expect(request).toHaveBeenCalledOnce();
+    expect(localStorage.getItem("latexdo.cloud.activeProject")).toBeNull();
+  });
+
+  it("hides encrypted names and requires the saved invite when the key is missing", async () => {
+    routeInvoke({
+      "peer:request": () => reply({ projects: [{ id, name: "enc1:sealed-name" }] }),
+    });
+    const api = await load();
+    expect(await api.listOnlineProjects()).toEqual([
+      {
+        id,
+        name: "Encrypted project — invite key required",
+        expiresAt: null,
+        needsKey: true,
+      },
+    ]);
+    await expect(api.openOnlineProject(id)).rejects.toThrow(
+      "encryption key is missing",
+    );
+  });
+
+  it("does not activate a listed project if access has expired or been revoked", async () => {
+    routeInvoke({
+      "peer:request": (request: { path: string }) =>
+        request.path === "/api/projects"
+          ? reply({ projects: [saved] })
+          : reply({ error: "Project expired" }, 404),
+    });
+    const api = await load();
+    await expect(api.openOnlineProject(id)).rejects.toThrow("Project expired");
+    expect(localStorage.getItem("latexdo.cloud.activeProject")).toBeNull();
+  });
+});
+
 describe("storage resilience", () => {
   it("keeps working when local storage throws", async () => {
     const api = await load({ VITE_LATEXDO_API_BASE_URL: "https://collab.example.org" });

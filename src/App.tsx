@@ -79,6 +79,7 @@ import {
   renderMainArea,
   renderModalBackdrop,
   renderShareProjectDialog,
+  renderOnlineProjectsDialog,
   renderStatusbarGroup,
   renderUpdateBanner,
 } from "./app/views/mainAreaAndAiSettingsView";
@@ -707,6 +708,7 @@ export default function App() {
       </footer>
 
       {renderShareProjectDialog(ctx)}
+      {renderOnlineProjectsDialog(ctx)}
 
       {createDialog ? renderModalBackdrop(ctx) : null}
 
@@ -996,6 +998,7 @@ export default function App() {
         <WhatsNewModal
           fromVersion={whatsNew.fromVersion}
           toVersion={whatsNew.toVersion}
+          currentCommit={whatsNew.currentCommit}
           releases={whatsNew.releases}
           notesAvailable={whatsNew.notesAvailable}
           buildChanges={whatsNew.buildChanges}

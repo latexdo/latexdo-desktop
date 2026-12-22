@@ -236,6 +236,9 @@ export function useAppMenuCommands(ctx: AppCtx20) {
         case "file.share":
           c.openShareDialog();
           return;
+        case "file.onlineProjects":
+          c.setOnlineProjectsOpen(true);
+          return;
         case "file.exportSharedProject":
           await c.exportSharedProject();
           return;
