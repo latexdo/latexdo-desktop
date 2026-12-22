@@ -15001,25 +15001,6 @@ button {
   background: var(--bg-sidebar);
 }
 
-/* Expanded, the AI chat is a standalone view: it fills the workbench and the
-   editor/preview stay mounted but hidden until the chat is collapsed. */
-.workbench.ai-standalone > .main-area {
-  display: none;
-}
-.workbench.ai-standalone > .sidebar[data-view="ai"].ai-sidebar-expanded {
-  width: auto !important;
-  min-width: 0 !important;
-  max-width: none;
-  flex: 1 1 auto !important;
-  border-right: 0;
-}
-.sidebar[data-view="ai"].ai-sidebar-expanded .ai-sidebar {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 860px;
-  margin: 0 auto;
-}
-
 .ai-sidebar {
   display: flex;
   flex-direction: column;
@@ -24774,25 +24755,6 @@ button {
   background: var(--bg-sidebar);
 }
 
-/* Expanded, the AI chat is a standalone view: it fills the workbench and the
-   editor/preview stay mounted but hidden until the chat is collapsed. */
-.workbench.ai-standalone > .main-area {
-  display: none;
-}
-.workbench.ai-standalone > .sidebar[data-view="ai"].ai-sidebar-expanded {
-  width: auto !important;
-  min-width: 0 !important;
-  max-width: none;
-  flex: 1 1 auto !important;
-  border-right: 0;
-}
-.sidebar[data-view="ai"].ai-sidebar-expanded .ai-sidebar {
-  box-sizing: border-box;
-  width: 100%;
-  max-width: 860px;
-  margin: 0 auto;
-}
-
 .ai-sidebar {
   display: flex;
   flex-direction: column;
@@ -34440,4 +34402,114 @@ select:not([multiple]) {
 }
 .app-shell[data-pdf-theme="sepia"] .preview-empty {
   color-scheme: light;
+}
+
+/* The AI chat: in the side panel, or in a tab that covers the document. */
+.ai-chat-place,
+.ai-chat-content {
+  display: contents;
+}
+.ai-chat-workspace {
+  display: flex;
+  min-height: 0;
+  flex: 1 1 0;
+  flex-direction: column;
+  background: var(--bg-root);
+}
+.ai-chat-workspace[hidden] {
+  display: none;
+}
+.main-area.ai-chat-in-front > .editor-preview {
+  display: none;
+}
+.ai-chat-workspace .ai-sidebar {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+}
+.ai-sidebar-empty > svg {
+  color: var(--accent);
+}
+.ai-sidebar-empty h2 {
+  margin: 4px 0 0;
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+.ai-sidebar-empty .sub-text {
+  max-width: 320px;
+  font-size: 13px;
+  line-height: 1.5;
+  text-wrap: balance;
+}
+.ai-topic-context {
+  padding: 4px 6px 4px 10px;
+  border-color: transparent;
+}
+.ai-topic-context .ai-selection-chip {
+  margin: 0;
+}
+.ai-topic-problem {
+  margin: 2px 0 4px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.ai-topic-problem button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+}
+
+/* One part of the window failed; the rest goes on. */
+.panel-error {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 24px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  text-align: center;
+}
+.panel-error strong {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.panel-error p {
+  margin: 0;
+}
+.panel-error button {
+  height: 28px;
+  padding: 0 12px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-button-secondary);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+}
+.notification-actions {
+  display: flex;
+  gap: 6px;
+}
+.statusbar .notification-action,
+.notification-action {
+  height: 24px;
+  flex: none;
+  padding: 0 10px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+  cursor: pointer;
+  font-size: 12px;
+}
+.notification-action:hover {
+  background: var(--accent-hover);
 }

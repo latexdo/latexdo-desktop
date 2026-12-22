@@ -42,6 +42,7 @@ import {
   type LibraryInfo,
   type LibrarySettings,
   type LibrarySnapshot,
+  readThrough,
   type Reading,
 } from "./types.js";
 
@@ -190,7 +191,9 @@ export function cleanReading(value: unknown, now: string): Reading | null {
   const record = value as Record<string, unknown>;
   const pages = Math.round(number(record.pages, 0, maxPages));
   if (!pages) return null;
+  const body = Math.round(number(record.body, 0, pages));
   return {
+    ...(body ? { body } : {}),
     page: Math.round(number(record.page, 1, pages)),
     offset: number(record.offset, 0, 1),
     pages,
@@ -768,7 +771,7 @@ export class LibraryStore {
     const reading = cleanReading({ ...value, openedAt: now }, now);
     if (!reading) return;
     attachment.reading = reading;
-    if (reading.seen.length === reading.pages) item.finishedAt ||= now;
+    if (readThrough(reading)) item.finishedAt ||= now;
     await this.changed();
   }
 

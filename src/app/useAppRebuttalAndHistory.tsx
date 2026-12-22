@@ -42,7 +42,6 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
     activePathRef,
     activeSidebar,
     activeTextDocument,
-    aiSidebarExpanded,
     allProjectEntries,
     dismissedUpdateVersion,
     documentsRef,
@@ -483,9 +482,8 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
 
   // Once dragged, every sidebar view (files, Discussion, Reviews...) shares one
   // width so switching views does not move the editor. Until then they share
-  // --sidebar-width. The expanded AI view keeps a width of its own.
-  const sidebarWidthKey =
-    activeSidebar === "ai" && aiSidebarExpanded ? "ai-expanded" : "shared";
+  // --sidebar-width.
+  const sidebarWidthKey = "shared";
   const sidebarCustomWidth = sidebarWidths[sidebarWidthKey];
   const sidebarWidthStyle: React.CSSProperties | undefined =
     sidebarCustomWidth === undefined

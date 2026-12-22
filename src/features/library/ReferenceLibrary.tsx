@@ -82,7 +82,7 @@ export function ReferenceLibrary({
   /** Cites items in the open paper; absent when no project is open. */
   onCite?: (items: Item[]) => Promise<void>;
   /** Sends a request about the library to the AI chat. */
-  onAskAi?: (request: string) => Promise<void>;
+  onAskAi?: () => void;
   /** The open project's .bib files, to save its references here. */
   projectBibliography?: string;
   /** The ORCID iD of the person's profile, to fetch their own papers. */

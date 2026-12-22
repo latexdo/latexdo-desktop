@@ -163,7 +163,9 @@ export function useAppTikzFigures(ctx: AppCtx10) {
   /** Activity bar button: opens the tab, or goes back to the document from it. */
   const toggleToolTab = useCallback(
     (id: ToolTabId) => {
-      if (latest.current.activePathRef.current === id) leaveToolTab();
+      const { activePathRef, aiTabInFrontRef } = latest.current;
+      // Behind the AI chat, the tool is wanted in front, not closed.
+      if (activePathRef.current === id && !aiTabInFrontRef.current) leaveToolTab();
       else openToolTab(id);
     },
     [leaveToolTab, openToolTab],

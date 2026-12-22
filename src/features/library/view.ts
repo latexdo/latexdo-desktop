@@ -15,6 +15,7 @@ import {
 // What the item list shows: which items, in which order, how they read.
 import {
   mainLibraryId,
+  shareRead,
   type Collection,
   type Item,
   type ItemType,
@@ -51,9 +52,10 @@ export function progressOf(item: Item): Progress {
     .filter((entry) => entry.reading)
     .sort((a, b) => b.reading!.openedAt.localeCompare(a.reading!.openedAt))[0];
   const reading = last?.reading;
-  const percent = reading ? Math.round((reading.seen.length / reading.pages) * 100) : 0;
+  const percent = reading ? Math.round(shareRead(reading) * 100) : 0;
   return {
-    status: item.finishedAt ? "finished" : reading ? "reading" : "new",
+    // Opening a paper is a look at it; reading starts with the first page read.
+    status: item.finishedAt ? "finished" : reading?.seen.length ? "reading" : "new",
     percent: item.finishedAt ? 100 : percent,
     page: reading?.page ?? 0,
     pages: reading?.pages ?? 0,

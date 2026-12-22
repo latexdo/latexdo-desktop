@@ -3,7 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const registration = vi.hoisted(() => ({ handle: vi.fn(), on: vi.fn() }));
 vi.mock("electron", () => ({ ipcMain: registration }));
-import { ipcMain, trustIpcRenderer } from "./trustedIpc.js";
+import { ipcMain, onRequestBug, trustIpcRenderer } from "./trustedIpc.js";
 
 function sender(url = "latexdo://app/index.html") {
   const mainFrame = { url };
@@ -98,5 +98,34 @@ describe("trusted sender edge cases", () => {
     mainFrame.url = "http://127.0.0.1:5173/";
     on(event as unknown as IpcMainEvent, "data");
     expect(handler).toHaveBeenCalledWith(event, "data");
+  });
+  it("reports bugs in a handler, not problems it explains", async () => {
+    const { contents, event } = sender();
+    trustIpcRenderer(contents, "latexdo://app/index.html");
+    const bugs = vi.fn();
+    onRequestBug(bugs);
+    const run = async (handler: () => unknown) => {
+      registration.handle.mockClear();
+      ipcMain.handle("git:status", handler);
+      return registration.handle.mock.calls[0][1](event);
+    };
+    const bug = new TypeError("x is undefined");
+    await expect(run(() => Promise.reject(bug))).rejects.toBe(bug);
+    await expect(
+      run(() => {
+        throw bug;
+      }),
+    ).rejects.toBe(bug);
+    expect(bugs.mock.calls).toEqual([
+      ["git:status", bug],
+      ["git:status", bug],
+    ]);
+    bugs.mockClear();
+    for (const error of [
+      new Error("That file is gone."),
+      new TypeError("fetch failed"),
+    ])
+      await expect(run(() => Promise.reject(error))).rejects.toBe(error);
+    expect(bugs).not.toHaveBeenCalled();
   });
 });

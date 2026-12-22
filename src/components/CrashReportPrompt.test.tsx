@@ -1,7 +1,23 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { CrashReport } from "../../electron/crashReportTriage";
+import {
+  clearNotifications,
+  getNotifications,
+} from "../features/notifications/notifications";
 import { CrashReportPrompt, CrashReportSettingsRow } from "./CrashReportPrompt";
+import { NotificationCenter } from "./NotificationCenter";
+
+/** Opens the card from the notification. */
+async function openCard() {
+  render(
+    <>
+      <CrashReportPrompt />
+      <NotificationCenter />
+    </>,
+  );
+  fireEvent.click(await screen.findByRole("button", { name: "Report…" }));
+}
 
 const report: CrashReport = {
   schemaVersion: 1,
@@ -33,6 +49,7 @@ let api: Record<string, ReturnType<typeof vi.fn>>;
 const original = window.latexdo;
 
 beforeEach(() => {
+  clearNotifications();
   let pending = [report];
   api = {
     getCrashReports: vi.fn(async () => ({ mode: "ask", pending })),
@@ -65,9 +82,9 @@ afterEach(() => {
 });
 
 describe("CrashReportPrompt", () => {
-  it("asks about a waiting crash and sends it with the person's note", async () => {
-    render(<CrashReportPrompt />);
-    expect(await screen.findByText("LatexDo crashed. Report it?")).toBeVisible();
+  it("announces a waiting crash and sends it with the person's note", async () => {
+    await openCard();
+    expect(await screen.findByText("Part of LatexDo stopped working")).toBeVisible();
     expect(screen.getByText("TypeError: x is undefined")).toBeVisible();
     expect(screen.getByText(/It happened 3 times/)).toBeVisible();
 
@@ -87,7 +104,7 @@ describe("CrashReportPrompt", () => {
   });
 
   it("can switch to sending automatically", async () => {
-    render(<CrashReportPrompt />);
+    await openCard();
     fireEvent.click(await screen.findByLabelText("Send future reports automatically"));
     fireEvent.click(screen.getByRole("button", { name: "Send report" }));
     await screen.findByText("Thanks, the report was sent");
@@ -95,19 +112,19 @@ describe("CrashReportPrompt", () => {
   });
 
   it("opens a GitHub issue instead", async () => {
-    render(<CrashReportPrompt />);
+    await openCard();
     fireEvent.click(await screen.findByRole("button", { name: "GitHub issue" }));
     await waitFor(() =>
-      expect(screen.queryByText("LatexDo crashed. Report it?")).toBeNull(),
+      expect(screen.queryByText("Part of LatexDo stopped working")).toBeNull(),
     );
     expect(api.openCrashReportIssue).toHaveBeenCalledWith(report.id, "");
   });
 
   it("dismisses the report", async () => {
-    render(<CrashReportPrompt />);
-    fireEvent.click(await screen.findByRole("button", { name: "Dismiss this report" }));
+    await openCard();
+    fireEvent.click(await screen.findByRole("button", { name: "Don't report" }));
     await waitFor(() =>
-      expect(screen.queryByText("LatexDo crashed. Report it?")).toBeNull(),
+      expect(screen.queryByText("Part of LatexDo stopped working")).toBeNull(),
     );
     expect(api.dismissCrashReport).toHaveBeenCalledWith(report.id);
   });
@@ -116,21 +133,43 @@ describe("CrashReportPrompt", () => {
     api.sendCrashReport.mockRejectedValueOnce(
       new Error("Error invoking remote method 'crash-reports:send': Error: offline."),
     );
-    render(<CrashReportPrompt />);
+    await openCard();
     fireEvent.click(await screen.findByRole("button", { name: "Send report" }));
     expect(await screen.findByRole("alert")).toHaveTextContent(
       "Could not send it: offline.",
     );
-    expect(screen.getByText("LatexDo crashed. Report it?")).toBeVisible();
+    expect(screen.getByText("Part of LatexDo stopped working")).toBeVisible();
   });
 
-  it("shows nothing until a report waits, then appears when told", async () => {
+  it("waits behind the bell when the card is closed", async () => {
+    await openCard();
+    fireEvent.click(screen.getByRole("button", { name: "Close" }));
+    expect(screen.queryByText("Part of LatexDo stopped working")).toBeNull();
+    expect(api.dismissCrashReport).not.toHaveBeenCalled();
+    expect(getNotifications()).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Report…" }));
+    expect(screen.getByText("Part of LatexDo stopped working")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Don't report" }));
+    await waitFor(() => expect(getNotifications()).toHaveLength(0));
+  });
+
+  it("says nothing until a report waits, and counts them", async () => {
     api.getCrashReports.mockResolvedValueOnce({ mode: "ask", pending: [] });
     render(<CrashReportPrompt />);
     await waitFor(() => expect(api.getCrashReports).toHaveBeenCalled());
-    expect(screen.queryByText("LatexDo crashed. Report it?")).toBeNull();
+    expect(getNotifications()).toHaveLength(0);
     await act(async () => changed?.());
-    expect(await screen.findByText("LatexDo crashed. Report it?")).toBeVisible();
+    expect(getNotifications()[0].message).toMatch(/ran into a problem/);
+    const second = { ...report, id: "bbbbbbbb-bbbb-4ccc-8ddd-eeeeeeeeeeee" };
+    api.getCrashReports.mockResolvedValue({ mode: "ask", pending: [report, second] });
+    await act(async () => changed?.());
+    expect(getNotifications()).toHaveLength(1);
+    expect(getNotifications()[0].message).toMatch(/2 problems/);
+    expect(getNotifications()[0].quiet).toBeUndefined();
+    api.getCrashReports.mockResolvedValue({ mode: "ask", pending: [report] });
+    await act(async () => changed?.());
+    expect(getNotifications()[0]).toMatchObject({ quiet: true });
   });
 });
 

@@ -19,6 +19,7 @@ import {
 } from "lucide-react";
 import {
   annotationColors,
+  shareRead,
   type Annotation,
   type AnnotationColor,
   type Item,
@@ -35,13 +36,12 @@ import {
 import { CommentsMenu } from "./CommentsMenu";
 import { PageTrail } from "./ReadingProgress";
 import { errorText, IconButton, LoadingLine, Notice } from "./ui";
+import { idleAfterMs, lastBodyPage, secondsToRead } from "./readingSignals";
 import type { Report } from "./useLibraryDrag";
 import { creatorSummary, year } from "./view";
 
 /** The line of the window a person reads at: a third of the way down. */
 const readingLine = 0.35;
-/** A page counts as read after it was on the screen this long. */
-export const secondsPerPage = 3;
 const saveDelay = 1000;
 /** The space around a page, and how far a wide window enlarges it (percent). */
 const pageMargins = 64;
@@ -129,6 +129,8 @@ export function PaperReader({
     offset: start?.offset ?? 0,
   });
   const [seen, setSeen] = useState<ReadonlySet<number>>(() => new Set(start?.seen));
+  /** The page the references start on; null until it is found. */
+  const [body, setBody] = useState<number | null>(start?.body ?? null);
   const [selection, setSelection] = useState<{
     draft: Draft;
     top: number;
@@ -210,13 +212,28 @@ export function PaperReader({
   useEffect(() => {
     if (!active || !data) return;
     const time = new Map<number, number>();
+    // A paper left open over lunch was not read over lunch.
+    let lastSign = Date.now();
+    const sign = () => {
+      lastSign = Date.now();
+    };
+    const signs = ["pointermove", "pointerdown", "wheel", "keydown"] as const;
+    for (const name of signs) window.addEventListener(name, sign, { passive: true });
     const timer = setInterval(() => {
       const container = scrollRef.current;
-      if (!container || goingRef.current || document.visibilityState === "hidden")
+      if (
+        !container ||
+        goingRef.current ||
+        document.visibilityState === "hidden" ||
+        Date.now() - lastSign > idleAfterMs
+      )
         return;
+      const elements = pageElements(container);
+      const end = lastBodyPage(elements);
+      if (end) setBody(end);
       const read = pagesOnScreen(container).filter((page) => {
         time.set(page, (time.get(page) ?? 0) + 1);
-        return time.get(page)! >= secondsPerPage;
+        return time.get(page)! >= secondsToRead(elements[page - 1]);
       });
       setSeen((current) =>
         read.every((page) => current.has(page))
@@ -224,15 +241,38 @@ export function PaperReader({
           : new Set([...current, ...read]),
       );
     }, 1000);
-    return () => clearInterval(timer);
+    return () => {
+      clearInterval(timer);
+      for (const name of signs) window.removeEventListener(name, sign);
+    };
   }, [active, data]);
+
+  // Reaching the end marks the paper as read, and says so.
+  const wasFinishedRef = useRef(finished);
+  const askedRef = useRef(false);
+  useEffect(() => {
+    const byItself = finished && !wasFinishedRef.current && !askedRef.current;
+    wasFinishedRef.current = finished;
+    askedRef.current = false;
+    if (byItself)
+      onToast("You read this paper to the end, so it is marked as read.", () => {
+        askedRef.current = true;
+        setSeen(new Set());
+        return window.latexdo.library.setFinished([item.id], false);
+      });
+  }, [finished, item.id, onToast]);
 
   // Saved a moment after the last move, and when the reader closes.
   const unsavedRef = useRef<(() => void) | null>(null);
   const firstRef = useRef(true);
   useEffect(() => {
     if (!pages || goingRef.current) return;
-    const reading = { ...place, pages, seen: [...seen] };
+    const reading = {
+      ...place,
+      pages,
+      seen: [...seen],
+      ...(body && body < pages ? { body } : {}),
+    };
     const save = () => {
       unsavedRef.current = null;
       void window.latexdo.library
@@ -244,7 +284,7 @@ export function PaperReader({
     const timer = setTimeout(save, firstRef.current ? 0 : saveDelay);
     firstRef.current = false;
     return () => clearTimeout(timer);
-  }, [place, pages, seen, item.id, attachmentId]);
+  }, [place, pages, seen, body, item.id, attachmentId]);
   useEffect(() => {
     const flush = () => unsavedRef.current?.();
     window.addEventListener("pagehide", flush);
@@ -304,6 +344,8 @@ export function PaperReader({
     void work.catch((reason: unknown) => setProblem(errorText(reason)));
   const save = async (value: Draft) => {
     const saved = await library().saveAnnotation(item.id, { ...value, attachmentId });
+    // Nobody comments on a page they did not read.
+    setSeen((current) => new Set([...current, value.page]));
     setFocused(saved.id);
     setDraft(null);
     setSelection(null);
@@ -436,13 +478,16 @@ export function PaperReader({
             <span>of {pages}</span>
           </form>
           <span className="reflib-reader-percent">
-            {finished ? "Read" : `${Math.round((seen.size / pages) * 100)}% read`}
+            {finished
+              ? "Read"
+              : `${Math.round(shareRead({ ...place, pages, seen: [...seen], body: body ?? undefined, openedAt: "" }) * 100)}% read`}
           </span>
           <IconButton
             icon={finished ? RotateCcw : Check}
             label={finished ? "Read again" : "Mark as read"}
             hint={finished ? "Starts over: no page counts as read" : undefined}
             onClick={() => {
+              askedRef.current = true;
               if (finished) setSeen(new Set());
               attempt(library().setFinished([item.id], !finished));
             }}

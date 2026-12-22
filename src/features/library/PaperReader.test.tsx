@@ -21,7 +21,8 @@ vi.mock("../../PdfPreview", () => ({
     ));
   },
 }));
-import { PaperReader, secondsPerPage } from "./PaperReader";
+import { PaperReader } from "./PaperReader";
+import { secondsPerPage } from "./readingSignals";
 
 const library = {
   readPdf: vi.fn(),
@@ -160,6 +161,38 @@ describe("the place in a paper", () => {
     await scrollTo(0);
     view.unmount();
     expect(lastSaved()).toMatchObject({ page: 1 });
+  });
+
+  it("does not count time while nobody is there", async () => {
+    await show(paper({ page: 1, offset: 0, pages: 3, seen: [1] }));
+    await wait(130_000);
+    await scrollTo(1000);
+    await wait(8000);
+    expect(screen.getByText("33% read")).toBeVisible();
+    fireEvent.wheel(window);
+    await wait(secondsPerPage * 1000 + 100);
+    expect(screen.getByText("67% read")).toBeVisible();
+  });
+
+  it("says when it marked the paper as read, and can take it back", async () => {
+    const reading = { page: 3, offset: 0, pages: 3, seen: [1, 2, 3] };
+    const view = await show(paper(reading));
+    view.update({ ...paper(reading), finishedAt: "2026-01-02T00:00:00.000Z" });
+    await wait(0);
+    expect(onToast).toHaveBeenCalledWith(
+      expect.stringContaining("marked as read"),
+      expect.any(Function),
+    );
+    await act(async () => void onToast.mock.lastCall![1]());
+    expect(library.setFinished).toHaveBeenCalledWith(["AAAA2222"], false);
+    onToast.mockClear();
+    // Asked for by hand: nothing to announce.
+    view.update(paper(reading));
+    await wait(0);
+    await click("Mark as read");
+    view.update({ ...paper(reading), finishedAt: "2026-01-02T00:00:00.000Z" });
+    await wait(0);
+    expect(onToast).not.toHaveBeenCalled();
   });
 
   it("counts a page as read only after a while on the screen", async () => {

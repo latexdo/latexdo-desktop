@@ -44,6 +44,7 @@ import {
 } from "../../features/pdfDiff/revisionSources";
 import type { GitDiffSession } from "../../types";
 import { ReferenceLibrary } from "../../features/library/ReferenceLibrary";
+import { PanelErrorBoundary } from "../../PanelErrorBoundary";
 import { askAiAboutLibrary } from "../askAiAboutLibrary";
 import { CitationManager } from "../../components/CitationManager";
 import { ProjectVisualEditor } from "../../components/visualEditor/ProjectVisualEditor";
@@ -845,7 +846,7 @@ export function renderToolTabs(ctx: AppCtx) {
         role="region"
         aria-label={label}
       >
-        {content}
+        <PanelErrorBoundary name={`${label}`}>{content}</PanelErrorBoundary>
       </div>
     ) : null;
   return (
@@ -908,9 +909,7 @@ export function renderToolTabs(ctx: AppCtx) {
           onPdfThemeChange={(pdfReadingTheme) =>
             ctx.setSettings((current) => ({ ...current, pdfReadingTheme }))
           }
-          onAskAi={
-            ctx.aiIsDesktop ? (request) => askAiAboutLibrary(ctx, request) : undefined
-          }
+          onAskAi={ctx.aiIsDesktop ? () => void askAiAboutLibrary(ctx) : undefined}
           projectBibliography={citationProjectFiles
             .filter((file) => file.path.endsWith(".bib"))
             .map((file) => file.content)

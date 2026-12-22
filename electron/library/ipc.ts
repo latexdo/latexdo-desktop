@@ -278,13 +278,14 @@ export function registerLibraryIpc(deps: LibraryIpcDeps): void {
 
   handle("library:reading-save", (item, attachment, reading) => {
     const channel = "library:reading-save";
-    const { page, offset, pages, seen } = record(channel, reading);
+    const { page, offset, pages, seen, body } = record(channel, reading);
     // The store checks every number.
     return store.saveReading(id(channel, item), id(channel, attachment), {
       page: page as number,
       offset: offset as number,
       pages: pages as number,
       seen: seen as number[],
+      body: body as number | undefined,
     });
   });
   handle("library:finished", (items, finished) =>

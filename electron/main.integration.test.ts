@@ -107,6 +107,7 @@ vi.mock("electron", async () => {
     }
   }
   return {
+    crashReporter: { start: vi.fn() },
     app: {
       name: "LatexDo",
       get isPackaged() {

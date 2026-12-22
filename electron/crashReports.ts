@@ -223,6 +223,7 @@ export function createCrashReporter(options: CrashReporterOptions): CrashReporte
     );
     if (existing) {
       existing.occurrences += 1;
+      if (verdict.category === "crash") existing.category = "crash";
       existing.lastSeenAt = event.recordedAt;
       return true;
     }

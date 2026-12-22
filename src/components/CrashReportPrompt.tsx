@@ -1,6 +1,7 @@
 /*
- * Asks the person whether to report a crash or bug LatexDo caught: send it to
- * LatexDo's report server, open a pre-filled GitHub issue, or dismiss it. The
+ * A crash or bug LatexDo caught arrives as a notification. Its Report button
+ * opens a card to send it to LatexDo's report server, open a pre-filled GitHub
+ * issue, or drop it; until then it waits behind the bell. The
  * exact report (already scrubbed of paths, emails and tokens) can be read
  * before anything is sent.
  */
@@ -9,6 +10,7 @@ import React from "react";
 import { Bug, ChevronDown, ChevronRight, Github, Send, X } from "lucide-react";
 import type { CrashReport } from "../../electron/crashReportTriage";
 import type { CrashReportSendResult } from "../../electron/crashReports";
+import { deleteNotification, notify } from "../features/notifications/notifications";
 import "../features/crashReports/crashReports.css";
 
 type Phase =
@@ -42,6 +44,7 @@ export function CrashReportPrompt() {
   const [showDetails, setShowDetails] = React.useState(false);
   const [alwaysSend, setAlwaysSend] = React.useState(false);
   const [phase, setPhase] = React.useState<Phase>({ kind: "idle" });
+  const [open, setOpen] = React.useState(false);
 
   const refresh = React.useCallback(async () => {
     if (typeof api?.getCrashReports !== "function") return;
@@ -65,6 +68,36 @@ export function CrashReportPrompt() {
   }, [phase]);
 
   const report = pending[0];
+  // One notification for all that wait. It pops up again only for a new problem.
+  const waiting = pending.map((entry) => entry.id).join(" ");
+  const announcedRef = React.useRef<{ id: number | null; known: Set<string> }>({
+    id: null,
+    known: new Set(),
+  });
+  React.useEffect(() => {
+    const announced = announcedRef.current;
+    const ids = waiting ? waiting.split(" ") : [];
+    const fresh = ids.some((id) => !announced.known.has(id));
+    for (const id of ids) announced.known.add(id);
+    if (announced.id !== null) deleteNotification(announced.id);
+    announced.id = null;
+    if (!ids.length) {
+      setOpen(false);
+      return;
+    }
+    announced.id =
+      notify(
+        ids.length > 1
+          ? `LatexDo ran into ${ids.length} problems. A report helps fix them.`
+          : "LatexDo ran into a problem. A report helps fix it.",
+        {
+          severity: "error",
+          // Fewer than before is no news.
+          quiet: !fresh,
+          action: { label: "Report…", run: () => setOpen(true) },
+        },
+      )?.id ?? null;
+  }, [waiting]);
   const resetForm = () => {
     setNote("");
     setShowDetails(false);
@@ -94,7 +127,7 @@ export function CrashReportPrompt() {
     );
   }
 
-  if (!report) return null;
+  if (!report || !open) return null;
   const busy = phase.kind === "busy";
 
   const send = async () => {
@@ -137,7 +170,7 @@ export function CrashReportPrompt() {
   return (
     <div
       className="crash-report-prompt"
-      role="alertdialog"
+      role="dialog"
       aria-labelledby="crash-report-title"
       aria-describedby="crash-report-summary"
     >
@@ -151,8 +184,8 @@ export function CrashReportPrompt() {
         <div className="crash-report-heading">
           <strong id="crash-report-title">
             {report.category === "crash"
-              ? "LatexDo crashed. Report it?"
-              : "LatexDo hit a bug. Report it?"}
+              ? "Part of LatexDo stopped working"
+              : "Something in LatexDo went wrong"}
           </strong>
           <span className="crash-report-title" title={report.title}>
             {report.title}
@@ -161,10 +194,10 @@ export function CrashReportPrompt() {
         <button
           type="button"
           className="crash-report-close"
-          aria-label="Dismiss this report"
-          title="Don't report this"
+          aria-label="Close"
+          title="Close. The report waits in your notifications."
           disabled={busy}
-          onClick={() => void dismiss()}
+          onClick={() => setOpen(false)}
         >
           <X size={14} />
         </button>
@@ -242,6 +275,14 @@ export function CrashReportPrompt() {
         >
           <Github size={13} aria-hidden="true" />
           GitHub issue
+        </button>
+        <button
+          type="button"
+          className="crash-report-quiet"
+          disabled={busy}
+          onClick={() => void dismiss()}
+        >
+          Don't report
         </button>
       </div>
     </div>

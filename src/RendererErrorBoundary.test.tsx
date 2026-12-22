@@ -33,9 +33,9 @@ describe("RendererErrorBoundary", () => {
     );
 
     expect(
-      screen.getByRole("heading", { name: "LatexDo hit a renderer error" }),
+      screen.getByRole("heading", { name: "LatexDo needs to reload" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Reload Editor" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reload LatexDo" })).toBeInTheDocument();
 
     await waitFor(() => {
       expect(reportRendererIssue).toHaveBeenCalledWith(
@@ -67,7 +67,7 @@ describe("RendererErrorBoundary", () => {
           <BrokenChild />
         </RendererErrorBoundary>,
       );
-      fireEvent.click(screen.getByRole("button", { name: "Reload Editor" }));
+      fireEvent.click(screen.getByRole("button", { name: "Reload LatexDo" }));
       expect(reload).toHaveBeenCalledOnce();
     } finally {
       Object.defineProperty(window, "location", {

@@ -308,6 +308,25 @@ describe("reading and comments", () => {
     ).rejects.toThrow("gone");
   });
 
+  it("counts a paper as read at its references, give or take a page", async () => {
+    const seen = (from: number, to: number) =>
+      Array.from({ length: to - from + 1 }, (_, index) => from + index);
+    const read = async (pages: number[]) => {
+      await store.saveReading(id, pdf, {
+        page: 1,
+        offset: 0,
+        pages: 30,
+        body: 20,
+        seen: pages,
+      });
+      return Boolean(store.get(id)!.finishedAt);
+    };
+    expect(await read(seen(1, 19))).toBe(false);
+    expect(await read([1, 20, 21, 25])).toBe(false);
+    expect(await read([...seen(1, 9), ...seen(11, 20)])).toBe(true);
+    expect(store.get(id)!.attachments[0].reading!.body).toBe(20);
+  });
+
   it("adds, changes and deletes comments, also after a restart", async () => {
     const rects = [{ x: 0.1, y: 0.5, width: 2, height: Number.NaN }, null];
     const saved = await store.saveAnnotation(id, {

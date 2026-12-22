@@ -111,6 +111,7 @@ function doc(path: string, relativePath: string, content: string, kind = "text")
 
 function makeCtx(overrides: Record<string, unknown> = {}) {
   const ctx = {
+    aiTabInFrontRef: { current: false },
     activePath: "",
     citationManagerOpen: false,
     extensionDetailsId: "",

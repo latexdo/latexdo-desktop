@@ -3140,6 +3140,42 @@ describe("App critical UI controls", () => {
     expect(screen.getByText("saved answer")).toBeVisible();
   });
 
+  it("opens the AI chat in a tab, keeps the draft, and moves it back", async () => {
+    installLatexDoMock();
+    render(<App />);
+    fireEvent.click(screen.getByTitle("AI assistant"));
+    const draft = await screen.findByPlaceholderText("Ask the AI anything");
+    fireEvent.change(draft, { target: { value: "half a question" } });
+
+    fireEvent.click(screen.getByTitle("Open the chat in a tab"));
+    const tab = await screen.findByRole("tab", { name: /AI chat/ });
+    expect(tab).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("region", { name: "AI chat" })).toContainElement(draft);
+    expect(draft).toHaveValue("half a question");
+
+    // Another tab comes forward; the toolbar button brings the chat back.
+    fireEvent.click(screen.getByRole("tab", { name: /Welcome/ }));
+    expect(tab).toHaveAttribute("aria-selected", "false");
+    fireEvent.click(screen.getByTitle("AI assistant"));
+    expect(tab).toHaveAttribute("aria-selected", "true");
+
+    // A tool behind the chat comes forward instead of closing.
+    const library = screen.getByTitle("Reference library");
+    fireEvent.click(library);
+    expect(library).toHaveClass("active");
+    fireEvent.click(screen.getByTitle("AI assistant"));
+    expect(library).not.toHaveClass("active");
+    fireEvent.click(library);
+    expect(library).toHaveClass("active");
+    expect(tab).toHaveAttribute("aria-selected", "false");
+    fireEvent.click(screen.getByTitle("AI assistant"));
+
+    fireEvent.click(screen.getByTitle("Move the chat back to the side"));
+    expect(screen.queryByRole("tab", { name: /AI chat/ })).toBeNull();
+    expect(document.querySelector('.sidebar[data-view="ai"]')).toContainElement(draft);
+    expect(draft).toHaveValue("half a question");
+  });
+
   it("creates a project from a welcome template", async () => {
     const api = installLatexDoMock();
 

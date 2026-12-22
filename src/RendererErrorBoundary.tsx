@@ -34,14 +34,13 @@ export class RendererErrorBoundary extends Component<
     return (
       <main className="renderer-error-shell" role="alert">
         <section className="renderer-error-panel">
-          <h1>LatexDo hit a renderer error</h1>
+          <h1>LatexDo needs to reload</h1>
           <p>
-            The editor stopped rendering. A diagnostic entry was recorded; reload the
-            window to recover. After reloading, LatexDo will offer to send a report so
-            this can be fixed.
+            Something went wrong and the window cannot continue. Your saved files are
+            not affected. After reloading, a notification offers to report the problem.
           </p>
           <button type="button" onClick={() => window.location.reload()}>
-            Reload Editor
+            Reload LatexDo
           </button>
         </section>
       </main>

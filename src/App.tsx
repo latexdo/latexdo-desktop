@@ -24,6 +24,8 @@ import { LegalAcceptanceGate } from "./components/LegalAcceptanceGate";
 import { ProfileDialog } from "./components/ProfileDialog";
 import { WhatsNew } from "./components/WhatsNew";
 import { UpdateRestartCountdown } from "./components/UpdateRestartCountdown";
+import { MovableChat, useMovableChat } from "./components/MovableChat";
+import { PanelErrorBoundary } from "./PanelErrorBoundary";
 import { NotificationCenter } from "./components/NotificationCenter";
 import { CrashReportPrompt } from "./components/CrashReportPrompt";
 import { StatusbarModeMenu } from "./components/StatusbarModeMenu";
@@ -71,7 +73,8 @@ import {
   renderActivityBar,
   renderFileTree,
   renderReviewFiles,
-  renderSidebar,
+  renderAiChat,
+  renderAiSidebar,
   renderSmallIcon,
   renderTitlebar,
 } from "./app/views/titlebarAndSidebarView";
@@ -277,8 +280,8 @@ export default function App() {
     allProjectEntries.some(
       (entry) => entry.type === "file" && entry.relativePath === relativePath,
     );
-  // Expanded AI chat is its own full view: it replaces the editor and preview.
-  const aiStandalone = sidebarVisible && activeSidebar === "ai" && aiSidebarExpanded;
+  const chat = useMovableChat();
+  const chatInPanel = sidebarVisible && activeSidebar === "ai" && !aiSidebarExpanded;
 
   return (
     <div
@@ -373,7 +376,7 @@ export default function App() {
       {renderTitlebar(ctx)}
 
       <div
-        className={`workbench workspace-layout-${aiConfig.layoutPreset} ${aiStandalone ? "ai-standalone" : ""} ${ctx.focusMode ? "focus-mode" : ""}`}
+        className={`workbench workspace-layout-${aiConfig.layoutPreset} ${ctx.focusMode ? "focus-mode" : ""}`}
         data-layout-preset={aiConfig.layoutPreset}
         data-tour-id="workspace"
       >
@@ -381,7 +384,9 @@ export default function App() {
 
         {sidebarVisible ? (
           activeSidebar === "ai" ? (
-            renderSidebar(ctx)
+            chatInPanel ? (
+              renderAiSidebar(ctx, chat)
+            ) : null
           ) : (
             <aside
               className={`sidebar ${activeSidebar === "sourceControl" ? "source-control-sidebar" : ""}`}
@@ -418,175 +423,179 @@ export default function App() {
                   </div>
                 </div>
               )}
-              {activeSidebar === "enterprise" ? (
-                <div className="sidebar-panel enterprise-panel">
-                  <EnterpriseDashboard
-                    state={enterpriseState}
-                    projectName={projectName}
-                    activeDocumentPath={activeTextDocument?.relativePath}
-                    onChange={setEnterpriseState}
-                    onExportReport={exportEnterpriseReport}
-                    onStatusMessage={setStatusMessage}
-                  />
-                </div>
-              ) : activeSidebar === "explorer" ? (
-                <>
-                  {/* One slim row, like VS Code: the folder name with its actions. */}
-                  <div className="project-heading">
-                    <button
-                      type="button"
-                      className="project-heading-name"
-                      onClick={openProject}
-                      title={`${projectName} — open another folder`}
+              <PanelErrorBoundary key={activeSidebar} name="This panel">
+                {activeSidebar === "enterprise" ? (
+                  <div className="sidebar-panel enterprise-panel">
+                    <EnterpriseDashboard
+                      state={enterpriseState}
+                      projectName={projectName}
+                      activeDocumentPath={activeTextDocument?.relativePath}
+                      onChange={setEnterpriseState}
+                      onExportReport={exportEnterpriseReport}
+                      onStatusMessage={setStatusMessage}
+                    />
+                  </div>
+                ) : activeSidebar === "explorer" ? (
+                  <>
+                    {/* One slim row, like VS Code: the folder name with its actions. */}
+                    <div className="project-heading">
+                      <button
+                        type="button"
+                        className="project-heading-name"
+                        onClick={openProject}
+                        title={`${projectName} — open another folder`}
+                      >
+                        <ChevronDown size={13} aria-hidden="true" />
+                        <span>{projectName}</span>
+                      </button>
+                      {hasVisibleProject ? (
+                        <div className="project-heading-actions">
+                          <button
+                            type="button"
+                            className="small-icon"
+                            onClick={() => ctx.openCreateDialog("file")}
+                            title="New File"
+                            aria-label="New File"
+                          >
+                            <FilePlus2 size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="small-icon"
+                            onClick={() => ctx.openCreateDialog("folder")}
+                            title="New Folder"
+                            aria-label="New Folder"
+                          >
+                            <FolderPlus size={14} />
+                          </button>
+                          <button
+                            type="button"
+                            className="small-icon"
+                            onClick={() => void refreshProject()}
+                            title="Refresh"
+                            aria-label="Refresh"
+                          >
+                            <RefreshCw size={14} />
+                          </button>
+                        </div>
+                      ) : null}
+                    </div>
+                    <div
+                      className={`file-tree ${
+                        hasVisibleProject && mode !== "author" ? "with-review" : ""
+                      }`}
                     >
-                      <ChevronDown size={13} aria-hidden="true" />
-                      <span>{projectName}</span>
-                    </button>
-                    {hasVisibleProject ? (
-                      <div className="project-heading-actions">
-                        <button
-                          type="button"
-                          className="small-icon"
-                          onClick={() => ctx.openCreateDialog("file")}
-                          title="New File"
-                          aria-label="New File"
-                        >
-                          <FilePlus2 size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          className="small-icon"
-                          onClick={() => ctx.openCreateDialog("folder")}
-                          title="New Folder"
-                          aria-label="New Folder"
-                        >
-                          <FolderPlus size={14} />
-                        </button>
-                        <button
-                          type="button"
-                          className="small-icon"
-                          onClick={() => void refreshProject()}
-                          title="Refresh"
-                          aria-label="Refresh"
-                        >
-                          <RefreshCw size={14} />
-                        </button>
-                      </div>
-                    ) : null}
-                  </div>
-                  <div
-                    className={`file-tree ${
-                      hasVisibleProject && mode !== "author" ? "with-review" : ""
-                    }`}
-                  >
-                    {!hasVisibleProject ? (
-                      <div className="sidebar-empty-state">
-                        No project open. Create a project or open an existing folder.
-                      </div>
-                    ) : mode === "author" ? (
-                      renderFileTree(ctx)
-                    ) : (
-                      <>
-                        {mode === "reviewer" ? (
-                          <ReviewSidebar
-                            chats={reviewChats}
-                            activeChatId={ctx.activeReviewChatId}
-                            onAddChat={handleAddReviewChat}
-                            onAddComment={handleAddReviewComment}
-                            onDeleteChat={(chatId) =>
-                              void handleDeleteReviewChat(chatId)
-                            }
-                            onJumpToSelection={handleJumpToReviewSelection}
-                            onInsertIntoTex={(chat) =>
-                              void handleInsertReviewChatIntoTex(chat)
-                            }
-                          />
-                        ) : (
-                          <RebuttalSidebar
-                            items={rebuttalItems}
-                            onAddItem={handleAddRebuttalItem}
-                            onAddRebuttalToSource={handleAddRebuttalToSource}
-                            onUpdateItem={handleUpdateRebuttalItem}
-                            onDeleteItem={handleDeleteRebuttalItem}
-                            onGenerateLetter={handleGenerateRebuttalLetter}
-                            letterPath={rebuttalLetterPath}
-                            letterExists={projectHasFile(rebuttalLetterPath)}
-                            onOpenLetter={() => void openRebuttalLetter()}
-                            onInsertItemIntoTex={handleInsertRebuttalItemIntoTex}
-                          />
-                        )}
-                        {/* Reviewing still needs the project files at hand. */}
-                        {renderReviewFiles(ctx)}
-                      </>
-                    )}
-                  </div>
-                </>
-              ) : activeSidebar === "extensions" ? (
-                <ExtensionsSidebar
-                  catalog={extensionCatalog}
-                  catalogLoading={extensionCatalogLoading}
-                  catalogError={extensionCatalogError}
-                  query={extensionQuery}
-                  onQueryChange={setExtensionQuery}
-                  categoryFilter={extensionCategoryFilter}
-                  onCategoryFilterChange={setExtensionCategoryFilter}
-                  installedExtensionIdSet={installedExtensionIdSet}
-                  filteredExtensions={filteredExtensions}
-                  onInstallExtension={installExtension}
-                  onOpenExtension={openInstalledExtension}
-                  onShowDetails={(extension) => openExtensionDetails(extension.id)}
-                  selectedExtensionId={
-                    activePath === toolTabIds.extensionDetails ? extensionDetailsId : ""
-                  }
-                />
-              ) : activeSidebar === "sourceControl" ? (
-                renderSidebarPanel(ctx)
-              ) : activeSidebar === "reviews" ? (
-                <ReviewSidebar
-                  chats={reviewChats}
-                  activeChatId={ctx.activeReviewChatId}
-                  onAddChat={handleAddReviewChat}
-                  onAddComment={handleAddReviewComment}
-                  onDeleteChat={(id) => void handleDeleteReviewChat(id)}
-                  onJumpToSelection={handleJumpToReviewSelection}
-                  onInsertIntoTex={(chat) => void handleInsertReviewChatIntoTex(chat)}
-                />
-              ) : activeSidebar === "discussion" ? (
-                <DiscussionPanel
-                  discussion={ctx.discussion}
-                  onOpenLink={openExternalLink}
-                  onOpenShare={ctx.openShareDialog}
-                />
-              ) : activeSidebar === "history" ? (
-                <HistoryPanel
-                  available={ctx.discussion.available}
-                  entries={ctx.projectHistory.entries}
-                  loading={ctx.projectHistory.loading}
-                  error={ctx.projectHistory.error}
-                  hasMore={ctx.projectHistory.hasMore}
-                  names={ctx.discussion.names}
-                  me={ctx.discussion.me}
-                  onRefresh={() => void ctx.projectHistory.refresh()}
-                  onLoadOlder={() => void ctx.projectHistory.loadOlder()}
-                  onOpen={(path, line) =>
-                    void ctx.handleOpenProjectSearchMatch({
-                      id: `history:${path}:${line}`,
-                      path,
-                      line,
-                      column: 1,
-                      endColumn: 1,
-                      lineText: "",
-                      matchText: "",
-                      before: [],
-                      after: [],
-                    })
-                  }
-                />
-              ) : null}
+                      {!hasVisibleProject ? (
+                        <div className="sidebar-empty-state">
+                          No project open. Create a project or open an existing folder.
+                        </div>
+                      ) : mode === "author" ? (
+                        renderFileTree(ctx)
+                      ) : (
+                        <>
+                          {mode === "reviewer" ? (
+                            <ReviewSidebar
+                              chats={reviewChats}
+                              activeChatId={ctx.activeReviewChatId}
+                              onAddChat={handleAddReviewChat}
+                              onAddComment={handleAddReviewComment}
+                              onDeleteChat={(chatId) =>
+                                void handleDeleteReviewChat(chatId)
+                              }
+                              onJumpToSelection={handleJumpToReviewSelection}
+                              onInsertIntoTex={(chat) =>
+                                void handleInsertReviewChatIntoTex(chat)
+                              }
+                            />
+                          ) : (
+                            <RebuttalSidebar
+                              items={rebuttalItems}
+                              onAddItem={handleAddRebuttalItem}
+                              onAddRebuttalToSource={handleAddRebuttalToSource}
+                              onUpdateItem={handleUpdateRebuttalItem}
+                              onDeleteItem={handleDeleteRebuttalItem}
+                              onGenerateLetter={handleGenerateRebuttalLetter}
+                              letterPath={rebuttalLetterPath}
+                              letterExists={projectHasFile(rebuttalLetterPath)}
+                              onOpenLetter={() => void openRebuttalLetter()}
+                              onInsertItemIntoTex={handleInsertRebuttalItemIntoTex}
+                            />
+                          )}
+                          {/* Reviewing still needs the project files at hand. */}
+                          {renderReviewFiles(ctx)}
+                        </>
+                      )}
+                    </div>
+                  </>
+                ) : activeSidebar === "extensions" ? (
+                  <ExtensionsSidebar
+                    catalog={extensionCatalog}
+                    catalogLoading={extensionCatalogLoading}
+                    catalogError={extensionCatalogError}
+                    query={extensionQuery}
+                    onQueryChange={setExtensionQuery}
+                    categoryFilter={extensionCategoryFilter}
+                    onCategoryFilterChange={setExtensionCategoryFilter}
+                    installedExtensionIdSet={installedExtensionIdSet}
+                    filteredExtensions={filteredExtensions}
+                    onInstallExtension={installExtension}
+                    onOpenExtension={openInstalledExtension}
+                    onShowDetails={(extension) => openExtensionDetails(extension.id)}
+                    selectedExtensionId={
+                      activePath === toolTabIds.extensionDetails
+                        ? extensionDetailsId
+                        : ""
+                    }
+                  />
+                ) : activeSidebar === "sourceControl" ? (
+                  renderSidebarPanel(ctx)
+                ) : activeSidebar === "reviews" ? (
+                  <ReviewSidebar
+                    chats={reviewChats}
+                    activeChatId={ctx.activeReviewChatId}
+                    onAddChat={handleAddReviewChat}
+                    onAddComment={handleAddReviewComment}
+                    onDeleteChat={(id) => void handleDeleteReviewChat(id)}
+                    onJumpToSelection={handleJumpToReviewSelection}
+                    onInsertIntoTex={(chat) => void handleInsertReviewChatIntoTex(chat)}
+                  />
+                ) : activeSidebar === "discussion" ? (
+                  <DiscussionPanel
+                    discussion={ctx.discussion}
+                    onOpenLink={openExternalLink}
+                    onOpenShare={ctx.openShareDialog}
+                  />
+                ) : activeSidebar === "history" ? (
+                  <HistoryPanel
+                    available={ctx.discussion.available}
+                    entries={ctx.projectHistory.entries}
+                    loading={ctx.projectHistory.loading}
+                    error={ctx.projectHistory.error}
+                    hasMore={ctx.projectHistory.hasMore}
+                    names={ctx.discussion.names}
+                    me={ctx.discussion.me}
+                    onRefresh={() => void ctx.projectHistory.refresh()}
+                    onLoadOlder={() => void ctx.projectHistory.loadOlder()}
+                    onOpen={(path, line) =>
+                      void ctx.handleOpenProjectSearchMatch({
+                        id: `history:${path}:${line}`,
+                        path,
+                        line,
+                        column: 1,
+                        endColumn: 1,
+                        lineText: "",
+                        matchText: "",
+                        before: [],
+                        after: [],
+                      })
+                    }
+                  />
+                ) : null}
+              </PanelErrorBoundary>
             </aside>
           )
         ) : null}
-        {sidebarVisible && !aiStandalone ? (
+        {sidebarVisible && (activeSidebar !== "ai" || chatInPanel) ? (
           <div
             className="sidebar-resize-handle"
             role="separator"
@@ -600,7 +609,14 @@ export default function App() {
           />
         ) : null}
 
-        {renderMainArea(ctx)}
+        {renderMainArea(ctx, chat)}
+        {chatInPanel || aiSidebarExpanded ? (
+          <MovableChat node={chat}>
+            <PanelErrorBoundary name="The AI chat">
+              {renderAiChat(ctx)}
+            </PanelErrorBoundary>
+          </MovableChat>
+        ) : null}
       </div>
 
       {updateBannerVisible && availableUpdateVersion ? renderUpdateBanner(ctx) : null}

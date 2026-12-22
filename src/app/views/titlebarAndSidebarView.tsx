@@ -30,6 +30,8 @@ import { ActivityItems } from "../../components/ActivityItems";
 import { TipBeside } from "../../components/hoverTip";
 import { productConfig, productIsPro } from "../../productConfig";
 import { AiSidebar } from "../../components/AiSidebar";
+import { ChatPlace } from "../../components/MovableChat";
+import { aiChatTabId } from "../useAppDerivedState";
 import { pathForDisplay } from "../../pathDisplay";
 import { flattenEntries } from "../../features/project/projectUtils";
 import {
@@ -147,10 +149,10 @@ export function renderActivityBar(ctx: AppCtx) {
     setSettingsOpen,
     settingsOpen,
     sidebarVisible,
-    activePath,
     toggleSidebar,
     toggleToolTab,
   } = ctx;
+  const activePath = ctx.aiTabInFront ? null : ctx.activePath;
   const showing = (view: SidebarView) => sidebarVisible && activeSidebar === view;
   // The icon of the open panel closes it, which leaves only the tabs.
   const pick = (view: SidebarView) =>
@@ -254,9 +256,11 @@ export function renderActivityBar(ctx: AppCtx) {
           <Waypoints size={21} />
         </button>
         <button
-          className={`activity-button ${showing("ai") ? "active" : ""}`}
-          onClick={() => pick("ai")}
-          aria-pressed={showing("ai")}
+          className={`activity-button ${showing("ai") || ctx.aiTabInFront ? "active" : ""}`}
+          onClick={() =>
+            ctx.aiSidebarExpanded ? ctx.setAiTabInFront(!ctx.aiTabInFront) : pick("ai")
+          }
+          aria-pressed={showing("ai") || ctx.aiTabInFront}
           title="AI assistant"
         >
           <AiIcon size={21} />
@@ -362,7 +366,8 @@ export function renderActivityBar(ctx: AppCtx) {
   );
 }
 
-export function renderSidebar(ctx: AppCtx) {
+/** The chats, wherever they are shown: see MovableChat. */
+export function renderAiChat(ctx: AppCtx) {
   const {
     activeAiChatId,
     activeAiSidebarApiRef,
@@ -382,9 +387,15 @@ export function renderSidebar(ctx: AppCtx) {
     setAiSidebarExpanded,
     setAiTabTargets,
     setSidebarVisible,
-    sidebarWidthStyle,
-    workspaceTabs,
+    workspaceTabs: allTabs,
   } = ctx;
+  const workspaceTabs = allTabs.filter((tab) => tab.id !== aiChatTabId);
+  const toggleTab = () => {
+    ctx.setAiTabInFront(!aiSidebarExpanded);
+    setAiSidebarExpanded(!aiSidebarExpanded);
+    ctx.setActiveSidebar(aiSidebarExpanded ? "ai" : "explorer");
+    if (aiSidebarExpanded) setSidebarVisible(true);
+  };
   // The chat's model menu, with the same availability rules as Settings.
   const modelOptions = buildChatModelOptions({
     config: aiConfig,
@@ -410,15 +421,7 @@ export function renderSidebar(ctx: AppCtx) {
     );
   };
   return (
-    <aside
-      className={`sidebar ${aiSidebarExpanded ? "ai-sidebar-expanded" : ""}`}
-      data-view="ai"
-      style={sidebarWidthStyle}
-      data-tour-id="ai-sidebar"
-    >
-      <div className="sidebar-header">
-        <span>LatexDo AI</span>
-      </div>
+    <>
       <div className="ai-chat-navigation">
         <div className="ai-chat-tabs" role="tablist" aria-label="AI chats">
           {aiChats.map((chat) => {
@@ -530,11 +533,13 @@ export function renderSidebar(ctx: AppCtx) {
                       [chat.id]: id,
                     }));
                     workspaceTabs.find((tab) => tab.id === id)?.onSelect();
+                    // Choosing what to talk about does not leave the chat.
+                    if (ctx.aiTabInFront) ctx.setAiTabInFront(true);
                   },
                 }}
                 isDesktop={aiIsDesktop}
                 expanded={aiSidebarExpanded}
-                onToggleExpanded={() => setAiSidebarExpanded((expanded) => !expanded)}
+                onToggleExpanded={toggleTab}
                 onOpenSettings={openAiSettings}
                 onOpenExternal={openExternalLink}
                 apiRef={active ? activeAiSidebarApiRef : undefined}
@@ -548,10 +553,27 @@ export function renderSidebar(ctx: AppCtx) {
           );
         })}
       </div>
+    </>
+  );
+}
+
+/** The side panel the chat is in until it is opened in a tab. */
+export function renderAiSidebar(ctx: AppCtx, chat: HTMLElement) {
+  return (
+    <aside
+      className="sidebar"
+      data-view="ai"
+      style={ctx.sidebarWidthStyle}
+      data-tour-id="ai-sidebar"
+    >
+      <div className="sidebar-header">
+        <span>LatexDo AI</span>
+      </div>
+      <ChatPlace node={chat} />
       <button
         type="button"
         className="small-icon ai-sidebar-app-close"
-        onClick={() => setSidebarVisible(false)}
+        onClick={() => ctx.setSidebarVisible(false)}
         aria-label="Close AI assistant"
         title="Close AI assistant"
       >

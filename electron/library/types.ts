@@ -68,7 +68,21 @@ export interface Reading {
   pages: number;
   /** The pages that stayed on the screen long enough to be read. */
   seen: number[];
+  /** The page the references start on, when known: what follows is optional. */
+  body?: number;
   openedAt: string;
+}
+
+/** How much of the paper itself was read, 0 to 1. */
+export function shareRead({ pages, seen, body }: Reading): number {
+  const last = body ?? pages;
+  return seen.filter((page) => page <= last).length / last;
+}
+
+/** Read to the end, give or take a page someone leafed past. */
+export function readThrough(reading: Reading): boolean {
+  const last = reading.body ?? reading.pages;
+  return shareRead(reading) >= 0.9 && reading.seen.some((page) => page >= last);
 }
 
 export const annotationColors = ["yellow", "green", "blue", "pink", "orange"] as const;

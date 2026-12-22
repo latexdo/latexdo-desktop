@@ -130,7 +130,8 @@ export function LibraryPage({
   problem: string;
   onProblem: (message: string) => void;
   onCite?: (items: Item[]) => Promise<void>;
-  onAskAi?: (request: string) => Promise<void>;
+  /** Opens the AI chat, ready to work on the library. */
+  onAskAi?: () => void;
   onOpen: (view: View) => void;
   /** Starts a collection, with these papers in it. */
   onNewFolder: (ids: string[]) => void;
@@ -161,9 +162,7 @@ export function LibraryPage({
   const [busy, setBusy] = useState("");
   const [exportOpen, setExportOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(pageSize);
-  const [asking, setAsking] = useState(false);
   const [source, setSource] = useState<{ text: string; kind: SourceKind } | null>(null);
-  const [askText, setAskText] = useState("");
   const addRef = useRef<HTMLTextAreaElement>(null);
 
   const items = useMemo(() => snapshot?.items ?? [], [snapshot]);
@@ -364,13 +363,6 @@ export function LibraryPage({
           )
           .sort((a, b) => a.name.localeCompare(b.name))
       : [];
-  const ask = (request: string) =>
-    run("Asking…", async () => {
-      await onAskAi!(request);
-      setAskText("");
-      setAsking(false);
-    });
-
   /** The right-click menu of papers: above all, which collections they are in. */
   const itemMenu = (event: React.MouseEvent<HTMLElement>, item: Item) => {
     const ids = selected.includes(item.id) ? selected : [item.id];
@@ -573,9 +565,8 @@ export function LibraryPage({
                   <IconButton
                     icon={Sparkles}
                     label="Ask AI"
-                    hint="Finds papers, adds them and sorts them for you"
-                    aria-expanded={asking}
-                    onClick={() => setAsking((open) => !open)}
+                    hint="Opens the AI chat: it finds papers, adds them and sorts them for you"
+                    onClick={onAskAi}
                   />
                 ) : null}
               </div>
@@ -723,54 +714,6 @@ export function LibraryPage({
             onToast(importSummary("Added", result));
           }}
         />
-      ) : null}
-
-      {asking && onAskAi && !trash ? (
-        <form
-          className="reflib-add-panel reflib-card"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (askText.trim() && !busy) void ask(askText.trim());
-          }}
-        >
-          <label htmlFor="reflib-ask-text">
-            What should the assistant do in your library?
-          </label>
-          <input
-            id="reflib-ask-text"
-            className="reflib-input"
-            autoFocus
-            placeholder="Find 5 key papers on graph neural networks and put them in a new collection"
-            value={askText}
-            onChange={(event) => setAskText(event.target.value)}
-          />
-          <div className="reflib-add-actions">
-            <button
-              type="submit"
-              className="reflib-button reflib-primary"
-              disabled={!askText.trim() || Boolean(busy)}
-            >
-              Ask
-            </button>
-            {items.some((item) => !item.deleted) ? (
-              <button
-                type="button"
-                className="reflib-button"
-                disabled={Boolean(busy)}
-                onClick={() =>
-                  void ask(
-                    "Sort my library into collections by topic. Reuse the collections that fit and create the ones that are missing.",
-                  )
-                }
-              >
-                Sort my library into collections
-              </button>
-            ) : null}
-            <span className="reflib-muted">
-              It answers in the AI chat and asks before it changes what you have.
-            </span>
-          </div>
-        </form>
       ) : null}
 
       {adding ? (

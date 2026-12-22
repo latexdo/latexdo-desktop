@@ -49,6 +49,8 @@ function allowsToast(mode: NotificationMode, severity: NotificationSeverity) {
 }
 
 const toastLifetimeMs = 8_000;
+/** Long enough to read it and decide. */
+const actionToastLifetimeMs = 20_000;
 const maxToasts = 3;
 
 const severityLabel: Record<NotificationSeverity, string> = {
@@ -61,6 +63,27 @@ function SeverityIcon({ severity }: { severity: NotificationSeverity }) {
   if (severity === "error") return <CircleAlert size={14} aria-hidden="true" />;
   if (severity === "warning") return <AlertTriangle size={14} aria-hidden="true" />;
   return <Info size={14} aria-hidden="true" />;
+}
+
+function NotificationAction({
+  action,
+  onDone,
+}: {
+  action: NonNullable<AppNotification["action"]>;
+  onDone: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      className="notification-action"
+      onClick={() => {
+        onDone();
+        action.run();
+      }}
+    >
+      {action.label}
+    </button>
+  );
 }
 
 function formatTime(at: number): string {
@@ -91,14 +114,15 @@ export function NotificationCenter() {
   const timers = React.useRef<number[]>([]);
 
   // Uncaught problems in the window are part of "what went wrong".
+  // In the desktop app a real bug gets its own notification, in plain words and
+  // with something to do about it (CrashReportPrompt); its technical text is
+  // only listed here.
   React.useEffect(() => {
-    const onError = (event: ErrorEvent) =>
-      notify(errorText(event.error ?? event.message), {
-        severity: "error",
-        source: "System",
-      });
-    const onRejection = (event: PromiseRejectionEvent) =>
-      notify(errorText(event.reason), { severity: "error", source: "System" });
+    const quiet = window.latexdo?.runtime !== "browser";
+    const report = (value: unknown) =>
+      notify(errorText(value), { severity: "error", source: "System", quiet });
+    const onError = (event: ErrorEvent) => report(event.error ?? event.message);
+    const onRejection = (event: PromiseRejectionEvent) => report(event.reason);
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onRejection);
     return () => {
@@ -110,7 +134,10 @@ export function NotificationCenter() {
   // New errors and warnings pop up as toasts.
   React.useEffect(() => {
     const fresh = notifications.filter(
-      (entry) => !seen.current.has(entry.id) && allowsToast(mode, entry.severity),
+      (entry) =>
+        !seen.current.has(entry.id) &&
+        !entry.quiet &&
+        allowsToast(mode, entry.severity),
     );
     for (const entry of notifications) seen.current.add(entry.id);
     if (!fresh.length || open) return;
@@ -121,7 +148,7 @@ export function NotificationCenter() {
       timers.current.push(
         window.setTimeout(
           () => setToastIds((current) => current.filter((id) => id !== entry.id)),
-          toastLifetimeMs,
+          entry.action ? actionToastLifetimeMs : toastLifetimeMs,
         ),
       );
     }
@@ -233,6 +260,12 @@ export function NotificationCenter() {
                       {formatTime(entry.at)}
                     </span>
                   </div>
+                  {entry.action ? (
+                    <NotificationAction
+                      action={entry.action}
+                      onDone={() => setOpen(false)}
+                    />
+                  ) : null}
                   <button
                     type="button"
                     className="small-icon notification-delete"
@@ -268,6 +301,14 @@ export function NotificationCenter() {
               >
                 {entry.message}
               </button>
+              {entry.action ? (
+                <NotificationAction
+                  action={entry.action}
+                  onDone={() =>
+                    setToastIds((current) => current.filter((id) => id !== entry.id))
+                  }
+                />
+              ) : null}
               <button
                 type="button"
                 className="small-icon notification-delete"

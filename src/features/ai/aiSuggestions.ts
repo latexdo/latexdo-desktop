@@ -36,7 +36,7 @@ export type AiSuggestionUsage = Record<string, AiSuggestionUsageEntry>;
 
 export interface AiSuggestionSignals {
   hasProject: boolean;
-  workspaceKind: "document" | "knowledge-graph" | "other" | null;
+  workspaceKind: "document" | "knowledge-graph" | "library" | "other" | null;
   activeFile: string | null;
   compiling: boolean;
   /** Last build of the project, or null before the first one. */
@@ -255,6 +255,44 @@ function selectionCandidates(s: AiSuggestionSignals): Candidate[] {
 }
 
 function documentCandidates(s: AiSuggestionSignals): Candidate[] {
+  if (s.workspaceKind === "library") {
+    const about = (request: string) => `About my reference library: ${request}`;
+    return [
+      {
+        id: "library-sort",
+        group: "library",
+        kind: "sources",
+        label: "Sort my papers into collections",
+        reason: "By topic, reusing the ones you have",
+        prompt: about(
+          "Sort my library into collections by topic. Reuse the collections that fit and create the ones that are missing.",
+        ),
+        score: 120,
+      },
+      {
+        id: "library-next",
+        group: "library",
+        kind: "review",
+        label: "What should I read next?",
+        reason: "From what you have not read yet",
+        prompt: about(
+          "Look at what I have read, what I am reading and what is still to read. Suggest the three papers to read next and say why in one line each. Do not change anything.",
+        ),
+        score: 119,
+      },
+      {
+        id: "library-more",
+        group: "library-find",
+        kind: "write",
+        label: "Find papers I am missing",
+        reason: "Close to the ones in your library",
+        prompt: about(
+          "From the topics of my library, search online for five important papers I do not have yet. List them with one line on why each matters, then offer to add them.",
+        ),
+        score: 118,
+      },
+    ];
+  }
   if (s.workspaceKind === "knowledge-graph") {
     return [
       {

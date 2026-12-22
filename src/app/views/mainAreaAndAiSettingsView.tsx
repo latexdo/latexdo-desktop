@@ -34,6 +34,7 @@ import {
   tierAvailabilityLabel,
   tierFromSelectValue,
 } from "../appShared";
+import { ChatPlace } from "../../components/MovableChat";
 import { QuickPick } from "../../components/QuickPick";
 import type { AppCtx } from "../appContext";
 import { renderSourcePane, renderSplitHandle } from "./editorPaneView";
@@ -43,7 +44,7 @@ import { renderPanelContent, renderPanelTabs } from "./bottomPanelView";
 const loadLibraryItems = async () =>
   (await window.latexdo.library.snapshot()).items.filter((item) => !item.deleted);
 
-export function renderMainArea(ctx: AppCtx) {
+export function renderMainArea(ctx: AppCtx, chat: HTMLElement) {
   const {
     citationAnalysis,
     citationCitedKeySet,
@@ -73,8 +74,18 @@ export function renderMainArea(ctx: AppCtx) {
   } = ctx;
   const citationSearchAnchor = ctx.citationSearchAnchor!;
   return (
-    <main className="main-area">
+    <main className={`main-area ${ctx.aiTabInFront ? "ai-chat-in-front" : ""}`}>
       <WorkspaceTabs key={projectId || "no-project"} tabs={workspaceTabs} />
+
+      {ctx.aiSidebarExpanded ? (
+        <section
+          className="ai-chat-workspace"
+          aria-label="AI chat"
+          hidden={!ctx.aiTabInFront}
+        >
+          <ChatPlace node={chat} />
+        </section>
+      ) : null}
 
       <div
         ref={editorPreviewRef}

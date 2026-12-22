@@ -216,6 +216,20 @@
   background: var(--bg-row-hover);
 }
 
+.crash-report-quiet {
+  margin-left: auto;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+}
+
+.crash-report-quiet:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+
 .crash-report-primary:disabled,
 .crash-report-secondary:disabled {
   cursor: default;

@@ -58,7 +58,6 @@ function setup(overrides: Record<string, unknown> = {}) {
     activePathRef: { current: "/p/main.tex" },
     activeSidebar: "files",
     activeTextDocument: doc(),
-    aiSidebarExpanded: false,
     allProjectEntries: [],
     dismissedUpdateVersion: null,
     documentsRef,
@@ -408,11 +407,10 @@ describe("pane resizing", () => {
     h.result.current.nudgeSidebar(keyEvent("ArrowRight", handle));
     expect(h.widths()).toEqual({ shared: 316 });
   });
-  it("uses the expanded AI sidebar width and reports build defaults", () => {
+  it("uses the shared width and reports build defaults", () => {
     const h = setup({
       activeSidebar: "ai",
-      aiSidebarExpanded: true,
-      sidebarWidths: { "ai-expanded": 400 },
+      sidebarWidths: { shared: 400 },
     });
     expect(h.result.current.sidebarWidthStyle).toMatchObject({ width: 400 });
     expect(h.result.current.currentBuildVersion).toBe("Unknown");

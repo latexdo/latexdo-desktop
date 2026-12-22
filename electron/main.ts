@@ -3,6 +3,7 @@ import {
   app,
   BrowserWindow,
   clipboard,
+  crashReporter as nativeCrashReporter,
   dialog,
   Menu,
   nativeTheme,
@@ -61,7 +62,7 @@ import { createGarbageCollector, type CollectNowOptions } from "./garbageCollect
 import { importDocxIntoProject } from "./docxImport.js";
 import { assertCanonicalCompileInside } from "./compileTrust.js";
 import { assertProjectPath } from "./projectPaths.js";
-import { ipcMain, trustIpcRenderer } from "./trustedIpc.js";
+import { ipcMain, onRequestBug, trustIpcRenderer } from "./trustedIpc.js";
 import {
   readLinkedResults,
   recordLinkedResults,
@@ -213,6 +214,7 @@ import { downloadResumably } from "./resumableDownload.js";
 import { runUpdateVersionProbe } from "./updateVersionProbe.js";
 import { readBuildInfo } from "./buildInfo.js";
 import { createCrashReporter } from "./crashReports.js";
+import { watchSession, type SessionWatch } from "./previousSession.js";
 import { deepLinkScheme, inviteFromArgv, inviteFromDeepLink } from "./deepLink.js";
 import {
   acceleratorFromInput,
@@ -6011,6 +6013,34 @@ async function recordMainDiagnostic(
   }
 }
 
+let sessionWatch: SessionWatch | null = null;
+
+/** Bugs that never reach an error handler: see previousSession.ts. */
+function watchForHiddenCrashes(): void {
+  if (!crashReportsEnabled()) return;
+  onRequestBug((channel, error) => {
+    void recordMainDiagnostic("request-error", "error", error, { source: channel });
+  });
+  try {
+    // Written on this computer only; nothing is uploaded.
+    nativeCrashReporter.start({ uploadToServer: false });
+    sessionWatch = watchSession({
+      userDataPath: app.getPath("userData"),
+      crashFilesPath: app.getPath("crashDumps"),
+    });
+  } catch (error) {
+    console.error("[latexdo] could not watch for crashes", error);
+    return;
+  }
+  if (sessionWatch.previousCrashed) {
+    void recordMainDiagnostic(
+      "previous-session-crash",
+      "fatal",
+      "LatexDo closed unexpectedly the last time",
+    );
+  }
+}
+
 function diagnosticLogHint(): string {
   try {
     return `\n\nDiagnostic log:\n${mainDiagnostics.logPath()}`;
@@ -6182,6 +6212,7 @@ function installMainProcessFailureHandlers(): void {
 
   process.on("uncaughtException", (error) => {
     recordMainDiagnosticSync("uncaught-exception", "fatal", error);
+    sessionWatch?.end();
     console.error("[latexdo] uncaught main-process exception", error);
 
     if (handlingFatalException) {
@@ -6230,6 +6261,8 @@ function installMainProcessFailureHandlers(): void {
       return;
     }
 
+    // Recorded above, so its crash file must not count as another crash.
+    setTimeout(() => sessionWatch?.discardCrashFiles(), 10_000).unref();
     void recoverRendererProcess(window, details);
   });
 
@@ -7103,6 +7136,7 @@ async function startApp(): Promise<void> {
       }
     },
   });
+  watchForHiddenCrashes();
   if (crashReportsEnabled()) {
     void crashReports.flushAutomatic().catch(() => undefined);
   }
@@ -9203,6 +9237,8 @@ app.on("window-all-closed", () => {
     app.quit();
   }
 });
+
+app.on("will-quit", () => sessionWatch?.end());
 
 app.on("before-quit", () => {
   appIsQuitting = true;

@@ -77,6 +77,9 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
     setGitCommitDetails,
     setGitCommitParentHash,
     setGitDiffSession,
+    aiTabInFrontRef,
+    setAiTabInFront,
+    setAiSidebarExpanded,
     setGitFileHistory,
     setGitFileHistoryPath,
     setGitRepoHistory,
@@ -535,6 +538,11 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
   }, [compile, saveDocument]);
 
   const closeActiveTab = useCallback(() => {
+    if (aiTabInFrontRef.current) {
+      setAiTabInFront(false);
+      setAiSidebarExpanded(false);
+      return;
+    }
     const currentPath = activePathRef.current;
     // Tool tabs close their tool; the tab hook then returns to a document.
     const toolKey = toolTabKey(currentPath);

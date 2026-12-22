@@ -39,6 +39,9 @@ function makeCtx(overrides: Record<string, unknown> = {}) {
   };
   const base: Record<string, unknown> = {
     activeDocument: null,
+    aiTabInFrontRef: { current: false },
+    setAiTabInFront: vi.fn(),
+    setAiSidebarExpanded: vi.fn(),
     activePathRef: ref(""),
     allProjectEntries: [],
     autoCompileSignature: "sig",
@@ -741,6 +744,15 @@ describe("closeActiveTab", () => {
     ctx.activePathRef.current = toolTabIds[key];
     mount(ctx).result.current.closeActiveTab();
     expect(setters[setter]).toHaveBeenCalledWith(value);
+    expect(setters.setDocuments).not.toHaveBeenCalled();
+  });
+
+  it("closes the AI chat tab and keeps the document behind it", () => {
+    const { ctx, setters } = makeCtx();
+    ctx.aiTabInFrontRef.current = true;
+    mount(ctx).result.current.closeActiveTab();
+    expect(ctx.setAiSidebarExpanded).toHaveBeenCalledWith(false);
+    expect(ctx.setAiTabInFront).toHaveBeenCalledWith(false);
     expect(setters.setDocuments).not.toHaveBeenCalled();
   });
 

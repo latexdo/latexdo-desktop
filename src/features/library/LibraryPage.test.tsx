@@ -639,21 +639,11 @@ describe("collections", () => {
     expect(more).toHaveFocus();
   });
 
-  it("hands requests to the assistant", async () => {
-    const onAskAi = vi.fn().mockResolvedValue(undefined);
+  it("opens the assistant", async () => {
+    const onAskAi = vi.fn();
     render(<ReferenceLibrary active onAskAi={onAskAi} />);
     await screen.findByText("BB");
     await click("Ask AI");
-    fireEvent.change(screen.getByLabelText(/What should the assistant/), {
-      target: { value: " Find papers " },
-    });
-    await click("Ask");
-    expect(onAskAi).toHaveBeenLastCalledWith("Find papers");
-    expect(screen.queryByLabelText(/What should the assistant/)).toBeNull();
-    onAskAi.mockRejectedValue(new Error("Choose a provider."));
-    await click("Ask AI");
-    await click("Sort my library into collections");
-    expect(onAskAi.mock.lastCall?.[0]).toMatch(/into collections by topic/);
-    expect(screen.getByRole("alert")).toHaveTextContent("Choose a provider.");
+    expect(onAskAi).toHaveBeenCalledOnce();
   });
 });

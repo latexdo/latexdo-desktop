@@ -37,6 +37,10 @@ export interface AppNotification {
   source: string;
   at: number;
   read: boolean;
+  /** Only listed: no popup, and not counted on the bell. */
+  quiet?: boolean;
+  /** Something the person can do about it, offered on the notification. */
+  action?: { label: string; run: () => void };
 }
 
 const maxNotifications = 200;
@@ -67,7 +71,13 @@ export function classifyMessage(message: string): NotificationSeverity {
 
 export function notify(
   message: string,
-  options: { severity?: NotificationSeverity; source?: string; now?: number } = {},
+  options: {
+    severity?: NotificationSeverity;
+    source?: string;
+    now?: number;
+    quiet?: boolean;
+    action?: AppNotification["action"];
+  } = {},
 ): AppNotification | null {
   const text = message.trim();
   if (!text) return null;
@@ -82,7 +92,9 @@ export function notify(
     message: text,
     source: options.source ?? "LatexDo",
     at,
-    read: false,
+    read: Boolean(options.quiet),
+    ...(options.quiet ? { quiet: true } : {}),
+    ...(options.action ? { action: options.action } : {}),
   };
   notifications = [entry, ...notifications].slice(0, maxNotifications);
   emit();

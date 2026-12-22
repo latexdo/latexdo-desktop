@@ -118,8 +118,13 @@ export function useAppWorkspaceState() {
     templateCreating,
     setTemplateCreating,
   } = useProject();
-  const { documents, setDocuments, activePath, setActivePath, activeDocument } =
-    useDocuments();
+  const {
+    documents,
+    setDocuments,
+    activePath,
+    setActivePath: chooseActivePath,
+    activeDocument,
+  } = useDocuments();
   const [statusMessage, setStatusMessageState] = useState(
     () => `Welcome to ${productConfig.shortName}`,
   );
@@ -222,7 +227,26 @@ export function useAppWorkspaceState() {
   );
   const [enterpriseState, setEnterpriseState] =
     useState<EnterpriseState>(loadEnterpriseState);
+  /** The AI chat is a workspace tab instead of a side panel. */
   const [aiSidebarExpanded, setAiSidebarExpanded] = useState(false);
+  /**
+   * That tab is in front. The document stays the active one behind it, so the
+   * assistant still sees its selection and can edit it.
+   */
+  const [aiTabInFront, setAiTabInFrontState] = useState(false);
+  const aiTabInFrontRef = useRef(false);
+  const setAiTabInFront = useCallback((inFront: boolean) => {
+    aiTabInFrontRef.current = inFront;
+    setAiTabInFrontState(inFront);
+  }, []);
+  // Choosing any other tab, even the active document again, brings it forward.
+  const setActivePath = useCallback(
+    (path: React.SetStateAction<string>) => {
+      setAiTabInFront(false);
+      chooseActivePath(path);
+    },
+    [chooseActivePath, setAiTabInFront],
+  );
   const initialAiChatTabs = useMemo(() => loadPersistedAiChatTabs(), []);
   const [aiChats, setAiChats] = useState<AiChatTab[]>(initialAiChatTabs.chats);
   const [activeAiChatId, setActiveAiChatId] = useState(initialAiChatTabs.activeId);
@@ -852,6 +876,9 @@ export function useAppWorkspaceState() {
     setEnterpriseState,
     aiSidebarExpanded,
     setAiSidebarExpanded,
+    aiTabInFront,
+    aiTabInFrontRef,
+    setAiTabInFront,
     aiChats,
     activeAiChatId,
     setActiveAiChatId,
