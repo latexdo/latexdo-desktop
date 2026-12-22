@@ -16,7 +16,11 @@ import {
   type EditProposal,
 } from "../ai/aiTools";
 import { buildSystemPrompt } from "../ai/aiSystemPrompt";
-import { libraryToolSchemas, type LibraryAccess } from "./libraryTools";
+import {
+  librarySummaryFor,
+  libraryToolSchemas,
+  type LibraryAccess,
+} from "./libraryTools";
 import { folderPath } from "./view";
 
 let directory: string;
@@ -412,6 +416,106 @@ describe("several libraries", () => {
     const { items } = JSON.parse((await callTool("list_library")).content);
     expect(items.map((entry: { reading?: string }) => entry.reading)).toEqual(
       expect.arrayContaining(["read"]),
+    );
+  });
+});
+
+// Everything here was seen in runs with the models the app offers.
+describe("what small models get wrong", () => {
+  it("knows the main library and all folders by the names they use", async () => {
+    for (const library of ["main", "Main Library (default)", "My library (main)"])
+      expect(await callTool("list_library", { library, folder: "All" })).toMatchObject({
+        ok: true,
+        content: expect.stringContaining('"totalItems":3'),
+      });
+    expect((await callTool("list_library", { library: "Maine" })).content).toContain(
+      "call create_library first",
+    );
+  });
+
+  it("reads a plan on one line, a list of paths, and a title for a key", async () => {
+    await callTool("organize_library", {
+      plan: "Graphs: doe2020, Language: roe2020, Old survey",
+    });
+    expect(foldersOf("doe2020")).toEqual(["Graphs"]);
+    expect(foldersOf("roe2020")).toEqual(["Language"]);
+    expect(foldersOf("poe2020")).toEqual(["Language"]);
+    await callTool("create_library_folders", { paths: ["One", "Two/Three"] });
+    expect(paths()).toEqual(expect.arrayContaining(["One", "Two/Three"]));
+    // Folder names with a comma still work, one step per line.
+    await callTool("organize_library", { plan: "Trees, graphs: doe2020" });
+    expect(foldersOf("doe2020")).toEqual(["Trees, graphs"]);
+  });
+
+  it("names the real keys when one is made up, and what a plan left out", async () => {
+    expect(
+      (await callTool("trash_library_items", { keys: "survey" })).content,
+    ).toContain("poe2020 (Old survey)");
+    expect(
+      (await callTool("organize_library", { plan: "Language: roe2020" })).content,
+    ).toContain("Still in no folder: poe2020.");
+  });
+
+  it("creates the library papers are moved to, only once approved", async () => {
+    const plan = { plan: "Compilers: poe2020", library: "Teaching" };
+    approve = false;
+    await callTool("organize_library", plan);
+    expect(store.snapshot().libraries).toHaveLength(1);
+    approve = true;
+    await callTool("organize_library", plan);
+    expect(approvals.at(-1)!.path).toBe(
+      "Create the library Teaching and move 1 item there",
+    );
+    const teaching = store.snapshot().libraries[1];
+    expect(teaching.name).toBe("Teaching");
+    expect(item("poe2020").libraryId).toBe(teaching.id);
+    expect(foldersOf("poe2020")).toEqual(["Compilers"]);
+  });
+
+  it("does not claim a folder moved when it stayed", async () => {
+    const same = { path: "Methods", new_path: "Thesis/Methods" };
+    expect(await callTool("move_library_folder", same)).toMatchObject({
+      ok: false,
+      content: expect.stringContaining("nothing was moved"),
+    });
+    expect(approvals).toEqual([]);
+  });
+
+  it("filters by reading progress", async () => {
+    const { id } = item("doe2020");
+    const file = await store.addStored(id, {
+      id: "ATTA2345",
+      relative: "ATTA2345/a.pdf",
+      size: 1,
+      source: "user",
+    });
+    await store.saveReading(id, file.id, { page: 1, offset: 0, pages: 4, seen: [1] });
+    const keys = async (reading: string) =>
+      JSON.parse((await callTool("list_library", { reading })).content).items.map(
+        (entry: { key: string }) => entry.key,
+      );
+    expect(await keys("reading")).toEqual(["doe2020"]);
+    expect(await keys("read")).toEqual([]);
+    expect(await keys("to-read")).toHaveLength(2);
+  });
+
+  it("gives them the library with a question about it, and only then", async () => {
+    const library = { api: api(), searchOnline, addToPaper: null };
+    await store.setDeleted([item("poe2020").id], true);
+    const summary = await librarySummaryFor("Which paper is unread?", false, library);
+    expect(summary).toContain("doe2020: Graph networks | Doe 2020 | folder Thesis");
+    expect(summary).not.toContain("poe2020");
+    expect(await librarySummaryFor("Hello", false, library)).toBeNull();
+    expect(await librarySummaryFor("Shorten the paper", true, library)).toBeNull();
+    expect(await librarySummaryFor("Sort my library", true, library)).toContain(
+      "roe2020",
+    );
+    await store.addAll(
+      Array.from({ length: 50 }, (_, index) => ({ title: `Paper number ${index}` })),
+      null,
+    );
+    expect(await librarySummaryFor("my library", true, library)).toContain(
+      "and 12 more; use list_library",
     );
   });
 });

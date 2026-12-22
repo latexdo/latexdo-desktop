@@ -5,7 +5,12 @@
 import { BrowserWindow, dialog, type IpcMainInvokeEvent } from "electron";
 import { ipcMain } from "../trustedIpc.js";
 import { stat } from "node:fs/promises";
-import { generateLocalStep, unloadLocalModel, type LocalEffort } from "./localLlm.js";
+import {
+  generateLocalStep,
+  loadedLocalModel,
+  unloadLocalModel,
+  type LocalEffort,
+} from "./localLlm.js";
 import { detectOllama, generateOllamaStep } from "./ollama.js";
 import {
   deleteModelFile,
@@ -150,7 +155,24 @@ function tierAvailabilityMessage(
   return `${tierName} is not available on this computer. ${availability.reason}`;
 }
 
+/**
+ * Why a local model cannot run now. One that is loaded already has its memory,
+ * so what is free besides says nothing about it: checking again would stop an
+ * answer halfway. Another model's memory is given back before saying no.
+ */
 async function localModelBlockReason(
+  modelId: string | undefined,
+  fileName: string,
+): Promise<string | null> {
+  const loaded = loadedLocalModel(fileName);
+  if (loaded === "this") return null;
+  const reason = await newModelBlockReason(modelId, fileName);
+  if (!reason || loaded === "none") return reason;
+  await unloadLocalModel();
+  return newModelBlockReason(modelId, fileName);
+}
+
+async function newModelBlockReason(
   modelId: string | undefined,
   fileName: string,
 ): Promise<string | null> {

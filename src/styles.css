@@ -4079,6 +4079,48 @@ button {
   color: var(--error);
 }
 
+/* Sits on the PDF pane's own dark background, whatever the app's theme. */
+.pdf-password {
+  display: grid;
+  height: 100%;
+  padding: 24px;
+  color: #d5d9e0;
+  font-size: 13px;
+  gap: 12px;
+  place-content: center;
+}
+
+.pdf-password label {
+  display: grid;
+  gap: 8px;
+}
+
+.pdf-password input,
+.pdf-password button {
+  padding: 8px 10px;
+  border: 1px solid #5b6270;
+  border-radius: 6px;
+  background: #1d2026;
+  color: #f2f4f7;
+  font: inherit;
+}
+
+.pdf-password button {
+  border-color: transparent;
+  background: #3b6fd8;
+  cursor: pointer;
+}
+
+.pdf-password button:disabled {
+  cursor: default;
+  opacity: 0.55;
+}
+
+.pdf-password p {
+  margin: 0;
+  color: #ff9d9d;
+}
+
 @keyframes pdf-sync-pulse {
   from {
     background: rgb(111 157 255 / 58%);

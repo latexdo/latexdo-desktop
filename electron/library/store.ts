@@ -133,17 +133,45 @@ export function isDocument(filePath: string): boolean {
   return documentExtensions.has(path.extname(filePath).slice(1).toLowerCase());
 }
 
-/** A safe file name for the storage folder. */
+/** Most systems allow 255 bytes; this leaves room for a temporary suffix. */
+const maxFileNameBytes = 200;
+
+/** A safe file name on every system. Long names are cut before the extension. */
 export function safeFileName(name: string): string {
   const cleaned = name
     .normalize("NFC")
     // Control characters are not allowed in file names on every system.
     // eslint-disable-next-line no-control-regex
     .replace(/[/\\?%*:|"<>\u0000-\u001f]/g, "-")
-    .replace(/^\.+/, "")
-    .trim()
-    .slice(0, 150);
-  return cleaned || "file.pdf";
+    .replace(/^[.\s]+|[.\s]+$/g, "")
+    // Names Windows keeps for devices, whatever their extension.
+    .replace(/^(?=(?:con|prn|aux|nul|com\d|lpt\d)(?:\.|$))/i, "_");
+  const extension = /\.[a-z0-9]{1,10}$/i.exec(cleaned)?.[0] ?? "";
+  let base = "";
+  let bytes = extension.length;
+  for (const character of cleaned.slice(0, cleaned.length - extension.length)) {
+    bytes += Buffer.byteLength(character);
+    if (bytes > maxFileNameBytes) break;
+    base += character;
+  }
+  return `${base.trimEnd()}${extension}` || "file.pdf";
+}
+
+/**
+ * Puts a finished temporary file in place. On Windows another program, often
+ * the antivirus, can hold the old file for a moment, so it is tried again.
+ */
+export async function replaceFile(temporary: string, target: string): Promise<void> {
+  for (let attempt = 1; ; attempt += 1) {
+    try {
+      return await rename(temporary, target);
+    } catch (error) {
+      const { code } = error as NodeJS.ErrnoException;
+      if (attempt === 6 || !["EPERM", "EACCES", "EBUSY"].includes(code ?? ""))
+        throw error;
+      await new Promise((resolve) => setTimeout(resolve, attempt * 40));
+    }
+  }
 }
 
 const isId = (value: unknown): value is string =>
@@ -501,7 +529,7 @@ export class LibraryStore {
       );
       const temporary = `${this.libraryPath}.${process.pid}.${Date.now()}.tmp`;
       await writeFile(temporary, content, { encoding: "utf8", mode: 0o600 });
-      await rename(temporary, this.libraryPath);
+      await replaceFile(temporary, this.libraryPath);
     });
     this.writing = write.catch(() => undefined);
     return write;
@@ -1024,7 +1052,8 @@ export class LibraryStore {
     fileName: string,
   ): Promise<{ id: string; relative: string; absolute: string }> {
     const id = newId();
-    const relative = path.join(id, safeFileName(fileName));
+    // "/" on every system, so a library copied from Windows still works.
+    const relative = `${id}/${safeFileName(fileName)}`;
     const absolute = path.join(this.storagePath, relative);
     await mkdir(path.dirname(absolute), { recursive: true });
     return { id, relative, absolute };

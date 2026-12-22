@@ -1,6 +1,6 @@
 // @vitest-environment node
 // PDFs from the computer: import, online check, details written into the file.
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { getDocument } from "pdfjs-dist/legacy/build/pdf.mjs";
@@ -143,6 +143,30 @@ const record = (DOI: string, title: string) => ({
 });
 
 describe("PDFs from the computer", () => {
+  it("are readable when their name is very long, in any alphabet", async () => {
+    const names = [`${"A very long title ".repeat(12)}.pdf`, `${"图".repeat(80)}.pdf`];
+    for (const [index, name] of names.entries()) {
+      const source = await file(name, pdf("table", `/N ${index}`));
+      const [added] = await library.importPdfs([source], null);
+      expect(added.status).toBe("added");
+      const read = await library.readPdf(added.itemId!, added.attachmentId!);
+      expect(read.equals(await readFile(source))).toBe(true);
+      const stored = store.filePath(added.itemId!, added.attachmentId!)!;
+      expect(Buffer.byteLength(path.basename(stored))).toBeLessThanOrEqual(200);
+      await library.writePdfInfo(added.itemId!, added.attachmentId!);
+    }
+  });
+
+  it("leave no empty item behind when the copy fails", async () => {
+    const source = await file("paper.pdf");
+    // A file where the storage folder belongs: nothing can be copied there.
+    await mkdir(path.dirname(store.storagePath), { recursive: true });
+    await writeFile(store.storagePath, "");
+    const [failed] = await library.importPdfs([source], null);
+    expect(failed.status).toBe("failed");
+    expect(store.snapshot().items).toEqual([]);
+  });
+
   it("become items with a copy, once each, in the library asked for", async () => {
     const work = await store.createLibrary("Work");
     const thesis = await store.createCollection("Thesis", null, work.id);

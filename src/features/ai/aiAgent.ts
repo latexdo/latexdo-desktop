@@ -66,11 +66,26 @@ export function parseJsonToolCall(text: string): ToolCall | null {
       args: {},
     };
   }
+  // A small model may repeat its tool list before the call it means to make:
+  // the last block that names a real tool is the call.
+  const blocks = [
+    ...text.matchAll(
+      /```(?:json)?\s*(\{[\s\S]*?\})\s*```|<tool_call>\s*(\{[\s\S]*?\})\s*<\/tool_call>/g,
+    ),
+  ];
+  if (blocks.length) {
+    const call = jsonToolCall(blocks.at(-1)![1] ?? blocks.at(-1)![2]);
+    if (call && agentToolSchemas.some((tool) => tool.name === call.name)) return call;
+  }
   const start = unfenced.indexOf("{");
   const end = unfenced.lastIndexOf("}");
   if (start === -1 || end <= start) return null;
+  return jsonToolCall(unfenced.slice(start, end + 1));
+}
+
+function jsonToolCall(json: string): ToolCall | null {
   try {
-    const obj = JSON.parse(unfenced.slice(start, end + 1)) as {
+    const obj = JSON.parse(json) as {
       tool?: unknown;
       args?: unknown;
       name?: unknown;
@@ -133,8 +148,8 @@ export function looksLikeProjectAccessRefusal(text: string): boolean {
  * explanation: "fix the build", "rewrite the abstract", "add a table".
  */
 export function asksForChange(text: string): boolean {
-  return /\b(fix|repair|correct|resolve|change|update|rewrite|rephrase|replace|apply|add|insert|remove|delete|rename|convert|translate|shorten|expand)\b/i.test(
-    text.replace(/<editor_context>[\s\S]*?<\/editor_context>/g, ""),
+  return /\b(fix|repair|correct|resolve|change|update|rewrite|rephrase|replace|apply|add|insert|remove|delete|rename|convert|translate|shorten|expand|create|move|sort|organi[sz]e|group|tag|save|import|trash)\b/i.test(
+    text.replace(/<(editor_context|reference_library)>[\s\S]*?<\/\1>/g, ""),
   );
 }
 
@@ -308,7 +323,9 @@ export async function runAgent(args: RunAgentArgs): Promise<ChatMessage[]> {
         content: "Stopped by the user.",
       };
       if (!toolResult.ok) {
-        failedCalls.set(callKey(call), toolResult.content);
+        // The first reason is the useful one, not the reminder about it.
+        if (!failedCalls.has(callKey(call)))
+          failedCalls.set(callKey(call), toolResult.content);
       } else if (isMutatingAgentTool(call.name)) {
         // The project changed, so earlier failures may now succeed.
         failedCalls.clear();

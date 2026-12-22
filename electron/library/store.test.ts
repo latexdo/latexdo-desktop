@@ -1,8 +1,8 @@
-import { mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { LibraryStore, safeFileName, sanitizeItem } from "./store.js";
+import { LibraryStore, replaceFile, safeFileName, sanitizeItem } from "./store.js";
 
 let directory: string;
 
@@ -193,6 +193,21 @@ describe("LibraryStore", () => {
     await expect(stat(target.absolute)).rejects.toThrow();
   });
 
+  it("waits for a file another program holds for a moment", async () => {
+    const folder = path.join(directory, "held");
+    await mkdir(folder);
+    const [temporary, target] = [path.join(folder, "new"), path.join(folder, "old")];
+    await writeFile(temporary, "new");
+    await writeFile(target, "old");
+    await chmod(folder, 0o500);
+    const waiting = replaceFile(temporary, target);
+    setTimeout(() => void chmod(folder, 0o700), 60);
+    await waiting;
+    expect(await readFile(target, "utf8")).toBe("new");
+    // Anything else fails at once.
+    await expect(replaceFile(temporary, target)).rejects.toThrow("ENOENT");
+  });
+
   it("falls back to the backup when the library file is damaged, keeping the damaged one", async () => {
     const store = await open();
     await store.add({ title: "Kept" });
@@ -223,5 +238,8 @@ describe("LibraryStore", () => {
     })!;
     expect(item.attachments.map((attachment) => attachment.id)).toEqual(["ATTD2345"]);
     expect(safeFileName("../a/b:c?.pdf")).toBe("-a-b-c-.pdf");
+    expect(safeFileName("aux.pdf")).toBe("_aux.pdf");
+    expect(safeFileName("auxiliary.pdf")).toBe("auxiliary.pdf");
+    expect(safeFileName(" . ")).toBe("file.pdf");
   });
 });

@@ -81,7 +81,8 @@ jobs:
     name: quality / checks and build
     needs: pipeline
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    # The whole suite runs twice here; a slow runner needs more than 15 minutes.
+    timeout-minutes: 30
 
     steps:
       - name: Check out repository

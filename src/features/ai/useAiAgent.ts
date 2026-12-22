@@ -14,6 +14,7 @@ import type {
 import { buildSystemPrompt, buildTurnContext } from "./aiSystemPrompt";
 import { buildResearchContext } from "./researcherProfile";
 import { fitToolResults } from "./aiCloud";
+import { librarySummaryFor } from "../library/libraryTools";
 import { getCustomDictionaryWords } from "../proofreading/customDictionary";
 import { generateStep, abortGeneration } from "./aiClient";
 import { runAgent, type AgentEvent } from "./aiAgent";
@@ -418,10 +419,27 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
         },
         lastSentFilesRef.current,
       );
+      const librarySummary =
+        runtimeIsLocal && ctx.library && access.bibliography
+          ? await librarySummaryFor(text, hasProject, ctx.library).catch(() => null)
+          : null;
+      // Only the newest list is true, and older ones would fill the memory.
+      if (librarySummary)
+        historyRef.current = historyRef.current.map((message) =>
+          message.role === "user"
+            ? {
+                ...message,
+                content: message.content.replace(
+                  /<reference_library>[\s\S]*?<\/reference_library>\n\n/,
+                  "",
+                ),
+              }
+            : message,
+        );
       lastSentFilesRef.current = access.projectFiles ? projectFiles : null;
       historyRef.current.push({
         role: "user",
-        content: `${turnContext}\n\n${modelText}`,
+        content: [turnContext, librarySummary, modelText].filter(Boolean).join("\n\n"),
       });
 
       const userMsg: UiMessage = {

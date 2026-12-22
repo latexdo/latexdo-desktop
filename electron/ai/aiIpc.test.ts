@@ -20,6 +20,8 @@ const mocks = vi.hoisted(() => ({
     delete: vi.fn(),
     supported: vi.fn(),
   },
+  loaded: vi.fn((): string => "none"),
+  unload: vi.fn(async () => undefined),
   speech: vi.fn(),
   install: vi.fn(),
   installTex: vi.fn(),
@@ -44,7 +46,8 @@ vi.mock("electron", () => ({
 }));
 vi.mock("./localLlm.js", () => ({
   generateLocalStep: mocks.local,
-  unloadLocalModel: async () => undefined,
+  loadedLocalModel: mocks.loaded,
+  unloadLocalModel: mocks.unload,
 }));
 vi.mock("./ollama.js", () => ({
   generateOllamaStep: mocks.ollama,
@@ -190,6 +193,27 @@ describe("AI IPC generation and credentials", () => {
       expect(mocks.local).not.toHaveBeenCalled();
     },
   );
+  it("does not stop an answer because of the memory its own model uses", async () => {
+    const pressure = { compatibility: { state: "memory-pressure" } };
+    mocks.find.mockResolvedValue(pressure);
+    mocks.local.mockResolvedValue({ type: "text", content: "next step" });
+    mocks.loaded.mockReturnValueOnce("this");
+    expect(await call("ai:generate-step", request())).toMatchObject({
+      content: "next step",
+    });
+    expect(mocks.unload).not.toHaveBeenCalled();
+    // Another model in memory makes room first.
+    mocks.loaded.mockReturnValueOnce("other");
+    mocks.unload.mockImplementationOnce(async () => {
+      mocks.find.mockResolvedValue({ compatibility: { state: "compatible" } });
+      return undefined;
+    });
+    expect(await call("ai:generate-step", request())).toMatchObject({
+      content: "next step",
+    });
+    mocks.find.mockResolvedValue(pressure);
+    expect(await call("ai:generate-step", request())).toMatchObject({ type: "error" });
+  });
   it.each([
     "ai:credential-get",
     "ai:credential-has",

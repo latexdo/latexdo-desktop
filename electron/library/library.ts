@@ -3,7 +3,7 @@
  * PDF, keep a copy, import and export. The store keeps the data; this file
  * decides what to fetch and in which order.
  */
-import { open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import { open, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { itemToBibtex, draftFromBibEntry, parseBibtex } from "./bibtex.js";
 import { draftFromCsl, itemToCsl } from "./csl.js";
@@ -17,7 +17,7 @@ import { extractIdentifiers } from "./identifiers.js";
 import { withPdfInfo } from "./pdfInfo.js";
 import { itemToRis } from "./ris.js";
 import { LibrarySources } from "./sources.js";
-import { LibraryStore, sanitizeItem } from "./store.js";
+import { LibraryStore, replaceFile, sanitizeItem } from "./store.js";
 import { creatorName, yearOf } from "./text.js";
 import {
   editableFields,
@@ -269,7 +269,14 @@ export class Library {
           place.collectionId,
           place.libraryId,
         );
-        const attachment = await this.store.addFile(item.id, file, "stored");
+        const attachment = await this.store
+          .addFile(item.id, file, "stored")
+          .catch(async (error: unknown) => {
+            // No copy, no item: it would only be an empty entry.
+            await this.store.setDeleted([item.id], true);
+            await this.store.emptyTrash([item.id]);
+            throw error;
+          });
         results.push({
           file: name,
           status: "added",
@@ -343,7 +350,7 @@ export class Library {
     const temporary = `${file}.${process.pid}.tmp`;
     try {
       await writeFile(temporary, changed, { mode: 0o600 });
-      await rename(temporary, file);
+      await replaceFile(temporary, file);
     } catch (error) {
       await rm(temporary, { force: true });
       throw error;

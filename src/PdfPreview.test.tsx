@@ -90,12 +90,39 @@ function renderPreview(data: Uint8Array) {
 describe("PdfPreview", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    // A focused field leaves a selection behind, and only one can exist.
+    window.getSelection()?.removeAllRanges();
     Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
     Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
   });
   beforeEach(() => {
     pdfjsMock.tasks.splice(0);
     pdfjsMock.getDocument.mockClear();
+  });
+
+  it("asks for the password of a protected PDF, and again when it is wrong", async () => {
+    const { container } = renderPreview(new Uint8Array([1]));
+    const task = pdfjsMock.tasks[0] as (typeof pdfjsMock.tasks)[0] & {
+      onPassword: (open: (password: string) => void, reason: number) => void;
+    };
+    const open = vi.fn();
+    act(() => task.onPassword(open, 1));
+    const field = screen.getByLabelText(/This PDF is protected/);
+    const button = screen.getByRole("button", { name: "Open" });
+    expect(button).toBeDisabled();
+    fireEvent.change(field, { target: { value: "nope" } });
+    fireEvent.click(button);
+    expect(open).toHaveBeenLastCalledWith("nope");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    act(() => task.onPassword(open, 2));
+    expect(screen.getByRole("alert")).toHaveTextContent("not right");
+    fireEvent.change(field, { target: { value: "secret" } });
+    fireEvent.click(button);
+    expect(open).toHaveBeenLastCalledWith("secret");
+    await act(async () => task.resolve(pdfjsMock.createDocument("open")));
+    expect(screen.queryByLabelText(/This PDF is protected/)).toBeNull();
+    expect(container.querySelector(".pdf-page-number")).not.toBeNull();
   });
 
   it("takes a zoom while a page is still being drawn for no error", async () => {

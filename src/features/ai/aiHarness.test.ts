@@ -193,6 +193,8 @@ describe("agent loop", () => {
 
   it("reads change requests from the user's words, not the editor context", () => {
     expect(asksForChange("Please rewrite the abstract")).toBe(true);
+    expect(asksForChange("Sort my library into folders by topic")).toBe(true);
+    expect(asksForChange("Tag the two transformer papers")).toBe(true);
     expect(asksForChange("What is this paper about?")).toBe(false);
     expect(
       asksForChange(

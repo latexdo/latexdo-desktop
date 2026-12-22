@@ -296,6 +296,12 @@ async function getEngine(fileName: string): Promise<Engine> {
   return enginePromise;
 }
 
+/** The model in memory (or being loaded): this one, another one, or none. */
+export function loadedLocalModel(fileName: string): "this" | "other" | "none" {
+  if (!enginePath) return "none";
+  return enginePath === modelPath(fileName) ? "this" : "other";
+}
+
 /** Releases the loaded model, e.g. before it is deleted from disk. */
 export async function unloadLocalModel(): Promise<void> {
   const current = enginePromise;

@@ -83,6 +83,12 @@ export const libraryToolSchemas: ToolSchema[] = [
         type: "string",
         description: 'Folder path such as "Thesis/Methods", or "Unfiled".',
       },
+      reading: {
+        type: "string",
+        description:
+          'Only items by reading progress: "reading" is started but not finished.',
+        enum: ["to-read", "reading", "read"],
+      },
       offset: { type: "integer", description: "Item offset, starting at 0." },
       library: libraryParam,
     },
@@ -150,7 +156,8 @@ export const libraryToolSchemas: ToolSchema[] = [
   },
   {
     name: "create_library_folders",
-    description: "Create folders in the library. Existing ones are left as they are.",
+    description:
+      "Create folders inside a library. Existing ones are left as they are. When the user asks for a new library, use create_library instead.",
     params: {
       paths: {
         type: "string",
@@ -178,7 +185,7 @@ export const libraryToolSchemas: ToolSchema[] = [
       library: {
         type: "string",
         description:
-          "The library the folders are in, by name; items of another library move there. Leave out for the main one.",
+          "The library the folders are in, by name; items of another library move there, and it is created when missing. Leave out for the main one.",
       },
     },
     required: ["plan"],
@@ -251,17 +258,19 @@ const normal = (path: string) =>
     .join("/")
     .toLowerCase();
 
-const list = (value: unknown, separator: RegExp) =>
-  typeof value === "string"
-    ? [
-        ...new Set(
-          value
-            .split(separator)
-            .map((entry) => entry.trim())
-            .filter(Boolean),
-        ),
-      ]
-    : [];
+const list = (value: unknown, separator: RegExp): string[] =>
+  Array.isArray(value)
+    ? [...new Set(value.flatMap((entry) => list(entry, separator)))]
+    : typeof value === "string"
+      ? [
+          ...new Set(
+            value
+              .split(separator)
+              .map((entry) => entry.trim())
+              .filter(Boolean),
+          ),
+        ]
+      : [];
 
 const text = (value: unknown) => (typeof value === "string" ? value.trim() : "");
 
@@ -287,12 +296,105 @@ function requireItems(items: Item[], keys: string[]): Item[] {
   const byKey = new Map(
     items.filter((item) => !item.deleted).map((item) => [item.citationKey, item]),
   );
-  const unknown = keys.filter((key) => !byKey.has(key));
-  if (unknown.length)
-    throw new Error(
-      `Not in the library: ${unknown.join(", ")}. Nothing was changed. Use the keys list_library returns.`,
+  // A small model may write the title instead; only the whole title counts.
+  const find = (key: string) => {
+    const titled = [...byKey.values()].filter(
+      (item) => normalizedTitle(item.title) === normalizedTitle(key),
     );
-  return keys.map((key) => byKey.get(key)!);
+    return byKey.get(key) ?? (titled.length === 1 ? titled[0] : undefined);
+  };
+  const unknown = keys.filter((key) => !find(key));
+  if (unknown.length) {
+    const known = [...byKey.values()].slice(0, 30);
+    throw new Error(
+      `Not in the library: ${unknown.join(", ")}. Nothing was changed. ${
+        known.length < byKey.size
+          ? "Use the keys list_library returns, such as"
+          : "Keys"
+      }: ${known.map((item) => `${item.citationKey} (${item.title.slice(0, 80)})`).join("; ") || "none, the library is empty"}.`,
+    );
+  }
+  return [...new Set(keys.map((key) => find(key)!))];
+}
+
+/**
+ * An organize_library plan. Small models put it all on one line ("A: k1, k2,
+ * B: k3"); it is read that way only when it makes no sense line by line.
+ */
+function readPlan(items: Item[], value: unknown): { path: string; items: Item[] }[] {
+  const lines = list(value, /\r?\n/);
+  const read = (steps: string[]) =>
+    steps.map((line) => {
+      const colon = line.indexOf(":");
+      if (colon < 1)
+        throw new Error(`Write each line as "Folder: key1, key2". Got: ${line}`);
+      return {
+        path: line.slice(0, colon).trim(),
+        items: requireItems(items, list(line.slice(colon + 1), /,/)),
+      };
+    });
+  try {
+    return read(lines);
+  } catch (error) {
+    const steps: string[] = [];
+    for (const part of lines.flatMap((line) => line.split(/[,;]/))) {
+      if (part.includes(":") || !steps.length) steps.push(part.trim());
+      else if (part.trim()) steps[steps.length - 1] += `, ${part.trim()}`;
+    }
+    if (steps.length <= lines.length) throw error;
+    try {
+      return read(steps);
+    } catch {
+      throw error;
+    }
+  }
+}
+
+const statuses = { "to-read": "new", reading: "reading", read: "finished" } as const;
+
+const summaryItems = 40;
+
+/**
+ * The library in a few lines, for models on this computer: they are too small
+ * to be relied on to list it first, and make up keys instead. Null when the
+ * message is not about it.
+ */
+export async function librarySummaryFor(
+  message: string,
+  hasProject: boolean,
+  library: LibraryAccess,
+): Promise<string | null> {
+  // With a project open, "paper" and "read" are mostly about the manuscript.
+  const about = hasProject
+    ? /\b(librar(?:y|ies)|collections?)\b/i
+    : /\b(librar(?:y|ies)|collections?|folders?|papers?|articles?|surveys?|books?|references?|tags?|read(?:ing)?|trash|bin)\b/i;
+  if (!about.test(message)) return null;
+  const { items, collections, libraries } = await library.api.snapshot();
+  const kept = items
+    .filter((item) => !item.deleted)
+    .sort((a, b) => b.addedAt.localeCompare(a.addedAt));
+  const lines = kept.slice(0, summaryItems).map((item) => {
+    const home = libraries.find((entry) => entry.id === item.libraryId);
+    return [
+      `${item.citationKey}: ${item.title.slice(0, 140)}`,
+      [creatorSummary(item), year(item)].filter(Boolean).join(" "),
+      libraries.length > 1 && home ? `library ${home.name}` : "",
+      item.collections.map((id) => `folder ${folderPath(collections, id)}`).join(", "),
+      item.tags.length ? `tags ${item.tags.slice(0, 8).join(", ")}` : "",
+      readingSummary(item) ?? "not read yet",
+    ]
+      .filter(Boolean)
+      .join(" | ");
+  });
+  return `<reference_library>
+Libraries: ${libraries.map((entry) => `${entry.name}${entry.id === mainLibraryId ? " (main)" : ""}`).join(", ")}
+Items as "citation key: title". Use these keys in the library tools.
+${lines.join("\n") || "It is empty."}${
+    kept.length > lines.length
+      ? `\n… and ${kept.length - lines.length} more; use list_library for the rest.`
+      : ""
+  }
+</reference_library>`;
 }
 
 /** The folder at a path, made with its parents when missing. */
@@ -322,7 +424,7 @@ function readingSummary(item: Item): string | undefined {
   if (status === "new") return undefined;
   return status === "finished"
     ? "read"
-    : `${percent}% read, at page ${page} of ${pages}`;
+    : `started, not finished: ${percent}% read, at page ${page} of ${pages}`;
 }
 
 const count = (value: number, noun: string) =>
@@ -346,15 +448,23 @@ export async function executeLibraryTool(
   const { items } = snapshot;
   const wanted = text(args.library);
   const chosenLibrary = wanted
-    ? snapshot.libraries.find(
+    ? (snapshot.libraries.find(
         (entry) => entry.name.toLowerCase() === wanted.toLowerCase(),
+      ) ??
+      // What models call the main one, whatever its name is.
+      (/^(?:the )?(?:main|default|my)(?: (?:main |reference )?library)?(?: \(.*\))?$/i.test(
+        wanted,
       )
+        ? snapshot.libraries.find((entry) => entry.id === mainLibraryId)
+        : undefined))
     : snapshot.libraries.find((entry) => entry.id === mainLibraryId);
-  if (!chosenLibrary)
+  // Moving items to a library that is not there yet makes it, once approved.
+  const newLibrary = !chosenLibrary && name === "organize_library";
+  if (!chosenLibrary && !newLibrary)
     throw new Error(
-      `There is no library "${wanted}". Libraries: ${snapshot.libraries.map((entry) => entry.name).join(", ")}.`,
+      `There is no library "${wanted}". Libraries: ${snapshot.libraries.map((entry) => entry.name).join(", ")}. To make a new one, call create_library first.`,
     );
-  const libraryId = chosenLibrary.id;
+  let libraryId = chosenLibrary?.id ?? "";
   const collections = snapshot.collections.filter(
     (folder) => folder.libraryId === libraryId,
   );
@@ -363,7 +473,9 @@ export async function executeLibraryTool(
     case "list_library": {
       const folder = text(args.folder);
       const view =
-        !folder || /^my library$/i.test(folder)
+        !folder ||
+        (/^(?:my library|all(?: items| papers)?|\*|\/)$/i.test(folder) &&
+          !exactFolder(collections, folder))
           ? ({ kind: "all", library: libraryId } as const)
           : /^unfiled$/i.test(folder) && !exactFolder(collections, folder)
             ? ({ kind: "unfiled", library: libraryId } as const)
@@ -378,6 +490,7 @@ export async function executeLibraryTool(
         text(args.query),
         null,
         "added",
+        statuses[args.reading as keyof typeof statuses] ?? null,
       );
       const offset =
         typeof args.offset === "number" && args.offset > 0
@@ -385,7 +498,7 @@ export async function executeLibraryTool(
           : 0;
       return ok(
         JSON.stringify({
-          library: chosenLibrary.name,
+          library: chosenLibrary!.name,
           otherLibraries:
             snapshot.libraries.length > 1
               ? snapshot.libraries
@@ -543,17 +656,10 @@ export async function executeLibraryTool(
     }
 
     case "organize_library": {
-      const steps = list(args.plan, /\r?\n/).map((line) => {
-        const colon = line.indexOf(":");
-        if (colon < 1)
-          throw new Error(`Write each line as "Folder: key1, key2". Got: ${line}`);
-        const path = line.slice(0, colon).trim();
-        return {
-          path:
-            /^unfiled$/i.test(path) && !exactFolder(collections, path) ? null : path,
-          items: requireItems(items, list(line.slice(colon + 1), /,/)),
-        };
-      });
+      const steps = readPlan(items, args.plan).map(({ path, items: own }) => ({
+        path: /^unfiled$/i.test(path) && !exactFolder(collections, path) ? null : path,
+        items: own,
+      }));
       if (!steps.length) throw new Error("Missing 'plan'.");
       const keep = args.keep_existing === true;
       const plan = steps
@@ -568,11 +674,14 @@ export async function executeLibraryTool(
       const total = new Set(steps.flatMap((step) => step.items)).size;
       if (
         !(await approve(
-          `${keep ? "Also file" : "Move"} ${count(total, "item")} in the library`,
+          newLibrary
+            ? `Create the library ${wanted} and move ${count(total, "item")} there`
+            : `${keep ? "Also file" : "Move"} ${count(total, "item")} in the library`,
           plan,
         ))
       )
         return declined;
+      if (newLibrary) libraryId = (await library.api.createLibrary(wanted)).id;
       const moves: ItemMove[] = [];
       for (const { path, items: own } of steps)
         moves.push({
@@ -582,10 +691,25 @@ export async function executeLibraryTool(
           ...(path === null && wanted ? { libraryId } : {}),
         });
       await library.api.fileItems(moves, keep ? null : "all");
+      const planned = new Set(steps.flatMap((step) => step.items));
+      const left = items.filter(
+        (item) =>
+          !item.deleted &&
+          item.libraryId === libraryId &&
+          !item.collections.length &&
+          !planned.has(item),
+      );
       return ok(
         `Done: ${count(total, "item")} filed. ${steps
           .map(({ path, items: own }) => `${path ?? "Unfiled"}: ${own.length}`)
-          .join(", ")}.`,
+          .join(", ")}.${
+          left.length
+            ? ` Still in no folder: ${left
+                .slice(0, 30)
+                .map((item) => item.citationKey)
+                .join(", ")}${left.length > 30 ? ` and ${left.length - 30} more` : ""}.`
+            : ""
+        }`,
       );
     }
 
@@ -599,6 +723,10 @@ export async function executeLibraryTool(
       const newName = parts.at(-1);
       if (!newName) throw new Error("Missing 'new_path'.");
       const to = parts.join("/");
+      if (to === from)
+        throw new Error(
+          `${from} is already there, so nothing was moved. This tool moves folders; to move papers use organize_library.`,
+        );
       const taken = exactFolder(collections, to);
       if (taken && taken.id !== folder.id)
         throw new Error(`There is already a folder ${to}.`);

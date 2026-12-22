@@ -54,6 +54,37 @@ describe("AI conversation lifecycle", () => {
     expect(onComplete).not.toHaveBeenCalled();
   });
 
+  it("sends only local models the library, and only its newest state", async () => {
+    let title = "First";
+    const library = {
+      api: {
+        snapshot: async () => ({
+          items: [],
+          collections: [],
+          libraries: [{ id: "MAIN2222", name: title }],
+        }),
+      },
+    } as unknown as AgentContext["library"];
+    const sent = () =>
+      vi
+        .mocked(generateStep)
+        .mock.calls.at(-1)![0]
+        .messages.map((message) => message.content)
+        .join("\n");
+    const local = setup({}, "local-library", { library });
+    await act(async () => local.result.current.send("What is in my library?"));
+    expect(sent()).toContain("Libraries: First (main)");
+    title = "Second";
+    await act(async () => local.result.current.send("And in my library now?"));
+    expect(sent()).toContain("Libraries: Second (main)");
+    expect(sent()).not.toContain("Libraries: First");
+    expect(sent()).toContain("What is in my library?");
+
+    const cloud = setup({ provider: "cloud" }, "cloud-library", { library });
+    await act(async () => cloud.result.current.send("What is in my library?"));
+    expect(sent()).not.toContain("<reference_library>");
+  });
+
   it.each(["local", "cloud"] as const)(
     "supports graph actions with the %s protocol and no text-editor target",
     async (provider) => {

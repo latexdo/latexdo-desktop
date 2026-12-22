@@ -569,6 +569,12 @@ export default function PdfPreview({
 }: PdfPreviewProps) {
   const [pdfDocument, setPdfDocument] = useState<PDFDocumentProxy | null>(null);
   const [error, setError] = useState("");
+  // Set while a protected PDF waits for its password, which is never saved.
+  const [locked, setLocked] = useState<{
+    wrong: boolean;
+    open: (password: string) => void;
+  } | null>(null);
+  const [password, setPassword] = useState("");
   const pdfDocumentRef = useRef<PDFDocumentProxy | null>(null);
 
   useEffect(() => {
@@ -576,6 +582,11 @@ export default function PdfPreview({
     let active = true;
     let loadedDocument: PDFDocumentProxy | null = null;
     setError("");
+    setLocked(null);
+    // Reason 2 is pdf.js's INCORRECT_PASSWORD.
+    loadingTask.onPassword = (open: (password: string) => void, reason: number) => {
+      if (active) setLocked({ wrong: reason === 2, open });
+    };
 
     void loadingTask.promise
       .then((document) => {
@@ -586,6 +597,8 @@ export default function PdfPreview({
             void previousDocument.destroy();
           }
           pdfDocumentRef.current = document;
+          setLocked(null);
+          setPassword("");
           setPdfDocument(document);
         } else {
           void document.destroy();
@@ -593,6 +606,7 @@ export default function PdfPreview({
       })
       .catch((loadError: unknown) => {
         if (active) {
+          setLocked(null);
           setError(
             loadError instanceof Error ? loadError.message : "Could not load PDF",
           );
@@ -620,6 +634,32 @@ export default function PdfPreview({
 
   if (error) {
     return <div className="pdf-error">{error}</div>;
+  }
+  if (locked) {
+    return (
+      <form
+        className="pdf-password"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (password) locked.open(password);
+        }}
+      >
+        <label>
+          This PDF is protected. Enter its password to read it.
+          <input
+            type="password"
+            autoComplete="off"
+            autoFocus
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </label>
+        <button type="submit" disabled={!password}>
+          Open
+        </button>
+        {locked.wrong ? <p role="alert">That password is not right.</p> : null}
+      </form>
+    );
   }
   if (!pdfDocument) {
     return <div className="pdf-loading">Loading PDF…</div>;

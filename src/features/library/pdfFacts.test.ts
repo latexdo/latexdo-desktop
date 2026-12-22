@@ -1,5 +1,5 @@
-import { describe, expect, it } from "vitest";
-import { factsFromPieces } from "./pdfFacts";
+import { describe, expect, it, vi } from "vitest";
+import { factsFromPieces, pdfFacts } from "./pdfFacts";
 
 const piece = (str: string, size = 10, hasEOL = false, angle = 0) => ({
   str,
@@ -47,5 +47,22 @@ describe("what a PDF says about itself", () => {
         "Printed title of the paper",
       ]);
     expect(factsFromPieces([]).titles).toEqual([]);
+  });
+});
+
+describe("pdfFacts", () => {
+  it("knows nothing of a locked PDF, and still reports a damaged one", async () => {
+    const failure = (name: string) => Object.assign(new Error(name), { name });
+    const getDocument = vi.fn();
+    vi.doMock("pdfjs-dist", () => ({ GlobalWorkerOptions: {}, getDocument }));
+    vi.doMock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => ({ default: "worker" }));
+    const load = (name: string) => {
+      getDocument.mockImplementationOnce(() => ({
+        promise: Promise.reject(failure(name)),
+      }));
+      return pdfFacts(new Uint8Array([1]));
+    };
+    await expect(load("PasswordException")).resolves.toEqual({ titles: [], text: "" });
+    await expect(load("InvalidPDFException")).rejects.toThrow("InvalidPDF");
   });
 });

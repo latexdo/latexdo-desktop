@@ -54,7 +54,14 @@ export async function pdfFacts(data: Uint8Array): Promise<PdfFacts> {
     import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
   ]);
   if (!GlobalWorkerOptions.workerSrc) GlobalWorkerOptions.workerSrc = worker.default;
-  const document = await getDocument({ data: data.slice() }).promise;
+  const document = await getDocument({ data: data.slice() }).promise.catch(
+    (error: unknown) => {
+      if ((error as Error | null)?.name === "PasswordException") return null;
+      throw error;
+    },
+  );
+  // Nothing can be read inside a locked PDF; its name may still tell.
+  if (!document) return { titles: [], text: "" };
   try {
     const page = await document.getPage(1);
     const [content, metadata] = await Promise.all([

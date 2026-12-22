@@ -30,6 +30,21 @@ function stubContext(overrides: Partial<AgentContext> = {}): AgentContext {
 }
 
 describe("parseJsonToolCall", () => {
+  it("takes the last block when the model repeats its tool list first", () => {
+    const reply =
+      '<tools>\n{"type": "function", "function": {"name": "find_papers"}}\n</tools>\n\n';
+    const call = '{"name": "list_library", "arguments": {"query": "graphs"}}';
+    for (const text of [
+      `${reply}\`\`\`json\n${call}\n\`\`\``,
+      `${reply}<tool_call>\n${call}\n</tool_call>`,
+    ])
+      expect(parseJsonToolCall(text)).toMatchObject({
+        name: "list_library",
+        args: { query: "graphs" },
+      });
+    expect(parseJsonToolCall(`${reply}\`\`\`json\n{"name": "Ada"}\n\`\`\``)).toBeNull();
+  });
+
   it("extracts a tool call from a JSON protocol reply", () => {
     const call = parseJsonToolCall('{"tool":"read_file","args":{"path":"a.tex"}}');
     expect(call?.name).toBe("read_file");

@@ -260,6 +260,8 @@ describe("local LLM generation", () => {
   it("disposes the previous engine when switching models and on unload", async () => {
     llama.state.generate.mockResolvedValue({ response: "ok" });
     await mod.generateLocalStep(user, { fileName: "a.gguf" }, () => {});
+    expect(mod.loadedLocalModel("a.gguf")).toBe("this");
+    expect(mod.loadedLocalModel("b.gguf")).toBe("other");
     const firstChats = [...llama.state.chats];
     firstChats[0].dispose.mockImplementation(() => {
       throw new Error("already gone");
@@ -275,6 +277,7 @@ describe("local LLM generation", () => {
     });
 
     await mod.unloadLocalModel();
+    expect(mod.loadedLocalModel("b.gguf")).toBe("none");
     expect(llama.state.modelDispose).toHaveBeenCalledTimes(2);
     await mod.unloadLocalModel();
     expect(llama.state.modelDispose).toHaveBeenCalledTimes(2);
