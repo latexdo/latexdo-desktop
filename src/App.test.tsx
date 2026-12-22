@@ -549,6 +549,9 @@ function installLatexDoMock(options?: {
     }),
     readAsset: vi.fn().mockResolvedValue(new Uint8Array()),
     readPdf: vi.fn().mockResolvedValue(new Uint8Array()),
+    getLinkedResults: vi
+      .fn()
+      .mockResolvedValue({ exists: false, results: [], problems: [] }),
     forwardSyncTex: vi.fn().mockResolvedValue(null),
     backwardSyncTex: vi.fn().mockResolvedValue(null),
     onOpenSpellCheckerSettings: vi.fn(() => vi.fn()),

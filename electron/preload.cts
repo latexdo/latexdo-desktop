@@ -64,6 +64,15 @@ import type {
   CrashReportSendResult,
   CrashReportSettings,
 } from "./crashReports.js" with { "resolution-mode": "import" };
+import type { PdfResultsReport } from "./linkedResultsPdf.js" with {
+  "resolution-mode": "import",
+};
+import type { LinkedResultsRunOutcome } from "./linkedResultsRun.js" with {
+  "resolution-mode": "import",
+};
+import type { LinkedResultsReport } from "./linkedResults.js" with {
+  "resolution-mode": "import",
+};
 import type { TikzPreviewResult } from "./tikzPreview.js" with {
   "resolution-mode": "import",
 };
@@ -2263,6 +2272,42 @@ const api = {
   ): Promise<TikzPreviewResult> => ipcRenderer.invoke("tikz:compile", code, engine),
   readPdf: (projectId: string, pdfRelativePath: string): Promise<Uint8Array> =>
     ipcRenderer.invoke("pdf:read", projectId, pdfRelativePath),
+  /** Numbers from latexdo-results.json, checked against their script and data. */
+  getLinkedResults: (
+    projectId: string,
+    rootFile: string,
+  ): Promise<LinkedResultsReport> =>
+    isCloudProject(projectId)
+      ? Promise.resolve({ exists: false, results: [], problems: [] })
+      : ipcRenderer.invoke("results:status", projectId, rootFile),
+  recordLinkedResults: (
+    projectId: string,
+    rootFile: string,
+    names: string[],
+  ): Promise<LinkedResultsReport> =>
+    ipcRenderer.invoke("results:record", projectId, rootFile, names),
+  /** Asks first, then runs the scripts. Changes nothing until accepted. */
+  runLinkedResults: (
+    projectId: string,
+    rootFile: string,
+    names: string[],
+  ): Promise<LinkedResultsRunOutcome> =>
+    ipcRenderer.invoke("results:run", projectId, rootFile, names),
+  /** Lets the person pick a PDF; null when they cancel. Runs nothing. */
+  inspectPdfResults: (
+    projectId: string,
+    rootFile: string,
+  ): Promise<(PdfResultsReport & { fileName: string }) | null> =>
+    ipcRenderer.invoke("results:inspect-pdf", projectId, rootFile),
+  cancelLinkedResultsRun: (projectId: string, rootFile: string): Promise<boolean> =>
+    ipcRenderer.invoke("results:cancel-run", projectId, rootFile),
+  acceptLinkedResults: (
+    projectId: string,
+    rootFile: string,
+    runId: string,
+    names: string[],
+  ): Promise<LinkedResultsReport> =>
+    ipcRenderer.invoke("results:accept", projectId, rootFile, runId, names),
   collectGarbage: (
     projectId: string,
     options?: { maxBuildBytes?: number },

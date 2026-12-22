@@ -1,6 +1,9 @@
 import { figureToTikzExtensionId } from "../extensions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FileText } from "lucide-react";
+import type { PdfResultsReport } from "../../electron/linkedResultsPdf";
+import type { LinkedResult } from "../../electron/linkedResults";
+import { describeLinkedResult } from "../checks/linkedResults";
 import { requestFind } from "../components/FindPanel";
 import { openPdfDiff } from "../features/pdfDiff/pdfDiffStore";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
@@ -62,6 +65,14 @@ const insertCommands: Record<string, LatexToolbarCommand> = {
  */
 export function useAppMenuCommands(ctx: AppCtx20) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [linkedResultsUpdate, setLinkedResultsUpdate] = useState<{
+    projectId: string;
+    rootFile: string;
+    results: LinkedResult[];
+  } | null>(null);
+  const [pdfResults, setPdfResults] = useState<
+    (PdfResultsReport & { fileName: string }) | null
+  >(null);
   const runMenuCommandRef = useRef<(command: string) => void>(() => undefined);
   // The listener is registered once; commands always see the latest state.
   const latest = useRef(ctx);
@@ -153,6 +164,109 @@ export function useAppMenuCommands(ctx: AppCtx20) {
         await loadProject(project, false, false);
         setStatusMessage(doneMessage);
       }
+    };
+
+    const recordResults = async () => {
+      const c = latest.current;
+      const { projectId, rootFile, setStatusMessage } = c;
+      if (!projectId || c.hideProjectEntries) {
+        setStatusMessage("Open a project first.");
+        return;
+      }
+      const report = await window.latexdo.getLinkedResults(projectId, rootFile);
+      if (!report.exists) {
+        setStatusMessage(
+          "Add a latexdo-results.json to the paper folder to link its results.",
+        );
+        return;
+      }
+      const recordable = report.results.filter((result) =>
+        ["outdated", "changed", "unrecorded"].includes(result.status),
+      );
+      if (!recordable.length) {
+        const blocked = report.results.some((result) => result.status !== "current");
+        setStatusMessage(
+          report.problems[0] ??
+            (blocked
+              ? "Some results have no readable script or data. See Problems."
+              : "All linked results are up to date."),
+        );
+        return;
+      }
+      const allId = "all results";
+      const choice = await c.askQuickPick({
+        title: "Record Linked Results",
+        placeholder: "Which values come from the current script and data?",
+        items: [
+          ...recordable.map((result) => ({
+            id: result.name,
+            label: result.name,
+            description: result.value,
+            detail: describeLinkedResult(result),
+          })),
+          ...(recordable.length > 1
+            ? [{ id: allId, label: `All ${recordable.length} results` }]
+            : []),
+        ],
+      });
+      const picked = choice?.item?.id;
+      if (!picked) return;
+      const unsaved = latest.current.documentsRef.current.some(
+        (document) =>
+          isTextDocument(document) &&
+          /(^|\/)latexdo-results\.json$/.test(document.relativePath) &&
+          document.content !== document.savedContent,
+      );
+      if (unsaved) {
+        setStatusMessage("Save latexdo-results.json first.");
+        return;
+      }
+      const names =
+        picked === allId ? recordable.map((result) => result.name) : [picked];
+      await window.latexdo.recordLinkedResults(projectId, rootFile, names);
+      await latest.current.reloadOpenDocumentsFromDisk();
+      latest.current.recheckLinkedResults();
+      setStatusMessage(
+        `Recorded ${names.length} result${names.length === 1 ? "" : "s"}.`,
+      );
+    };
+
+    const updateResults = async () => {
+      const c = latest.current;
+      const { projectId, rootFile, setStatusMessage } = c;
+      if (!projectId || c.hideProjectEntries) {
+        setStatusMessage("Open a project first.");
+        return;
+      }
+      // Scripts read the disk, not the editor. The paper's text does not matter.
+      const unsaved = c.documentsRef.current.find(
+        (document) =>
+          isTextDocument(document) &&
+          document.content !== document.savedContent &&
+          !/\.(tex|ltx|bib|sty|cls)$/i.test(document.relativePath),
+      );
+      if (unsaved) {
+        setStatusMessage(`Save ${unsaved.relativePath} first.`);
+        return;
+      }
+      const report = await window.latexdo.getLinkedResults(projectId, rootFile);
+      if (!report.exists) {
+        setStatusMessage(
+          "Add a latexdo-results.json to the paper folder to link its results.",
+        );
+        return;
+      }
+      const results = report.results.filter(
+        (result) => result.command && result.inputs.length,
+      );
+      if (!results.length) {
+        setStatusMessage(
+          report.problems[0] ??
+            'Give a result a "script" in latexdo-results.json first.',
+        );
+        return;
+      }
+      setLinkedResultsUpdate({ projectId, rootFile, results });
     };
 
     const run = async (command: string) => {
@@ -313,6 +427,24 @@ export function useAppMenuCommands(ctx: AppCtx20) {
         case "tools.reviewPdf":
           c.reviewPaper();
           return;
+        case "tools.updateResults":
+          await updateResults();
+          return;
+        case "tools.inspectPdfResults": {
+          if (!c.projectId || c.hideProjectEntries) {
+            c.setStatusMessage("Open the paper's folder first.");
+            return;
+          }
+          const report = await window.latexdo.inspectPdfResults(
+            c.projectId,
+            c.rootFile,
+          );
+          if (report) setPdfResults(report);
+          return;
+        }
+        case "tools.recordResults":
+          await recordResults();
+          return;
         case "tools.proofread":
           await c.runProofreading();
           return;
@@ -349,5 +481,25 @@ export function useAppMenuCommands(ctx: AppCtx20) {
     [],
   );
 
-  return { shortcutsOpen, setShortcutsOpen, runMenuCommand };
+  const linkedResultsAccepted = useCallback(async () => {
+    const accepted = linkedResultsUpdate;
+    setLinkedResultsUpdate(null);
+    const c = latest.current;
+    // Another project may have been opened meanwhile.
+    if (!accepted || c.projectId !== accepted.projectId) return;
+    await c.reloadOpenDocumentsFromDisk();
+    c.recheckLinkedResults();
+    await c.compile();
+  }, [linkedResultsUpdate]);
+
+  return {
+    shortcutsOpen,
+    setShortcutsOpen,
+    runMenuCommand,
+    linkedResultsUpdate,
+    setLinkedResultsUpdate,
+    linkedResultsAccepted,
+    pdfResults,
+    setPdfResults,
+  };
 }

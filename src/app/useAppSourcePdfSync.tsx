@@ -1,6 +1,6 @@
 import { topLevelTreeEntries } from "../features/project/treeSelection";
 import type * as Monaco from "monaco-editor";
-import { useCallback, useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { PdfClickLocation } from "../PdfPreview";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
 import { sourceContextAt } from "../features/pdf/wordMatch";
@@ -14,6 +14,7 @@ import type {
 import { runConferenceChecks } from "../checks/conferenceChecker";
 import { runCitationChecks } from "../checks/citationAssistant";
 import { runStructureChecks } from "../checks/structureAssistant";
+import { runLinkedResultChecks } from "../checks/linkedResults";
 import { runReproducibilityChecks } from "../checks/reproducibility";
 import { runAcronymChecks } from "../checks/acronymManager";
 import { analyzeCompileOutput } from "../checks/errorDoctor";
@@ -114,6 +115,13 @@ export function useAppSourcePdfSync(ctx: AppCtx04) {
     [documentsRef, projectIdRef],
   );
 
+  // Recording results changes no open document, so it asks for a new check.
+  const [linkedResultsVersion, setLinkedResultsVersion] = useState(0);
+  const recheckLinkedResults = useCallback(
+    () => setLinkedResultsVersion((version) => version + 1),
+    [],
+  );
+
   useEffect(() => {
     // Paper checks read the whole paper from the root file, so they run for
     // any open project — whichever tab (a .bib, a PDF, a tool) is in front.
@@ -144,6 +152,14 @@ export function useAppSourcePdfSync(ctx: AppCtx04) {
               );
         if (cancelled) return;
         const content = source.text;
+        const projectId = projectIdRef.current;
+        const linkedResults =
+          settings.reproducibilityEnabled && projectId
+            ? await window.latexdo
+                .getLinkedResults(projectId, rootFileRef.current)
+                .catch(() => null)
+            : null;
+        if (cancelled) return;
         const locate = (diagnostic: Diagnostic): Diagnostic => {
           const origin = paperLineOrigin(source, diagnostic.line);
           return origin
@@ -183,6 +199,9 @@ export function useAppSourcePdfSync(ctx: AppCtx04) {
           );
         }
         if (settings.reproducibilityEnabled) {
+          all.push(
+            ...runLinkedResultChecks(content, linkedResults).map(tag("Linked results")),
+          );
           all.push(
             ...runReproducibilityChecks(content, { ...settings, enabled: true }).map(
               tag("Reproducibility"),
@@ -225,7 +244,9 @@ export function useAppSourcePdfSync(ctx: AppCtx04) {
   }, [
     activeDocument?.content,
     activeDocument?.path,
-    compileResult?.output,
+    // A new result object after every compile, even when its output is the same.
+    compileResult,
+    linkedResultsVersion,
     readPaperFile,
     rootFile,
     settings.pdfComplianceEnabled,
@@ -1089,6 +1110,7 @@ export function useAppSourcePdfSync(ctx: AppCtx04) {
   );
 
   return {
+    recheckLinkedResults,
     structureDiagnostics,
     moveEntry,
     copyEntry,

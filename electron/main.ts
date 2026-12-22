@@ -65,6 +65,20 @@ import { importDocxIntoProject } from "./docxImport.js";
 import { assertCanonicalCompileInside } from "./compileTrust.js";
 import { assertProjectPath } from "./projectPaths.js";
 import { ipcMain, trustIpcRenderer } from "./trustedIpc.js";
+import {
+  readLinkedResults,
+  recordLinkedResults,
+  syncLinkedResultsTex,
+} from "./linkedResults.js";
+import { inspectPdfResults } from "./linkedResultsPdf.js";
+import {
+  acceptLinkedResults,
+  cancelAllLinkedResultsRuns,
+  cancelLinkedResultsRun,
+  isRunningLinkedResults,
+  planLinkedResultsRun,
+  runLinkedResults,
+} from "./linkedResultsRun.js";
 import { importMarkdown } from "./markdownImport.js";
 import { importPdfIntoProject } from "./pdfImport/index.js";
 import { backwardSyncTex, forwardSyncTex } from "./synctex.js";
@@ -3775,6 +3789,10 @@ function buildApplicationMenu(): void {
         { type: "separator" },
         menuCommand("Review Paper with AI", "tools.reviewPaper", "CmdOrCtrl+Alt+R"),
         menuCommand("Review a PDF in Reader Mode...", "tools.reviewPdf"),
+        { type: "separator" },
+        menuCommand("Update Linked Results...", "tools.updateResults"),
+        menuCommand("Record Linked Results...", "tools.recordResults"),
+        menuCommand("Check Results in a PDF...", "tools.inspectPdfResults"),
         { type: "separator" },
         editorMenuCommand(
           "Reformulate with AI",
@@ -8502,6 +8520,12 @@ async function startApp(): Promise<void> {
     const controller = new AbortController();
     const untrack = trackCompileController(request.projectId, controller);
     try {
+      // While scripts run, the file on disk may hold values nobody accepted
+      // yet, and the PDF can embed that file.
+      if (isRunningLinkedResults(location.projectPath)) {
+        throw new Error("Compile again once the linked results have been updated.");
+      }
+      await syncLinkedResultsTex(location.projectPath, atomicWriteUtf8);
       const result = await compileLatex(
         {
           projectPath: location.projectPath,
@@ -8529,6 +8553,116 @@ async function startApp(): Promise<void> {
       untrack();
       projectGarbageCollector.schedule(request.projectId);
     }
+  });
+  const linkedResultsFolder = async (
+    channel: string,
+    rawProjectId: unknown,
+    rawRootFile: unknown,
+  ): Promise<string> => {
+    const { projectPath } = await resolveOpenProjectPath(
+      parseProjectId(channel, rawProjectId),
+      parseRelativePath(channel, rawRootFile),
+    );
+    return projectPath;
+  };
+  const parseResultNames = (channel: string, value: unknown): string[] => {
+    if (!Array.isArray(value) || !value.length || value.length > 4000) {
+      invalidIpcInput(channel);
+    }
+    return value.map((name) => parseString(channel, name, { maxLength: 100 }));
+  };
+  ipcMain.handle("results:status", async (_event, ...rawArgs: unknown[]) => {
+    const channel = "results:status";
+    const [projectId, rootFile] = expectIpcArgs(channel, rawArgs, 2);
+    return await readLinkedResults(
+      await linkedResultsFolder(channel, projectId, rootFile),
+    );
+  });
+  ipcMain.handle("results:record", async (_event, ...rawArgs: unknown[]) => {
+    const channel = "results:record";
+    const [projectId, rootFile, rawNames] = expectIpcArgs(channel, rawArgs, 3);
+    const names = parseResultNames(channel, rawNames);
+    const folder = await linkedResultsFolder(channel, projectId, rootFile);
+    if (isRunningLinkedResults(folder)) {
+      throw new Error("Wait until the results have been updated.");
+    }
+    return await recordLinkedResults(folder, names, atomicWriteUtf8);
+  });
+  ipcMain.handle("results:run", async (event, ...rawArgs: unknown[]) => {
+    const channel = "results:run";
+    const [projectId, rootFile, rawNames] = expectIpcArgs(channel, rawArgs, 3);
+    const names = parseResultNames(channel, rawNames);
+    const folder = await linkedResultsFolder(channel, projectId, rootFile);
+    const plan = await planLinkedResultsRun(folder, names);
+    // Asked every time: the commands come from a file in the project, which
+    // may have changed since the folder was trusted.
+    const options = {
+      type: "warning" as const,
+      buttons: ["Run", "Cancel"],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+      title: "Update Linked Results",
+      message:
+        plan.size === 1 ? "Run this command?" : `Run these ${plan.size} commands?`,
+      detail:
+        `${[...plan.keys()].join("\n\n")}\n\nFolder:\n${folder}\n\n` +
+        "They run on this computer with your full access. Only continue if you trust them.",
+    } satisfies Electron.MessageBoxOptions;
+    const targetWindow = BrowserWindow.fromWebContents(event.sender);
+    const { response } = targetWindow
+      ? await dialog.showMessageBox(targetWindow, options)
+      : await dialog.showMessageBox(options);
+    if (response !== 0) return { status: "cancelled" };
+    // Closing the window must not leave a script running unseen.
+    const stop = () => cancelLinkedResultsRun(folder);
+    event.sender.once("destroyed", stop);
+    try {
+      return await runLinkedResults(folder, plan, atomicWriteUtf8);
+    } finally {
+      event.sender.removeListener("destroyed", stop);
+    }
+  });
+  ipcMain.handle("results:inspect-pdf", async (event, ...rawArgs: unknown[]) => {
+    const channel = "results:inspect-pdf";
+    const [projectId, rootFile] = expectIpcArgs(channel, rawArgs, 2);
+    const folder = await linkedResultsFolder(channel, projectId, rootFile);
+    const targetWindow = BrowserWindow.fromWebContents(event.sender);
+    const options: Electron.OpenDialogOptions = {
+      title: "Choose a PDF with Linked Results",
+      properties: ["openFile"],
+      filters: [{ name: "PDF documents", extensions: ["pdf"] }],
+    };
+    const chosen = targetWindow
+      ? await dialog.showOpenDialog(targetWindow, options)
+      : await dialog.showOpenDialog(options);
+    const filePath = chosen.canceled ? undefined : chosen.filePaths[0];
+    if (!filePath) return null;
+    const info = await stat(filePath);
+    if (!info.isFile() || info.size > maxRevisionPdfBytes) {
+      throw new Error("Choose a PDF smaller than 128 MB.");
+    }
+    return {
+      fileName: path.basename(filePath),
+      ...(await inspectPdfResults(new Uint8Array(await readFile(filePath)), folder)),
+    };
+  });
+  ipcMain.handle("results:cancel-run", async (_event, ...rawArgs: unknown[]) => {
+    const channel = "results:cancel-run";
+    const [projectId, rootFile] = expectIpcArgs(channel, rawArgs, 2);
+    return cancelLinkedResultsRun(
+      await linkedResultsFolder(channel, projectId, rootFile),
+    );
+  });
+  ipcMain.handle("results:accept", async (_event, ...rawArgs: unknown[]) => {
+    const channel = "results:accept";
+    const [projectId, rootFile, runId, names] = expectIpcArgs(channel, rawArgs, 4);
+    return await acceptLinkedResults(
+      await linkedResultsFolder(channel, projectId, rootFile),
+      parseString(channel, runId, { maxLength: 100 }),
+      parseResultNames(channel, names),
+      atomicWriteUtf8,
+    );
   });
   ipcMain.handle("latex:compile-cloud", async (event, ...rawArgs: unknown[]) => {
     const channel = "latex:compile-cloud";
@@ -8840,6 +8974,7 @@ app.on("window-all-closed", () => {
 app.on("before-quit", () => {
   appIsQuitting = true;
   for (const projectId of gitWatchStates.keys()) closeGitWatchers(projectId);
+  cancelAllLinkedResultsRuns();
   stopBundledSpeechServer();
   disposePeerCollab();
   projectGarbageCollector.dispose();

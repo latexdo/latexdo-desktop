@@ -17,6 +17,9 @@ const latexdo = {
   }),
   saveResearchSpaceAs: vi.fn(),
   addFolderToResearchSpace: vi.fn(),
+  getLinkedResults: vi.fn(),
+  recordLinkedResults: vi.fn(),
+  inspectPdfResults: vi.fn(),
 };
 
 function makeEditor(hasFocus = false) {
@@ -77,6 +80,8 @@ function makeCtx(overrides: Partial<Record<string, unknown>> = {}) {
     runProofreading: vi.fn(),
     openAiSettings: vi.fn(),
     showWelcomePage: vi.fn(),
+    rootFile: "main.tex",
+    recheckLinkedResults: vi.fn(),
     ...overrides,
   };
   return { ctx, editor };
@@ -265,6 +270,123 @@ describe("useAppMenuCommands", () => {
     page.remove();
     await send("view.toggleSidebar");
     expect(ctx.toggleSidebar).toHaveBeenCalled();
+  });
+
+  describe("recording linked results", () => {
+    const result = (name: string, status: string) => ({
+      name,
+      value: "1",
+      inputs: ["eval.py"],
+      status,
+      affectedInputs: [],
+    });
+    const report = (...results: unknown[]) => ({ exists: true, problems: [], results });
+
+    it("records every result that is not up to date", async () => {
+      latexdo.getLinkedResults.mockResolvedValue(
+        report(result("a", "outdated"), result("b", "current"), result("c", "changed")),
+      );
+      const { ctx } = makeCtx({
+        askQuickPick: vi.fn(async ({ items }) => ({ item: items.at(-1) })),
+      });
+      mount(ctx);
+      await send("tools.recordResults");
+      await waitFor(() => expect(ctx.recheckLinkedResults).toHaveBeenCalled());
+      expect(latexdo.recordLinkedResults).toHaveBeenCalledWith("p1", "main.tex", [
+        "a",
+        "c",
+      ]);
+      expect(ctx.setStatusMessage).toHaveBeenLastCalledWith("Recorded 2 results.");
+    });
+
+    it("does not overwrite unsaved changes to latexdo-results.json", async () => {
+      latexdo.getLinkedResults.mockResolvedValue(report(result("a", "outdated")));
+      const { ctx } = makeCtx({
+        askQuickPick: vi.fn(async ({ items }) => ({ item: items[0] })),
+        documentsRef: {
+          current: [
+            {
+              kind: "text",
+              relativePath: "latexdo-results.json",
+              content: "new",
+              savedContent: "old",
+            },
+          ],
+        },
+      });
+      mount(ctx);
+      await send("tools.recordResults");
+      await waitFor(() =>
+        expect(ctx.setStatusMessage).toHaveBeenCalledWith(
+          "Save latexdo-results.json first.",
+        ),
+      );
+      expect(latexdo.recordLinkedResults).not.toHaveBeenCalled();
+    });
+
+    it("offers results with a command, then refreshes the paper once accepted", async () => {
+      const runnable = { ...result("a", "outdated"), command: "python3 eval.py" };
+      latexdo.getLinkedResults.mockResolvedValue(
+        report(runnable, result("manual", "outdated")),
+      );
+      const { ctx } = makeCtx();
+      const hook = mount(ctx);
+      await send("tools.updateResults");
+      await waitFor(() =>
+        expect(hook.result.current.linkedResultsUpdate?.results).toEqual([runnable]),
+      );
+      await act(() => hook.result.current.linkedResultsAccepted());
+      expect(hook.result.current.linkedResultsUpdate).toBeNull();
+      expect(ctx.recheckLinkedResults).toHaveBeenCalled();
+      expect(ctx.compile).toHaveBeenCalled();
+    });
+
+    it("shows the results found in a chosen PDF", async () => {
+      const { ctx } = makeCtx();
+      const hook = mount(ctx);
+      latexdo.inspectPdfResults.mockResolvedValueOnce(null);
+      await send("tools.inspectPdfResults");
+      expect(hook.result.current.pdfResults).toBeNull();
+      const found = { fileName: "a.pdf", results: [], problems: [] };
+      latexdo.inspectPdfResults.mockResolvedValueOnce(found);
+      await send("tools.inspectPdfResults");
+      await waitFor(() => expect(hook.result.current.pdfResults).toBe(found));
+      expect(latexdo.inspectPdfResults).toHaveBeenCalledWith("p1", "main.tex");
+    });
+
+    it("asks to save an edited script before running it", async () => {
+      const { ctx } = makeCtx({
+        documentsRef: {
+          current: [
+            { kind: "text", relativePath: "eval.py", content: "b", savedContent: "a" },
+          ],
+        },
+      });
+      mount(ctx);
+      await send("tools.updateResults");
+      expect(ctx.setStatusMessage).toHaveBeenLastCalledWith("Save eval.py first.");
+      expect(latexdo.getLinkedResults).not.toHaveBeenCalled();
+    });
+
+    it("explains when there is nothing to record", async () => {
+      const { ctx } = makeCtx();
+      mount(ctx);
+      latexdo.getLinkedResults.mockResolvedValue({
+        exists: false,
+        problems: [],
+        results: [],
+      });
+      await send("tools.recordResults");
+      expect(ctx.setStatusMessage).toHaveBeenLastCalledWith(
+        expect.stringContaining("Add a latexdo-results.json"),
+      );
+      latexdo.getLinkedResults.mockResolvedValue(report(result("a", "current")));
+      await send("tools.recordResults");
+      expect(ctx.setStatusMessage).toHaveBeenLastCalledWith(
+        "All linked results are up to date.",
+      );
+      expect(ctx.askQuickPick).not.toHaveBeenCalled();
+    });
   });
 
   it("opens the PDF version picker", async () => {

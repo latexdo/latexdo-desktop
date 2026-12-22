@@ -1139,6 +1139,30 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
       return new Uint8Array();
     },
 
+    async getLinkedResults() {
+      return { exists: false, results: [], problems: [] };
+    },
+
+    async runLinkedResults() {
+      throw new Error("Linked results need the desktop app.");
+    },
+
+    async inspectPdfResults() {
+      throw new Error("Linked results need the desktop app.");
+    },
+
+    async cancelLinkedResultsRun() {
+      return false;
+    },
+
+    async acceptLinkedResults() {
+      throw new Error("Linked results need the desktop app.");
+    },
+
+    async recordLinkedResults() {
+      throw new Error("Linked results need the desktop app.");
+    },
+
     async collectGarbage() {
       throw browserUnavailable("Disk space cleanup");
     },

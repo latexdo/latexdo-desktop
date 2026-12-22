@@ -562,6 +562,66 @@ describe("compilation and settings", () => {
     await expect(call("latex:compile", request)).rejects.toThrow("tool crashed");
     expect(await call("latex:compile-cancel", project.id)).toBe(false);
   });
+  it("links results to their data and refreshes them before compiling", async () => {
+    const file = (name: string) => path.join(project.rootPath, name);
+    await writeFile(file("scores.csv"), "1");
+    await writeFile(
+      file("latexdo-results.json"),
+      JSON.stringify({ results: { acc: { value: "94.2%", data: "scores.csv" } } }),
+    );
+    const status = async () =>
+      (await call("results:status", project.id, "main.tex")).results[0].status;
+    try {
+      expect(await status()).toBe("unrecorded");
+      await call("latex:compile", {
+        projectId: project.id,
+        rootFile: "main.tex",
+        engine: "pdflatex",
+      });
+      expect(await readFile(file("latexdo-results.tex"), "utf8")).toContain("94.2\\%");
+      await call("results:record", project.id, "main.tex", ["acc"]);
+      expect(await status()).toBe("current");
+      await writeFile(file("scores.csv"), "22");
+      expect(await status()).toBe("outdated");
+      await expect(
+        call("results:record", project.id, "main.tex", []),
+      ).rejects.toThrow();
+    } finally {
+      for (const name of ["scores.csv", "latexdo-results.json", "latexdo-results.tex"])
+        await rm(file(name), { force: true });
+    }
+  });
+  it("runs a linked result's command only after confirmation", async () => {
+    const file = (name: string) => path.join(project.rootPath, name);
+    await writeFile(file("eval.js"), "");
+    await writeFile(
+      file("latexdo-results.json"),
+      JSON.stringify({
+        results: { acc: { value: 1, script: "eval.js", run: "exit 7" } },
+      }),
+    );
+    try {
+      native.message.mockResolvedValueOnce({ response: 1 });
+      expect(await call("results:run", project.id, "main.tex", ["acc"])).toEqual({
+        status: "cancelled",
+      });
+      expect(native.message.mock.lastCall?.at(-1)).toMatchObject({
+        detail: expect.stringContaining("exit 7"),
+        defaultId: 1,
+      });
+      native.message.mockResolvedValueOnce({ response: 0 });
+      expect(await call("results:run", project.id, "main.tex", ["acc"])).toMatchObject({
+        status: "failed",
+      });
+      expect(await call("results:cancel-run", project.id, "main.tex")).toBe(false);
+      await expect(
+        call("results:accept", project.id, "main.tex", "old", ["acc"]),
+      ).rejects.toThrow("earlier run");
+    } finally {
+      for (const name of ["eval.js", "latexdo-results.json"])
+        await rm(file(name), { force: true });
+    }
+  }, 30_000);
   it("saves proofreading preferences and maps server findings to source positions", async () => {
     const settings = {
       enabled: true,

@@ -63,6 +63,8 @@ import { FeatureTipCard } from "./features/onboarding/tips/FeatureTipCard";
 import { useAppDiscussion } from "./app/useAppDiscussion";
 import { DiscussionNotices, DiscussionPanel } from "./components/DiscussionPanel";
 import { SettingsShell } from "./components/SettingsShell";
+import { PdfResultsDialog } from "./components/PdfResultsDialog";
+import { LinkedResultsDialog } from "./components/LinkedResultsDialog";
 import { KeyboardShortcutsDialog } from "./components/KeyboardShortcutsDialog";
 import {
   renderActivityBar,
@@ -988,6 +990,19 @@ export default function App() {
           }}
           onRefresh={() => setProjectSearchRefreshNonce((value) => value + 1)}
           onClosed={() => editorRef.current?.focus()}
+        />
+      ) : null}
+      {ctx.pdfResults ? (
+        <PdfResultsDialog
+          report={ctx.pdfResults}
+          onClose={() => ctx.setPdfResults(null)}
+        />
+      ) : null}
+      {ctx.linkedResultsUpdate ? (
+        <LinkedResultsDialog
+          {...ctx.linkedResultsUpdate}
+          onClose={() => ctx.setLinkedResultsUpdate(null)}
+          onAccepted={() => void ctx.linkedResultsAccepted()}
         />
       ) : null}
       <KeyboardShortcutsDialog
