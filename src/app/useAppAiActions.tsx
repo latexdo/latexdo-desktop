@@ -115,6 +115,7 @@ export function useAppAiActions(ctx: AppCtx10) {
     setActivePanel,
     setActivePath,
     setActiveSidebar,
+    setDocuments,
     setGraphFilter,
     setGraphViewState,
     setLatexEditorView,
@@ -230,6 +231,26 @@ export function useAppAiActions(ctx: AppCtx10) {
   }, []);
 
   // --- AI agent integration -------------------------------------------------
+  /** Writes a file and its open tab, or saving the tab would undo the write. */
+  const writeProjectFile = useCallback(
+    async (project: string, path: string, content: string) => {
+      await window.latexdo.writeFile(project, path, content);
+      if (projectIdRef.current !== project) return;
+      const target = normalizeRelativePath(path);
+      setDocuments((current) => {
+        const next = current.map((document) =>
+          isTextDocument(document) &&
+          normalizeRelativePath(document.relativePath) === target
+            ? { ...document, content, savedContent: content }
+            : document,
+        );
+        documentsRef.current = next;
+        return next;
+      });
+    },
+    [documentsRef, projectIdRef, setDocuments],
+  );
+
   const applyAgentEdit = useCallback(
     async (proposal: EditProposal) => {
       const editor = editorRef.current;
@@ -281,10 +302,10 @@ export function useAppAiActions(ctx: AppCtx10) {
       if (proposal.path === activeTextDocument?.relativePath && editor?.getModel()) {
         editor.getModel()?.setValue(proposal.newText);
       } else if (projectId) {
-        await window.latexdo.writeFile(projectId, proposal.path, proposal.newText);
+        await writeProjectFile(projectId, proposal.path, proposal.newText);
       }
     },
-    [activeTextDocument, insertFigureInEditor, projectId],
+    [activeTextDocument, insertFigureInEditor, projectId, writeProjectFile],
   );
 
   // --- Selection → AI workflows (reformulate / ask about selection) -------
@@ -587,7 +608,7 @@ export function useAppAiActions(ctx: AppCtx10) {
           : Promise.reject(new Error("No project open")),
       writeFile: async (path, content) => {
         if (!hasVisibleProject || !projectId) throw new Error("No project open");
-        await window.latexdo.writeFile(projectId, path, content);
+        await writeProjectFile(projectId, path, content);
       },
       documentText: () =>
         editorRef.current?.getModel()?.getValue() ?? activeTextDocument?.content ?? "",
@@ -706,6 +727,7 @@ export function useAppAiActions(ctx: AppCtx10) {
       hasVisibleProject,
       activeTextDocument,
       projectId,
+      writeProjectFile,
       compileResult,
       compile,
       applyAgentEdit,

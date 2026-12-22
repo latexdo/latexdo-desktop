@@ -85,3 +85,10 @@ title} Body.
     expect(countLatexWords("\\").total).toBe(0);
   });
 });
+
+it("does not count text switched off with \\iffalse", () => {
+  expect(
+    countLatexWords("\\begin{document}one \\iffalse two three\\fi four\\end{document}")
+      .total,
+  ).toBe(2);
+});

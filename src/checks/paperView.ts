@@ -126,11 +126,16 @@ function blankRanges(text: string, ranges: [number, number][]): string {
 const inertEnvironment =
   /\\begin\s*\{(comment|verbatim\*?|Verbatim|BVerbatim|lstlisting|minted|filecontents\*?)\}[\s\S]*?\\end\s*\{\1\}/g;
 
-function readableCode(content: string): string {
-  let code = stripLatexComments(content.replace(/\r\n?/g, "\n"))
+/** The source without comments, code listings and \iffalse text, line for line. */
+export function visibleCode(content: string): string {
+  return stripLatexComments(content.replace(/\r\n?/g, "\n"))
     .replace(inertEnvironment, blank)
     .replace(/\\verb\*?([^\w\s*])[^\n]*?\1/g, blank)
     .replace(/\\iffalse\b[\s\S]*?\\fi\b/g, blank);
+}
+
+function readableCode(content: string): string {
+  let code = visibleCode(content);
   // The last one: chapters that also compile alone have an \end{document} too.
   const end = [...code.matchAll(/\\end\s*\{document\}/g)].at(-1)?.index ?? -1;
   if (end >= 0) code = code.slice(0, end) + blank(code.slice(end));
@@ -222,7 +227,8 @@ function readSections(body: string, prose: string): PaperSection[] {
   return sections;
 }
 
-function readCitations(body: string): PaperCitation[] {
+/** Every citation command and its keys, in `visibleCode` text. */
+export function readCitations(body: string): PaperCitation[] {
   const citations: PaperCitation[] = [];
   for (const match of body.matchAll(/\\([A-Za-z]*cite[A-Za-z]*)\*?/gi)) {
     const command = match[1]!;

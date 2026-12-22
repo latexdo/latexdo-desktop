@@ -192,11 +192,27 @@ describe("tidyLatex block edge cases", () => {
     ]);
   });
 
-  it("indents an unclosed verbatim block like ordinary text", () => {
-    expect(tidy(["\\begin{verbatim}", "  never closed"])).toEqual([
-      "\\begin{verbatim}",
-      "    never closed",
-    ]);
+  it("leaves code alone when it is not closed yet", () => {
+    expect(tidyLatex("\\begin{verbatim}\n  never closed")).toBeNull();
+  });
+
+  it.each([
+    "\\begin{pythoncode}\ndef f():\n    return 1\n\n\n  x\n\\end{pythoncode}",
+    "\\begin{tcblisting}{}\nif x:\n    y\n\\end{tcblisting}",
+    "\\lstnewenvironment{prog}{}{}\n\\begin{prog}\nif x:\n    y\n\\end{prog}",
+    "\\newtcblisting[auto]{prog}[2][]{}\n\\begin{prog}\nif x:\n    y\n\\end{prog}",
+    "\\newminted[prog]{python}{}\n\\begin{prog}\nif x:\n    y\n\\end{prog}",
+    "Text \\begin{verbatim}\n  a\n    b\n\\end{verbatim}",
+  ])("never changes code, whatever its environment is called: %j", (source) => {
+    expect(tidyLatex(source)).toBeNull();
+  });
+
+  it("indents after a line that also opened code", () => {
+    expect(
+      tidyLatex(
+        "\\begin{figure}\\begin{verbatim}\n a\n\\end{verbatim}\n\\caption{c}\n\\end{figure}",
+      ),
+    ).toContain("\n a\n");
   });
 
   it("leaves one-line blocks, nested same-family blocks and stray ends sensible", () => {

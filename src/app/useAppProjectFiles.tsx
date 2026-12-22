@@ -7,6 +7,7 @@ import {
   isProjectSearchablePath,
   type ProjectSearchFile,
 } from "../search/projectSearch";
+import { isBibFile, isTexFile } from "../latex/citationAnalysis";
 import { pathForDisplay } from "../pathDisplay";
 import { figureBytesToDataUrl, figurePreviewMimeType } from "../figurePreview";
 import {
@@ -116,8 +117,7 @@ export function useAppProjectFiles(ctx: AppCtx02) {
 
     const sourceEntries = allProjectEntries.filter(
       (entry) =>
-        entry.type === "file" &&
-        (entry.name.endsWith(".tex") || entry.name.endsWith(".bib")),
+        entry.type === "file" && (isTexFile(entry.name) || isBibFile(entry.name)),
     );
 
     if (!sourceEntries.length) {

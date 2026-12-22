@@ -137,6 +137,7 @@ function setup(overrides = {}) {
       "setActivePanel",
       "setActivePath",
       "setActiveSidebar",
+      "setDocuments",
       "setGraphFilter",
       "setGraphViewState",
       "setLatexEditorView",
@@ -259,6 +260,14 @@ describe("AI settings and agent context", () => {
     expect(await c.readFile("main.tex")).toBe("disk");
     await c.writeFile("a.tex", "text");
     expect(api.writeFile).toHaveBeenCalledWith("p", "a.tex", "text");
+    // An open tab shows the new text, or saving it would undo the write.
+    await c.writeFile("./main.tex", "written");
+    const update = h.ctx.setDocuments.mock.lastCall![0];
+    expect(update([h.document])[0]).toMatchObject({
+      content: "written",
+      savedContent: "written",
+    });
+    h.ctx.documentsRef.current = [h.document];
     expect(c.documentText()).toBe(h.model.getValue());
     expect(c.selection().hasSelection).toBe(true);
     expect(await c.compile()).toEqual({

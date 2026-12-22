@@ -1,3 +1,4 @@
+import { readGroup, visibleCode } from "../checks/paperView";
 import { tidyLatex } from "./tidyLatex";
 
 export interface LatexCommandSnippet {
@@ -557,6 +558,8 @@ export function findLatexDocumentLinkAtOffset(
 
 export function buildLatexFoldingRanges(text: string): LatexFoldingRange[] {
   const lines = text.split(/\r?\n/);
+  // Sections and environments that are commented out or shown as code are text.
+  const codeLines = visibleCode(text).split("\n");
   const ranges: LatexFoldingRange[] = [];
   const environmentStack: Array<{ name: string; line: number }> = [];
   const sectionStack: Array<{ level: number; line: number }> = [];
@@ -580,9 +583,8 @@ export function buildLatexFoldingRanges(text: string): LatexFoldingRange[] {
       closeComment(lineNumber - 1);
     }
 
-    const sectionMatch = line.match(
-      /\\(part|chapter|section|subsection|subsubsection|paragraph|subparagraph)\*?\s*\{/,
-    );
+    const code = codeLines[index] ?? "";
+    const sectionMatch = code.match(headingPattern);
     if (sectionMatch) {
       closeComment(lineNumber - 1);
       const level = sectionLevels.get(sectionMatch[1]) ?? 9;
@@ -642,47 +644,32 @@ export function buildLatexFoldingRanges(text: string): LatexFoldingRange[] {
   );
 }
 
-function readBraceArgument(line: string, startIndex: number): string {
-  let depth = 0;
-  let value = "";
-  for (let index = startIndex; index < line.length; index += 1) {
-    const character = line[index];
-    if (character === "{") {
-      if (depth > 0) {
-        value += character;
-      }
-      depth += 1;
-      continue;
-    }
-    if (character === "}") {
-      depth -= 1;
-      if (depth === 0) {
-        return value.trim();
-      }
-    }
-    if (depth > 0) {
-      value += character;
-    }
-  }
-  return value.trim();
-}
+const headingPattern =
+  /\\(part|chapter|section|subsection|subsubsection|paragraph|subparagraph)\*?\s*(?=[[{])/;
 
 export function extractLatexOutline(text: string): LatexOutlineItem[] {
-  const lines = text.split(/\r?\n/);
+  const code = visibleCode(text);
+  const lines = code.split("\n");
   const items: LatexOutlineItem[] = [];
+  let lineStart = 0;
 
   for (let index = 0; index < lines.length; index += 1) {
     const lineNumber = index + 1;
     const line = lines[index];
-    const sectionMatch = line.match(
-      /\\(part|chapter|section|subsection|subsubsection|paragraph|subparagraph)\*?\s*\{/,
-    );
+    const start = lineStart;
+    lineStart += line.length + 1;
+    const sectionMatch = line.match(headingPattern);
     if (sectionMatch?.index !== undefined) {
       const command = sectionMatch[1];
-      const title = readBraceArgument(
-        line,
-        sectionMatch.index + sectionMatch[0].length - 1,
-      );
+      const at = start + sectionMatch.index + sectionMatch[0].length;
+      const group = readGroup(code, readGroup(code, at, "[")?.next ?? at);
+      // Not closed yet while typing: show what is there.
+      const title = (
+        group ? code.slice(group.start, group.end) : code.slice(at, lineStart - 1)
+      )
+        .replace(/^\{/, "")
+        .replace(/\s+/g, " ")
+        .trim();
       const level = sectionLevels.get(command) ?? 9;
       items.push({
         id: `${lineNumber}:section:${command}:${title}`,
@@ -696,7 +683,7 @@ export function extractLatexOutline(text: string): LatexOutlineItem[] {
     }
 
     const beginMatch = line.match(
-      /\\begin\s*\{(figure|table|equation\*?|align\*?|tikzpicture|asy|frame)\}/,
+      /\\begin\s*\{(figure\*?|table\*?|equation\*?|align\*?|tikzpicture|asy|frame)\}/,
     );
     if (beginMatch?.index !== undefined) {
       const environment = beginMatch[1];
@@ -719,7 +706,18 @@ function splitUnescapedAmpersands(row: string): string[] {
   let current = "";
   let slashCount = 0;
 
-  for (const character of row) {
+  for (let index = 0; index < row.length; index += 1) {
+    // An & inside \verb|...| is printed, not a column.
+    const verb =
+      slashCount % 2 === 0
+        ? /^\\verb\*?([^\w\s*])[^\n]*?\1/.exec(row.slice(index))
+        : null;
+    if (verb) {
+      current += verb[0];
+      index += verb[0].length - 1;
+      continue;
+    }
+    const character = row[index]!;
     if (character === "\\") {
       slashCount += 1;
       current += character;
@@ -794,7 +792,7 @@ export function formatLatexTableAtOffset(
 
     for (let lineIndex = 0; lineIndex < lines.length; lineIndex += 1) {
       const line = lines[lineIndex];
-      if (!line.includes("&")) {
+      if (!line.includes("&") || line.trimStart().startsWith("%")) {
         continue;
       }
       const indent = line.match(/^\s*/)?.[0] ?? "";

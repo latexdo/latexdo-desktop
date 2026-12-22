@@ -153,3 +153,31 @@ describe("agent tool execution", () => {
       await executeTool("shell", {}, context(), { autoApprove: true }),
     ).toMatchObject({ ok: false, content: "Unknown tool: shell" }));
 });
+
+describe("files that change while an edit waits for approval", () => {
+  it.each([
+    ["write_file", { path: "main.tex", content: "new" }],
+    ["replace_in_file", { path: "main.tex", old_text: "original", new_text: "new" }],
+  ])("%s keeps what the person typed", async (name, args) => {
+    const ctx = context();
+    ctx.requestApproval.mockImplementation(async () => {
+      ctx.readFile.mockResolvedValue("original and more");
+      return true;
+    });
+    expect(await executeTool(name, args, ctx, { autoApprove: false })).toMatchObject({
+      ok: false,
+      content: expect.stringContaining("changed while"),
+    });
+    expect(ctx.writeFile).not.toHaveBeenCalled();
+  });
+
+  it("never replaces an existing file it could not read", async () => {
+    const ctx = context();
+    ctx.readFile.mockRejectedValue(new Error("The file is too large."));
+    const write = (path: string) =>
+      executeTool("write_file", { path, content: "new" }, ctx, { autoApprove: true });
+    expect((await write("./main.tex")).ok).toBe(false);
+    expect(ctx.writeFile).not.toHaveBeenCalled();
+    expect((await write("new.tex")).ok).toBe(true);
+  });
+});

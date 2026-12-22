@@ -380,6 +380,10 @@ function fail(content: string): ToolResult {
   return { ok: false, content };
 }
 
+/** The person may keep typing while an edit waits for their approval. */
+const changedMeanwhile = (path: string) =>
+  `${path} changed while the edit was waiting, so nothing was written. Read it again and propose the edit again.`;
+
 function argStr(args: Record<string, unknown>, key: string): string {
   const v = args[key];
   return typeof v === "string" ? v : "";
@@ -599,6 +603,8 @@ export async function executeTool(
         if (!(await approve(proposal))) {
           return ok("The user declined this edit.");
         }
+        if ((await ctx.readFile(path).catch(() => null)) !== current)
+          return fail(changedMeanwhile(path));
         await ctx.writeFile(path, content);
         const line = current.slice(0, first).split("\n").length;
         return ok(`Replaced the passage in ${path} at line ${line}.`);
@@ -614,21 +620,25 @@ export async function executeTool(
             preambleEditFor(content, tikzRequirements(content)),
           );
         }
-        let oldText = "";
+        let current: string | null = null;
         try {
-          oldText = await ctx.readFile(path);
-        } catch {
-          /* new file */
+          current = await ctx.readFile(path);
+        } catch (error) {
+          // Only a file that is not there is new: never replace one unseen.
+          const wanted = path.replace(/^(?:\.\/)+/, "");
+          if ((await ctx.listFiles()).includes(wanted)) throw error;
         }
         const proposal: EditProposal = {
           path,
           kind: "replace-file",
           newText: content,
-          oldText,
+          oldText: current ?? "",
         };
         if (!(await approve(proposal))) {
           return ok("The user declined this write.");
         }
+        if ((await ctx.readFile(path).catch(() => null)) !== current)
+          return fail(changedMeanwhile(path));
         await ctx.writeFile(path, content);
         return ok(`Wrote ${path}.`);
       }

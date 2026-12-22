@@ -66,6 +66,37 @@ export function bibBlocks(content: string): BibBlock[] {
   return blocks;
 }
 
+/** The names and values of "@string{name = value}". */
+const stringMacro = /^@\s*string\s*[({]\s*([^\s=]+)\s*=\s*([\s\S]*?)\s*[)}]$/i;
+
+/** Renames @string names where a block uses them, not inside braces or quotes. */
+function renameMacros(block: string, names: ReadonlyMap<string, string>): string {
+  if (!names.size) return block;
+  const open = block.search(/[({]/);
+  let result = block.slice(0, open + 1);
+  let depth = 0;
+  let quoted = false;
+  for (let index = open + 1; index < block.length; index += 1) {
+    const char = block[index]!;
+    if (char === "{") depth += 1;
+    else if (char === "}") depth -= 1;
+    else if (char === '"' && depth === 0) quoted = !quoted;
+    const word =
+      depth === 0 && !quoted
+        ? /^[A-Za-z][^\s,#={}()"]*/.exec(block.slice(index))
+        : null;
+    if (!word) {
+      result += char;
+      continue;
+    }
+    // Only a value: after "=" or "#", never a field name or the entry's key.
+    const isValue = /[=#]\s*$/.test(result);
+    result += (isValue && names.get(word[0].toLowerCase())) || word[0];
+    index += word[0].length - 1;
+  }
+  return result;
+}
+
 const normalizeBlock = (text: string) => text.replace(/\s+/g, " ").trim();
 
 /**
@@ -78,13 +109,37 @@ export function mergeBibliographies(
 ): MergedBibliography {
   const macros: string[] = [];
   const macroSeen = new Set<string>();
+  /** Each @string name written so far, with its value. */
+  const strings = new Map<string, string>();
   const entries = new Map<string, { text: string; path: string }>();
   const duplicates = new Set<string>();
   const conflicts = new Map<string, { keptFrom: string; droppedFrom: string[] }>();
 
   for (const file of files) {
-    for (const block of bibBlocks(file.content)) {
-      if (block.type === "comment") continue;
+    // This file's own names, where another file gave the name another value.
+    const renamed = new Map<string, string>();
+    for (const original of bibBlocks(file.content)) {
+      if (original.type === "comment") continue;
+      const block = { ...original, text: renameMacros(original.text, renamed) };
+      const macro = block.type === "string" ? stringMacro.exec(block.text) : null;
+      if (macro) {
+        const name = macro[1]!.toLowerCase();
+        const value = normalizeBlock(macro[2]!);
+        if (strings.has(name) && strings.get(name) !== value) {
+          let free = 2;
+          while (
+            strings.has(`${name}-${free}`) &&
+            strings.get(`${name}-${free}`) !== value
+          )
+            free += 1;
+          renamed.set(name, `${name}-${free}`);
+          if (strings.has(`${name}-${free}`)) continue;
+          strings.set(`${name}-${free}`, value);
+          macros.push(`@string{${name}-${free} = ${macro[2]!}}`);
+          continue;
+        }
+        strings.set(name, value);
+      }
       if (!block.key) {
         const normalized = normalizeBlock(block.text);
         if (!macroSeen.has(normalized)) {
@@ -137,15 +192,41 @@ const bibName = (value: string) =>
 
 /**
  * Points \bibliography and \addbibresource at the merged file instead of the
- * files it replaced. Null when the source names none of them.
+ * files it replaced. Null when the source names none of them. `texPath` finds
+ * files named relative to a paper that is in a subfolder.
  */
 export function retargetBibliographyCommands(
   tex: string,
   replacedPaths: readonly string[],
   mergedPath: string,
+  texPath = "",
 ): string | null {
-  const replaced = new Set(replacedPaths.map(bibName));
-  const merged = bibName(mergedPath);
+  const all = new Set(replacedPaths.map(bibName));
+  const folder = texPath.replace(/\\/g, "/").replace(/[^/]*$/, "");
+  const resolve = (name: string) => {
+    const parts: string[] = [];
+    for (const part of (folder + name).split("/")) {
+      if (part === "..") parts.pop();
+      else if (part && part !== ".") parts.push(part);
+    }
+    return parts.join("/");
+  };
+  const names = [
+    ...tex.matchAll(/\\(?:bibliography|addbibresource)\b[^{]*\{([^}]*)\}/g),
+  ]
+    .flatMap((match) => match[1]!.split(","))
+    .map(bibName)
+    .filter(Boolean);
+  const besidePaper =
+    folder !== "" &&
+    !names.some((name) => all.has(name)) &&
+    names.some((name) => all.has(resolve(name)));
+  const replaced = besidePaper
+    ? new Set(names.filter((name) => all.has(resolve(name))))
+    : all;
+  const merged = besidePaper
+    ? "../".repeat(folder.split("/").filter(Boolean).length) + bibName(mergedPath)
+    : bibName(mergedPath);
   let changed = false;
 
   let next = tex.replace(/\\bibliography\{([^}]*)\}/g, (command, list: string) => {

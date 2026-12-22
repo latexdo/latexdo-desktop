@@ -221,6 +221,9 @@ export function VisualLatexEditor({
   const pageRef = useRef<HTMLDivElement>(null);
   const documentRef = useRef(parseDocument(content));
   const serializedRef = useRef(content.replace(/\r\n?/g, "\n"));
+  // A Windows file stays one, or every line would show as changed in Git.
+  const crlfRef = useRef(content.includes("\r\n"));
+  crlfRef.current = content.includes("\r\n");
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const [islands, setIslands] = useState<IslandEntry[]>([]);
@@ -303,7 +306,7 @@ export function VisualLatexEditor({
       serializedRef.current = next;
       // Typing groups into one undo step only while it stays in one place.
       record(next, kind, group || `block:${captureCaret(root)?.block ?? -1}`);
-      onChangeRef.current(next);
+      onChangeRef.current(crlfRef.current ? next.replace(/\n/g, "\r\n") : next);
     },
     [record],
   );
@@ -380,7 +383,9 @@ export function VisualLatexEditor({
       serializedRef.current = entry.content;
       renderFromSource(entry.content);
       if (rootRef.current) restoreCaret(rootRef.current, entry.caret);
-      onChangeRef.current(entry.content);
+      onChangeRef.current(
+        crlfRef.current ? entry.content.replace(/\n/g, "\r\n") : entry.content,
+      );
     },
     [readOnly, renderFromSource],
   );

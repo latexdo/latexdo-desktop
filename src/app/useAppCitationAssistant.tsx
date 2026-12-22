@@ -215,6 +215,9 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
     }
     const target = "references.bib";
     const merged = mergeBibliographies(bibFiles);
+    const replaced = bibFiles.find(
+      (file) => normalizeRelativePath(file.path) === target,
+    );
     const retargeted = citationProjectFiles
       .filter((file) => file.path.endsWith(".tex"))
       .map(current)
@@ -223,6 +226,7 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
           file.content,
           bibFiles.map((bib) => bib.path),
           target,
+          file.path,
         );
         return next === null ? [] : [{ path: file.path, content: next }];
       });
@@ -243,12 +247,21 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
       !window.confirm(
         `Merge ${bibFiles.length} .bib files into ${target}?\n\n${summary}.\n` +
           `${plural(retargeted.length, ".tex file")} will point to ${target}. ` +
-          "The old .bib files are kept; delete them when you are happy with the result.",
+          (replaced
+            ? `The current ${target} is saved in .latexdo/recovery first. The other .bib files are kept.`
+            : "The old .bib files are kept; delete them when you are happy with the result."),
       )
     ) {
       return;
     }
     try {
+      if (replaced) {
+        await window.latexdo.writeFile(
+          currentProject,
+          `.latexdo/recovery/bibliography-${Date.now()}.json`,
+          JSON.stringify([replaced], null, 2),
+        );
+      }
       const writes = [{ path: target, content: merged.content }, ...retargeted];
       for (const write of writes) {
         await window.latexdo.writeFile(currentProject, write.path, write.content);
