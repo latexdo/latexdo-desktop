@@ -3,23 +3,22 @@ import {
   ArchiveRestore,
   BookDown,
   BookOpenCheck,
-  FileInput,
-  ChevronDown,
+  CloudDownload,
   Copy,
   FileDown,
-  FilePlus2,
-  Folder,
-  FolderPlus,
   FileText,
+  FileUp,
+  Folder,
   FolderMinus,
-  Library,
+  FolderPlus,
+  Import,
   Link2,
   Plus,
   Quote,
   Search,
   Sparkles,
+  SquarePen,
   Trash2,
-  Upload,
 } from "lucide-react";
 import type {
   AddOutcome,
@@ -29,7 +28,7 @@ import type {
   LibrarySnapshot,
   SourceKind,
 } from "../../../electron/library/types";
-import { errorText, LoadingLine, Notice } from "./ui";
+import { errorText, IconButton, LoadingLine, Notice } from "./ui";
 import {
   collectionTree,
   creatorSummary,
@@ -343,6 +342,12 @@ export function LibraryPage({
       setAsking(false);
     });
 
+  const exportScope = selected.length
+    ? `${selected.length} selected`
+    : filtered
+      ? `${list.length} shown`
+      : exportName;
+
   return (
     <div
       className="reflib-library"
@@ -383,107 +388,95 @@ export function LibraryPage({
             </span>
           )}
         </div>
-        <div className="reflib-toolbar">
+        <div className="reflib-toolbar" role="toolbar" aria-label="Library actions">
           {!trash ? (
             <>
-              <button
-                type="button"
-                className="reflib-button reflib-primary"
-                onClick={() => {
-                  setAdding((open) => !open);
-                  setTimeout(() => addRef.current?.focus(), 0);
-                }}
-                aria-expanded={adding}
-              >
-                <Plus size={14} aria-hidden="true" />
-                Add by identifier or link
-              </button>
-              <button
-                type="button"
-                className="reflib-button"
-                aria-expanded={Boolean(source)}
-                title="All the papers of an ORCID record, an arXiv author or topic, HAL, a Zotero group or a .bib link"
-                onClick={() =>
-                  setSource((open) => (open ? null : { text: "", kind: "orcid" }))
-                }
-              >
-                <Library size={14} aria-hidden="true" />
-                Get from ORCID, arXiv…
-              </button>
-              {onAskAi ? (
-                <button
-                  type="button"
-                  className="reflib-button"
-                  aria-expanded={asking}
-                  title="The assistant can search for papers, add them and sort them into collections"
-                  onClick={() => setAsking((open) => !open)}
-                >
-                  <Sparkles size={14} aria-hidden="true" />
-                  Ask AI
-                </button>
-              ) : null}
-              <button
-                type="button"
-                className="reflib-button"
-                title="Copies PDFs from this computer into the library and looks each paper up online"
-                onClick={onImportPdfs}
-              >
-                <FileInput size={14} aria-hidden="true" />
-                Add PDFs
-              </button>
-              <button type="button" className="reflib-button" onClick={onNewFolder}>
-                <FolderPlus size={14} aria-hidden="true" />
-                New collection
-              </button>
-              <button
-                type="button"
-                className="reflib-button"
-                title="An empty item to fill in by hand"
-                onClick={() =>
-                  void run("Creating…", async () =>
-                    setSelected([
-                      await window.latexdo.library.create(collectionId, libraryId),
-                    ]),
-                  )
-                }
-              >
-                <FilePlus2 size={14} aria-hidden="true" />
-                New item
-              </button>
-              <button
-                type="button"
-                className="reflib-button"
-                title="A .bib file, CSL-JSON, or the library.json of LatexDo Library"
-                onClick={() =>
-                  void importReferences(() =>
-                    window.latexdo.library.importFile(collectionId, libraryId),
-                  )
-                }
-              >
-                <Upload size={14} aria-hidden="true" />
-                Import
-              </button>
-              {projectBibliography.trim() ? (
-                <button
-                  type="button"
-                  className="reflib-button"
-                  title="Save the references of the open project here; its .bib files are not changed"
+              <div className="reflib-tool-group">
+                <IconButton
+                  icon={Plus}
+                  tone="primary"
+                  label="Add by identifier or link"
+                  hint="Paste a DOI, an arXiv ID, an ISBN or a link"
+                  aria-expanded={adding}
+                  onClick={() => {
+                    setAdding((open) => !open);
+                    setTimeout(() => addRef.current?.focus(), 0);
+                  }}
+                />
+                <IconButton
+                  icon={FileUp}
+                  label="Add PDFs"
+                  hint="Copies them from this computer and looks each paper up online"
+                  onClick={onImportPdfs}
+                />
+                <IconButton
+                  icon={CloudDownload}
+                  label="Get from ORCID, arXiv…"
+                  hint="All the papers of a person, a topic, a Zotero group or a .bib link"
+                  aria-expanded={Boolean(source)}
+                  onClick={() =>
+                    setSource((open) => (open ? null : { text: "", kind: "orcid" }))
+                  }
+                />
+                <IconButton
+                  icon={Import}
+                  label="Import"
+                  hint="From a .bib file, CSL-JSON or a LatexDo library"
                   onClick={() =>
                     void importReferences(() =>
-                      window.latexdo.library.importText(
-                        projectBibliography,
-                        collectionId,
-                        libraryId,
-                      ),
+                      window.latexdo.library.importFile(collectionId, libraryId),
                     )
                   }
-                >
-                  <BookDown size={14} aria-hidden="true" />
-                  Add this project's references
-                </button>
-              ) : null}
+                />
+                <IconButton
+                  icon={SquarePen}
+                  label="New item"
+                  hint="An empty item to fill in by hand"
+                  onClick={() =>
+                    void run("Creating…", async () =>
+                      setSelected([
+                        await window.latexdo.library.create(collectionId, libraryId),
+                      ]),
+                    )
+                  }
+                />
+                {projectBibliography.trim() ? (
+                  <IconButton
+                    icon={BookDown}
+                    label="Add this project's references"
+                    hint="Saves the open project's references here; its .bib files stay as they are"
+                    onClick={() =>
+                      void importReferences(() =>
+                        window.latexdo.library.importText(
+                          projectBibliography,
+                          collectionId,
+                          libraryId,
+                        ),
+                      )
+                    }
+                  />
+                ) : null}
+              </div>
+              <div className="reflib-tool-group">
+                <IconButton
+                  icon={FolderPlus}
+                  label="New collection"
+                  hint="A folder for papers that belong together"
+                  onClick={onNewFolder}
+                />
+                {onAskAi ? (
+                  <IconButton
+                    icon={Sparkles}
+                    label="Ask AI"
+                    hint="Finds papers, adds them and sorts them for you"
+                    aria-expanded={asking}
+                    onClick={() => setAsking((open) => !open)}
+                  />
+                ) : null}
+              </div>
             </>
           ) : (
+            // The one thing here that cannot be undone keeps its words.
             <button
               type="button"
               className="reflib-button reflib-danger"
@@ -500,35 +493,28 @@ export function LibraryPage({
                   );
               }}
             >
-              <Trash2 size={14} aria-hidden="true" />
               Empty trash
             </button>
           )}
           {view.kind === "duplicates" ? null : (
-            <div className="reflib-menu-anchor">
-              <button
-                type="button"
-                className="reflib-button"
+            <div className="reflib-menu-anchor reflib-tool-group">
+              <IconButton
+                icon={FileDown}
+                label={`Bibliography: ${exportScope}`}
+                hint="Copy or save it as BibTeX, RIS and more"
                 aria-haspopup="menu"
                 aria-expanded={exportOpen}
                 disabled={!list.length}
+                badge={selected.length > 1 ? selected.length : 0}
                 onClick={() => setExportOpen((open) => !open)}
-              >
-                <FileDown size={14} aria-hidden="true" />
-                Bibliography:{" "}
-                {selected.length
-                  ? `${selected.length} selected`
-                  : filtered
-                    ? `${list.length} shown`
-                    : exportName}
-                <ChevronDown size={13} aria-hidden="true" />
-              </button>
+              />
               {exportOpen ? (
                 <div
                   className="reflib-menu"
                   role="menu"
                   onMouseLeave={() => setExportOpen(false)}
                 >
+                  <p className="reflib-menu-title">Bibliography: {exportScope}</p>
                   {(Object.keys(exportLabels) as ExportFormat[]).map((format) => (
                     <div className="reflib-menu-row" key={format}>
                       <span>{exportLabels[format]}</span>

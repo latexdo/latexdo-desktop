@@ -1,8 +1,8 @@
 import { useState } from "react";
-import { ChevronDown, FileDown } from "lucide-react";
+import { FileDown } from "lucide-react";
 import type { CommentFormat, Item } from "../../../electron/library/types";
 import type { Report } from "./useLibraryDrag";
-import { errorText } from "./ui";
+import { errorText, IconButton } from "./ui";
 
 const formats: Record<CommentFormat, string> = {
   markdown: "Markdown (.md)",
@@ -79,17 +79,15 @@ export function CommentsMenu({
   const [open, setOpen] = useState(false);
   return (
     <div className="reflib-menu-anchor">
-      <button
-        type="button"
-        className="reflib-button"
+      <IconButton
+        icon={FileDown}
+        label="Extract comments"
+        hint="Copy or save them as Markdown or text"
         aria-haspopup="menu"
         aria-expanded={open}
         disabled={!items.some((item) => item.annotations.length)}
         onClick={() => setOpen((shown) => !shown)}
-      >
-        <FileDown size={14} aria-hidden="true" /> Extract comments
-        <ChevronDown size={13} aria-hidden="true" />
-      </button>
+      />
       {open ? (
         <div className="reflib-menu" role="menu" onMouseLeave={() => setOpen(false)}>
           <CommentsRows

@@ -3,18 +3,18 @@ import {
   ArchiveRestore,
   BookOpen,
   BookOpenCheck,
-  FileSignature,
-  Globe,
   Copy,
   ExternalLink,
   FileSearch,
+  FileSignature,
   FileText,
+  FileUp,
   FolderOpen,
+  Globe,
   HardDriveDownload,
   Link2,
-  Quote,
   Paperclip,
-  Plus,
+  Quote,
   RefreshCw,
   Trash2,
   X,
@@ -30,7 +30,7 @@ import {
   type ItemChanges,
   type LibraryInfo,
 } from "../../../electron/library/types";
-import { errorText, LoadingLine } from "./ui";
+import { errorText, IconButton, LoadingLine } from "./ui";
 import { CommentsRows } from "./CommentsMenu";
 import { ProgressRing } from "./ReadingProgress";
 import {
@@ -243,31 +243,27 @@ export function ItemPane({
           ))}
         </select>
         {inTrash ? (
-          <button
-            type="button"
-            className="reflib-button"
+          <IconButton
+            icon={ArchiveRestore}
+            label="Restore"
+            hint="Takes it out of the trash"
             onClick={() =>
               void run("Restoring…", () =>
                 window.latexdo.library.trash([item.id], false),
               )
             }
-          >
-            <ArchiveRestore size={14} aria-hidden="true" /> Restore
-          </button>
+          />
         ) : (
-          <button
-            type="button"
-            className="reflib-icon-button"
-            aria-label="Move to trash"
-            title="Move to trash"
+          <IconButton
+            icon={Trash2}
+            label="Move to trash"
+            hint="You can restore it from there"
             onClick={() =>
               void run("Moving to trash…", () =>
                 window.latexdo.library.trash([item.id]),
               )
             }
-          >
-            <Trash2 size={14} aria-hidden="true" />
-          </button>
+          />
         )}
       </div>
 
@@ -283,29 +279,31 @@ export function ItemPane({
       {inTrash ? null : (
         <section className="reflib-read-box" aria-label="Reading">
           {readable ? (
-            <button
-              type="button"
-              className="reflib-button reflib-primary"
-              title={
+            <IconButton
+              icon={BookOpen}
+              tone="primary"
+              label={
+                progress.status === "reading"
+                  ? `Continue at page ${progress.page}`
+                  : "Read"
+              }
+              hint={
                 readable.kind === "link"
                   ? "Downloads a copy into the library, then opens it"
                   : undefined
               }
               onClick={() => onRead(item)}
-            >
-              <BookOpen size={14} aria-hidden="true" />
-              {progress.status === "reading"
-                ? `Continue at page ${progress.page}`
-                : "Read"}
-            </button>
+            />
           ) : null}
           <ProgressRing progress={progress} size={26} />
           {progress.status === "reading" ? (
-            <span className="reflib-muted">{progress.percent}%</span>
+            <span className="reflib-muted">
+              Page {progress.page} · {progress.percent}%
+            </span>
           ) : null}
-          <button
-            type="button"
-            className="reflib-button"
+          <IconButton
+            icon={BookOpenCheck}
+            label={progress.status === "finished" ? "Mark as not read" : "Mark as read"}
             aria-pressed={progress.status === "finished"}
             onClick={() =>
               void run("", () =>
@@ -315,18 +313,13 @@ export function ItemPane({
                 ),
               )
             }
-          >
-            <BookOpenCheck size={14} aria-hidden="true" />
-            {progress.status === "finished" ? "Mark as not read" : "Mark as read"}
-          </button>
-          <button
-            type="button"
-            className="reflib-button"
-            title="Looks for the published paper and proposes its details; nothing changes until you accept"
+          />
+          <IconButton
+            icon={Globe}
+            label="Check online"
+            hint="Finds the published paper and proposes its details; nothing changes until you accept"
             onClick={() => void onCheck(item, localPdf?.id)}
-          >
-            <Globe size={14} aria-hidden="true" /> Check online
-          </button>
+          />
         </section>
       )}
 
@@ -466,15 +459,18 @@ export function ItemPane({
         </div>
         <div className="reflib-cite-actions">
           {onCite && !inTrash ? (
-            <button
-              type="button"
-              className="reflib-button reflib-primary"
-              title="Adds it to the paper's .bib if it is not there yet, and cites it at the cursor"
+            <IconButton
+              icon={Quote}
+              tone="primary"
+              label="Cite in paper"
+              hint="At the cursor; adds it to the paper's .bib when needed"
               onClick={() => void run("Citing…", () => onCite([item]))}
-            >
-              <Quote size={13} aria-hidden="true" /> Cite in paper
-            </button>
+            />
           ) : null}
+          {/* One icon for the three: only their words tell them apart. */}
+          <span className="reflib-copy-label">
+            <Copy size={14} aria-hidden="true" /> Copy
+          </span>
           <button
             type="button"
             className="reflib-button"
@@ -482,7 +478,7 @@ export function ItemPane({
               copy(`\\cite{${item.citationKey}}`, `\\cite{${item.citationKey}}`)
             }
           >
-            <Copy size={13} aria-hidden="true" /> \cite
+            \cite
           </button>
           <button
             type="button"
@@ -493,14 +489,14 @@ export function ItemPane({
                 .then((text) => copy(text, "the BibTeX entry"))
             }
           >
-            <Copy size={13} aria-hidden="true" /> BibTeX
+            BibTeX
           </button>
           <button
             type="button"
             className="reflib-button"
             onClick={() => copy(shortReference(item), "the reference")}
           >
-            <Copy size={13} aria-hidden="true" /> Reference
+            Reference
           </button>
         </div>
       </section>
@@ -689,45 +685,40 @@ export function ItemPane({
         {!inTrash ? (
           <>
             <div className="reflib-attach-actions">
-              <button
-                type="button"
-                className="reflib-button"
+              <IconButton
+                icon={FileSearch}
+                label="Find PDF"
+                hint="Looks for a free copy online"
                 onClick={() => void findPdf()}
                 disabled={Boolean(busy)}
-              >
-                <FileSearch size={14} aria-hidden="true" /> Find PDF
-              </button>
-              <button
-                type="button"
-                className="reflib-button"
+              />
+              <IconButton
+                icon={Link2}
+                label="Add a link"
+                hint="The web address of the PDF"
+                aria-expanded={linkDraft !== null}
                 onClick={() => setLinkDraft(linkDraft === null ? "" : null)}
-              >
-                <Link2 size={14} aria-hidden="true" /> Add a link
-              </button>
-              <button
-                type="button"
-                className="reflib-button"
-                title="Copy a PDF from this computer into the library"
+              />
+              <IconButton
+                icon={FileUp}
+                label="Save my PDF here"
+                hint="Copies a PDF from this computer into the library"
                 onClick={() =>
                   void run("Adding the file…", () =>
                     window.latexdo.library.attachFiles(item.id, "stored"),
                   )
                 }
-              >
-                <Plus size={14} aria-hidden="true" /> Save my PDF here
-              </button>
-              <button
-                type="button"
-                className="reflib-button"
-                title="Point to a file on this computer without copying it"
+              />
+              <IconButton
+                icon={Paperclip}
+                label="Link a file"
+                hint="Points to a file on this computer without copying it"
                 onClick={() =>
                   void run("Linking the file…", () =>
                     window.latexdo.library.attachFiles(item.id, "file"),
                   )
                 }
-              >
-                <Paperclip size={14} aria-hidden="true" /> Link a file
-              </button>
+              />
             </div>
             {linkDraft !== null ? (
               <form

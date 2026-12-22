@@ -242,7 +242,7 @@ describe("the place in a paper", () => {
     expect(screen.getByRole("alert")).toHaveTextContent("The file is missing.");
     await click("Dismiss");
     expect(screen.queryByRole("alert")).toBeNull();
-    await click("Library");
+    await click("Back to the library");
     expect(onClose).toHaveBeenCalled();
     fireEvent.change(screen.getByLabelText("PDF reading theme"), {
       target: { value: "dark" },

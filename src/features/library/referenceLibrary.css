@@ -82,6 +82,160 @@
   gap: 8px;
 }
 
+/* Icon-only buttons: quiet until used, so the papers stay the main thing. */
+.reflib-tool-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.reflib-toolbar > .reflib-tool-group + .reflib-tool-group {
+  padding-left: 8px;
+  border-left: 1px solid var(--border-subtle);
+}
+
+.reflib-tool {
+  position: relative;
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  justify-content: center;
+  min-width: 34px;
+  height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-secondary);
+  cursor: pointer;
+  gap: 3px;
+  transition:
+    background 120ms,
+    color 120ms;
+}
+
+.reflib-tool:hover:not(:disabled) {
+  background: var(--surface-raised-hover);
+  color: var(--text-primary);
+}
+
+.reflib-tool:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.reflib-tool:is([aria-expanded="true"], [aria-pressed="true"]) {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.reflib-tool.reflib-tool-primary,
+.reflib-tool.reflib-tool-primary:hover:not(:disabled) {
+  background: var(--accent);
+  color: #fff;
+}
+
+.reflib-tool.reflib-tool-primary:hover:not(:disabled) {
+  filter: brightness(1.08);
+}
+
+.reflib-tool:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+.reflib-tool-badge {
+  position: absolute;
+  top: 1px;
+  right: 1px;
+  min-width: 15px;
+  padding: 0 4px;
+  border-radius: 999px;
+  background: var(--accent);
+  color: #fff;
+  font-size: 10px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  line-height: 15px;
+  text-align: center;
+}
+
+/* Beside the menu arrow, not over it. */
+.reflib-tool[aria-haspopup] .reflib-tool-badge {
+  right: 21px;
+}
+
+/* Quiet icons line up with the text above them. */
+:is(.reflib-read-box, .reflib-attach-actions)
+  > .reflib-tool:first-child:not(.reflib-tool-primary) {
+  margin-left: -8px;
+}
+
+/* Drawn on the page itself, outside the library's scrolling area. */
+.reflib-tip {
+  position: fixed;
+  z-index: 1000;
+  display: grid;
+  width: max-content;
+  padding: 7px 10px;
+  border: 1px solid rgb(255 255 255 / 12%);
+  border-radius: 8px;
+  animation: reflib-tip-in 120ms 150ms ease-out both;
+  background: #1f2733;
+  box-shadow: 0 6px 20px rgb(0 0 0 / 22%);
+  color: #fff;
+  font-size: 12px;
+  gap: 2px;
+  line-height: 1.4;
+  pointer-events: none;
+  transform: translateX(-50%);
+}
+
+.reflib-tip[data-up] {
+  transform: translate(-50%, -100%);
+}
+
+.reflib-tip strong {
+  font-weight: 600;
+}
+
+.reflib-tip span {
+  color: #c3cad5;
+}
+
+@keyframes reflib-tip-in {
+  from {
+    opacity: 0;
+  }
+}
+
+.reflib-menu-title {
+  margin: 0;
+  padding: 6px 8px 4px;
+  color: var(--text-secondary);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.reflib-copy-label {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-secondary);
+  gap: 5px;
+}
+
+.reflib-comments-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.reflib-comments-head h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+
 .reflib-button,
 .reflib-icon-button {
   display: inline-flex;

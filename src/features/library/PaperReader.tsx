@@ -11,6 +11,7 @@ import {
   MessageSquarePlus,
   MessageSquareText,
   Pencil,
+  RotateCcw,
   Trash2,
   X,
   ZoomIn,
@@ -33,7 +34,7 @@ import {
 } from "../pdfResearch/reader/pdfSelection";
 import { CommentsMenu } from "./CommentsMenu";
 import { PageTrail } from "./ReadingProgress";
-import { errorText, LoadingLine, Notice } from "./ui";
+import { errorText, IconButton, LoadingLine, Notice } from "./ui";
 import type { Report } from "./useLibraryDrag";
 import { creatorSummary, year } from "./view";
 
@@ -382,9 +383,7 @@ export function PaperReader({
   return (
     <section className="reflib-reader" aria-label={`Reading ${item.title}`}>
       <header className="reflib-reader-bar">
-        <button type="button" className="reflib-button" onClick={onClose}>
-          <ArrowLeft size={14} aria-hidden="true" /> Library
-        </button>
+        <IconButton icon={ArrowLeft} label="Back to the library" onClick={onClose} />
         <div className="reflib-reader-title">
           <strong title={item.title}>{item.title}</strong>
           <span className="reflib-muted">{byline}</span>
@@ -393,35 +392,18 @@ export function PaperReader({
           <PdfThemePicker value={theme} onChange={onThemeChange} />
         ) : null}
         <span className="reflib-reader-zoom">
-          <button
-            type="button"
-            className="reflib-icon-button"
-            aria-label="Smaller"
-            title="Smaller"
-            onClick={() => zoom(-10)}
-          >
-            <ZoomOut size={14} aria-hidden="true" />
-          </button>
-          <button
-            type="button"
-            className="reflib-icon-button"
-            aria-label="Larger"
-            title="Larger"
-            onClick={() => zoom(10)}
-          >
-            <ZoomIn size={14} aria-hidden="true" />
-          </button>
+          <IconButton icon={ZoomOut} label="Smaller" onClick={() => zoom(-10)} />
+          <IconButton icon={ZoomIn} label="Larger" onClick={() => zoom(10)} />
         </span>
         <CommentsMenu items={[item]} name={item.title} onToast={onToast} />
-        <button
-          type="button"
-          className="reflib-button"
+        <IconButton
+          icon={MessageSquareText}
+          label="Comments"
+          hint={panel ? "Hides them" : "Shows your highlights and comments"}
+          badge={annotations.length}
           aria-pressed={panel}
           onClick={() => setPanel((shown) => !shown)}
-        >
-          <MessageSquareText size={14} aria-hidden="true" />
-          Comments {annotations.length || ""}
-        </button>
+        />
       </header>
 
       {pages ? (
@@ -456,19 +438,15 @@ export function PaperReader({
           <span className="reflib-reader-percent">
             {finished ? "Read" : `${Math.round((seen.size / pages) * 100)}% read`}
           </span>
-          <button
-            type="button"
-            className="reflib-button"
-            aria-pressed={finished}
-            title={finished ? "Start over: no page counts as read" : undefined}
+          <IconButton
+            icon={finished ? RotateCcw : Check}
+            label={finished ? "Read again" : "Mark as read"}
+            hint={finished ? "Starts over: no page counts as read" : undefined}
             onClick={() => {
               if (finished) setSeen(new Set());
               attempt(library().setFinished([item.id], !finished));
             }}
-          >
-            <Check size={14} aria-hidden="true" />
-            {finished ? "Read again" : "Mark as read"}
-          </button>
+          />
         </div>
       ) : null}
 
@@ -510,22 +488,22 @@ export function PaperReader({
         </div>
         {panel ? (
           <aside className="reflib-comments" aria-label="Comments">
-            <button
-              type="button"
-              className="reflib-button"
-              onClick={() =>
-                setDraft({
-                  page: place.page,
-                  quote: "",
-                  rects: [],
-                  color: "yellow",
-                  comment: "",
-                })
-              }
-            >
-              <MessageSquarePlus size={14} aria-hidden="true" /> Comment on page{" "}
-              {place.page}
-            </button>
+            <div className="reflib-comments-head">
+              <h2>Comments</h2>
+              <IconButton
+                icon={MessageSquarePlus}
+                label={`Comment on page ${place.page}`}
+                onClick={() =>
+                  setDraft({
+                    page: place.page,
+                    quote: "",
+                    rects: [],
+                    color: "yellow",
+                    comment: "",
+                  })
+                }
+              />
+            </div>
             {draft && !draft.id ? (
               <CommentForm
                 draft={draft}
