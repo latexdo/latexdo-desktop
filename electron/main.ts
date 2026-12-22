@@ -1717,19 +1717,31 @@ type LocalProjectRecord = { rootPath: string; name: string; lastOpened: number |
 async function readLocalProjects(): Promise<LocalProjectRecord[]> {
   const saved = await readUserDataJson<unknown>(localProjectsFile);
   const records: LocalProjectRecord[] = Array.isArray(saved)
-    ? saved.filter((item): item is LocalProjectRecord =>
-        isRecord(item) && typeof item.rootPath === "string" &&
-        path.isAbsolute(item.rootPath) && !item.rootPath.includes("\0") &&
-        typeof item.name === "string" &&
-        (item.lastOpened === null || (typeof item.lastOpened === "number" && Number.isFinite(item.lastOpened))))
+    ? saved.filter(
+        (item): item is LocalProjectRecord =>
+          isRecord(item) &&
+          typeof item.rootPath === "string" &&
+          path.isAbsolute(item.rootPath) &&
+          !item.rootPath.includes("\0") &&
+          typeof item.name === "string" &&
+          (item.lastOpened === null ||
+            (typeof item.lastOpened === "number" && Number.isFinite(item.lastOpened))),
+      )
     : [];
   // Once a library exists, respect removals instead of re-importing them.
   if (Array.isArray(saved)) return records.slice(0, 100);
   // Migrate the existing startup record without scanning unrelated folders.
   const last = await readUserDataJson<{ rootPath?: unknown }>(lastProjectFile);
-  const paths = [last?.rootPath, ...[...openProjects.values()].map((project) => project.rootPath)];
+  const paths = [
+    last?.rootPath,
+    ...[...openProjects.values()].map((project) => project.rootPath),
+  ];
   for (const rootPath of paths) {
-    if (typeof rootPath === "string" && path.isAbsolute(rootPath) && !records.some((item) => item.rootPath === rootPath)) {
+    if (
+      typeof rootPath === "string" &&
+      path.isAbsolute(rootPath) &&
+      !records.some((item) => item.rootPath === rootPath)
+    ) {
       records.push({ rootPath, name: path.basename(rootPath), lastOpened: null });
     }
   }
@@ -1745,10 +1757,12 @@ function rememberLastProject(rootPath: string, name?: string): Promise<void> {
       const records = await readLocalProjects();
       await atomicWriteUtf8(
         userDataFilePath(localProjectsFile),
-        JSON.stringify([
-          { rootPath, name: name || path.basename(rootPath), lastOpened: Date.now() },
-          ...records.filter((item) => item.rootPath !== rootPath),
-        ].slice(0, 100)),
+        JSON.stringify(
+          [
+            { rootPath, name: name || path.basename(rootPath), lastOpened: Date.now() },
+            ...records.filter((item) => item.rootPath !== rootPath),
+          ].slice(0, 100),
+        ),
       );
       await atomicWriteUtf8(
         userDataFilePath(lastProjectFile),
@@ -7109,23 +7123,40 @@ async function startApp(): Promise<void> {
   ipcMain.handle("project:list-local", async (_event, ...rawArgs: unknown[]) => {
     expectIpcArgs("project:list-local", rawArgs, 0);
     await rememberLastProjectQueue;
-    return Promise.all((await readLocalProjects()).map(async (project) => {
-      const stats = await stat(project.rootPath).catch(() => null);
-      return { ...project, available: Boolean(stats?.isDirectory() || (stats?.isFile() && isResearchSpaceFile(project.rootPath))) };
-    }));
+    return Promise.all(
+      (await readLocalProjects()).map(async (project) => {
+        const stats = await stat(project.rootPath).catch(() => null);
+        return {
+          ...project,
+          available: Boolean(
+            stats?.isDirectory() ||
+            (stats?.isFile() && isResearchSpaceFile(project.rootPath)),
+          ),
+        };
+      }),
+    );
   });
   ipcMain.handle("project:open-local", async (event, ...rawArgs: unknown[]) => {
     expectIpcArgs("project:open-local", rawArgs, 1);
     const [rootPath] = rawArgs;
     await rememberLastProjectQueue;
-    if (typeof rootPath !== "string" || !(await readLocalProjects()).some((project) => project.rootPath === rootPath)) {
+    if (
+      typeof rootPath !== "string" ||
+      !(await readLocalProjects()).some((project) => project.rootPath === rootPath)
+    ) {
       throw new Error("Choose a saved local project or use Open folder.");
     }
     const window = BrowserWindow.fromWebContents(event.sender) ?? null;
     const stats = await stat(rootPath).catch(() => null);
-    if (stats?.isDirectory()) return finishOpeningProject(await registerProjectIfTrusted(window, rootPath));
-    if (stats?.isFile() && isResearchSpaceFile(rootPath)) return finishOpeningProject(await registerResearchSpaceFileIfTrusted(window, rootPath));
-    throw new Error("This project has moved or is unavailable. Use Open folder to locate it.");
+    if (stats?.isDirectory())
+      return finishOpeningProject(await registerProjectIfTrusted(window, rootPath));
+    if (stats?.isFile() && isResearchSpaceFile(rootPath))
+      return finishOpeningProject(
+        await registerResearchSpaceFileIfTrusted(window, rootPath),
+      );
+    throw new Error(
+      "This project has moved or is unavailable. Use Open folder to locate it.",
+    );
   });
   ipcMain.handle("project:forget-local", async (_event, ...rawArgs: unknown[]) => {
     expectIpcArgs("project:forget-local", rawArgs, 1);
@@ -7135,7 +7166,10 @@ async function startApp(): Promise<void> {
     }
     const write = rememberLastProjectQueue.then(async () => {
       const records = await readLocalProjects();
-      await atomicWriteUtf8(userDataFilePath(localProjectsFile), JSON.stringify(records.filter((item) => item.rootPath !== rootPath)));
+      await atomicWriteUtf8(
+        userDataFilePath(localProjectsFile),
+        JSON.stringify(records.filter((item) => item.rootPath !== rootPath)),
+      );
     });
     rememberLastProjectQueue = write.catch(() => undefined);
     await write;

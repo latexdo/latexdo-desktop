@@ -635,10 +635,31 @@ describe("collaboration recovery", () => {
     expect(h.ctx.setDocuments).not.toHaveBeenCalled();
   });
   it("leaves the workspace intact on deletion failure and clears it only after successful deletion", async () => {
-    const setters = Object.fromEntries(["setProjectId", "setProjectPath", "setProjectDisplayName", "setProjectEntries", "setActivePath", "setRootFile", "setCompileResult", "setPdfData", "setPdfTarget", "setActiveResearchSpace", "setReviewChats", "setRebuttalItems"].map((key) => [key, vi.fn()]));
-    const h = setup({ ...setters, compileRunIdRef: { current: 1 }, rootFileRef: { current: "main.tex" } });
+    const setters = Object.fromEntries(
+      [
+        "setProjectId",
+        "setProjectPath",
+        "setProjectDisplayName",
+        "setProjectEntries",
+        "setActivePath",
+        "setRootFile",
+        "setCompileResult",
+        "setPdfData",
+        "setPdfTarget",
+        "setActiveResearchSpace",
+        "setReviewChats",
+        "setRebuttalItems",
+      ].map((key) => [key, vi.fn()]),
+    );
+    const h = setup({
+      ...setters,
+      compileRunIdRef: { current: 1 },
+      rootFileRef: { current: "main.tex" },
+    });
     api.deleteOnlineProject.mockRejectedValueOnce(new Error("Not the owner"));
-    await expect(h.result.current.deleteOnlineProjectFromLibrary("p")).rejects.toThrow("Not the owner");
+    await expect(h.result.current.deleteOnlineProjectFromLibrary("p")).rejects.toThrow(
+      "Not the owner",
+    );
     expect(h.ctx.documentsRef.current).toHaveLength(1);
     await act(async () => h.result.current.deleteOnlineProjectFromLibrary("p"));
     expect(h.ctx.documentsRef.current).toEqual([]);
@@ -648,20 +669,28 @@ describe("collaboration recovery", () => {
   });
   it("saves edited documents before opening a local library project", async () => {
     const h = setup();
-    h.ctx.documentsRef.current = [{ ...h.document, content: "edited", savedContent: "original" }];
+    h.ctx.documentsRef.current = [
+      { ...h.document, content: "edited", savedContent: "original" },
+    ];
     api.openLocalProject.mockResolvedValue(project);
     await act(async () => h.result.current.openLocalProjectFromLibrary("/paper"));
     expect(h.ctx.saveDocument).toHaveBeenCalledOnce();
     expect(api.openLocalProject).toHaveBeenCalledWith("/paper");
-    expect(h.ctx.saveDocument.mock.invocationCallOrder[0]).toBeLessThan(api.openLocalProject.mock.invocationCallOrder[0]);
+    expect(h.ctx.saveDocument.mock.invocationCallOrder[0]).toBeLessThan(
+      api.openLocalProject.mock.invocationCallOrder[0],
+    );
     expect(h.ctx.loadProject).toHaveBeenCalledWith(project, true, false);
     expect(h.ctx.setWelcomeOpen).toHaveBeenCalledWith(false);
   });
   it("does not switch local projects if saving fails or the picker is cancelled", async () => {
     const h = setup();
-    h.ctx.documentsRef.current = [{ ...h.document, content: "edited", savedContent: "original" }];
+    h.ctx.documentsRef.current = [
+      { ...h.document, content: "edited", savedContent: "original" },
+    ];
     h.ctx.saveDocument.mockRejectedValueOnce(new Error("Save failed"));
-    await expect(h.result.current.openLocalProjectFromLibrary("/paper")).rejects.toThrow("Save failed");
+    await expect(
+      h.result.current.openLocalProjectFromLibrary("/paper"),
+    ).rejects.toThrow("Save failed");
     expect(api.openLocalProject).not.toHaveBeenCalled();
     h.ctx.documentsRef.current = [];
     await h.result.current.openLocalProjectFromLibrary();

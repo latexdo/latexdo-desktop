@@ -80,12 +80,27 @@ describe("desktop online project recovery", () => {
     localStorage.setItem("latexdo.cloud.activeProject", id);
     setTokens({ [id]: "invite-token" });
     setOrigins({ [id]: host });
-    const request = vi.fn((req: { path: string }) => req.path === "/api/projects" ? reply({ projects: [saved] }) : reply({ deleted: true }));
+    const request = vi.fn((req: { path: string }) =>
+      req.path === "/api/projects"
+        ? reply({ projects: [saved] })
+        : reply({ deleted: true }),
+    );
     routeInvoke({ "peer:request": request });
     const api = await load();
     await api.deleteOnlineProject(id);
-    expect(request).toHaveBeenLastCalledWith(expect.objectContaining({ origin: internet, path: `/api/projects/${id}`, method: "DELETE", headers: expect.objectContaining({ "x-latexdo-session": "private-owner-session" }) }));
-    expect(request.mock.calls.at(-1)?.[0]).not.toHaveProperty("headers.x-latexdo-share-token");
+    expect(request).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        origin: internet,
+        path: `/api/projects/${id}`,
+        method: "DELETE",
+        headers: expect.objectContaining({
+          "x-latexdo-session": "private-owner-session",
+        }),
+      }),
+    );
+    expect(request.mock.calls.at(-1)?.[0]).not.toHaveProperty(
+      "headers.x-latexdo-share-token",
+    );
     expect(localStorage.getItem("latexdo.cloud.activeProject")).toBeNull();
     request.mockClear();
     await expect(api.deleteOnlineProject(otherId)).rejects.toThrow("Only your own");
@@ -93,7 +108,12 @@ describe("desktop online project recovery", () => {
   });
   it("does not forget credentials if the server refuses deletion", async () => {
     localStorage.setItem("latexdo.cloud.activeProject", id);
-    routeInvoke({ "peer:request": (req: { path: string }) => req.path === "/api/projects" ? reply({ projects: [saved] }) : reply({ error: "Only the owner" }, 403) });
+    routeInvoke({
+      "peer:request": (req: { path: string }) =>
+        req.path === "/api/projects"
+          ? reply({ projects: [saved] })
+          : reply({ error: "Only the owner" }, 403),
+    });
     const api = await load();
     await expect(api.deleteOnlineProject(id)).rejects.toThrow("Only the owner");
     expect(localStorage.getItem("latexdo.cloud.activeProject")).toBe(id);
