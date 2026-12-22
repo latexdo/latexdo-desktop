@@ -1,3 +1,4 @@
+import { uiLocale } from "../../uiLocale";
 import type { GitBlameLine } from "../../types";
 
 export const inlineBlameSummaryMaxLength = 80;
@@ -94,7 +95,7 @@ function formatBlameAbsoluteDate(isoDate: string): string {
   if (!Number.isFinite(timestamp)) {
     return "unknown date";
   }
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(uiLocale(), {
     year: "numeric",
     month: "short",
     day: "numeric",

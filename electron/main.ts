@@ -2670,9 +2670,10 @@ async function addSpellCheckerWord(word: string): Promise<SpellCheckerSettings> 
   });
 }
 
+/** Off until asked for: checking sends the text of the open file to a server. */
 function defaultProofreadingSettings(): ProofreadingSettings {
   return {
-    enabled: true,
+    enabled: false,
     serverUrl: "https://api.languagetool.org/v2/check",
     language: "auto",
     picky: false,
@@ -2711,7 +2712,7 @@ function sanitizeProofreadingSettings(
   const normalizedServerUrl = normalizeHttpUrl(serverUrl);
 
   return {
-    enabled: stored.enabled !== false,
+    enabled: stored.enabled === true,
     serverUrl: normalizedServerUrl || defaults.serverUrl,
     language:
       language === "auto" || languageCodePattern.test(language)
@@ -6350,6 +6351,14 @@ function createWindow(
   // forever and the stuck process would keep the single-instance lock: every
   // relaunch would just focus the frozen window. Force the close instead.
   let closeRequested = false;
+  let closeAnsweredAt = 0;
+  // It holds the close to save, or stays open because a save failed. Electron
+  // still reports "unresponsive" 5 s after every close request that did not end
+  // in a closed window; destroying it then would lose the unsaved text.
+  window.webContents.on("will-prevent-unload", () => {
+    closeRequested = false;
+    closeAnsweredAt = Date.now();
+  });
   window.on("close", (event) => {
     const reload = pendingReloads.get(window);
     pendingReloads.delete(window);
@@ -6359,6 +6368,7 @@ function createWindow(
       return;
     }
     closeRequested = true;
+    closeAnsweredAt = 0;
     if (isWindowUnresponsive(window)) {
       setImmediate(() => {
         if (!window.isDestroyed()) window.destroy();
@@ -6366,6 +6376,7 @@ function createWindow(
     }
   });
   window.on("unresponsive", () => {
+    if (Date.now() - closeAnsweredAt < answeredCloseGraceMs) return;
     unresponsiveWindows.add(window);
     recordMainDiagnosticSync("renderer-unresponsive", "warning", "unresponsive", {
       closeRequested,
@@ -6373,7 +6384,7 @@ function createWindow(
       url: window.webContents.getURL(),
     });
     console.warn("[latexdo] renderer unresponsive");
-    if ((closeRequested || appIsQuitting) && !window.isDestroyed()) window.destroy();
+    if (closeRequested && !window.isDestroyed()) window.destroy();
   });
   window.on("responsive", () => {
     unresponsiveWindows.delete(window);
@@ -6937,6 +6948,9 @@ const openRequestedChannel = "project:open-requested";
  * With unsaved text the page refuses to leave, saves, and then closes its
  * window. When a reload was asked for, that close becomes the reload.
  */
+/** Longer than the 5 s after which Electron calls a held close unresponsive. */
+const answeredCloseGraceMs = 8_000;
+
 const pendingReloads = new WeakMap<
   BrowserWindow,
   { askedAt: number; ignoreCache: boolean }
@@ -9280,14 +9294,30 @@ app.on("window-all-closed", () => {
   }
 });
 
-app.on("will-quit", () => sessionWatch?.end());
-
 app.on("before-quit", () => {
   appIsQuitting = true;
+});
+
+// Only once every window has closed: until then they are still saving, and one
+// that could not save stays open and keeps needing all of this.
+let quitCleanedUp = false;
+app.on("will-quit", (event) => {
+  if (quitCleanedUp) {
+    sessionWatch?.end();
+    return;
+  }
+  quitCleanedUp = true;
   for (const projectId of gitWatchStates.keys()) closeGitWatchers(projectId);
   cancelAllLinkedResultsRuns();
   cancelReproduction();
   stopBundledSpeechServer();
-  disposePeerCollab();
   projectGarbageCollector.dispose();
+  const sharing = disposePeerCollab();
+  if (!sharing) {
+    sessionWatch?.end();
+    return;
+  }
+  // The last words typed in a shared project are still on their way.
+  event.preventDefault();
+  void sharing.finally(() => app.quit());
 });

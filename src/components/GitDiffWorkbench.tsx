@@ -1,3 +1,4 @@
+import { uiLocale } from "../uiLocale";
 import type { DiffBeforeMount, DiffOnMount } from "@monaco-editor/react";
 import { Binary, ExternalLink, GitCompareArrows, X } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, type ReactNode } from "react";
@@ -55,7 +56,7 @@ function relativeDate(value: string): string {
     ([, candidate]) => absoluteSeconds >= candidate,
   ) ?? ["second", 1];
 
-  return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(
+  return new Intl.RelativeTimeFormat(uiLocale(), { numeric: "auto" }).format(
     Math.round(seconds / divisor),
     unit,
   );

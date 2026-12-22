@@ -80,11 +80,15 @@ function broadcastStatus(status: HostSharingStatus): void {
   }
 }
 
-export function disposePeerCollab(): void {
+/** Ends sharing. Returns a promise while the last edits are still being sent. */
+export function disposePeerCollab(): Promise<void> | null {
   for (const socket of sockets.values()) socket.close(1001, "LatexDo is closing");
   sockets.clear();
-  service?.dispose();
+  const closing = service;
   service = null;
+  const sent = closing?.socketsClosed() ?? null;
+  closing?.dispose();
+  return sent;
 }
 
 /** The folder a project was shared from on this computer, if it was. */

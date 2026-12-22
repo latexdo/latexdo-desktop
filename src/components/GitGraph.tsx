@@ -1,3 +1,4 @@
+import { uiLocale } from "../uiLocale";
 import { useMemo, useRef, type CSSProperties, type KeyboardEvent } from "react";
 import type { GitGraphCommit } from "../types";
 
@@ -46,7 +47,7 @@ function relativeTimestamp(value: string): string {
     ([, candidate]) => absoluteSeconds >= candidate,
   ) ?? ["second", 1];
 
-  return new Intl.RelativeTimeFormat(undefined, { numeric: "auto" }).format(
+  return new Intl.RelativeTimeFormat(uiLocale(), { numeric: "auto" }).format(
     Math.round(seconds / divisor),
     unit,
   );

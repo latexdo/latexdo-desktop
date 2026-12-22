@@ -702,13 +702,14 @@ export function renderSettingsSectionHeading2(ctx: AppCtx) {
         <span>
           <strong>Grammar and style checking</strong>
           <small>
-            Run LanguageTool-compatible proofreading on natural-language text while
-            ignoring LaTeX commands, math, and citations.
+            Checks your sentences while you write and ignores LaTeX commands, math, and
+            citations. The text of the open file is sent to the service below, so it is
+            off until you turn it on.
           </small>
         </span>
         <input
           type="checkbox"
-          checked={proofreadingSettings?.enabled ?? true}
+          checked={proofreadingSettings?.enabled ?? false}
           onChange={(event) => {
             if (!proofreadingSettings) return;
             void saveProofreadingSettings(

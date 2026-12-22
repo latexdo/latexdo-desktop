@@ -1,3 +1,4 @@
+import { uiLocale } from "../../uiLocale";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArchiveRestore,
@@ -72,7 +73,7 @@ const columns: Array<{ key: SortKey; label: string; ascending?: boolean }> = [
 ];
 
 const shortDate = (time: string) =>
-  time ? new Date(time).toLocaleDateString(undefined, { dateStyle: "short" }) : "";
+  time ? new Date(time).toLocaleDateString(uiLocale(), { dateStyle: "short" }) : "";
 
 /** Rows drawn at once; a library can hold thousands. */
 const pageSize = 300;

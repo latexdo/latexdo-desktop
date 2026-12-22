@@ -1,3 +1,4 @@
+import { uiLocale } from "../uiLocale";
 import React from "react";
 import {
   Check,
@@ -134,7 +135,7 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = ({
                         <User size={12} />
                         <span className="comment-author">{comment.author}</span>
                         <span className="comment-time">
-                          {new Date(comment.timestamp).toLocaleString([], {
+                          {new Date(comment.timestamp).toLocaleString(uiLocale(), {
                             month: "short",
                             day: "numeric",
                             hour: "2-digit",

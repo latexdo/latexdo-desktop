@@ -1,3 +1,4 @@
+import { grammarConsentMessage } from "../features/proofreading/proofreading";
 import { notify } from "../features/notifications/notifications";
 import { figureToTikzExtensionId } from "../extensions";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -465,6 +466,16 @@ export function useAppMenuCommands(ctx: AppCtx20) {
           await recordResults();
           return;
         case "tools.proofread":
+          if (c.proofreadingSettings && !c.proofreadingSettings.enabled) {
+            if (
+              !window.confirm(grammarConsentMessage(c.proofreadingSettings.serverUrl))
+            )
+              return;
+            await c.saveProofreadingSettings({
+              ...c.proofreadingSettings,
+              enabled: true,
+            });
+          }
           // Asked for by hand, so the answer is shown, not only listed.
           notify(await c.runProofreading(), { popup: true });
           return;

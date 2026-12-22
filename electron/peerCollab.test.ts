@@ -812,6 +812,16 @@ describe("collaboration sockets", () => {
     raw.emit("error");
     expect(events.onError).toHaveBeenCalled();
 
+    // Quitting waits for this one, but not for ever.
+    vi.useFakeTimers();
+    const done = vi.fn();
+    void service.socketsClosed()!.then(done);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(done).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+
     socket.send(new Uint8Array([1]));
     expect(raw.sent).toEqual([]);
     raw.readyState = 1;
@@ -835,6 +845,7 @@ describe("collaboration sockets", () => {
     raw.emit("close", { code: 1001, reason: "again" });
     expect(events.onClose).toHaveBeenCalledTimes(1);
     expect(events.onClose).toHaveBeenCalledWith(1000, "done");
+    expect(service.socketsClosed()).toBeNull();
   });
 });
 

@@ -4,6 +4,7 @@
  * it, and jump to that place in the editor.
  */
 
+import { uiLocale } from "../uiLocale";
 import { useMemo, useState } from "react";
 import {
   ChevronDown,
@@ -39,7 +40,7 @@ function dayLabel(at: number, now = Date.now()): string {
   const today = new Date(now).setHours(0, 0, 0, 0);
   if (day === today) return "Today";
   if (today - day === dayMs) return "Yesterday";
-  return new Date(at).toLocaleDateString([], {
+  return new Date(at).toLocaleDateString(uiLocale(), {
     weekday: "long",
     month: "short",
     day: "numeric",
@@ -47,7 +48,10 @@ function dayLabel(at: number, now = Date.now()): string {
 }
 
 function timeLabel(at: number): string {
-  return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return new Date(at).toLocaleTimeString(uiLocale(), {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function fileName(path: string): string {

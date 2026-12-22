@@ -5,6 +5,7 @@
  * received (two checks) and were read (two blue checks).
  */
 
+import { uiLocale } from "../uiLocale";
 import {
   memo,
   useCallback,
@@ -125,7 +126,7 @@ function firstName(name: string): string {
 }
 
 function fullDate(at: number): string {
-  return new Date(at).toLocaleString(undefined, {
+  return new Date(at).toLocaleString(uiLocale(), {
     weekday: "short",
     day: "numeric",
     month: "short",

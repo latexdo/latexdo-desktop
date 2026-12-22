@@ -6,6 +6,7 @@
  * Everything here is pure, so the panel and the notifications agree.
  */
 
+import { uiLocale } from "../../uiLocale";
 import { presenceState, type PresenceState } from "../../collaboration/presence";
 import type {
   CollaboratorPermission,
@@ -316,9 +317,9 @@ export function dayLabel(at: number, now = Date.now()): string {
   if (days === 0) return "Today";
   if (days === 1) return "Yesterday";
   if (days > 1 && days < 7) {
-    return day.toLocaleDateString(undefined, { weekday: "long" });
+    return day.toLocaleDateString(uiLocale(), { weekday: "long" });
   }
-  return day.toLocaleDateString(undefined, {
+  return day.toLocaleDateString(uiLocale(), {
     day: "numeric",
     month: "long",
     ...(day.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
@@ -326,7 +327,10 @@ export function dayLabel(at: number, now = Date.now()): string {
 }
 
 export function timeLabel(at: number): string {
-  return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return new Date(at).toLocaleTimeString(uiLocale(), {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 /**

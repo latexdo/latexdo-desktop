@@ -67,6 +67,7 @@ vi.mock("./peerCollab.js", () => ({
     saveFilesToHostedFolder = vi.fn(async () => ({ folder: "/home/p", written: 2 }));
     saveHostedProject = vi.fn(async () => ({ folder: "/home/p", written: 3 }));
     dispose = vi.fn();
+    socketsClosed = vi.fn((): Promise<void> | null => null);
     constructor(options: unknown) {
       mocks.serviceOptions = options;
       mocks.service = this;
@@ -413,12 +414,14 @@ describe("peerCollabIpc", () => {
       const socket = makeSocket();
       mocks.service.openSocket.mockResolvedValue(socket);
       const service = mocks.service;
+      const sent = Promise.resolve();
+      service.socketsClosed.mockReturnValue(sent);
       await invoke("peer:socket-open", 1, "o", "/");
-      disposePeerCollab();
+      expect(disposePeerCollab()).toBe(sent);
       expect(socket.close).toHaveBeenCalledWith(1001, "LatexDo is closing");
       expect(service.dispose).toHaveBeenCalled();
       expect(await sharedProjectSourceFolder("x")).toBeNull();
-      disposePeerCollab();
+      expect(disposePeerCollab()).toBeNull();
     });
   });
 

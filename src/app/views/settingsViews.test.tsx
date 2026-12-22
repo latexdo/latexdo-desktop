@@ -234,7 +234,13 @@ describe("settings footer", () => {
         initial={initial}
       />,
     );
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
     fireEvent.click(screen.getByRole("button", { name: "Reset defaults" }));
+    expect(current.maxPages).toBe(99);
+    expect(setEngine).not.toHaveBeenCalled();
+    confirm.mockReturnValueOnce(true);
+    fireEvent.click(screen.getByRole("button", { name: "Reset defaults" }));
+    confirm.mockRestore();
     expect(current.maxPages).toBe(defaultSettings.maxPages);
     expect(current.legalAccepted).toBe(true);
     expect(current.legalAcceptedAt).toBe("2026-01-01");

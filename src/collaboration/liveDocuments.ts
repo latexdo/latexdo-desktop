@@ -1,3 +1,4 @@
+import { projectDataPath } from "../features/project/projectDataPath";
 import { normalizeRelativePath } from "../features/project/projectUtils";
 import type { OpenDocument } from "../types";
 
@@ -102,7 +103,11 @@ export async function replaceChangedFile(
   onDisk: string,
 ): Promise<string> {
   const name = normalizeRelativePath(document.relativePath).replaceAll("/", "_");
-  const backup = `.latexdo/recovery/${Date.now()}-${name}`;
+  const backup = projectDataPath(
+    projectId,
+    `.latexdo/recovery/${Date.now()}-${name}`,
+    document.relativePath,
+  );
   await window.latexdo.writeFile(projectId, backup, onDisk);
   // Checked against the version just kept: a still newer one asks again.
   await writeKnownFile(projectId, document.relativePath, document.content, onDisk);

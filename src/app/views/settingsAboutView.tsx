@@ -352,6 +352,12 @@ export function renderSettingsFooter(ctx: AppCtx) {
         type="button"
         className="dialog-cancel"
         onClick={() => {
+          if (
+            !window.confirm(
+              "Reset all settings?\n\nEvery page of Settings goes back to its original values, not only this one. Your projects are not changed.",
+            )
+          )
+            return;
           setSettings((current) => ({
             ...defaultSettings,
             legalAccepted: current.legalAccepted,

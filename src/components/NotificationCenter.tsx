@@ -4,6 +4,7 @@
  * for errors and warnings. Uncaught renderer errors are recorded too.
  */
 
+import { uiLocale } from "../uiLocale";
 import React from "react";
 import {
   AlertTriangle,
@@ -87,7 +88,10 @@ function NotificationAction({
 }
 
 function formatTime(at: number): string {
-  return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return new Date(at).toLocaleTimeString(uiLocale(), {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function errorText(value: unknown): string {

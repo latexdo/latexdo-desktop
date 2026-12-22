@@ -6,6 +6,12 @@ import {
 import { mergeReviewData } from "../../collaborations/reviewData.mjs";
 import { useCallback, useEffect, useRef } from "react";
 import { ensureMetadataIgnore } from "../features/project/metadataIgnore";
+import {
+  projectDataFolder,
+  projectDataPath,
+  reviewPathsForDisk,
+  reviewPathsFromDisk,
+} from "../features/project/projectDataPath";
 import { normalizeLatexDoReviewMarkup, usesLatexDoReviewMacros } from "../reviewMarkup";
 import type { OpenDocument, ProjectEntry, RebuttalItem, ReviewChat } from "../types";
 import {
@@ -36,6 +42,8 @@ import {
 } from "./appShared";
 import type { AppCtx02 } from "./appContext";
 import { markDocumentsSaved } from "./markDocumentsSaved";
+
+const reviewDataFile = ".latexdo/review_data.json";
 
 export function useAppProjectFiles(ctx: AppCtx02) {
   const {
@@ -434,10 +442,6 @@ export function useAppProjectFiles(ctx: AppCtx02) {
     [],
   );
 
-  const resolveProjectDataPath = useCallback((relativePath: string) => {
-    return normalizeRelativePath(relativePath).replace(/^\/+/, "");
-  }, []);
-
   const ensurePreambleMacros = (content: string): string => {
     const macroStart = "% --- LatexDo Review & Rebuttal Macros ---";
     const macroEnd = "% ----------------------------------------";
@@ -734,8 +738,7 @@ ${macroEnd}
         ];
         const data = JSON.stringify(
           {
-            chats,
-            items,
+            ...reviewPathsForDisk(projectDataFolder(currentProject), { chats, items }),
             ...(deletedReviewIds.current.length
               ? { deletedChatIds: deletedReviewIds.current }
               : {}),
@@ -743,7 +746,7 @@ ${macroEnd}
           null,
           2,
         );
-        const filePath = resolveProjectDataPath(".latexdo/review_data.json");
+        const filePath = projectDataPath(currentProject, reviewDataFile);
         await writeProjectFile(currentProject, filePath, data);
       });
       reviewSaveQueueRef.current = write.catch(() => undefined);
@@ -759,7 +762,7 @@ ${macroEnd}
         );
       }
     },
-    [resolveProjectDataPath],
+    [],
   );
 
   const loadReviewData = useCallback(
@@ -772,7 +775,7 @@ ${macroEnd}
       pendingReviewEdits.current = null;
       const current = () =>
         generation === reviewLoadGeneration.current && projectIdRef.current === id;
-      const filePath = resolveProjectDataPath(".latexdo/review_data.json");
+      const filePath = projectDataPath(id, reviewDataFile);
       const attempt = async (retry: number): Promise<void> => {
         try {
           // Let an earlier save finish before reading the same file again.
@@ -785,7 +788,7 @@ ${macroEnd}
           if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) {
             throw new Error("The saved review file must contain a JSON object.");
           }
-          const { chats, items } = parsed;
+          const { chats, items } = reviewPathsFromDisk(projectDataFolder(id), parsed);
           deletedReviewIds.current = Array.isArray(parsed.deletedChatIds)
             ? parsed.deletedChatIds
             : [];
@@ -844,7 +847,7 @@ ${macroEnd}
       };
       await attempt(0);
     },
-    [resolveProjectDataPath, saveReviewData],
+    [saveReviewData],
   );
 
   // Review metadata is not an open editor document, so refresh it independently
@@ -861,9 +864,12 @@ ${macroEnd}
       try {
         await reviewSaveQueueRef.current;
         if (run.stopped) return;
-        const path = resolveProjectDataPath(".latexdo/review_data.json");
+        const path = projectDataPath(projectId, reviewDataFile);
         if (!(await window.latexdo.fileExists(projectId, path))) return;
-        const remote = JSON.parse(await window.latexdo.readFile(projectId, path));
+        const remote = reviewPathsFromDisk(
+          projectDataFolder(projectId),
+          JSON.parse(await window.latexdo.readFile(projectId, path)),
+        );
         if (run.stopped || projectIdRef.current !== projectId) return;
         const local = latestReviewState.current;
         let previous: { chats?: ReviewChat[] } = {};
@@ -895,7 +901,7 @@ ${macroEnd}
       run.stopped = true;
       window.clearInterval(timer);
     };
-  }, [projectId, ctx.collaborationState?.enabled, resolveProjectDataPath]);
+  }, [projectId, ctx.collaborationState?.enabled]);
 
   // One place saves review data, from the committed state. Handlers only
   // update state, so a save can never write a stale copy of the other list.
@@ -908,7 +914,6 @@ ${macroEnd}
   return {
     refreshProject,
     openDocument,
-    resolveProjectDataPath,
     ensurePreambleMacros,
     saveDocumentsForCompile,
     saveReviewData,

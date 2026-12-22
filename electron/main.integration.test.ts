@@ -248,7 +248,7 @@ beforeEach(() => {
   native.external.mockClear();
 });
 afterAll(async () => {
-  native.appEvents.get("before-quit")?.();
+  native.appEvents.get("will-quit")?.({ preventDefault: () => undefined });
   if (originalResourcesPath)
     Object.defineProperty(process, "resourcesPath", originalResourcesPath);
   else Reflect.deleteProperty(process, "resourcesPath");

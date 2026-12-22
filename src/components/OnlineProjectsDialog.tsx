@@ -1,3 +1,4 @@
+import { uiLocale } from "../uiLocale";
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
 import {
@@ -421,7 +422,7 @@ export function OnlineProjectsDialog({
                           ) : row.date ? (
                             <>
                               <span>
-                                {new Date(row.date).toLocaleDateString(undefined, {
+                                {new Date(row.date).toLocaleDateString(uiLocale(), {
                                   month: "short",
                                   day: "numeric",
                                   year: "numeric",

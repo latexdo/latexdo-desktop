@@ -1,3 +1,4 @@
+import { uiLocale } from "../../uiLocale";
 import type { UpdateAttemptResolution, UpdateDownloadProgress } from "../../types";
 
 // Every commit on main publishes a build, so look for one hourly.
@@ -9,7 +10,7 @@ export function formatUpdateDate(value?: string | null): string | null {
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString(uiLocale(), {
     year: "numeric",
     month: "short",
     day: "numeric",

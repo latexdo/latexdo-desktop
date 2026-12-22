@@ -1,3 +1,4 @@
+import { uiLocale } from "../uiLocale";
 import { useCallback, useEffect, useRef } from "react";
 import { latexTableSnippet } from "../latex/tableSnippet";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
@@ -573,7 +574,7 @@ export function useAppGitNavigation(ctx: AppCtx12) {
             id: commit.hash,
             label: commit.subject,
             description: commit.shortHash,
-            detail: `${commit.authorName}, ${new Date(commit.authoredAt).toLocaleString()}`,
+            detail: `${commit.authorName}, ${new Date(commit.authoredAt).toLocaleString(uiLocale())}`,
           })),
         });
         const chosen = commits.find((commit) => commit.hash === answer?.item?.id);

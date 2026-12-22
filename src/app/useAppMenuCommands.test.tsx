@@ -206,6 +206,31 @@ describe("useAppMenuCommands", () => {
     );
   });
 
+  it("asks before the first grammar check, because the text is sent away", async () => {
+    const proofreadingSettings = {
+      enabled: false,
+      serverUrl: "https://api.languagetool.org/v2/check",
+    };
+    const saveProofreadingSettings = vi.fn(async () => undefined);
+    const { ctx } = makeCtx({ proofreadingSettings, saveProofreadingSettings });
+    mount(ctx);
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    await send("tools.proofread");
+    expect(confirm).toHaveBeenCalledWith(
+      expect.stringContaining("api.languagetool.org"),
+    );
+    expect(ctx.runProofreading).not.toHaveBeenCalled();
+    expect(saveProofreadingSettings).not.toHaveBeenCalled();
+    confirm.mockReturnValue(true);
+    await send("tools.proofread");
+    expect(saveProofreadingSettings).toHaveBeenCalledWith({
+      ...proofreadingSettings,
+      enabled: true,
+    });
+    expect(ctx.runProofreading).toHaveBeenCalledTimes(1);
+    confirm.mockRestore();
+  });
+
   it("focuses the editor before inserting, and tolerates a missing editor", async () => {
     const { ctx, editor } = makeCtx();
     mount(ctx);

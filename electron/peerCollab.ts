@@ -201,6 +201,7 @@ export class PeerCollabService {
   private knownPeers: Set<string> | null = null;
   private hostedProjects: Record<string, HostedProject> | null = null;
   private disposed = false;
+  private readonly openSockets = new Set<WebSocket>();
 
   constructor(private readonly deps: PeerCollabDeps) {}
 
@@ -732,6 +733,7 @@ export class PeerCollabService {
     const socket = new WebSocket(url);
     socket.binaryType = "arraybuffer";
     let closed = false;
+    this.openSockets.add(socket);
     socket.addEventListener("open", () => handlers.onOpen());
     socket.addEventListener("message", (event) => {
       const data: unknown = event.data;
@@ -741,6 +743,7 @@ export class PeerCollabService {
     });
     socket.addEventListener("error", () => handlers.onError());
     socket.addEventListener("close", (event) => {
+      this.openSockets.delete(socket);
       if (closed) return;
       closed = true;
       handlers.onClose(event.code, event.reason);
@@ -763,6 +766,26 @@ export class PeerCollabService {
         }
       },
     };
+  }
+
+  /**
+   * Null when no connection is open; otherwise resolves once all have closed. A
+   * closed connection has delivered everything sent before, so a dead network
+   * is the only reason to stop waiting.
+   */
+  socketsClosed(timeoutMs = 2_000): Promise<void> | null {
+    if (!this.openSockets.size) return null;
+    return new Promise((resolve) => {
+      const finish = () => {
+        clearInterval(check);
+        clearTimeout(limit);
+        resolve();
+      };
+      const check = setInterval(() => {
+        if (!this.openSockets.size) finish();
+      }, 25);
+      const limit = setTimeout(finish, timeoutMs);
+    });
   }
 
   // --- Hosted project bookkeeping --------------------------------------------

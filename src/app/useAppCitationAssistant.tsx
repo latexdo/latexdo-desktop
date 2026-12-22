@@ -1,3 +1,4 @@
+import { projectDataPath } from "../features/project/projectDataPath";
 import { notify } from "../features/notifications/notifications";
 import { writeProjectFile } from "../collaboration/liveDocuments";
 import { useCallback, useRef } from "react";
@@ -396,7 +397,11 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
       if (replaced) {
         await writeProjectFile(
           currentProject,
-          `.latexdo/recovery/bibliography-${Date.now()}.json`,
+          projectDataPath(
+            currentProject,
+            `.latexdo/recovery/bibliography-${Date.now()}.json`,
+            target,
+          ),
           JSON.stringify([replaced], null, 2),
         );
       }
@@ -468,7 +473,11 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
         )
       )
         return;
-      const backup = `.latexdo/recovery/bibliography-${Date.now()}.json`;
+      const backup = projectDataPath(
+        project,
+        `.latexdo/recovery/bibliography-${Date.now()}.json`,
+        changes[0].path,
+      );
       await writeProjectFile(
         project,
         backup,

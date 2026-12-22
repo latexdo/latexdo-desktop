@@ -1,3 +1,4 @@
+import { rememberResearchSpace } from "../features/project/projectDataPath";
 import {
   FileChangedError,
   replaceChangedFile,
@@ -209,6 +210,7 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
       setProjectPath(project.rootPath);
       projectPathRef.current = project.rootPath;
       setProjectDisplayName(project.name || fileName(project.rootPath) || "Project");
+      rememberResearchSpace(project.id, project.researchSpace);
       setActiveResearchSpace(project.researchSpace ?? null);
       setHideProjectEntries(hideEntries);
       setDocuments([]);

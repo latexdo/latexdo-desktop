@@ -552,8 +552,49 @@ describe("renderer windows", () => {
     await new Promise((resolve) => setImmediate(resolve));
     expect(third.destroy).not.toHaveBeenCalled();
     boot.appEvent("before-quit");
+    third.emit("close");
     third.emit("unresponsive");
     expect(third.destroy).toHaveBeenCalledOnce();
+  });
+
+  it("never destroys a window that is still saving or could not save", async () => {
+    const boot = await bootMain();
+    await vi.waitFor(() => expect(H.appEvents.has("activate")).toBe(true));
+    const window = boot.window;
+    boot.appEvent("before-quit");
+    window.emit("close");
+    window.webContents.emit("will-prevent-unload");
+    // Electron says this 5 s after any close that did not close the window.
+    window.emit("unresponsive");
+    expect(window.destroy).not.toHaveBeenCalled();
+    // Nor does the next close treat it as hung.
+    window.emit("close");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(window.destroy).not.toHaveBeenCalled();
+    // Without an answer it really is.
+    window.emit("unresponsive");
+    expect(window.destroy).toHaveBeenCalledOnce();
+  });
+
+  it("ends sharing after the windows closed, and waits for the last edits", async () => {
+    const boot = await bootMain();
+    const { disposePeerCollab } = await import("./peerCollabIpc.js");
+    const dispose = vi.mocked(disposePeerCollab);
+    dispose.mockClear();
+    boot.appEvent("before-quit");
+    expect(dispose).not.toHaveBeenCalled();
+    let sent!: () => void;
+    dispose.mockReturnValueOnce(new Promise<void>((resolve) => (sent = resolve)));
+    const event = { preventDefault: vi.fn() };
+    H.quit.mockClear();
+    boot.appEvent("will-quit", event);
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(H.quit).not.toHaveBeenCalled();
+    sent();
+    await vi.waitFor(() => expect(H.quit).toHaveBeenCalledOnce());
+    boot.appEvent("will-quit", event);
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(dispose).toHaveBeenCalledOnce();
   });
 
   it("keeps working when the spell checker cannot be initialized", async () => {

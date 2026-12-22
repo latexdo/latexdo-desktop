@@ -105,6 +105,15 @@ interface OllamaChunk {
  */
 const ollamaContextTokens = 16_384;
 
+/** Models that refused tools, so each later message is not refused first. */
+const modelsWithoutTools = new Set<string>();
+
+const noToolsMessage: ChatMessage = {
+  role: "system",
+  content:
+    "This model cannot call tools. Answer in plain text from what you were given. If a change is needed, show the new text and say where it goes; do not claim to have edited or read a file.",
+};
+
 export async function generateOllamaStep(
   baseUrl: string,
   model: string,
@@ -116,26 +125,41 @@ export async function generateOllamaStep(
 ): Promise<GenerationStep> {
   let text = "";
   try {
-    const res = await fetch(`${baseUrl.replace(/\/$/, "")}/api/chat`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      signal,
-      body: JSON.stringify({
-        model,
-        stream: true,
-        messages: toOllamaMessages(messages),
-        tools: tools.length ? toOllamaTools(tools) : undefined,
-        options: {
-          num_ctx: ollamaContextTokens,
-          num_predict: options.maxTokens ?? 4096,
-        },
-      }),
-    });
+    const url = `${baseUrl.replace(/\/$/, "")}/api/chat`;
+    const request = (withTools: boolean) =>
+      fetch(url, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        signal,
+        body: JSON.stringify({
+          model,
+          stream: true,
+          messages: toOllamaMessages(
+            withTools || !tools.length
+              ? messages
+              : [...messages.slice(0, -1), noToolsMessage, ...messages.slice(-1)],
+          ),
+          tools: withTools ? toOllamaTools(tools) : undefined,
+          options: {
+            num_ctx: ollamaContextTokens,
+            num_predict: options.maxTokens ?? 4096,
+          },
+        }),
+      });
+    const modelKey = `${url} ${model}`;
+    const withTools = tools.length > 0 && !modelsWithoutTools.has(modelKey);
+    let res = await request(withTools);
     if (!res.ok) {
-      return {
-        type: "error",
-        content: `Ollama ${res.status}: ${await res.text()}`,
-      };
+      let detail = await res.text();
+      // Many small models can only chat. Answering beats failing.
+      if (withTools && /does not support tools/i.test(detail)) {
+        modelsWithoutTools.add(modelKey);
+        res = await request(false);
+        if (!res.ok) detail = await res.text();
+      }
+      if (!res.ok) {
+        return { type: "error", content: `Ollama ${res.status}: ${detail}` };
+      }
     }
     const calls: { function: { name: string; arguments: Record<string, unknown> } }[] =
       [];
@@ -190,7 +214,10 @@ export async function generateOllamaStep(
     if (signal?.aborted) return { type: "text", content: text };
     return {
       type: "error",
-      content: `Ollama error: ${error instanceof Error ? error.message : String(error)}`,
+      content:
+        error instanceof TypeError && error.message === "fetch failed"
+          ? "Could not reach Ollama. Start Ollama and try again."
+          : `Ollama error: ${error instanceof Error ? error.message : String(error)}`,
     };
   }
 }

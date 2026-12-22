@@ -142,6 +142,55 @@ describe("Ollama transport", () => {
       });
     },
   );
+  it("still answers with a model that has no tool support", async () => {
+    const tool = { name: "read", description: "Read", params: {}, required: [] };
+    const refused = () =>
+      Response.json(
+        { error: "registry.ollama.ai/tiny does not support tools" },
+        { status: 400 },
+      );
+    const answer = () => stream(['{"message":{"content":"Hi"},"done":true}\n']);
+    fetchMock.mockResolvedValueOnce(refused()).mockResolvedValueOnce(answer());
+    const ask = () =>
+      generateOllamaStep(
+        "http://tiny",
+        "tiny",
+        [
+          { role: "system", content: "S" },
+          { role: "user", content: "Hello" },
+        ],
+        [tool],
+        vi.fn(),
+      );
+    expect(await ask()).toMatchObject({ type: "text", content: "Hi" });
+    const second = JSON.parse(fetchMock.mock.calls[1][1].body);
+    expect(second).not.toHaveProperty("tools");
+    expect(second.messages.map((m: { role: string }) => m.role)).toEqual([
+      "system",
+      "system",
+      "user",
+    ]);
+    // Remembered: the next message is not refused first.
+    fetchMock.mockResolvedValueOnce(answer());
+    expect(await ask()).toMatchObject({ type: "text", content: "Hi" });
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    // The second try can fail too.
+    fetchMock
+      .mockResolvedValueOnce(refused())
+      .mockResolvedValueOnce(new Response("busy", { status: 503 }));
+    expect(
+      await generateOllamaStep("http://tiny", "other", [], [tool], vi.fn()),
+    ).toEqual({ type: "error", content: "Ollama 503: busy" });
+  });
+
+  it("says when Ollama is not running", async () => {
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
+    expect(await generateOllamaStep("http://off", "m", [], [], vi.fn())).toEqual({
+      type: "error",
+      content: "Could not reach Ollama. Start Ollama and try again.",
+    });
+  });
+
   it("reports HTTP and non-Error transport failures", async () => {
     fetchMock.mockResolvedValueOnce(new Response("bad model", { status: 404 }));
     expect(await generateOllamaStep("local", "qwen", [], [], vi.fn())).toEqual({
