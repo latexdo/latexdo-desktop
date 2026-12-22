@@ -525,6 +525,46 @@ describe("compileLatex", () => {
     expect(await readdir(path.join(outdir, "chapters"))).toEqual(["deep"]);
   });
 
+  it("runs next to a main file that is in a subfolder", async () => {
+    await mkdir(path.join(root, "paper", "sections"), { recursive: true });
+    await writeFile(path.join(root, ".latexmkrc"), "");
+    spawnsChild({
+      chunks: [
+        "./sections/intro.tex:2: Undefined control sequence.\n",
+        "../shared/macros.tex:4: Missing $ inserted.\n",
+      ],
+      code: 12,
+    });
+    const result = await compiler.compileLatex(
+      { ...request(), rootFile: "paper/main.tex" },
+      { executable: "latexmk" },
+    );
+    const [, args, options] = mocks.spawn.mock.calls[0];
+    expect(options.cwd).toBe(path.join(root, "paper"));
+    // Files named from the project folder are still found.
+    for (const name of ["TEXINPUTS", "BIBINPUTS", "BSTINPUTS"])
+      expect(options.env[name].split(path.delimiter).slice(0, 2)).toEqual([".", root]);
+    expect(args.slice(0, 2)).toEqual(["-r", path.join(root, ".latexmkrc")]);
+    // \\include{sections/intro} can write its .aux file.
+    const outdir = args.find((arg: string) => arg.startsWith("-outdir="))!.slice(8);
+    expect((await readdir(outdir)).sort()).toEqual(["paper", "sections"]);
+    expect(
+      result.diagnostics.map((item) => `${item.file}:${item.line}`).sort(),
+    ).toEqual([
+      path.join("paper", "sections", "intro.tex") + ":2",
+      path.join("shared", "macros.tex") + ":4",
+    ]);
+  });
+
+  it("changes nothing for a main file at the top of the project", async () => {
+    spawnsChild({ chunks: ["ok\n"], code: 0 });
+    await compiler.compileLatex(request(), { executable: "latexmk" });
+    const [, args, options] = mocks.spawn.mock.calls[0];
+    expect(options.cwd).toBe(root);
+    expect(options.env.TEXINPUTS).toBe(process.env.TEXINPUTS);
+    expect(args[0]).toBe("-xelatex");
+  });
+
   it("throttles repeated progress updates", async () => {
     let now = 1_000;
     vi.spyOn(Date, "now").mockImplementation(() => now);

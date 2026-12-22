@@ -578,6 +578,7 @@ export interface RebuttalItem {
 }
 
 export type ConferenceTemplate =
+  | "auto"
   | "ieee"
   | "acm"
   | "springer"

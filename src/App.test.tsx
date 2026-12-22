@@ -2441,8 +2441,12 @@ describe("App critical UI controls", () => {
   });
 
   it("shows enabled reporting checks for the active manuscript in Problems", async () => {
-    installLatexDoMock();
-    storeAcceptedSettings({ reproducibilityEnabled: true, checkCodeLink: true });
+    const api = installLatexDoMock();
+    api.readFile.mockResolvedValue(
+      "\\documentclass{article}\n\\begin{document}\n\\begin{abstract}A\\end{abstract}\n" +
+        "\\begin{figure}\\caption{C}\\label{fig:a}\\end{figure}\n\\end{document}\n",
+    );
+    storeAcceptedSettings({ checkUnreferencedFigures: true });
     render(<App />);
     await openProjectFromWelcome();
     fireEvent.click(screen.getByRole("button", { name: "Close bottom panel" }));
@@ -2460,7 +2464,7 @@ describe("App critical UI controls", () => {
     ).toBeVisible();
     openOutputPanel();
     fireEvent.click(screen.getByRole("button", { name: /^Problems/ }));
-    expect(await screen.findByText("Code availability link not found")).toBeVisible();
+    expect(await screen.findByText('Figure "fig:a" is never referenced')).toBeVisible();
     expect(screen.getByRole("region", { name: "Problems" })).toBeVisible();
   });
 

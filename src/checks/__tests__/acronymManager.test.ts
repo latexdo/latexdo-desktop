@@ -1,164 +1,68 @@
-import { describe, it, expect } from "vitest";
-import { runAcronymChecks } from "../acronymManager";
-import type { AcronymManagerSettings } from "../../types";
+import { describe, expect, it } from "vitest";
+import { check, messages, paper, words } from "./paperFixture";
 
-const defaultSettings: AcronymManagerSettings = {
-  enabled: true,
-  checkUndefinedAcronym: true,
-  checkDuplicateDefinition: true,
-  checkUnusedAcronym: true,
-  checkConflictingDefinitions: true,
-};
+const body = (text: string) => messages(paper({ body: text }));
 
-function makeDoc(body: string): string {
-  return "\\documentclass{article}\n\\begin{document}\n" + body + "\n\\end{document}\n";
-}
-
-describe("runAcronymChecks", () => {
-  it("returns empty when disabled", () => {
-    const result = runAcronymChecks("content", { ...defaultSettings, enabled: false });
-    expect(result).toHaveLength(0);
+describe("abbreviations that are never spelled out", () => {
+  it("reports one that is used often, once, at its first use", () => {
+    const text = paper({ body: "\nThe QZR is slow.\nThe QZR is old. A QZR breaks." });
+    const found = check(text);
+    expect(found.map((item) => item.message)).toEqual([
+      '"QZR" may never be spelled out',
+    ]);
+    expect(text.split("\n")[found[0]!.line - 1]).toBe("The QZR is slow.");
   });
 
-  it("returns empty for empty content", () => {
-    expect(runAcronymChecks("", defaultSettings)).toHaveLength(0);
+  it.each([
+    ["seldom used", "The QZR is slow."],
+    ["well known", "An API, an API and an API. AI, AI and AI. LLMs, LLMs and LLMs."],
+    ["part of a name", "QZR-bench, QZR-Bench and QZR-bench."],
+    ["a cited tool", "QZR~\\cite{q} is fast. QZR is new. QZR helps."],
+    ["words in capitals", "Rain OR sun, wind OR snow, day OR night, or not."],
+    ["in tables only", "\\begin{tabular}{l}QZR\\\\QZR\\\\QZR\\end{tabular}"],
+    ["code and keys", "\\texttt{QZR} \\ref{QZR} $QZR$ \\label{QZR}"],
+  ])("stays silent when it is %s", (_name, text) => {
+    expect(body(text)).toEqual([]);
   });
 
-  describe("Undefined acronyms", () => {
-    it("detects undefined acronym", () => {
-      const doc = makeDoc("The CNN model achieved good results.");
-      const result = runAcronymChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("CNN"))).toBe(true);
-    });
+  it.each([
+    "A quick zone round (QZR) helps. The QZR is new. A QZR ends. QZR.",
+    "Quick zone rounds (QZRs) help. The QZR is new. A QZR ends. QZR.",
+    "\\emph{Quick Zone Round} (QZR) helps. The QZR is new. A QZR ends. QZR.",
+    "A QZR (Quick Zone Round) helps. The QZR is new. A QZR ends. QZR.",
+    "\\newacronym{q}{QZR}{quick zone round} The QZR is new. A QZR ends. QZR.",
+    "The planner (QZR) helps. The QZR is new. A QZR ends. QZR.",
+  ])("accepts: %s", (text) => {
+    expect(body(text)).toEqual([]);
+  });
+});
 
-    it("passes when acronym is defined as FullForm (ACRONYM)", () => {
-      const doc = makeDoc(
-        "Convolutional Neural Network (CNN) ... The CNN model achieved good results.",
-      );
-      const result = runAcronymChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("CNN"))).toBe(false);
-    });
+it("reports one used before it is spelled out", () => {
+  expect(body("The QZR is new. A quick zone round (QZR) helps.")).toEqual([
+    '"QZR" is used before it is spelled out',
+  ]);
+});
 
-    it("handles multiple undefined acronyms", () => {
-      const doc = makeDoc("The CNN and RNN models were compared.");
-      const result = runAcronymChecks(doc, defaultSettings);
-      const undefinedOnes = result.filter((d) =>
-        d.message.includes("used without definition"),
-      );
-      expect(undefinedOnes.length).toBeGreaterThanOrEqual(2);
-    });
-
-    it("does not flag common short words as acronyms", () => {
-      const doc = makeDoc("The and for are not acronyms. A and I are too short.");
-      const result = runAcronymChecks(doc, defaultSettings);
-      const undefinedAll = result.filter((d) =>
-        d.message.includes("undefined acronym"),
-      );
-      expect(undefinedAll.length).toBe(0);
-    });
-
-    it("skips when disabled", () => {
-      const doc = makeDoc("The CNN model.");
-      const result = runAcronymChecks(doc, {
-        ...defaultSettings,
-        checkUndefinedAcronym: false,
-      });
-      expect(result.some((d) => d.message.includes("undefined acronym"))).toBe(false);
-    });
+describe("definitions", () => {
+  const first = "A quick zone round (QZR) helps. The QZR is new.";
+  it("reports a second one, but not the abstract's", () => {
+    expect(body(`${first} The quick zone rounds (QZRs) end.`)).toEqual([
+      '"QZR" is spelled out again',
+    ]);
+    const abstract = `${first} We solve a hard problem. ${words(60)}`;
+    expect(messages(paper({ abstract, body: first }))).toEqual([]);
   });
 
-  describe("Duplicate definitions", () => {
-    it("detects duplicate acronym definition (same ACRONYM in two places)", () => {
-      const doc = makeDoc(
-        "Convolutional Neural Network (CNN) ... Cascade Neural Network (CNN)",
-      );
-      const result = runAcronymChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("defined multiple times"))).toBe(
-        true,
-      );
-    });
-
-    it("skips when disabled", () => {
-      const doc = makeDoc("A (CNN) ... B (CNN)");
-      const result = runAcronymChecks(doc, {
-        ...defaultSettings,
-        checkDuplicateDefinition: false,
-      });
-      expect(result.some((d) => d.message.includes("duplicate"))).toBe(false);
-    });
+  it("reports two meanings", () => {
+    expect(body(`${first} A quiet zebra run (QZR) is another.`)).toEqual([
+      '"QZR" stands for two different things',
+    ]);
   });
 
-  describe("Unused acronyms", () => {
-    it("detects defined but never used acronym", () => {
-      const doc = makeDoc("Some Full Form (SFF) is defined.") + "\n\\end{document}";
-      const result = runAcronymChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("never used again"))).toBe(true);
-    });
-
-    it("passes when defined acronym is later used", () => {
-      const doc = makeDoc(
-        "Convolutional Neural Network (CNN) ... The CNN model works well.",
-      );
-      const result = runAcronymChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("unused"))).toBe(false);
-    });
-
-    it("skips when disabled", () => {
-      const doc = makeDoc("Full Form (FF) is defined.");
-      const result = runAcronymChecks(doc, {
-        ...defaultSettings,
-        checkUnusedAcronym: false,
-      });
-      expect(result.some((d) => d.message.includes("unused"))).toBe(false);
-    });
-  });
-
-  describe("Conflicting definitions", () => {
-    it("detects conflicting definitions for same acronym", () => {
-      const doc = makeDoc("Convolutional (CNN) and Cascade (CNN)");
-      const result = runAcronymChecks(doc, defaultSettings);
-      expect(
-        result.some(
-          (d) => d.message.includes("conflicting") || d.message.includes("Conflicting"),
-        ),
-      ).toBe(true);
-    });
-
-    it("skips when disabled", () => {
-      const doc = makeDoc("A (CNN) ... B (CNN)");
-      const result = runAcronymChecks(doc, {
-        ...defaultSettings,
-        checkConflictingDefinitions: false,
-      });
-      expect(result.some((d) => d.message.includes("conflicting"))).toBe(false);
-    });
-  });
-
-  describe("Edge cases", () => {
-    it("handles document with no acronyms", () => {
-      const doc = makeDoc("This paper presents a method for solving problems.");
-      const result = runAcronymChecks(doc, defaultSettings);
-      expect(Array.isArray(result)).toBe(true);
-    });
-
-    it("handles acronyms in math mode", () => {
-      const doc = makeDoc("The $CNN$ model has $RNN$ layers.");
-      const result = runAcronymChecks(doc, defaultSettings);
-      expect(Array.isArray(result)).toBe(true);
-    });
-
-    it("handles very large content", () => {
-      const doc = makeDoc(Array(5000).fill("word").join(" ") + " CNN ");
-      const result = runAcronymChecks(doc, defaultSettings);
-      expect(Array.isArray(result)).toBe(true);
-    });
-
-    it("handles acronyms defined with parentheses after a long text", () => {
-      const doc = makeDoc(
-        "A very long description of something called Convolutional Neural Network (CNN) ... then CNN is used throughout.",
-      );
-      const result = runAcronymChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("CNN"))).toBe(false);
-    });
+  it("reports one introduced and never used, and counts plurals as use", () => {
+    expect(body("A quick zone round (QZR) helps.")).toEqual([
+      '"QZR" is introduced but never used',
+    ]);
+    expect(body("A quick zone round (QZR) helps. Many QZRs exist.")).toEqual([]);
   });
 });

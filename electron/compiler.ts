@@ -1,7 +1,15 @@
 import { spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
-import { access, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  access,
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 import { analyzeLatexDiagnostic, rankLatexDiagnostics } from "./latexDiagnostics.js";
 import { assertProjectPath } from "./projectPaths.js";
@@ -525,7 +533,11 @@ export function parseDiagnostics(
   for (const match of output.matchAll(fileLinePattern)) {
     const message = cleanLatexMessage(match[4]);
     const severity = /warning/i.test(message) ? "warning" : "error";
-    const file = normalizeDiagnosticFile(projectPath, match[1]);
+    // TeX names files relative to the folder it runs in.
+    const file = normalizeDiagnosticFile(
+      projectPath,
+      path.resolve(projectPath, path.dirname(rootFile), match[1]),
+    );
     addDiagnostic({
       file,
       line: Number(match[2]),
@@ -987,6 +999,32 @@ async function mirrorSourceDirectories(
   await visit("", 0);
 }
 
+/** Files named from the project folder are found too, after the paper's own. */
+function texSearchPaths(projectPath: string): Record<string, string> {
+  return Object.fromEntries(
+    ["TEXINPUTS", "BIBINPUTS", "BSTINPUTS"].map((name) => [
+      name,
+      // The empty last entry stands for TeX's own folders.
+      [".", projectPath, process.env[name] ?? ""].join(path.delimiter),
+    ]),
+  );
+}
+
+/** The project's latexmk settings, unless the paper's folder has its own. */
+async function projectLatexmkrc(
+  projectPath: string,
+  workingDirectory: string,
+): Promise<string | null> {
+  for (const folder of [workingDirectory, projectPath]) {
+    for (const name of [".latexmkrc", "latexmkrc"]) {
+      const file = path.join(folder, name);
+      if ((await stat(file).catch(() => null))?.isFile())
+        return folder === projectPath ? file : null;
+    }
+  }
+  return null;
+}
+
 export async function compileLatex(
   request: CompileLatexRequest,
   options: CompileRunOptions = {},
@@ -1015,7 +1053,16 @@ export async function compileLatex(
   );
   await assertProjectPath(request.projectPath, buildDirectory);
   await mkdir(buildDirectory, { recursive: true });
+  // TeX runs next to the main file, so \input{sections/intro}, ../figures and
+  // local style files work when the paper lives in a folder of the project.
+  const workingDirectory = path.dirname(inputPath);
+  const inSubfolder =
+    path.relative(path.resolve(request.projectPath), workingDirectory) !== "";
   await mirrorSourceDirectories(request.projectPath, buildDirectory);
+  if (inSubfolder) await mirrorSourceDirectories(workingDirectory, buildDirectory);
+  const projectSettings = inSubfolder
+    ? await projectLatexmkrc(request.projectPath, workingDirectory)
+    : null;
 
   const engineFlag = {
     pdflatex: "-pdf",
@@ -1024,6 +1071,7 @@ export async function compileLatex(
   }[request.engine];
 
   const args = [
+    ...(projectSettings ? ["-r", projectSettings] : []),
     engineFlag,
     "-g",
     "-synctex=1",
@@ -1056,9 +1104,10 @@ export async function compileLatex(
     let forceKillTimer: NodeJS.Timeout | null = null;
 
     const child = spawn(latexmk, args, {
-      cwd: request.projectPath,
+      cwd: workingDirectory,
       env: {
         ...process.env,
+        ...(inSubfolder ? texSearchPaths(request.projectPath) : {}),
         PATH: texToolPath(latexmk),
         // TeX wraps log lines at 79 columns, splitting "file:line: error"
         // for long project paths so the error was never reported.

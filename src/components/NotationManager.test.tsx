@@ -120,7 +120,9 @@ describe("NotationManager", () => {
   it("filters detected notation by status and text", () => {
     render(
       <NotationManager
-        content={"\\section{Method}\nWe use $m$ and $M$ and $\\alpha$."}
+        content={
+          "\\section{Method}\nWe use $\\phi$ and $\\varphi$ and $M$ and $m$ and $\\alpha$."
+        }
       />,
     );
 
@@ -130,7 +132,8 @@ describe("NotationManager", () => {
       );
 
     fireEvent.click(screen.getByRole("tab", { name: /Conflicts/ }));
-    expect(symbols()).toEqual(["m", "M"]);
+    // m and M are different symbols; two shapes of phi are easily confused.
+    expect(symbols()).toEqual(["\\phi", "\\varphi"]);
 
     fireEvent.click(screen.getByRole("tab", { name: /All/ }));
     fireEvent.change(screen.getByPlaceholderText(/Filter by symbol/), {

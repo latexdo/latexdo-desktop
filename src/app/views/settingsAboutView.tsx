@@ -53,7 +53,9 @@ export function renderSettingsSectionHeading11(ctx: AppCtx) {
       <label className="settings-row">
         <span>
           <strong>Maximum pages</strong>
-          <small>Conference page limit.</small>
+          <small>
+            Your venue&apos;s limit. Journal papers are checked only when this is not 8.
+          </small>
         </span>
         <input
           type="number"
@@ -75,7 +77,7 @@ export function renderSettingsSectionHeading11(ctx: AppCtx) {
       <label className="settings-row settings-toggle">
         <span>
           <strong>Check unreferenced figures</strong>
-          <small>Detect figures that have no \\ref{} in text.</small>
+          <small>Find figures the text never refers to.</small>
         </span>
         <input
           type="checkbox"

@@ -808,7 +808,7 @@ export const maxProjectTreeEntries = 100_000;
 export const minEditorFontSize = 11;
 export const maxEditorFontSize = 22;
 export const defaultSettings: AppSettings = {
-  builtInToolsVersion: 1,
+  builtInToolsVersion: 2,
   legalAccepted: false,
   legalAcceptedAt: "",
   legalPolicyVersion,
@@ -831,7 +831,7 @@ export const defaultSettings: AppSettings = {
   projectTreeMaxEntries: 5000,
 
   conferenceCheckerEnabled: true,
-  conferenceTemplate: "ieee",
+  conferenceTemplate: "auto",
   conferenceChecker_customTemplate: "",
   checkMargins: true,
   checkFontSize: true,
@@ -848,11 +848,11 @@ export const defaultSettings: AppSettings = {
   checkCompiler: true,
 
   projectBibliographyEnabled: false,
-  citationAssistantEnabled: false,
-  detectMissingCitations: false,
-  detectUnusedEntries: false,
-  detectDuplicateReferences: false,
-  detectBrokenLinks: false,
+  citationAssistantEnabled: true,
+  detectMissingCitations: true,
+  detectUnusedEntries: true,
+  detectDuplicateReferences: true,
+  detectBrokenLinks: true,
   suggestCitationKeys: false,
   importMetadataSources: false,
   warnOldCitations: false,
@@ -1158,15 +1158,29 @@ export function buildAutoCompileSignature(
  * The table generator, TikZ converter and notation manager used to be unlocked
  * by store extensions; they are now built in. Settings saved before that
  * (builtInToolsVersion 0) turn them on once; afterwards the user's choice stays.
+ * Version 2 does the same for the citation checks, which used to be off because
+ * they were unreliable, and lets the paper's own class decide the venue.
  */
 export function migrateBuiltInTools(settings: AppSettings): AppSettings {
-  if (settings.builtInToolsVersion >= 1) return settings;
+  if (settings.builtInToolsVersion >= 2) return settings;
   return {
     ...settings,
-    builtInToolsVersion: 1,
-    tableGeneratorEnabled: true,
-    tikzConverterEnabled: true,
-    notationManagerEnabled: true,
+    ...(settings.builtInToolsVersion < 1
+      ? {
+          tableGeneratorEnabled: true,
+          tikzConverterEnabled: true,
+          notationManagerEnabled: true,
+        }
+      : {}),
+    builtInToolsVersion: 2,
+    citationAssistantEnabled: true,
+    detectMissingCitations: true,
+    detectUnusedEntries: true,
+    detectDuplicateReferences: true,
+    detectBrokenLinks: true,
+    // "ieee" was the default, not a choice; IEEE papers are still recognized.
+    conferenceTemplate:
+      settings.conferenceTemplate === "ieee" ? "auto" : settings.conferenceTemplate,
   };
 }
 

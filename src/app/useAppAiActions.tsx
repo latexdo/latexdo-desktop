@@ -21,6 +21,7 @@ import type {
 } from "../types";
 import { analyzeCitationLibrary, citationKeysInText } from "../latex/citationAnalysis";
 import { recommendCitations } from "../features/graph/citationRecommender";
+import type { AppSettings } from "../features/settings/settings";
 import { planCitationInsertion } from "../latex/citationInsertion";
 import { formatCitation, resolveCitationStyle } from "../latex/citationStyle";
 import { planScholarlyDiscoveryWithAi } from "../features/graph/aiDiscoveryPlanner";
@@ -59,6 +60,22 @@ function compileSummary(result: Awaited<ReturnType<AppCtx10["compile"]>>) {
   };
 }
 
+const paperCheckKinds: Record<
+  string,
+  { enabledBy: keyof AppSettings; categories: string[] }
+> = {
+  conference: { enabledBy: "conferenceCheckerEnabled", categories: ["Venue"] },
+  citations: { enabledBy: "citationAssistantEnabled", categories: ["Citations"] },
+  structure: { enabledBy: "structureAssistantEnabled", categories: ["Structure"] },
+  reproducibility: {
+    enabledBy: "reproducibilityEnabled",
+    categories: ["Reproducibility", "Linked results"],
+  },
+  acronyms: { enabledBy: "acronymManagerEnabled", categories: ["Acronyms"] },
+  notation: { enabledBy: "notationManagerEnabled", categories: ["Notation"] },
+  "pdf-compliance": { enabledBy: "pdfComplianceEnabled", categories: ["Submission"] },
+};
+
 export function useAppAiActions(ctx: AppCtx10) {
   const {
     activationWorkspaceSnapshotRef,
@@ -70,6 +87,7 @@ export function useAppAiActions(ctx: AppCtx10) {
     aiConfig,
     aiIsDesktop,
     citationAnalysis,
+    checkPaper,
     citationProjectFilesRef,
     compile,
     compileResult,
@@ -111,6 +129,7 @@ export function useAppAiActions(ctx: AppCtx10) {
     setSpellCheckerSettings,
     setSpellCheckerWordDraft,
     setStatusMessage,
+    settings,
     sidebarVisible,
   } = ctx;
   const tikzFigures = useAppTikzFigures(ctx);
@@ -585,17 +604,24 @@ export function useAppAiActions(ctx: AppCtx10) {
       compile: async () => compileSummary(await compile()),
       showFigure: async () => compileSummary(await tikzFigures.showFigureInPreview()),
       runChecks: async (kind) => {
-        const diagnostics = compileResult?.diagnostics ?? [];
-        if (!diagnostics.length) {
-          return `The '${kind}' checker found no compile-level issues. Open the Problems panel for the full built-in ${kind} report.`;
-        }
-        return (
-          `Current diagnostics (also feeding the ${kind} checker):\n` +
-          diagnostics
-            .slice(0, 30)
-            .map((d) => `- ${d.severity} ${d.file}:${d.line} — ${d.message}`)
-            .join("\n")
+        const check = paperCheckKinds[kind];
+        if (!check) return `There is no '${kind}' checker.`;
+        // The checker asked for runs even when it is off for the Problems panel.
+        const findings = await checkPaper(
+          { ...settings, [check.enabledBy]: true },
+          activeTextDocument,
         );
+        if (!findings) return "No LaTeX file could be read, so nothing was checked.";
+        const own = findings.filter((item) =>
+          check.categories.includes(item.category!),
+        );
+        if (!own.length) return `The ${kind} checker found nothing to report.`;
+        const shown = own
+          .slice(0, 40)
+          .map((d) => `- ${d.file}:${d.line} ${d.message}. ${d.detail ?? ""}`.trim());
+        if (own.length > shown.length)
+          shown.push(`… and ${own.length - shown.length} more.`);
+        return `The ${kind} checker reports ${own.length}:\n${shown.join("\n")}`;
       },
       insertCitation: async (query) => {
         const editor = editorRef.current;
@@ -674,6 +700,8 @@ export function useAppAiActions(ctx: AppCtx10) {
       requestApproval: async () => true,
     }),
     [
+      checkPaper,
+      settings,
       projectName,
       hasVisibleProject,
       activeTextDocument,

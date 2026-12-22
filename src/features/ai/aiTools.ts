@@ -231,7 +231,8 @@ export const agentToolSchemas: ToolSchema[] = [
   },
   {
     name: "run_checks",
-    description: "Run LatexDo's built-in checkers and return their findings as text.",
+    description:
+      "Run one of LatexDo's built-in rule-based checkers on the whole paper as it is now and return its findings with file and line. The rules match text and can be wrong: confirm each finding in the source before acting on it.",
     params: {
       kind: {
         type: "string",

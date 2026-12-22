@@ -1,26 +1,21 @@
 import { topLevelTreeEntries } from "../features/project/treeSelection";
 import type * as Monaco from "monaco-editor";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { PdfClickLocation } from "../PdfPreview";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
 import { sourceContextAt } from "../features/pdf/wordMatch";
 import type {
-  ConferenceTemplate,
   Diagnostic,
   OpenDocument,
   ProjectEntry,
   SyncTexSourceLocation,
 } from "../types";
-import { runConferenceChecks } from "../checks/conferenceChecker";
-import { runCitationChecks } from "../checks/citationAssistant";
-import { runStructureChecks } from "../checks/structureAssistant";
-import { runLinkedResultChecks } from "../checks/linkedResults";
-import { runReproducibilityChecks } from "../checks/reproducibility";
-import { runAcronymChecks } from "../checks/acronymManager";
 import { analyzeCompileOutput } from "../checks/errorDoctor";
-import { runNotationChecks } from "../checks/notationManager";
-import { runPdfComplianceChecks } from "../checks/pdfCompliance";
-import { loadPaperSource, paperLineOrigin } from "../checks/paperSource";
+import { loadPaperSource } from "../checks/paperSource";
+import { bibliographyFiles, runPaperChecks } from "../checks/runPaperChecks";
+import type { AppSettings } from "../features/settings/settings";
+import type { CitationEntry } from "../latex/latexIndex";
+import { parseBibFile } from "../latex/parseBib";
 import { type ProjectSearchMatch } from "../search/projectSearch";
 import { pathForDisplay } from "../pathDisplay";
 import {
@@ -122,6 +117,59 @@ export function useAppSourcePdfSync(ctx: AppCtx04) {
     [],
   );
 
+  // A shared .bib can hold thousands of entries; parse it only when it changes.
+  const parsedBibliographiesRef = useRef(
+    new Map<string, { content: string; entries: CitationEntry[] }>(),
+  );
+
+  /** Reads the paper as it is now and returns every finding, or null if there is none. */
+  const checkPaper = useCallback(
+    async (
+      checkSettings: AppSettings,
+      openFile: OpenDocument | null = null,
+    ): Promise<Diagnostic[] | null> => {
+      const projectId = projectIdRef.current;
+      const root = rootFileRef.current;
+      let fallbackFile = root;
+      let source = await loadPaperSource(root, readPaperFile);
+      if (!source.text.trim()) {
+        // Without a readable root (a lone file), check the open document.
+        if (!openFile) return null;
+        fallbackFile = openFile.relativePath;
+        source = await loadPaperSource(openFile.relativePath, async (path) =>
+          normalizeRelativePath(path) === normalizeRelativePath(openFile.relativePath)
+            ? openFile.content
+            : readPaperFile(path),
+        );
+      }
+      const linkedResults =
+        checkSettings.reproducibilityEnabled && projectId
+          ? await window.latexdo.getLinkedResults(projectId, root).catch(() => null)
+          : null;
+      const bibliography: CitationEntry[] = [];
+      if (checkSettings.citationAssistantEnabled) {
+        for (const file of bibliographyFiles(source, fallbackFile)) {
+          const content = await readPaperFile(file);
+          if (content === null) continue;
+          const parsed = parsedBibliographiesRef.current.get(file);
+          const entries =
+            parsed?.content === content ? parsed.entries : parseBibFile(content, file);
+          parsedBibliographiesRef.current.set(file, { content, entries });
+          bibliography.push(...entries);
+        }
+      }
+      return runPaperChecks({
+        source,
+        settings: checkSettings,
+        compileOutput: compileResult?.output ?? "",
+        linkedResults,
+        bibliography,
+        fallbackFile,
+      });
+    },
+    [compileResult, projectIdRef, readPaperFile, rootFileRef],
+  );
+
   useEffect(() => {
     // Paper checks read the whole paper from the root file, so they run for
     // any open project — whichever tab (a .bib, a PDF, a tool) is in front.
@@ -135,107 +183,20 @@ export function useAppSourcePdfSync(ctx: AppCtx04) {
       return;
     }
     let cancelled = false;
-    const compileOutput = compileResult?.output ?? "";
     const timer = setTimeout(() => {
-      void (async () => {
-        const fromRoot = await loadPaperSource(rootFileRef.current, readPaperFile);
-        if (cancelled) return;
-        // Without a readable root (a lone file), check the open document.
-        if (!fromRoot.text.trim() && !doc) return;
-        const source =
-          fromRoot.text.trim() || !doc
-            ? fromRoot
-            : await loadPaperSource(doc.relativePath, async (path) =>
-                normalizeRelativePath(path) === normalizeRelativePath(doc.relativePath)
-                  ? doc.content
-                  : readPaperFile(path),
-              );
-        if (cancelled) return;
-        const content = source.text;
-        const projectId = projectIdRef.current;
-        const linkedResults =
-          settings.reproducibilityEnabled && projectId
-            ? await window.latexdo
-                .getLinkedResults(projectId, rootFileRef.current)
-                .catch(() => null)
-            : null;
-        if (cancelled) return;
-        const locate = (diagnostic: Diagnostic): Diagnostic => {
-          const origin = paperLineOrigin(source, diagnostic.line);
-          return origin
-            ? { ...diagnostic, file: origin.file, line: origin.line }
-            : { ...diagnostic, file: doc?.relativePath ?? rootFileRef.current };
-        };
-        const tag =
-          (category: string) =>
-          (diagnostic: Diagnostic): Diagnostic => ({ ...diagnostic, category });
-        const all: Diagnostic[] = [];
-        if (settings.conferenceCheckerEnabled) {
-          all.push(
-            ...runConferenceChecks(content, {
-              ...settings,
-              // PDF compliance owns the abstract word count; one finding, not two.
-              checkAbstractLength:
-                settings.checkAbstractLength &&
-                !(settings.pdfComplianceEnabled && settings.checkAbstractWordCount),
-              enabled: true,
-              template: settings.conferenceTemplate as ConferenceTemplate,
-              customTemplate: settings.conferenceChecker_customTemplate,
-            }).map(tag("Venue")),
+      void checkPaper(settings, doc)
+        .catch((error: unknown) => {
+          console.error("The paper checks failed", error);
+          return null;
+        })
+        .then((findings) => {
+          if (cancelled) return;
+          const all = findings ?? [];
+          setAssistantDiagnostics(all.filter((item) => item.category !== "Submission"));
+          setPdfComplianceDiagnostics(
+            all.filter((item) => item.category === "Submission"),
           );
-        }
-        if (settings.citationAssistantEnabled) {
-          all.push(
-            ...runCitationChecks(content, { ...settings, enabled: true }).map(
-              tag("Citations"),
-            ),
-          );
-        }
-        if (settings.structureAssistantEnabled) {
-          all.push(
-            ...runStructureChecks(content, { ...settings, enabled: true }).map(
-              tag("Structure"),
-            ),
-          );
-        }
-        if (settings.reproducibilityEnabled) {
-          all.push(
-            ...runLinkedResultChecks(content, linkedResults).map(tag("Linked results")),
-          );
-          all.push(
-            ...runReproducibilityChecks(content, { ...settings, enabled: true }).map(
-              tag("Reproducibility"),
-            ),
-          );
-        }
-        if (settings.acronymManagerEnabled) {
-          all.push(
-            ...runAcronymChecks(content, { ...settings, enabled: true }).map(
-              tag("Acronyms"),
-            ),
-          );
-        }
-        if (settings.notationManagerEnabled) {
-          const result = runNotationChecks(content, {
-            ...settings,
-            enabled: true,
-            detectSymbols: settings.detectNotation,
-            detectConflicts: settings.detectNotationConflicts,
-          });
-          all.push(...result.diagnostics.map(tag("Notation")));
-        }
-        setAssistantDiagnostics(all.map(locate));
-        setPdfComplianceDiagnostics(
-          settings.pdfComplianceEnabled
-            ? runPdfComplianceChecks(content, compileOutput, {
-                ...settings,
-                enabled: true,
-              })
-                .map(tag("Submission"))
-                .map(locate)
-            : [],
-        );
-      })();
+        });
     }, 600);
     return () => {
       cancelled = true;
@@ -244,68 +205,11 @@ export function useAppSourcePdfSync(ctx: AppCtx04) {
   }, [
     activeDocument?.content,
     activeDocument?.path,
-    // A new result object after every compile, even when its output is the same.
-    compileResult,
+    // Changes with every compile, even when its output is the same.
+    checkPaper,
     linkedResultsVersion,
-    readPaperFile,
     rootFile,
-    settings.pdfComplianceEnabled,
-    settings.checkPageCount,
-    settings.maxPages,
-    settings.checkUnreferencedFigures,
-    settings.checkUncitedCitations,
-    settings.checkSectionsWithNoCitations,
-    settings.checkType3Fonts,
-    settings.checkAbstractWordCount,
-    settings.maxAbstractWords,
-    settings.conferenceCheckerEnabled,
-    settings.citationAssistantEnabled,
-    settings.structureAssistantEnabled,
-    settings.reproducibilityEnabled,
-    settings.acronymManagerEnabled,
-    settings.checkMargins,
-    settings.checkFontSize,
-    settings.checkAbstractLength,
-    settings.checkKeywords,
-    settings.checkFigureReferences,
-    settings.checkTableReferences,
-    settings.checkBibliographyStyle,
-    settings.checkPageLimit,
-    settings.checkAuthorInfo,
-    settings.checkAnonymousReview,
-    settings.checkFigureResolution,
-    settings.checkEmbeddedFonts,
-    settings.checkCompiler,
-    settings.detectMissingCitations,
-    settings.detectUnusedEntries,
-    settings.detectDuplicateReferences,
-    settings.detectBrokenLinks,
-    settings.suggestCitationKeys,
-    settings.importMetadataSources,
-    settings.warnOldCitations,
-    settings.checkAbstractStructure,
-    settings.checkIntroductionStructure,
-    settings.checkRelatedWorkLength,
-    settings.checkMethodReproducibility,
-    settings.checkResultsDiscussion,
-    settings.checkConclusionClaims,
-    settings.conferenceTemplate,
-    settings.conferenceChecker_customTemplate,
-    settings.checkCodeLink,
-    settings.checkDatasetLink,
-    settings.checkLicenseMentioned,
-    settings.checkHyperparameters,
-    settings.checkHardwareDetails,
-    settings.checkRandomSeeds,
-    settings.checkEvaluationMetrics,
-    settings.checkUndefinedAcronym,
-    settings.checkDuplicateDefinition,
-    settings.checkUnusedAcronym,
-    settings.checkConflictingDefinitions,
-    settings.notationManagerEnabled,
-    settings.detectNotation,
-    settings.detectNotationConflicts,
-    settings.detectUndefinedNotation,
+    settings,
   ]);
 
   const structureDiagnostics = useMemo(
@@ -1111,6 +1015,7 @@ export function useAppSourcePdfSync(ctx: AppCtx04) {
 
   return {
     recheckLinkedResults,
+    checkPaper,
     structureDiagnostics,
     moveEntry,
     copyEntry,
