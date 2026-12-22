@@ -39,6 +39,8 @@ export interface AppNotification {
   read: boolean;
   /** Only listed: no popup, and not counted on the bell. */
   quiet?: boolean;
+  /** An answer the person asked for: shown whatever its severity. */
+  popup?: boolean;
   /** Something the person can do about it, offered on the notification. */
   action?: { label: string; run: () => void };
 }
@@ -61,11 +63,21 @@ const errorPattern =
 const warningPattern =
   /\b(warnings?|not (configured|supported|available|found|installed|ready)|unavailable|offline|missing|skipped)\b/i;
 
+/**
+ * Why a button could not do its work, and what to do first. Shown like a
+ * warning: in the list alone, the button would seem dead.
+ */
+const hintPattern =
+  /^(?:(?:add|open|place|select|choose|enter|save|show|compile|create or open|paste|write|drop|turn on|restart) .*[^.…]\.?$|no (?!visual change).* )/i;
+const blockedPattern =
+  /\b(?:is no longer in (?:this|the) project|does ?n[o’']t have a file open|(?:is )?already cited|nothing to merge|is already a folder|found no layout changes|please select it again|select a shorter passage|did not complete|is still answering|already in progress|source (?:file )?changed|are not being saved)\b/i;
+
 /** Best-effort severity for a free-text status message. */
 export function classifyMessage(message: string): NotificationSeverity {
   if (noProblems.test(message)) return "info";
   if (errorPattern.test(message)) return "error";
   if (warningPattern.test(message)) return "warning";
+  if (hintPattern.test(message) || blockedPattern.test(message)) return "warning";
   return "info";
 }
 
@@ -76,10 +88,14 @@ export function notify(
     source?: string;
     now?: number;
     quiet?: boolean;
+    popup?: boolean;
     action?: AppNotification["action"];
   } = {},
 ): AppNotification | null {
-  const text = message.trim();
+  // Electron puts the name of its channel before the reason.
+  const text = message
+    .replace(/Error invoking remote method '[^']+': (?:Error: )?/, "")
+    .trim();
   if (!text) return null;
   const at = options.now ?? Date.now();
   const latest = notifications[0];
@@ -94,6 +110,7 @@ export function notify(
     at,
     read: Boolean(options.quiet),
     ...(options.quiet ? { quiet: true } : {}),
+    ...(options.popup ? { popup: true } : {}),
     ...(options.action ? { action: options.action } : {}),
   };
   notifications = [entry, ...notifications].slice(0, maxNotifications);

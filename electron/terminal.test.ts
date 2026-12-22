@@ -46,7 +46,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     },
   };
 });
-import { registerTerminalIpc } from "./terminal.js";
+import { allowPtyHelper, registerTerminalIpc } from "./terminal.js";
 let root: string;
 let sender: EventEmitter & {
   id: number;
@@ -380,3 +380,26 @@ describe("terminal shell selection", () => {
     expect(sender.send).toHaveBeenCalledWith("terminal:exit", { id, exitCode: 0 });
   });
 });
+
+it.skipIf(process.platform === "win32")(
+  "makes node-pty's helper executable, also beside the app archive",
+  async () => {
+    const { chmod, mkdir, mkdtemp, rm, stat, writeFile } =
+      await import("node:fs/promises");
+    fsMocks.allow = null as never;
+    const base = await mkdtemp(path.join(os.tmpdir(), "latexdo-pty-"));
+    const folder = path.join(
+      base,
+      "app.asar.unpacked/node-pty/prebuilds",
+      `darwin-${process.arch}`,
+    );
+    await mkdir(folder, { recursive: true });
+    const helper = path.join(folder, "spawn-helper");
+    await writeFile(helper, "");
+    await chmod(helper, 0o644);
+    await allowPtyHelper(path.join(base, "app.asar/node-pty"));
+    expect((await stat(helper)).mode & 0o111).toBe(0o111);
+    await expect(allowPtyHelper(path.join(base, "none"))).resolves.toBeUndefined();
+    await rm(base, { recursive: true });
+  },
+);

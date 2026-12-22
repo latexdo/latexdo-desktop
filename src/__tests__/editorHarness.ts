@@ -194,11 +194,13 @@ export function createEditorHarness(
     setMonarchTokensProvider: vi.fn(),
     setLanguageConfiguration: vi.fn(),
     FoldingRangeKind: { Comment: "comment", Region: "region" },
+    SymbolKind: { Module: 1, Object: 18 },
     CompletionItemKind: { Snippet: 1, Reference: 2, Operator: 3 },
     CompletionItemInsertTextRule: { InsertAsSnippet: 4 },
   };
   for (const kind of [
     "FoldingRange",
+    "DocumentSymbol",
     "Link",
     "CompletionItem",
     "Hover",

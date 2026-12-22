@@ -1700,6 +1700,10 @@ describe("proofreading source mapping", () => {
     expect(await call("proofread:check", "notes.md", "words")).toMatchObject({
       error: "Proofreading failed (503)",
     });
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
+    expect(await call("proofread:check", "notes.md", "words")).toMatchObject({
+      error: expect.stringContaining("Could not reach the grammar service"),
+    });
   });
 });
 

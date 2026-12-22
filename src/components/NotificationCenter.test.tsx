@@ -89,6 +89,17 @@ describe("NotificationCenter", () => {
     expect(within(panel).getByText("No notifications yet.")).toBeVisible();
   });
 
+  it("shows an answer that was asked for, though it is only information", () => {
+    render(<NotificationCenter />);
+    act(() => {
+      notify("Saved main.tex");
+      notify("No writing issues found.", { popup: true });
+    });
+    const toasts = [...document.querySelectorAll(".notification-toast")];
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0]).toHaveTextContent("No writing issues found.");
+  });
+
   it("deletes only the selected notification and shows the empty state after the last", () => {
     render(<NotificationCenter />);
     act(() => {

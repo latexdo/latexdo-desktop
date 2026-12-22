@@ -49,6 +49,26 @@ async function pack(flags = {}) {
       .filter(Boolean);
 }
 
+describe.skipIf(process.platform === "win32")("macOS terminal helper", () => {
+  it("may be executed in the packaged app", async () => {
+    root = mkdtempSync(path.join(os.tmpdir(), "latexdo mac-"));
+    const folder = path.join(
+      root,
+      "LatexDo.app/Contents/Resources/app.asar.unpacked/node_modules/node-pty/prebuilds/darwin-arm64",
+    );
+    mkdirSync(folder, { recursive: true });
+    mkdirSync(path.join(folder, "../win32-x64"));
+    const helper = path.join(folder, "spawn-helper");
+    writeFileSync(helper, "#!/bin/sh\necho ok\n", { mode: 0o644 });
+    await afterPack({
+      electronPlatformName: "darwin",
+      appOutDir: root,
+      packager: { appInfo: { productFilename: "LatexDo" } },
+    });
+    expect(execFileSync(helper, { encoding: "utf8" })).toBe("ok\n");
+  });
+});
+
 describe.skipIf(process.platform === "win32")("Linux launcher", () => {
   it("keeps the sandbox when user namespaces are available", async () => {
     const run = await pack({ "kernel/apparmor_restrict_unprivileged_userns": 0 });
@@ -74,7 +94,7 @@ describe.skipIf(process.platform === "win32")("Linux launcher", () => {
     const executable = path.join(root, "latexdo");
     writeFileSync(executable, "binary");
     await afterPack({
-      electronPlatformName: "darwin",
+      electronPlatformName: "win32",
       appOutDir: root,
       packager: { executableName: "latexdo" },
     });

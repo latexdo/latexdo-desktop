@@ -38,6 +38,7 @@ import {
   loadPdfAnnotations,
   savePdfAnnotation,
 } from "../annotations/AnnotationStore";
+import { loadPdfOutline, type OutlineEntry } from "./pdfOutline";
 import {
   buildPdfReviewText,
   downloadTextFile,
@@ -134,6 +135,19 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
     null,
   );
   const [reviewExportStatus, setReviewExportStatus] = React.useState("");
+  const [outline, setOutline] = React.useState<OutlineEntry[]>([]);
+  React.useEffect(() => {
+    let current = true;
+    setOutline([]);
+    // Without an outline the reader works the same.
+    loadPdfOutline(data).then(
+      (entries) => current && setOutline(entries),
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [data]);
   const readerRef = React.useRef<HTMLDivElement | null>(null);
   const questionInputRef = React.useRef<HTMLTextAreaElement | null>(null);
   const ready = isResearchAiReady(config, isDesktop);
@@ -387,13 +401,21 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
         </div>
       </div>
       <aside className="research-outline" aria-label="Reader navigation">
-        <div className="research-outline-section">
-          <span>Outline</span>
-          <button type="button">Abstract</button>
-          <button type="button">Introduction</button>
-          <button type="button">Methods</button>
-          <button type="button">Results</button>
-        </div>
+        {outline.length > 0 ? (
+          <div className="research-outline-section">
+            <span>Outline</span>
+            {outline.map((entry, index) => (
+              <button
+                type="button"
+                key={index}
+                title={`Page ${entry.pageNumber}`}
+                onClick={() => jumpToAnchor(entry.pageNumber, [])}
+              >
+                {entry.title}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div className="research-outline-section">
           <span>Notes</span>
           {annotations.length === 0 ? (

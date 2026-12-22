@@ -604,9 +604,16 @@ describe("editor collaboration binding", () => {
     expect(
       h.editor.deltaDecorations.mock.calls.at(-2)?.[1][0].options.after.content,
     ).toContain("Ada");
+    // Monaco leaves out text at an empty range without this.
+    expect(
+      h.editor.deltaDecorations.mock.calls.at(-2)?.[1][0].options.showIfCollapsed,
+    ).toBe(true);
     h.ctx.editorBlameStateRef.current.fileBlameEnabled = true;
     h.result.current.applyEditorBlameDecorations();
     expect(h.editor.deltaDecorations.mock.calls.at(-1)?.[1]).toHaveLength(1);
+    expect(
+      h.editor.deltaDecorations.mock.calls.at(-1)?.[1][0].options.showIfCollapsed,
+    ).toBe(true);
     h.ctx.editorBlameStateRef.current.dirty = true;
     h.result.current.applyEditorBlameDecorations();
     expect(h.editor.deltaDecorations.mock.calls.at(-1)?.[1]).toEqual([]);

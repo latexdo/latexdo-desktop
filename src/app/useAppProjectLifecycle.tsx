@@ -506,6 +506,7 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
   const cancelCompile = useCallback(async () => {
     const currentProject = projectIdRef.current;
     if (!currentProject || !compiling) {
+      setStatusMessage("No active compile to cancel.");
       return;
     }
 

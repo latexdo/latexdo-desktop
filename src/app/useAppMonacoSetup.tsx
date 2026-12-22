@@ -47,6 +47,7 @@ import {
 import { SYMBOL_PALETTE } from "../components/mathSymbolPalette";
 import {
   buildLatexFoldingRanges,
+  extractLatexOutline,
   findLatexDocumentLinks,
   latexCommandSnippets,
 } from "../latex/editorFeatureSupport";
@@ -145,6 +146,32 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
                   ? instance.languages.FoldingRangeKind.Comment
                   : instance.languages.FoldingRangeKind.Region,
             })),
+        }),
+      );
+      providerDisposables.push(
+        // Go to Section lists these.
+        instance.languages.registerDocumentSymbolProvider("latex", {
+          displayName: "LaTeX sections",
+          provideDocumentSymbols: (model) =>
+            extractLatexOutline(model.getValue()).map((item) => {
+              const range = {
+                startLineNumber: item.line,
+                startColumn: item.column,
+                endLineNumber: item.line,
+                endColumn: model.getLineMaxColumn(item.line),
+              };
+              return {
+                name: item.label,
+                detail: item.detail,
+                kind:
+                  item.level < 7
+                    ? instance.languages.SymbolKind.Module
+                    : instance.languages.SymbolKind.Object,
+                tags: [],
+                range,
+                selectionRange: range,
+              };
+            }),
         }),
       );
       providerDisposables.push(

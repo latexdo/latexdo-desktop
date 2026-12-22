@@ -302,7 +302,7 @@ describe("fetchExtensionCatalog default loader", () => {
     await vi.advanceTimersByTimeAsync(4500);
     await expect(pending).resolves.toMatchObject({
       source: "fallback",
-      error: "aborted",
+      error: expect.stringMatching(/cannot be reached/),
     });
     expect(signal?.aborted).toBe(true);
   });

@@ -38,6 +38,9 @@ vi.mock("../../../PdfPreview", () => ({
   },
 }));
 
+const outlineMock = vi.hoisted(() => ({ load: vi.fn(async () => [] as unknown[]) }));
+vi.mock("./pdfOutline", () => ({ loadPdfOutline: outlineMock.load }));
+
 const ctx: AgentContext = {
   projectName: () => "Paper",
   activeFilePath: () => "main.tex",
@@ -144,6 +147,22 @@ beforeEach(() => {
 });
 
 describe("ResearchPdfReader", () => {
+  it("lists the sections of this PDF and goes to them", async () => {
+    outlineMock.load.mockResolvedValueOnce([{ title: "Attention", pageNumber: 1 }]);
+    renderReader();
+    const scrolled = vi.fn();
+    document.querySelector<HTMLElement>(".pdf-page")!.scrollIntoView = scrolled;
+    fireEvent.click(await screen.findByRole("button", { name: "Attention" }));
+    expect(scrolled).toHaveBeenCalledOnce();
+  });
+
+  it("shows no outline when the PDF has none", async () => {
+    outlineMock.load.mockRejectedValueOnce(new Error("damaged"));
+    renderReader();
+    await waitFor(() => expect(outlineMock.load).toHaveBeenCalled());
+    expect(screen.queryByText("Outline")).toBeNull();
+  });
+
   it("shows a selection toolbar after selecting text in the PDF", async () => {
     renderReader();
     expect(

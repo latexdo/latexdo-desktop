@@ -195,6 +195,8 @@ export function GitDiffWorkbench({
           },
           options: {
             isWholeLine: true,
+            // The range is empty: without this Monaco leaves the text out.
+            showIfCollapsed: true,
             after: {
               content: `  ${line.author}, ${relativeDate(line.authorTime)} · ${summary}`,
               inlineClassName: "git-blame-inline",

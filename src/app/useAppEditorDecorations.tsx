@@ -196,7 +196,7 @@ export function useAppEditorDecorations(ctx: AppCtx05) {
     );
     if (!document || !supportsProofreading(document.name)) {
       setProofreadingResult(null);
-      return;
+      return "Open a LaTeX or text file to check its writing.";
     }
 
     setProofreadingLoading(true);
@@ -224,11 +224,13 @@ export function useAppEditorDecorations(ctx: AppCtx05) {
       } else {
         setStatusMessage(result.output);
       }
+      return result.error || result.output;
     } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Proofreading request failed";
       setProofreadingResult(null);
-      setProofreadingError(
-        error instanceof Error ? error.message : "Proofreading request failed",
-      );
+      setProofreadingError(message);
+      return message;
     } finally {
       setProofreadingLoading(false);
     }

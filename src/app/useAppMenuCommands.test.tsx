@@ -28,7 +28,11 @@ function makeEditor(hasFocus = false) {
   return {
     focus: vi.fn(),
     hasTextFocus: vi.fn(() => hasFocus),
-    getAction: vi.fn((id: string) => (id === "missing" ? null : { run, id })),
+    getAction: vi.fn((id: string) =>
+      id === "missing"
+        ? null
+        : { run, id, isSupported: () => !id.startsWith("unsupported") },
+    ),
     run,
   };
 }
@@ -78,7 +82,7 @@ function makeCtx(overrides: Partial<Record<string, unknown>> = {}) {
     downloadPdf: vi.fn(),
     reviewPaperWithAi: vi.fn(),
     reviewPaper: vi.fn(),
-    runProofreading: vi.fn(),
+    runProofreading: vi.fn(async () => "No writing issues found."),
     openAiSettings: vi.fn(),
     showWelcomePage: vi.fn(),
     rootFile: "main.tex",
@@ -189,6 +193,17 @@ describe("useAppMenuCommands", () => {
     expect(ctx.toggleFocusMode).toHaveBeenCalled();
     await send("view.resetPaneSizes");
     expect(ctx.resetPaneSizes).toHaveBeenCalled();
+  });
+
+  it("says why an editor command cannot run", async () => {
+    const { ctx } = makeCtx();
+    mount(ctx);
+    await send("editor:unsupported.reformulateSelection");
+    expect(ctx.setStatusMessage).toHaveBeenLastCalledWith("Select some text first.");
+    await send("editor:missing");
+    expect(ctx.setStatusMessage).toHaveBeenLastCalledWith(
+      "Open a LaTeX file to use this command.",
+    );
   });
 
   it("focuses the editor before inserting, and tolerates a missing editor", async () => {

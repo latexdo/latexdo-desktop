@@ -17,12 +17,27 @@ describe("classifyMessage", () => {
     ["Compiled with no errors", "info"],
     ["Ollama is offline", "warning"],
     ["Saved main.tex", "info"],
+    // Why a button did nothing has to be seen.
+    ["No LaTeX link at the cursor.", "warning"],
+    ["Open a TeX file first.", "warning"],
+    ["Compile successfully before downloading the PDF", "warning"],
+    ["Already cited near the cursor: knuth", "warning"],
+    ["notes.tex is no longer in this project.", "warning"],
+    ["Opened main.tex", "info"],
+    ["Compiling main.tex in the background...", "info"],
+    ["Choose a PDF file to review in Reader Mode...", "info"],
+    ["No visual change", "info"],
   ] as const)("%s → %s", (message, severity) => {
     expect(classifyMessage(message)).toBe(severity);
   });
 });
 
 describe("notify", () => {
+  it("leaves out Electron's channel names", () => {
+    notify("Error invoking remote method 'git:push': Error: No remote is set.");
+    expect(getNotifications()[0].message).toBe("No remote is set.");
+  });
+
   it("records newest first and ignores blank messages", () => {
     notify("First", { now: 1 });
     notify("   ", { now: 2 });

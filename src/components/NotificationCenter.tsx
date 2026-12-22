@@ -137,7 +137,7 @@ export function NotificationCenter() {
       (entry) =>
         !seen.current.has(entry.id) &&
         !entry.quiet &&
-        allowsToast(mode, entry.severity),
+        (entry.popup || allowsToast(mode, entry.severity)),
     );
     for (const entry of notifications) seen.current.add(entry.id);
     if (!fresh.length || open) return;
@@ -181,7 +181,7 @@ export function NotificationCenter() {
     .map((id) => notifications.find((entry) => entry.id === id))
     .filter(
       (entry): entry is AppNotification =>
-        Boolean(entry) && allowsToast(mode, entry!.severity),
+        Boolean(entry) && (entry!.popup || allowsToast(mode, entry!.severity)),
     );
 
   return (

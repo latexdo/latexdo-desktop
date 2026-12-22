@@ -1,3 +1,4 @@
+import { notify } from "../features/notifications/notifications";
 import { figureToTikzExtensionId } from "../extensions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FileText } from "lucide-react";
@@ -88,7 +89,17 @@ export function useAppMenuCommands(ctx: AppCtx20) {
         return;
       }
       editor.focus();
-      void editor.getAction(actionId)?.run();
+      const action = editor.getAction(actionId);
+      if (!action?.isSupported()) {
+        const needsSelection = /selection/i.test(actionId) && !!action;
+        latest.current.setStatusMessage(
+          needsSelection
+            ? "Select some text first."
+            : "Open a LaTeX file to use this command.",
+        );
+        return;
+      }
+      void action.run();
     };
 
     const goToFile = async () => {
@@ -454,7 +465,8 @@ export function useAppMenuCommands(ctx: AppCtx20) {
           await recordResults();
           return;
         case "tools.proofread":
-          await c.runProofreading();
+          // Asked for by hand, so the answer is shown, not only listed.
+          notify(await c.runProofreading(), { popup: true });
           return;
         case "tools.aiSettings":
           c.openAiSettings();

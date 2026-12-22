@@ -687,11 +687,13 @@ export class PeerCollabService {
       // Raw network errors (ECONNREFUSED, net::ERR_…) mean nothing to a user.
       const timedOut = error instanceof Error && error.name === "TimeoutError";
       throw new Error(
-        target.hostKey
-          ? "Sharing is not running on this computer. Try again."
-          : timedOut
-            ? "The host did not answer in time. Check both internet connections."
-            : "Could not reach the host. They may have stopped sharing or closed LatexDo.",
+        target.base === this.cloudOrigin
+          ? "Could not reach the sharing service. Check your internet connection and try again."
+          : target.hostKey
+            ? "Sharing is not running on this computer. Try again."
+            : timedOut
+              ? "The host did not answer in time. Check both internet connections."
+              : "Could not reach the host. They may have stopped sharing or closed LatexDo.",
       );
     }
     return {

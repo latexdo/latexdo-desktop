@@ -64,6 +64,44 @@ describe("TikZ Run renders with LaTeX", () => {
     expect(screen.queryByText("Rendered with LaTeX")).not.toBeInTheDocument();
   });
 
+  it("copies, inserts and downloads the code as written, not the canvas", async () => {
+    const insert = vi.fn();
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    const blobs: Blob[] = [];
+    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+      blobs.push(blob as Blob);
+      return "blob:x";
+    });
+    vi.spyOn(URL, "revokeObjectURL").mockReturnValue(undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockReturnValue(undefined);
+    const { container } = render(<TikzCanvas onInsertCode={insert} />);
+    const press = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    typeCode(container, pasted);
+    press("Insert into editor");
+    expect(insert).toHaveBeenCalledWith(pasted);
+    await act(async () => void press("Copy to clipboard"));
+    expect(writeText).toHaveBeenCalledWith(pasted);
+    press("Download .tex file");
+    expect(blobs).toHaveLength(1);
+    expect(blobs[0].size).toBeGreaterThan(pasted.length);
+
+    press("Full document");
+    expect(container.querySelector("textarea")!.value).toMatch(/^\\documentclass/);
+    expect(container.querySelector("textarea")!.value).toContain(pasted);
+    press("TikZ only");
+    expect(container.querySelector("textarea")!.value).toBe(pasted);
+    // A document with a preamble of its own is never cut.
+    const own = "\\documentclass{article}\\begin{document}x\\end{document}";
+    typeCode(container, own);
+    press("Full document");
+    press("TikZ only");
+    expect(container.querySelector("textarea")!.value).toBe(own);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
   it("puts simple code on the canvas too and uses XeLaTeX for system fonts", async () => {
     compileTikz.mockResolvedValue({
       ok: true,

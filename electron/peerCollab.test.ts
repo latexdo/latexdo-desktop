@@ -449,6 +449,19 @@ describe("cloud invites", () => {
     expect(await service.cloudInvite(token)).toBeNull();
   });
 
+  it("does not blame a host when the sharing service cannot be reached", async () => {
+    const { service } = make({
+      fetchRemote: vi.fn(async () => {
+        throw new TypeError("fetch failed");
+      }) as never,
+    });
+    e2ee.inviteKey.mockResolvedValueOnce(null);
+    await service.cloudInvite(token);
+    await expect(
+      e2ee.transport!.request("/api/projects", "GET", {}, undefined, 1_000),
+    ).rejects.toThrow(/sharing service/);
+  });
+
   it("has no cloud invites without a cloud server", async () => {
     const { service } = make({ cloudOrigin: undefined });
     expect(service.cloudOrigin).toBeNull();

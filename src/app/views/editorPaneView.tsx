@@ -716,6 +716,7 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
             <button
               onClick={() => setPdfRotation((rotation) => (rotation + 90) % 360)}
               title={`Rotate PDF (${pdfRotation} deg)`}
+              disabled={!pdfData}
               aria-label="Rotate PDF"
             >
               <RotateCw size={15} />

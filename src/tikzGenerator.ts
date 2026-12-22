@@ -916,12 +916,23 @@ export function generateFullDocument(
   canvasWidth: number,
   canvasHeight: number,
 ): string {
-  const tikz = generateTikzCode(shapes, canvasWidth, canvasHeight);
-  return (
-    "\\documentclass[border=10pt]{standalone}\n" +
-    "\\usepackage{tikz}\n\n" +
-    "\\begin{document}\n" +
-    tikz +
-    "\n\\end{document}\n"
-  );
+  return asFullDocument(generateTikzCode(shapes, canvasWidth, canvasHeight));
+}
+
+const documentStart =
+  "\\documentclass[border=10pt]{standalone}\n" +
+  "\\usepackage{tikz}\n\n" +
+  "\\begin{document}\n";
+const documentEnd = "\n\\end{document}\n";
+
+/** The code as a document LaTeX can compile; one that already is stays as it is. */
+export function asFullDocument(code: string): string {
+  return code.includes("\\documentclass") ? code : documentStart + code + documentEnd;
+}
+
+/** Undoes asFullDocument. A document with a preamble of its own is kept. */
+export function asTikzOnly(code: string): string {
+  return code.startsWith(documentStart) && code.endsWith(documentEnd)
+    ? code.slice(documentStart.length, -documentEnd.length)
+    : code;
 }

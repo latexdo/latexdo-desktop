@@ -500,6 +500,8 @@ export function useAppCollaboration(ctx: AppCtx08) {
           inlineDecorations.push({
             range: new monaco.Range(lineNumber, column, lineNumber, column),
             options: {
+              // The range is empty: without this Monaco leaves the text out.
+              showIfCollapsed: true,
               after: {
                 content: "\u00a0\u00a0\u00a0\u00a0" + text,
                 inlineClassName: "git-inline-blame",
@@ -524,6 +526,7 @@ export function useAppCollaboration(ctx: AppCtx08) {
         gutterDecorations.push({
           range: new monaco.Range(annotation.lineNumber, 1, annotation.lineNumber, 1),
           options: {
+            showIfCollapsed: true,
             before: {
               content: annotation.gutterText + "\u2002",
               inlineClassName: `git-blame-gutter git-blame-heat-${annotation.heatLevel}`,

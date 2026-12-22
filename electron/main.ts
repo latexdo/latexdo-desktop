@@ -3090,7 +3090,11 @@ async function proofreadDocument(
       diagnostics: [],
       output: "Proofreading could not reach the grammar service.",
       checkedTextLength: limitedText.trim().length,
-      error: error instanceof Error ? error.message : "Proofreading failed",
+      // A refused connection only says "fetch failed".
+      error:
+        error instanceof Error && error.message.startsWith("Proofreading failed")
+          ? error.message
+          : "Could not reach the grammar service. Check your internet connection and try again.",
     };
   }
 }
@@ -3951,8 +3955,16 @@ function buildApplicationMenu(): void {
         {
           label: "Developer",
           submenu: [
-            { role: "reload", label: "Reload Window" },
-            { role: "forceReload", label: "Force Reload Window" },
+            {
+              label: "Reload Window",
+              accelerator: "CmdOrCtrl+R",
+              click: () => reloadWindow(BrowserWindow.getFocusedWindow(), false),
+            },
+            {
+              label: "Force Reload Window",
+              accelerator: "Shift+CmdOrCtrl+R",
+              click: () => reloadWindow(BrowserWindow.getFocusedWindow(), true),
+            },
             { role: "toggleDevTools", label: "Toggle Developer Tools" },
           ],
         },
@@ -4752,11 +4764,16 @@ async function resolveWebsiteUpdate(
   let newest: ResolvedWebsiteUpdate | null = null;
   for (const response of responses) {
     if (response.status === "rejected") {
-      errors.push(
+      const reason =
         response.reason instanceof Error
           ? response.reason.message
-          : String(response.reason),
-      );
+          : String(response.reason);
+      // Node says only "fetch failed" when there is no connection.
+      const message =
+        reason === "fetch failed"
+          ? "Could not reach latexdo.org. Check your internet connection."
+          : reason;
+      if (!errors.includes(message)) errors.push(message);
       continue;
     }
     const candidate = response.value;
@@ -6333,7 +6350,14 @@ function createWindow(
   // forever and the stuck process would keep the single-instance lock: every
   // relaunch would just focus the frozen window. Force the close instead.
   let closeRequested = false;
-  window.on("close", () => {
+  window.on("close", (event) => {
+    const reload = pendingReloads.get(window);
+    pendingReloads.delete(window);
+    if (reload && Date.now() - reload.askedAt < 30_000) {
+      event.preventDefault();
+      reloadWindow(window, reload.ignoreCache);
+      return;
+    }
     closeRequested = true;
     if (isWindowUnresponsive(window)) {
       setImmediate(() => {
@@ -6908,6 +6932,24 @@ let appWindowsAvailable = false;
 const requestedOpenPaths: string[] = [];
 const windowOpenPaths = new WeakMap<BrowserWindow, string>();
 const openRequestedChannel = "project:open-requested";
+
+/**
+ * With unsaved text the page refuses to leave, saves, and then closes its
+ * window. When a reload was asked for, that close becomes the reload.
+ */
+const pendingReloads = new WeakMap<
+  BrowserWindow,
+  { askedAt: number; ignoreCache: boolean }
+>();
+
+function reloadWindow(window: BrowserWindow | null, ignoreCache: boolean): void {
+  if (!window) return;
+  const { webContents } = window;
+  pendingReloads.set(window, { askedAt: Date.now(), ignoreCache });
+  webContents.once("did-finish-load", () => pendingReloads.delete(window));
+  if (ignoreCache) webContents.reloadIgnoringCache();
+  else webContents.reload();
+}
 
 function requestOpenPath(candidate: string): void {
   if (!candidate || !path.isAbsolute(candidate)) return;

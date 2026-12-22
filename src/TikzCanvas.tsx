@@ -45,6 +45,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DrawShape, ShapeKind } from "./tikzGenerator";
 import {
+  asFullDocument,
+  asTikzOnly,
   generateFullDocument,
   generateTikzCode,
   parseTikzCodeWithReport,
@@ -788,6 +790,13 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
     }
   }, [tikzCode]);
 
+  const switchCodeMode = (mode: typeof codeMode) => {
+    setCodeMode(mode);
+    // Code written by hand does not follow the canvas.
+    if (manualEditRef.current)
+      setEditableCode(mode === "full" ? asFullDocument : asTikzOnly);
+  };
+
   // -- Run: draw the code on the canvas when it can, and render it with LaTeX --
   const handleApplyCode = async () => {
     const code = editableCode;
@@ -948,14 +957,13 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
 
   // -- copy code --
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(tikzCode);
+    await navigator.clipboard.writeText(editableCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
   const handleDownload = () => {
-    const fullDoc = generateFullDocument(shapes, canvasSize.width, canvasSize.height);
-    const blob = new Blob([fullDoc], { type: "text/plain" });
+    const blob = new Blob([asFullDocument(editableCode)], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
@@ -2184,7 +2192,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
           <div className="tikz-code-tabs" role="group" aria-label="Code view">
             <button
               className={`tikz-code-tab ${codeMode === "tikz" ? "active" : ""}`}
-              onClick={() => setCodeMode("tikz")}
+              onClick={() => switchCodeMode("tikz")}
               aria-label="TikZ only"
               aria-pressed={codeMode === "tikz"}
               data-tip="TikZ only"
@@ -2193,7 +2201,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
             </button>
             <button
               className={`tikz-code-tab ${codeMode === "full" ? "active" : ""}`}
-              onClick={() => setCodeMode("full")}
+              onClick={() => switchCodeMode("full")}
               aria-label="Full document"
               aria-pressed={codeMode === "full"}
               data-tip="Full document"
@@ -2221,7 +2229,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
             {onInsertCode && (
               <button
                 className="tikz-code-action-btn tikz-insert-btn"
-                onClick={() => onInsertCode(tikzCode)}
+                onClick={() => onInsertCode(editableCode)}
                 aria-label="Insert into editor"
                 data-tip="Insert into editor"
               >
@@ -2318,6 +2326,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 viewBoxRef.current = next;
               }}
               title="Reset zoom/pan (100%)"
+              aria-label="Reset zoom and pan"
             >
               &bull;
             </button>

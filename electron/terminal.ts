@@ -1,7 +1,8 @@
 import { app } from "electron";
 import { ipcMain } from "./trustedIpc.js";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { access, stat } from "node:fs/promises";
+import { access, chmod, constants, stat } from "node:fs/promises";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
 import pty from "node-pty";
@@ -45,6 +46,27 @@ async function canExecute(filePath: string | undefined): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * node-pty starts shells on macOS through a helper that npm unpacks without
+ * its execute permission. Without it every terminal is a bare fallback shell.
+ */
+export async function allowPtyHelper(
+  root = path.dirname(createRequire(import.meta.url).resolve("node-pty/package.json")),
+): Promise<void> {
+  const helper = path.join(
+    root.replace(/app\.asar(?=[\\/])/, "app.asar.unpacked"),
+    "prebuilds",
+    `darwin-${process.arch}`,
+    "spawn-helper",
+  );
+  try {
+    await access(helper, constants.X_OK);
+  } catch {
+    // Read-only or absent: the fallback shell still works.
+    await chmod(helper, 0o755).catch(() => undefined);
   }
 }
 
@@ -274,6 +296,7 @@ export function registerTerminalIpc(projects: TerminalProjectRegistry) {
       const cwd = await resolveTerminalCwd(projects, projectId);
       const id = nextTerminalId++;
       const ownerWebContentsId = event.sender.id;
+      if (os.platform() === "darwin") await allowPtyHelper();
       const shell = await pickShell();
       const env = buildTerminalEnv(shell, cwd);
       const sessionMetadata = {

@@ -142,6 +142,46 @@ describe("main process startup", () => {
     expect(H.createdWindows).toHaveLength(2);
   });
 
+  it("reloads, not closes, a window that had unsaved work", async () => {
+    const boot = await bootMain();
+    const { window } = boot;
+    const reload = vi.fn();
+    const reloadIgnoringCache = vi.fn();
+    Object.assign(window.webContents, { reload, reloadIgnoringCache });
+    const items = (list: any[]): any[] =>
+      list.flatMap((item) => [
+        item,
+        ...(Array.isArray(item.submenu) ? items(item.submenu) : []),
+      ]);
+    const item = (label: string) =>
+      items(H.menu.mock.lastCall![0] as any[]).find((entry) => entry.label === label);
+    const close = () => {
+      const preventDefault = vi.fn();
+      window.emit("close", { preventDefault });
+      return preventDefault.mock.calls.length > 0;
+    };
+
+    // The page saves its files first, then closes its window.
+    item("Reload Window").click();
+    expect(close()).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(2);
+    window.webContents.emit("did-finish-load");
+    expect(close()).toBe(false);
+
+    item("Force Reload Window").click();
+    expect(close()).toBe(true);
+    expect(reloadIgnoringCache).toHaveBeenCalledTimes(2);
+    window.webContents.emit("did-finish-load");
+
+    // Asked long ago: this close is meant.
+    item("Reload Window").click();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+    expect(close()).toBe(false);
+    vi.mocked(Date.now).mockRestore();
+    H.focusedWindow = null;
+    expect(() => item("Reload Window").click()).not.toThrow();
+  });
+
   it("keeps the app alive without windows on macOS only", async () => {
     let boot = await bootMain({ platform: "darwin" });
     boot.appEvent("window-all-closed");

@@ -4469,7 +4469,9 @@ describe("App critical UI controls", () => {
       });
       if (stale) {
         expect(h.editor.executeEdits).not.toHaveBeenCalled();
-        expect(screen.getByText(/source changed or is read-only/i)).toBeVisible();
+        expect(
+          screen.getByRole("button", { name: /^The source changed or is read-only/ }),
+        ).toBeVisible();
       } else {
         expect(h.editor.executeEdits).toHaveBeenCalledWith("knowledge-graph", [
           expect.objectContaining({ text: expect.stringContaining("ada2026") }),
@@ -4495,6 +4497,16 @@ describe("App critical UI controls", () => {
     expect(folds).toEqual(
       expect.arrayContaining([expect.objectContaining({ start: 2, end: 4 })]),
     );
+    // Go to Section shows this list.
+    const sections = h.providers
+      .get("latex:DocumentSymbol")![0]
+      .provideDocumentSymbols(h.model);
+    expect(sections).toEqual([
+      expect.objectContaining({
+        name: "Intro",
+        range: expect.objectContaining({ startLineNumber: 1, startColumn: 1 }),
+      }),
+    ]);
     const links = h.providers.get("latex:Link")![0].provideLinks(h.model).links;
     expect(links[0].url).toBe("https://latexdo.org");
     h.select(h.model.getValue().indexOf("https") + 3);
@@ -4595,7 +4607,9 @@ describe("App critical UI controls", () => {
       h.run("latexdo.ai.reformulateSelection");
     });
     openOutputPanel();
-    expect(screen.getByText("Select text to reformulate.")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Select text to reformulate." }),
+    ).toBeVisible();
     h.select(0, 8);
     await act(async () => h.run("latexdo.ai.reformulateSelection"));
     openOutputPanel();
