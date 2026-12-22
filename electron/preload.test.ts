@@ -132,6 +132,28 @@ describe("isolated desktop bridge", () => {
     ["getGitBlame", "git:blame", ["local", "main.tex", { kind: "working" }]],
     ["revealGitFile", "git:reveal-file", ["local", "main.tex"]],
     ["setUnreadBadge", "app:set-unread-badge", [2]],
+    ["getCrashReports", "crash-reports:settings", []],
+    ["setCrashReportMode", "crash-reports:set-mode", ["ask"]],
+    ["sendCrashReport", "crash-reports:send", ["id", "note"]],
+    ["openCrashReportIssue", "crash-reports:open-github", ["id", "note"]],
+    ["dismissCrashReport", "crash-reports:dismiss", ["id"]],
+    ["listLocalProjects", "project:list-local", []],
+    ["openLocalProject", "project:open-local", ["/papers/a"]],
+    ["forgetLocalProject", "project:forget-local", ["/papers/a"]],
+    ["getLinkedResults", "results:status", ["local", "main.tex"]],
+    ["recordLinkedResults", "results:record", ["local", "main.tex", ["a"]]],
+    ["runLinkedResults", "results:run", ["local", "main.tex", ["a"]]],
+    ["cancelLinkedResultsRun", "results:cancel-run", ["local", "main.tex"]],
+    ["acceptLinkedResults", "results:accept", ["local", "main.tex", "run", ["a"]]],
+    ["inspectPdfResults", "results:inspect-pdf", ["local", "main.tex"]],
+    [
+      "addBaselines",
+      "results:add-baselines",
+      ["local", "main.tex", "inspection", [{ result: "a", compareWith: "b" }]],
+    ],
+    ["openPaperFromPdf", "results:open-paper", ["inspection"]],
+    ["reproducePdfResults", "results:reproduce", ["inspection"]],
+    ["cancelReproduction", "results:cancel-reproduction", []],
     ["checkForUpdates", "app:check-updates", []],
     ["updateNow", "app:update-now", []],
     ["lastUpdateStatus", "app:last-update-status", []],
@@ -275,6 +297,74 @@ describe("isolated desktop bridge", () => {
   );
 });
 
+describe("the reference library's bridge", () => {
+  it.each([
+    ["snapshot", "library:snapshot", []],
+    ["add", "library:add", ["10.1234/x", null]],
+    ["create", "library:create", [null]],
+    ["update", "library:update", ["AAAA2222", { title: "A" }]],
+    ["regenerateKey", "library:regenerate-key", ["AAAA2222"]],
+    ["trash", "library:trash", [["AAAA2222"], false]],
+    ["emptyTrash", "library:empty-trash", [["AAAA2222"]]],
+    ["createCollection", "library:collection-create", ["Thesis", null]],
+    ["renameCollection", "library:collection-rename", ["CCCC2222", "Book"]],
+    ["deleteCollection", "library:collection-delete", ["CCCC2222"]],
+    ["addToCollection", "library:collection-add", [["AAAA2222"], "CCCC2222"]],
+    ["removeFromCollection", "library:collection-remove", [["AAAA2222"], "CCCC2222"]],
+    ["findPdf", "library:pdf-find", ["AAAA2222"]],
+    ["keepPdfCopy", "library:pdf-keep", ["AAAA2222", "LLLL2222"]],
+    ["addPdfLink", "library:pdf-link", ["AAAA2222", "https://example.org/a.pdf"]],
+    ["removeAttachment", "library:pdf-remove", ["AAAA2222", "LLLL2222"]],
+    ["openAttachment", "library:pdf-open", ["AAAA2222", "LLLL2222"]],
+    ["revealAttachment", "library:pdf-reveal", ["AAAA2222", "LLLL2222"]],
+    ["exportText", "library:export-text", [null, "bibtex"]],
+    ["exportFile", "library:export-file", [["AAAA2222"], "ris"]],
+    ["importFile", "library:import-file", [null]],
+    ["importText", "library:import-text", ["@article{a}", null]],
+    ["getSettings", "library:settings-get", []],
+    ["saveSettings", "library:settings-save", [{ pdfMode: "link" }]],
+    ["openFolder", "library:open-folder", []],
+  ] as const)("%s asks the app", async (method, channel, args) => {
+    await (api.library[method] as (...values: unknown[]) => Promise<unknown>)(...args);
+    expect(bridge.invoke).toHaveBeenCalledExactlyOnceWith(channel, ...args);
+  });
+
+  it("passes the paths of dropped files, or none to open the file dialog", async () => {
+    bridge.getPathForFile.mockReturnValueOnce("/tmp/a.pdf").mockReturnValueOnce("");
+    const files = [new File(["a"], "a.pdf"), new File(["b"], "unsaved.pdf")];
+    await api.library.attachFiles("AAAA2222", "stored", files);
+    expect(bridge.invoke).toHaveBeenLastCalledWith(
+      "library:pdf-attach",
+      "AAAA2222",
+      "stored",
+      ["/tmp/a.pdf"],
+    );
+    await api.library.attachFiles("AAAA2222", "file");
+    expect(bridge.invoke).toHaveBeenLastCalledWith(
+      "library:pdf-attach",
+      "AAAA2222",
+      "file",
+      null,
+    );
+  });
+
+  it("tells about changes and progress until told to stop", () => {
+    for (const [subscribe, channel, args] of [
+      [api.library.onChanged, "library:changed", []],
+      [api.onCrashReportsChanged, "crash-reports:changed", []],
+      [api.onReproductionProgress, "results:reproduce-progress", ["Building"]],
+    ] as const) {
+      const callback = vi.fn();
+      const stop = (subscribe as (callback: () => void) => () => void)(callback);
+      const [, listener] = bridge.on.mock.calls.find(([name]) => name === channel)!;
+      listener({}, ...args);
+      expect(callback).toHaveBeenCalledExactlyOnceWith(...args);
+      stop();
+      expect(bridge.removeListener).toHaveBeenCalledWith(channel, listener);
+    }
+  });
+});
+
 describe("cloud routing and recovery", () => {
   it("uses authenticated HTTP for cloud files, with URL encoding and stable identities", async () => {
     localStorage.setItem("latexdo.cloud.clientName", " Ada ");
@@ -394,6 +484,48 @@ describe("cloud routing and recovery", () => {
     expect((await api.getCollaborationPermissions("project_a")).currentUserRole).toBe(
       "viewer",
     );
+  });
+  it("answers admin invitations and keeps the history of a shared project", async () => {
+    for (const refused of [
+      () => api.answerAdminOffer("local", true),
+      () => api.withdrawAdminOffer("local", "bob"),
+      () => api.getProjectHistory("local"),
+      () => api.sendProjectHistory("local", []),
+    ])
+      await expect(refused()).rejects.toThrow(/share token|not shared/);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fetchMock.mockImplementation(async () =>
+      json({ project: { id: "project_a", name: "Shared" }, collaboration: {} }),
+    );
+    await api.joinCollaboration("https://collab.example.org/#share=secret");
+    const last = () => {
+      const [url, init] = fetchMock.mock.lastCall!;
+      return [init?.method ?? "GET", new URL(String(url)).pathname, init?.body];
+    };
+    await api.answerAdminOffer("project_a", true);
+    expect(last()).toEqual([
+      "POST",
+      "/api/shares/secret/admin-offer",
+      '{"action":"accept"}',
+    ]);
+    await api.answerAdminOffer("project_a", false);
+    expect(last()[2]).toBe('{"action":"decline"}');
+    await api.withdrawAdminOffer("project_a", "a/b");
+    expect(last().slice(0, 2)).toEqual([
+      "DELETE",
+      "/api/shares/secret/admin-offer/a%2Fb",
+    ]);
+    await api.getProjectHistory("project_a", { before: 12 });
+    expect(String(fetchMock.mock.lastCall![0])).toContain(
+      "/api/projects/project_a/history?before=12",
+    );
+    await api.sendProjectHistory("project_a", []);
+    expect(last()).toEqual([
+      "POST",
+      "/api/projects/project_a/history",
+      '{"entries":[]}',
+    ]);
   });
   it("fails closed for local projects without collaboration grants", async () => {
     expect(await api.getCollaborationState("local")).toEqual({

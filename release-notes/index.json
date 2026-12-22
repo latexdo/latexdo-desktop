@@ -3,6 +3,12 @@
   "product": "LatexDo",
   "releases": [
     {
+      "version": "2.0.0",
+      "publishedAt": "2026-12-22T12:00:00.000Z",
+      "releaseNotesUrl": "https://latexdo.org/updates/release-notes/2.0.0.json",
+      "sha256": null
+    },
+    {
       "version": "1.0.0",
       "publishedAt": "2026-11-13T12:00:00.000Z",
       "releaseNotesUrl": "https://latexdo.org/updates/release-notes/1.0.0.json",

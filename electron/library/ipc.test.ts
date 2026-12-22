@@ -21,6 +21,8 @@ const chooseFiles = vi.fn();
 const openExternal = vi.fn();
 const openPath = vi.fn();
 const onChange = vi.fn();
+const chooseSaveFile = vi.fn();
+const showInFolder = vi.fn();
 
 const call = <T>(channel: string, ...args: unknown[]) =>
   handlers.get(channel)!({}, ...args) as Promise<T>;
@@ -33,10 +35,10 @@ function register() {
     appVersion: "1.2.3",
     documentsPath: () => root,
     chooseFiles,
-    chooseSaveFile: vi.fn().mockResolvedValue(null),
+    chooseSaveFile,
     openExternal,
     openPath,
-    showInFolder: vi.fn(),
+    showInFolder,
     onChange,
     fetch: (async (input: string | URL, init?: RequestInit) => {
       const url = String(input);
@@ -62,6 +64,7 @@ beforeEach(async () => {
   requests = [];
   vi.clearAllMocks();
   openPath.mockResolvedValue("");
+  chooseSaveFile.mockResolvedValue(null);
   register();
 });
 afterEach(() => rm(root, { recursive: true, force: true }));
@@ -206,5 +209,115 @@ describe("reference library IPC", () => {
     expect(
       (await snapshot()).items.every((item) => item.collections[0] === collection.id),
     ).toBe(true);
+  });
+
+  it("edits, files, trashes and removes references", async () => {
+    const thesis = await call<{ id: string }>(
+      "library:collection-create",
+      "Thesis",
+      null,
+    );
+    const item = await call<string>("library:create", null);
+    await call("library:update", item, {
+      title: "A study",
+      date: "2021",
+      creators: [
+        { role: "author", family: "Doe", given: "Ada" },
+        { role: "editor", literal: "The Lab" },
+      ],
+      tags: ["deep"],
+      collections: [],
+    });
+    await call("library:regenerate-key", item);
+    await call("library:collection-add", [item], thesis.id);
+    await call("library:collection-rename", thesis.id, "Book");
+    let state = await snapshot();
+    expect(state.collections[0].name).toBe("Book");
+    expect(state.items[0]).toMatchObject({
+      title: "A study",
+      citationKey: "doe2021",
+      tags: ["deep"],
+      collections: [thesis.id],
+    });
+    expect(state.items[0].creators[1].literal).toBe("The Lab");
+    await call("library:collection-remove", [item], thesis.id);
+    await call("library:collection-delete", thesis.id);
+    await call("library:trash", [item]);
+    state = await snapshot();
+    expect(state.collections).toEqual([]);
+    expect(state.items[0]).toMatchObject({ deleted: true, collections: [] });
+    await call("library:trash", [item], false);
+    expect(await call("library:empty-trash", null)).toBe(0);
+    await call("library:trash", [item]);
+    expect(await call("library:empty-trash", [item])).toBe(1);
+    expect((await snapshot()).items).toEqual([]);
+  });
+
+  it("keeps a copy of a PDF, shows it and says when it went missing", async () => {
+    const item = await call<string>("library:create", null);
+    const source = path.join(root, "paper.pdf");
+    await writeFile(source, "%PDF-1.4\n%%EOF");
+    chooseFiles.mockResolvedValueOnce(null);
+    expect(await call("library:pdf-attach", item, "stored", null)).toBe(0);
+    expect(await call("library:pdf-attach", item, "stored", [source])).toBe(1);
+    chooseFiles.mockResolvedValueOnce([source]);
+    expect(await call("library:pdf-attach", item, "file", null)).toBe(1);
+    const [kept, linked] = (await snapshot()).items[0].attachments;
+    expect([kept.kind, linked.kind]).toEqual(["stored", "file"]);
+
+    await call("library:pdf-open", item, kept.id);
+    const copy = openPath.mock.lastCall![0] as string;
+    expect(copy.startsWith(path.join(directory, "storage"))).toBe(true);
+    await call("library:pdf-reveal", item, linked.id);
+    expect(showInFolder).toHaveBeenCalledWith(source);
+    openPath.mockResolvedValue("No application.");
+    await expect(call("library:pdf-open", item, kept.id)).rejects.toThrow(
+      "No application.",
+    );
+    await expect(call("library:open-folder")).rejects.toThrow("No application.");
+    await rm(source);
+    await expect(call("library:pdf-open", item, linked.id)).rejects.toThrow("missing");
+
+    await call("library:pdf-remove", item, kept.id);
+    await expect(readFile(copy)).rejects.toThrow("ENOENT");
+    await expect(call("library:pdf-open", item, kept.id)).rejects.toThrow("gone");
+    expect((await snapshot()).items[0].attachments).toHaveLength(1);
+  });
+
+  it("says when no free PDF is found, or a link gives none", async () => {
+    const [{ itemId }] = await call<AddOutcome[]>(
+      "library:add",
+      "10.1234/example",
+      null,
+    );
+    expect(await call("library:pdf-find", itemId)).toMatchObject({ found: false });
+    await call("library:pdf-link", itemId, "https://example.org/none.pdf");
+    const [{ attachments }] = (await snapshot()).items;
+    await expect(call("library:pdf-keep", itemId, attachments[0].id)).rejects.toThrow();
+    expect((await snapshot()).items[0].attachments[0].kind).toBe("link");
+  });
+
+  it("exports to the clipboard or a file, and keeps settings", async () => {
+    await call("library:add", "10.1234/example", null);
+    expect(await call("library:export-text", null, "bibtex")).toContain(
+      "@article{doe2020",
+    );
+    expect(await call("library:export-file", null, "ris")).toBeNull();
+    const file = path.join(root, "out.ris");
+    chooseSaveFile.mockResolvedValue(file);
+    expect(await call("library:export-file", null, "ris")).toBe(file);
+    expect(await readFile(file, "utf8")).toContain("TY  - JOUR");
+    expect(chooseSaveFile.mock.lastCall![0].defaultPath).toBe(
+      path.join(root, "references.ris"),
+    );
+    const { settings } = await call<{ settings: object }>("library:settings-get");
+    await call("library:settings-save", { ...settings, pdfMode: "store" });
+    register();
+    expect(await call("library:settings-get")).toMatchObject({
+      settings: { pdfMode: "store" },
+      libraryPath: path.join(directory, "library.json"),
+    });
+    chooseFiles.mockResolvedValue(null);
+    expect(await call("library:import-file", null)).toBeNull();
   });
 });

@@ -1,0 +1,74 @@
+import { act, fireEvent, render, screen } from "@testing-library/react";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import type { LibrarySettings as Settings } from "../../../electron/library/types";
+import { LibrarySettings } from "./LibrarySettings";
+
+const settings: Settings = {
+  pdfMode: "link",
+  findPdfOnAdd: true,
+  citationKeyPattern: "authorYear",
+  contactEmail: "",
+};
+const state = (changes: Partial<Settings> = {}) => ({
+  settings: { ...settings, ...changes },
+  storagePath: "/library/storage",
+  libraryPath: "/library/library.json",
+});
+const library = { getSettings: vi.fn(), saveSettings: vi.fn(), openFolder: vi.fn() };
+
+beforeEach(() => {
+  vi.clearAllMocks();
+  library.getSettings.mockResolvedValue(state());
+  library.saveSettings.mockImplementation(async (next: Settings) => state(next));
+  window.latexdo = { library } as unknown as typeof window.latexdo;
+});
+const click = (element: Element) => act(async () => void fireEvent.click(element));
+
+describe("library settings", () => {
+  it("saves each choice as it is made", async () => {
+    render(<LibrarySettings />);
+    expect(await screen.findByText("/library/library.json")).toBeVisible();
+    await click(screen.getByLabelText(/Download a copy/));
+    expect(library.saveSettings).toHaveBeenLastCalledWith({
+      ...settings,
+      pdfMode: "store",
+    });
+    expect(screen.getByRole("status")).toHaveTextContent("Saved.");
+    await click(screen.getByLabelText(/Keep the link/));
+    expect(library.saveSettings.mock.lastCall![0].pdfMode).toBe("link");
+    await click(screen.getByLabelText(/Look for a free PDF/));
+    expect(library.saveSettings.mock.lastCall![0].findPdfOnAdd).toBe(false);
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText(/Citation keys/), {
+        target: { value: "authorYearTitle" },
+      });
+    });
+    expect(library.saveSettings.mock.lastCall![0].citationKeyPattern).toBe(
+      "authorYearTitle",
+    );
+  });
+
+  it("says when an address was not accepted", async () => {
+    library.saveSettings.mockResolvedValue(state());
+    render(<LibrarySettings />);
+    fireEvent.change(await screen.findByLabelText(/Contact email/), {
+      target: { value: "nobody@invalid" },
+    });
+    await click(screen.getByRole("button", { name: "Save" }));
+    expect(screen.getByRole("status")).toHaveTextContent("not an email address");
+  });
+
+  it("shows what went wrong", async () => {
+    library.saveSettings.mockRejectedValue(new Error("Disk full."));
+    library.openFolder.mockRejectedValue(new Error("No such folder."));
+    const { unmount } = render(<LibrarySettings />);
+    await click(await screen.findByLabelText(/Look for a free PDF/));
+    expect(screen.getByRole("status")).toHaveTextContent("Disk full.");
+    await click(screen.getByRole("button", { name: /Open the folder/ }));
+    expect(screen.getByRole("status")).toHaveTextContent("No such folder.");
+    unmount();
+    library.getSettings.mockRejectedValue(new Error("Damaged."));
+    render(<LibrarySettings />);
+    expect(await screen.findByText("Damaged.")).toBeVisible();
+  });
+});

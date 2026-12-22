@@ -82,7 +82,7 @@
     "prettier": "^3.8.4",
     "typescript": "~5.7.2",
     "typescript-eslint": "^8.61.1",
-    "vite": "^6.4.5",
+    "vite": "^6.4.6",
     "vitest": "^4.1.12",
     "wait-on": "^8.0.1"
   },
@@ -93,7 +93,8 @@
     "baseline-browser-mapping": "2.11.24",
     "brace-expansion": "5.0.12",
     "browserslist": "4.29.0",
-    "cross-spawn": "7.1.0",
+    "cmake-js": "9.0.0",
+    "cross-spawn": "7.1.2",
     "dir-compare": "5.0.0",
     "electron-winstaller": "5.4.4",
     "fast-uri": "4.2.3",
@@ -102,17 +103,17 @@
     "joi": "18.3.1",
     "js-yaml": "5.4.2",
     "minimatch": "11.0.7",
+    "node-gyp": "13.2.0",
     "node-llama-cpp": {
       "simple-git": "4.0.2"
     },
-    "plist": {
-      "@xmldom/xmldom": "0.8.15"
-    },
+    "parse5": "8.1.1",
+    "plist": "5.2.2",
     "postcss": "8.5.23",
     "speech-rule-engine": {
       "@xmldom/xmldom": "0.9.12"
     },
-    "tar": "7.5.22"
+    "tar": "8.1.12"
   },
   "build": {
     "appId": "com.latexdo.editor",

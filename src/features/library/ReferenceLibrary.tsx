@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import {
   BookOpen,
   Folder,
@@ -283,13 +283,20 @@ function NameField({
   onDone: (name: string | null) => void;
 }) {
   const [value, setValue] = useState(initial);
+  // Enter and Escape close the field, which can also make it lose focus.
+  const finished = useRef(false);
+  const finish = (name: string | null) => {
+    if (finished.current) return;
+    finished.current = true;
+    onDone(name);
+  };
   return (
     <form
       className="reflib-collection-row"
       style={{ paddingLeft: depth * 14 }}
       onSubmit={(event) => {
         event.preventDefault();
-        onDone(value.trim() || null);
+        finish(value.trim() || null);
       }}
     >
       <input
@@ -299,9 +306,9 @@ function NameField({
         value={value}
         maxLength={200}
         onChange={(event) => setValue(event.target.value)}
-        onBlur={() => onDone(value.trim() || null)}
+        onBlur={() => finish(value.trim() || null)}
         onKeyDown={(event) => {
-          if (event.key === "Escape") onDone(null);
+          if (event.key === "Escape") finish(null);
         }}
       />
     </form>
