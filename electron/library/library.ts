@@ -1,0 +1,298 @@
+/*
+ * What the window asks of the library: add by identifier or link, find a
+ * PDF, keep a copy, import and export. The store keeps the data; this file
+ * decides what to fetch and in which order.
+ */
+import { itemToBibtex, draftFromBibEntry, parseBibtex } from "./bibtex.js";
+import { draftFromCsl, itemToCsl } from "./csl.js";
+import { Fetchers } from "./fetchers.js";
+import { PdfFinder, type PdfCandidate } from "./findPdf.js";
+import { Http, webUrl } from "./http.js";
+import { extractIdentifiers } from "./identifiers.js";
+import { itemToRis } from "./ris.js";
+import { LibraryStore, sanitizeItem } from "./store.js";
+import type {
+  AddOutcome,
+  ExportFormat,
+  FindPdfResult,
+  ImportResult,
+  Item,
+  ItemDraft,
+  LibrarySettings,
+} from "./types.js";
+
+const maxInputsPerAdd = 50;
+
+export interface LibraryDeps {
+  store: LibraryStore;
+  http: Http;
+  settings: () => LibrarySettings;
+}
+
+export class Library {
+  readonly fetchers: Fetchers;
+  readonly finder: PdfFinder;
+
+  constructor(private readonly deps: LibraryDeps) {
+    const contactEmail = () => deps.settings().contactEmail;
+    this.fetchers = new Fetchers({ http: deps.http, contactEmail });
+    this.finder = new PdfFinder(deps.http, contactEmail);
+  }
+
+  private get store() {
+    return this.deps.store;
+  }
+
+  /**
+   * Everything recognisable in what was pasted: one link per line, or any
+   * number of DOIs, ISBNs, arXiv and PubMed IDs anywhere in the text.
+   */
+  static inputs(text: string): Array<{
+    input: string;
+    kind: "url" | "identifier";
+    run: (fetchers: Fetchers) => Promise<ItemDraft>;
+  }> {
+    const found: Array<ReturnType<typeof Library.inputs>[number] & { at: number }> = [];
+    const rest: string[] = [];
+    let offset = 0;
+    for (const line of text.split(/\r?\n/)) {
+      const trimmed = line.trim();
+      const url = /^https?:\/\//i.test(trimmed) ? webUrl(trimmed) : null;
+      if (url)
+        found.push({
+          input: trimmed,
+          kind: "url",
+          at: offset,
+          run: (fetchers) => fetchers.url(url),
+        });
+      else rest.push(line);
+      offset += line.length + 1;
+    }
+    const lower = text.toLowerCase();
+    const labels = { doi: "DOI", isbn: "ISBN", pmid: "PMID", arxiv: "arXiv" } as const;
+    for (const identifier of extractIdentifiers(rest.join("\n"))) {
+      const at = lower.indexOf(identifier.value.toLowerCase());
+      found.push({
+        input: `${labels[identifier.type]} ${identifier.value}`,
+        kind: "identifier",
+        // An ISBN written with hyphens is not found as typed: it goes last.
+        at: at < 0 ? text.length : at,
+        run: (fetchers) => fetchers.lookup(identifier),
+      });
+    }
+    // Results come back in the order things were pasted.
+    return found
+      .sort((a, b) => a.at - b.at)
+      .slice(0, maxInputsPerAdd)
+      .map(({ at: _at, ...input }) => input);
+  }
+
+  /** `waitForPdf: false` answers as soon as the item is saved. */
+  async add(
+    text: string,
+    collectionId: string | null,
+    waitForPdf = true,
+  ): Promise<AddOutcome[]> {
+    const inputs = Library.inputs(text);
+    if (!inputs.length) {
+      return [
+        {
+          input: text.trim().slice(0, 120),
+          status: "failed",
+          error:
+            "No DOI, ISBN, arXiv ID, PubMed ID or web address was found in that text.",
+        },
+      ];
+    }
+    const outcomes: AddOutcome[] = [];
+    // A few at a time: registries throttle clients that rush them.
+    const queue = [...inputs];
+    const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
+      for (let next = queue.shift(); next; next = queue.shift()) {
+        outcomes.push(await this.addOne(next, collectionId, waitForPdf));
+      }
+    });
+    await Promise.all(workers);
+    return inputs.map(
+      ({ input }) => outcomes.find((outcome) => outcome.input === input)!,
+    );
+  }
+
+  private async addOne(
+    input: ReturnType<typeof Library.inputs>[number],
+    collectionId: string | null,
+    waitForPdf: boolean,
+  ): Promise<AddOutcome> {
+    let draft: ItemDraft;
+    try {
+      draft = await input.run(this.fetchers);
+    } catch (error) {
+      return { input: input.input, status: "failed", error: message(error) };
+    }
+    const duplicate = this.store.duplicateOf(draft);
+    if (duplicate) {
+      if (collectionId && !duplicate.collections.includes(collectionId)) {
+        await this.store
+          .addToCollection([duplicate.id], collectionId)
+          .catch(() => undefined);
+      }
+      return {
+        input: input.input,
+        status: "duplicate",
+        itemId: duplicate.id,
+        title: duplicate.title,
+      };
+    }
+    const item = await this.store.add(draft, collectionId);
+    let pdf = false;
+    if (this.deps.settings().findPdfOnAdd) {
+      const known = (draft.pdfUrls ?? []).map(
+        (link): PdfCandidate => ({
+          url: link.url,
+          source: link.source,
+          page: link.source === "pmc",
+        }),
+      );
+      const search = this.findPdf(item.id, known).catch(() => null);
+      if (waitForPdf) pdf = (await search)?.found ?? false;
+    }
+    return {
+      input: input.input,
+      status: "added",
+      itemId: item.id,
+      title: item.title,
+      pdf,
+    };
+  }
+
+  /** "Find PDF": link it (default) or keep a copy, per the settings. */
+  async findPdf(itemId: string, known: PdfCandidate[] = []): Promise<FindPdfResult> {
+    const item = this.store.get(itemId);
+    if (!item) throw new Error("That item is no longer in the library.");
+    const { found, tried } = await this.finder.find(item, known);
+    if (!found) return { item, found: false, tried };
+    if (this.deps.settings().pdfMode === "store") {
+      const target = await this.store.prepareStorage(pdfFileName(item));
+      const { size } = await this.deps.http.downloadPdf(found.url, target.absolute);
+      await this.store.addStored(itemId, {
+        id: target.id,
+        relative: target.relative,
+        size,
+        url: found.url,
+        source: found.source,
+        version: found.version,
+      });
+    } else if (!this.store.hasLink(itemId, found.url)) {
+      await this.store.addLink(itemId, found);
+    }
+    return { item: this.store.get(itemId)!, found: true, tried };
+  }
+
+  /** Downloads a linked PDF into storage, so it stays even if the link dies. */
+  async keepCopy(itemId: string, attachmentId: string): Promise<void> {
+    const item = this.store.get(itemId);
+    const attachment = this.store.attachment(itemId, attachmentId);
+    if (!item || !attachment || attachment.kind !== "link" || !attachment.url) {
+      throw new Error("Only a PDF link can be downloaded into the library.");
+    }
+    const target = await this.store.prepareStorage(pdfFileName(item));
+    const { size } = await this.deps.http.downloadPdf(attachment.url, target.absolute);
+    await this.store.replaceWithStored(
+      itemId,
+      attachmentId,
+      target.relative,
+      size,
+      target.id,
+    );
+  }
+
+  async addLink(itemId: string, url: string): Promise<void> {
+    const safe = webUrl(url);
+    if (!safe) throw new Error("That is not a web address.");
+    await this.store.addLink(itemId, { url: safe, source: "user" });
+  }
+
+  /** BibTeX/biblatex or CSL-JSON text → items (duplicates skipped). */
+  async import(text: string, collectionId: string | null): Promise<ImportResult> {
+    const trimmed = text.trim();
+    let drafts: ItemDraft[];
+    let failed = 0;
+    if (trimmed.startsWith("[") || trimmed.startsWith("{")) {
+      let parsed: unknown;
+      try {
+        parsed = JSON.parse(trimmed);
+      } catch {
+        throw new Error("That file is not valid JSON.");
+      }
+      const saved = savedLibraryItems(parsed);
+      if (saved)
+        return { ...(await this.store.addAll(saved, collectionId)), failed: 0 };
+      const records = Array.isArray(parsed) ? parsed : [parsed];
+      drafts = records.flatMap((record) =>
+        record && typeof record === "object"
+          ? [draftFromCsl(record as Record<string, unknown>)]
+          : [],
+      );
+      failed = records.length - drafts.length;
+    } else {
+      const entries = parseBibtex(trimmed);
+      if (!entries.length) throw new Error("No BibTeX entries or CSL-JSON were found.");
+      drafts = entries.map(draftFromBibEntry);
+    }
+    const usable = drafts.filter((draft) => draft.title).slice(0, 10_000);
+    failed += drafts.length - usable.length;
+    const { added, duplicates } = await this.store.addAll(
+      usable.map((draft) => ({ ...draft, source: draft.source || "import" })),
+      collectionId,
+    );
+    return { added, duplicates, failed };
+  }
+
+  export(ids: string[] | null, format: ExportFormat): string {
+    const items = this.store.pick(ids);
+    switch (format) {
+      case "bibtex":
+      case "biblatex":
+        return items.map((item) => itemToBibtex(item, format)).join("\n");
+      case "csl-json":
+        return `${JSON.stringify(items.map(itemToCsl), null, 2)}\n`;
+      case "ris":
+        return items.map(itemToRis).join("\r\n");
+    }
+  }
+}
+
+/**
+ * The library.json of the LatexDo Library app, or a backup of this one. Its
+ * kept PDFs stay in that library's own folder, so only links come along.
+ */
+function savedLibraryItems(parsed: unknown): ItemDraft[] | null {
+  const items = (parsed as { items?: unknown } | null)?.items;
+  if (!Array.isArray(items)) return null;
+  return items
+    .map((item) => sanitizeItem(item))
+    .filter((item): item is Item => Boolean(item?.title) && !item?.deleted)
+    .map((item) => ({
+      ...item,
+      attachments: item.attachments.flatMap((attachment) =>
+        attachment.kind !== "stored"
+          ? [attachment]
+          : attachment.url
+            ? [{ ...attachment, kind: "link" as const, path: undefined }]
+            : [],
+      ),
+    }));
+}
+
+/** "Doe 2024 - A study of things.pdf" */
+export function pdfFileName(item: Item): string {
+  const author = item.creators[0]?.family || item.creators[0]?.literal || "";
+  const year = /^\d{4}/.exec(item.date)?.[0] ?? "";
+  const lead = [author, year].filter(Boolean).join(" ");
+  const title = item.title.replace(/\s+/g, " ").slice(0, 80).trim();
+  return `${lead ? `${lead} - ` : ""}${title || "Document"}.pdf`;
+}
+
+export function message(error: unknown): string {
+  return error instanceof Error ? error.message : String(error);
+}

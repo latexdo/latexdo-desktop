@@ -22,6 +22,7 @@ import {
   Variable,
   X,
   WandSparkles,
+  LibraryBig,
 } from "lucide-react";
 import FileTree from "../../FileTree";
 import { LayoutMenu } from "../../components/LayoutMenu";
@@ -305,6 +306,17 @@ export function renderActivityBar(ctx: AppCtx) {
             <BookOpenText size={21} />
           </button>
         ) : null}
+        {window.latexdo.runtime === "browser" ? null : (
+          <button
+            className={`activity-button ${
+              activePath === toolTabIds.referenceLibrary ? "active" : ""
+            }`}
+            onClick={() => toggleToolTab(toolTabIds.referenceLibrary)}
+            title="Reference library"
+          >
+            <LibraryBig size={21} />
+          </button>
+        )}
         <button
           className={`activity-button ${
             sidebarVisible && activeSidebar === "extensions" ? "active" : ""

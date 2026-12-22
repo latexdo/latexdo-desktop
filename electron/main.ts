@@ -79,6 +79,7 @@ import {
   paperRepository,
 } from "./linkedResultsOpen.js";
 import { mcpSetupCommands } from "./mcpSetup.js";
+import { libraryChangedChannel, registerLibraryIpc } from "./library/ipc.js";
 import { compareWithFolder, readPdfResults } from "./linkedResultsPdf.js";
 import {
   cancelReproduction,
@@ -3738,6 +3739,7 @@ function buildApplicationMenu(): void {
             menuCommand("Table Generator", "view.tool.tableGenerator"),
             menuCommand("Notation Manager", "view.tool.notationManager"),
             menuCommand("Citation Manager", "view.tool.citationManager"),
+            menuCommand("Reference Library", "view.tool.referenceLibrary"),
           ],
         },
         { type: "separator" },
@@ -7063,6 +7065,33 @@ async function startApp(): Promise<void> {
   registerAiIpc();
   registerCloudSpeechIpc();
   registerCrashReportIpc(crashReports);
+  registerLibraryIpc({
+    directory: path.join(app.getPath("userData"), "library"),
+    appVersion: app.getVersion(),
+    documentsPath: () => app.getPath("documents"),
+    chooseFiles: async (options) => {
+      const window = BrowserWindow.getFocusedWindow();
+      const result = window
+        ? await dialog.showOpenDialog(window, options)
+        : await dialog.showOpenDialog(options);
+      return result.canceled ? null : result.filePaths;
+    },
+    chooseSaveFile: async (options) => {
+      const window = BrowserWindow.getFocusedWindow();
+      const result = window
+        ? await dialog.showSaveDialog(window, options)
+        : await dialog.showSaveDialog(options);
+      return result.canceled ? null : (result.filePath ?? null);
+    },
+    openExternal: (url) => shell.openExternal(url),
+    openPath: (file) => shell.openPath(file),
+    showInFolder: (file) => shell.showItemInFolder(file),
+    onChange: () => {
+      for (const window of BrowserWindow.getAllWindows()) {
+        if (!window.isDestroyed()) window.webContents.send(libraryChangedChannel);
+      }
+    },
+  });
   if (crashReportsEnabled()) {
     void crashReports.flushAutomatic().catch(() => undefined);
   }

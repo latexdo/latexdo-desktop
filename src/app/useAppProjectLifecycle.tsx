@@ -95,6 +95,7 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
     setRootFile,
     setSelectedGitCommitHash,
     setStatusMessage,
+    setReferenceLibraryOpen,
     setTikzCanvasOpen,
     setTikzConverterOpen,
     setTableCanvasOpen,
@@ -544,6 +545,7 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
         tableGenerator: setTableCanvasOpen,
         notationManager: setNotationManagerOpen,
         citationManager: setCitationManagerOpen,
+        referenceLibrary: setReferenceLibraryOpen,
         extensionDetails: () => setExtensionDetailsId(""),
       })[toolKey](false);
       return;

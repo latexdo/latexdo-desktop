@@ -52,7 +52,7 @@ interface KnowledgeGraphViewProps {
   /** Project BibTeX files that can receive discovered online papers. */
   bibFiles?: string[];
   /** Append a fully materialized BibTeX entry to the selected project file. */
-  onAppendBibEntry?: (targetFile: string, bibtex: string) => void | Promise<void>;
+  onAppendBibEntry?: (targetFile: string, bibtex: string) => void | Promise<unknown>;
   /** Open DOI / publisher / PDF URLs with the app's external-link handling. */
   onOpenExternal?: (url: string) => void;
   /** Ask the configured AI to plan better scholarly search queries from the graph. */

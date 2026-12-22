@@ -40,7 +40,7 @@ interface CitationManagerProps {
 }
 
 const citationTabs: Array<{ id: CitationManagerTab; label: string }> = [
-  { id: "library", label: "Library" },
+  { id: "library", label: "This project" },
   { id: "used", label: "Cited" },
   { id: "gaps", label: "Missing" },
   { id: "quality", label: "Quality" },

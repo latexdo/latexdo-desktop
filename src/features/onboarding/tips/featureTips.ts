@@ -88,6 +88,14 @@ export const featureTips: readonly FeatureTip[] = [
     body: "Read your PDF in sepia, dark or midnight with the theme button above the preview. Your exported PDF does not change.",
   },
   {
+    id: "reference-library",
+    featureId: "tool.referenceLibrary",
+    emoji: "🗂️",
+    title: "Your own library, in every project",
+    body: "Paste a DOI or a link into the Reference Library and the paper's details are filled in. Cite it from any project; LatexDo adds the .bib entry for you.",
+    action: { command: "view.tool.referenceLibrary", label: "Open my library" },
+  },
+  {
     id: "table-generator",
     featureId: "tool.tableGenerator",
     emoji: "🧮",

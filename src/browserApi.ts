@@ -932,6 +932,14 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
       return () => {};
     },
 
+    // The library is a file on the person's computer; a browser has none, and
+    // the window hides it there.
+    library: new Proxy({} as LatexDoApi["library"], {
+      get: () => async () => {
+        throw new Error("The reference library is available in the LatexDo app.");
+      },
+    }),
+
     async setUnreadBadge() {
       // A browser tab has no app icon to badge.
     },

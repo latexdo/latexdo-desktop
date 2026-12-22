@@ -1,3 +1,4 @@
+import { notify } from "../features/notifications/notifications";
 import { writeProjectFile } from "../collaboration/liveDocuments";
 import { defaultReviewerName } from "../rebuttalGenerator";
 import { useCallback, useEffect } from "react";
@@ -277,7 +278,8 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
   }, []);
 
   const handleInsertCitationCode = useCallback(
-    (key: string, command: CitationInsertCommand) => {
+    (cited: string | string[], command: CitationInsertCommand) => {
+      const keys = Array.isArray(cited) ? cited : [cited];
       const editor = editorRef.current;
       const model = editor?.getModel();
       const document = documentsRef.current.find(
@@ -294,7 +296,7 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
         return;
       }
 
-      const citation = formatCitation(command, [key]);
+      const citation = formatCitation(command, keys);
       const selection = editor.getSelection();
       const selectedText =
         selection && !selection.isEmpty() ? model.getValueInRange(selection) : "";
@@ -305,8 +307,23 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
         selection && !selection.isEmpty()
           ? selection
           : new monaco.Range(lineNumber, column, lineNumber, column);
+      // A document nobody has clicked in yet has its cursor on the first line,
+      // where a citation would break the paper.
+      const body = model.getValue().indexOf("\\begin{document}");
+      if (
+        body >= 0 &&
+        position &&
+        model.getOffsetAt(position) < body + "\\begin{document}".length
+      ) {
+        const message = `Click in the text where the citation goes, then insert ${citation} again.`;
+        // Before the status line, which only logs it (and drops repeats).
+        notify(message, { severity: "warning", source: "Citations" });
+        setStatusMessage(message);
+        editor.focus();
+        return;
+      }
       const selectedPlan = selectedText
-        ? planCitationInsertion(selectedText, selectedText.length, command, [key])
+        ? planCitationInsertion(selectedText, selectedText.length, command, keys)
         : null;
       const cursorPlan =
         !selectedText && position
@@ -314,7 +331,7 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
               model.getValue(),
               model.getOffsetAt(position),
               command,
-              [key],
+              keys,
             )
           : null;
       if (selectedText && !selectedPlan) {
@@ -357,7 +374,7 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
       setStatusMessage(
         `Inserted ${formatCitation(
           (selectedPlan ?? cursorPlan)?.command ?? command,
-          (selectedPlan ?? cursorPlan)?.keys ?? [key],
+          (selectedPlan ?? cursorPlan)?.keys ?? keys,
         )}`,
       );
     },
@@ -365,11 +382,12 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
   );
 
   const handleAppendBibEntry = useCallback(
-    async (targetFile: string, bibtex: string) => {
+    /** Whether the entry was written; the status bar says why when not. */
+    async (targetFile: string, bibtex: string): Promise<boolean> => {
       const currentProject = projectIdRef.current;
       if (!currentProject) {
         setStatusMessage("Open a project before editing BibTeX.");
-        return;
+        return false;
       }
 
       const normalizedTarget = normalizeRelativePath(targetFile);
@@ -380,7 +398,7 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
       );
       if (!entry) {
         setStatusMessage(`Could not find ${targetFile}`);
-        return;
+        return false;
       }
 
       try {
@@ -423,10 +441,12 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
 
         await refreshProject(currentProject);
         setStatusMessage(`Added BibTeX stub to ${pathForDisplay(entry.relativePath)}`);
+        return true;
       } catch (error) {
         setStatusMessage(
           error instanceof Error ? error.message : "Could not update BibTeX file",
         );
+        return false;
       }
     },
     [refreshProject],

@@ -39,6 +39,9 @@ import { renderSourcePane, renderSplitHandle } from "./editorPaneView";
 import { PdfDiffHost } from "../../components/PdfDiffHost";
 import { renderPanelContent, renderPanelTabs } from "./bottomPanelView";
 
+const loadLibraryItems = async () =>
+  (await window.latexdo.library.snapshot()).items.filter((item) => !item.deleted);
+
 export function renderMainArea(ctx: AppCtx) {
   const {
     citationAnalysis,
@@ -99,6 +102,13 @@ export function renderMainArea(ctx: AppCtx) {
           readContext={readCitationContext}
           onSearchOnline={searchCitationsOnline}
           onAddOnline={addOnlineCitation}
+          onLoadLibrary={
+            window.latexdo.runtime === "browser" || !window.latexdo.library
+              ? undefined
+              : loadLibraryItems
+          }
+          onCiteLibrary={ctx.citeLibraryItems}
+          onLookUp={ctx.lookUpAndCite}
           onDismiss={() => editorRef.current?.focus()}
           onLeave={() => {
             window.setTimeout(() => {

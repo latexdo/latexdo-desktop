@@ -73,6 +73,18 @@ import type { PdfResultsReport } from "./linkedResultsPdf.js" with {
 import type { LinkedResultsRunOutcome } from "./linkedResultsRun.js" with {
   "resolution-mode": "import",
 };
+import type {
+  AddOutcome,
+  Collection,
+  ExportFormat,
+  FindPdfResult,
+  ImportResult,
+  Item,
+  ItemChanges,
+  LibrarySettings,
+  LibrarySettingsState,
+  LibrarySnapshot,
+} from "./library/types.js" with { "resolution-mode": "import" };
 import type { LinkedResultsReport } from "./linkedResults.js" with {
   "resolution-mode": "import",
 };
@@ -2129,6 +2141,81 @@ const api = {
     return () => {
       ipcRenderer.removeListener("git:changed", listener);
     };
+  },
+  /** The person's own reference library, shared by all their projects. */
+  library: {
+    snapshot: (): Promise<LibrarySnapshot> => ipcRenderer.invoke("library:snapshot"),
+    /** Something changed in the library (here, in another window, or later on). */
+    onChanged: (callback: () => void) => {
+      const listener = () => callback();
+      ipcRenderer.on("library:changed", listener);
+      return () => {
+        ipcRenderer.removeListener("library:changed", listener);
+      };
+    },
+    /**
+     * DOIs, ISBNs, arXiv and PubMed IDs, or links, pasted in any form. It
+     * answers once they are saved; a PDF link follows when one is found.
+     */
+    add: (text: string, collectionId: string | null): Promise<AddOutcome[]> =>
+      ipcRenderer.invoke("library:add", text, collectionId),
+    create: (collectionId: string | null): Promise<string> =>
+      ipcRenderer.invoke("library:create", collectionId),
+    update: (id: string, changes: ItemChanges): Promise<Item> =>
+      ipcRenderer.invoke("library:update", id, changes),
+    regenerateKey: (id: string): Promise<Item> =>
+      ipcRenderer.invoke("library:regenerate-key", id),
+    trash: (ids: string[], deleted = true): Promise<void> =>
+      ipcRenderer.invoke("library:trash", ids, deleted),
+    emptyTrash: (ids: string[] | null = null): Promise<number> =>
+      ipcRenderer.invoke("library:empty-trash", ids),
+    createCollection: (name: string, parentId: string | null): Promise<Collection> =>
+      ipcRenderer.invoke("library:collection-create", name, parentId),
+    renameCollection: (id: string, name: string): Promise<void> =>
+      ipcRenderer.invoke("library:collection-rename", id, name),
+    deleteCollection: (id: string): Promise<void> =>
+      ipcRenderer.invoke("library:collection-delete", id),
+    addToCollection: (ids: string[], collectionId: string): Promise<void> =>
+      ipcRenderer.invoke("library:collection-add", ids, collectionId),
+    removeFromCollection: (ids: string[], collectionId: string): Promise<void> =>
+      ipcRenderer.invoke("library:collection-remove", ids, collectionId),
+    findPdf: (itemId: string): Promise<FindPdfResult> =>
+      ipcRenderer.invoke("library:pdf-find", itemId),
+    keepPdfCopy: (itemId: string, attachmentId: string): Promise<void> =>
+      ipcRenderer.invoke("library:pdf-keep", itemId, attachmentId),
+    addPdfLink: (itemId: string, url: string): Promise<void> =>
+      ipcRenderer.invoke("library:pdf-link", itemId, url),
+    /** Opens the file dialog, or takes files dropped on the window. */
+    attachFiles: (
+      itemId: string,
+      kind: "stored" | "file",
+      dropped: File[] | null = null,
+    ): Promise<number> =>
+      ipcRenderer.invoke(
+        "library:pdf-attach",
+        itemId,
+        kind,
+        dropped?.map((file) => webUtils.getPathForFile(file)).filter(Boolean) ?? null,
+      ),
+    removeAttachment: (itemId: string, attachmentId: string): Promise<void> =>
+      ipcRenderer.invoke("library:pdf-remove", itemId, attachmentId),
+    openAttachment: (itemId: string, attachmentId: string): Promise<void> =>
+      ipcRenderer.invoke("library:pdf-open", itemId, attachmentId),
+    revealAttachment: (itemId: string, attachmentId: string): Promise<void> =>
+      ipcRenderer.invoke("library:pdf-reveal", itemId, attachmentId),
+    exportText: (ids: string[] | null, format: ExportFormat): Promise<string> =>
+      ipcRenderer.invoke("library:export-text", ids, format),
+    exportFile: (ids: string[] | null, format: ExportFormat): Promise<string | null> =>
+      ipcRenderer.invoke("library:export-file", ids, format),
+    importFile: (collectionId: string | null): Promise<ImportResult | null> =>
+      ipcRenderer.invoke("library:import-file", collectionId),
+    importText: (text: string, collectionId: string | null): Promise<ImportResult> =>
+      ipcRenderer.invoke("library:import-text", text, collectionId),
+    getSettings: (): Promise<LibrarySettingsState> =>
+      ipcRenderer.invoke("library:settings-get"),
+    saveSettings: (settings: LibrarySettings): Promise<LibrarySettingsState> =>
+      ipcRenderer.invoke("library:settings-save", settings),
+    openFolder: (): Promise<void> => ipcRenderer.invoke("library:open-folder"),
   },
   /** Shows the number of unread discussion messages on the app icon. */
   setUnreadBadge: (count: number): Promise<void> =>

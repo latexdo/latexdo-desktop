@@ -947,13 +947,19 @@ export function completionRangeAtPosition(
   position: Monaco.Position,
   completion: { rangeStartColumn: number; rangeEndColumn: number },
 ): Monaco.IRange {
-  return modelRange(
-    model,
-    position.lineNumber,
-    completion.rangeStartColumn,
-    position.lineNumber,
-    completion.rangeEndColumn,
-  );
+  // Exactly what was typed: an empty range stays empty. modelRange widens one
+  // to a character, which in \cite{} is the closing brace.
+  const line = clampModelLine(model, position.lineNumber);
+  const start = clampModelColumn(model, line, completion.rangeStartColumn);
+  return {
+    startLineNumber: line,
+    startColumn: start,
+    endLineNumber: line,
+    endColumn: Math.max(
+      start,
+      clampModelColumn(model, line, completion.rangeEndColumn),
+    ),
+  };
 }
 
 export function completionReplacementRangeAtPosition(

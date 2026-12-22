@@ -1,5 +1,6 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
+import { sanitizeItem } from "../../electron/library/store";
 import type { CitationEntry } from "../latex/latexIndex";
 import { CitationSearchPopup } from "./CitationSearchPopup";
 
@@ -141,7 +142,7 @@ describe("CitationSearchPopup", () => {
       renderPopup({ onSearchOnline, onAddOnline });
       const input = screen.getByRole("combobox", { name: "Search bibliography" });
       fireEvent.focus(input);
-      expect(screen.getByRole("tab", { name: "Library" })).toHaveAttribute(
+      expect(screen.getByRole("tab", { name: "This project" })).toHaveAttribute(
         "aria-selected",
         "true",
       );
@@ -193,12 +194,70 @@ describe("CitationSearchPopup", () => {
       await act(async () => {
         await vi.advanceTimersByTimeAsync(500);
       });
-      expect(screen.getByRole("option")).toHaveTextContent("in library");
+      expect(screen.getByRole("option")).toHaveTextContent("in project");
       fireEvent.keyDown(input, { key: "Enter" });
       expect(props.onPick).toHaveBeenCalledWith(entries[1]);
       expect(props.onAddOnline).not.toHaveBeenCalled();
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  describe("the person's own library", () => {
+    const item = sanitizeItem({
+      id: "ABCD2345",
+      title: "Attention is all you need",
+      creators: [{ role: "author", family: "Vaswani", given: "A." }],
+      date: "2017",
+      citationKey: "vaswani2017",
+    })!;
+    function openMine(overrides: Parameters<typeof renderPopup>[0] = {}) {
+      const props = renderPopup({
+        onLoadLibrary: vi.fn().mockResolvedValue([item]),
+        onCiteLibrary: vi.fn().mockResolvedValue(null),
+        onLookUp: vi.fn().mockResolvedValue(null),
+        ...overrides,
+      });
+      const input = screen.getByRole("combobox");
+      fireEvent.focus(input);
+      fireEvent.click(screen.getByRole("tab", { name: "My library" }));
+      return { props, input };
+    }
+
+    it("is not offered without a library", () => {
+      renderPopup();
+      fireEvent.focus(screen.getByRole("combobox"));
+      expect(screen.queryByRole("tab", { name: "My library" })).toBeNull();
+    });
+
+    it("lists it after the existing lists and cites a reference", async () => {
+      const { props, input } = openMine();
+      expect(screen.getAllByRole("tab").at(-1)).toHaveTextContent("My library");
+      expect(await screen.findByText("Attention is all you need")).toBeVisible();
+      await act(async () => {
+        fireEvent.keyDown(input, { key: "Enter" });
+      });
+      expect(props.onCiteLibrary).toHaveBeenCalledWith([item]);
+      expect(screen.queryByRole("listbox")).toBeNull();
+    });
+
+    it("looks up a DOI pasted in the first list and shows what went wrong", async () => {
+      const onLookUp = vi.fn().mockResolvedValue("No registry knows that DOI.");
+      const { input } = openMine({ onLookUp });
+      fireEvent.click(screen.getByRole("tab", { name: "This project" }));
+      fireEvent.change(input, { target: { value: " 10.1234/nothing " } });
+      expect(await screen.findByText("＋ look up")).toBeVisible();
+      await act(async () => {
+        fireEvent.keyDown(input, { key: "Enter" });
+      });
+      expect(onLookUp).toHaveBeenCalledWith("10.1234/nothing");
+      expect(screen.getByText("No registry knows that DOI.")).toBeVisible();
+    });
+
+    it("does not offer to look up a plain search", () => {
+      const { input } = openMine();
+      fireEvent.change(input, { target: { value: "2017 transformers" } });
+      expect(screen.queryByText("＋ look up")).toBeNull();
+    });
   });
 });

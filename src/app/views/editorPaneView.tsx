@@ -42,6 +42,7 @@ import {
   isPdfPath,
 } from "../../features/pdfDiff/revisionSources";
 import type { GitDiffSession } from "../../types";
+import { ReferenceLibrary } from "../../features/library/ReferenceLibrary";
 import { CitationManager } from "../../components/CitationManager";
 import { ProjectVisualEditor } from "../../components/visualEditor/ProjectVisualEditor";
 import { ResearchPdfReader } from "../../features/pdfResearch/reader/ResearchPdfReader";
@@ -805,9 +806,11 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
 export function renderToolTabs(ctx: AppCtx) {
   const {
     activePath,
+    addLibraryItemsToProject,
     citationAnalysis,
     citationLibraryError,
     citationLibraryLoading,
+    citationProjectFiles,
     closeToolTab,
     documents,
     extensionCatalog,
@@ -816,6 +819,7 @@ export function renderToolTabs(ctx: AppCtx) {
     installExtension,
     installedExtensionIdSet,
     openExternalLink,
+    projectId,
     uninstallExtension,
     handleInsertCitationCode,
     handleInsertNotationCode,
@@ -892,6 +896,32 @@ export function renderToolTabs(ctx: AppCtx) {
           onRemoveUnused={() => void ctx.removeUnusedBibliographyEntries()}
           onClose={() => closeToolTab(toolTabIds.citationManager)}
           verifyEntry={verifyCitationCached}
+        />,
+      )}
+      {tab(
+        "referenceLibrary",
+        "Reference library",
+        <ReferenceLibrary
+          active={activePath === toolTabIds.referenceLibrary}
+          projectBibliography={citationProjectFiles
+            .filter((file) => file.path.endsWith(".bib"))
+            .map((file) => file.content)
+            .join("\n\n")}
+          onCite={
+            projectId
+              ? async (items) => {
+                  const keys = await addLibraryItemsToProject(items);
+                  if (!keys?.length)
+                    throw new Error(
+                      "The reference could not be added to this project.",
+                    );
+                  if (
+                    !runInReturnDocument(() => handleInsertCitationCode(keys, "cite"))
+                  )
+                    throw new Error("Open the .tex file to cite in, then try again.");
+                }
+              : undefined
+          }
         />,
       )}
       {detailsExtension

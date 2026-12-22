@@ -9,6 +9,7 @@ import {
   Variable,
   Waypoints,
   Puzzle,
+  LibraryBig,
 } from "lucide-react";
 import { findCloudProvider } from "../features/ai/cloudProviders";
 import { localModelCatalog } from "../features/ai/aiModels";
@@ -34,6 +35,7 @@ const toolTabIcons: Record<ToolTabKey, typeof Pencil> = {
   tableGenerator: Box,
   notationManager: Variable,
   citationManager: BookOpenText,
+  referenceLibrary: LibraryBig,
   extensionDetails: Puzzle,
 };
 import { pathForDisplay } from "../pathDisplay";

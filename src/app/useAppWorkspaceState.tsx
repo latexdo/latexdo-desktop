@@ -712,6 +712,7 @@ export function useAppWorkspaceState() {
   const [tikzConverterOpen, setTikzConverterOpen] = useState(false);
   const [notationManagerOpen, setNotationManagerOpen] = useState(false);
   const [citationManagerOpen, setCitationManagerOpen] = useState(false);
+  const [referenceLibraryOpen, setReferenceLibraryOpen] = useState(false);
   const [wordCountOpen, setWordCountOpen] = useState(false);
   const [wordCountOffset, setWordCountOffset] = useState<number | null>(null);
   /** The extension whose details page is open in a tab ("" when closed). */
@@ -907,6 +908,8 @@ export function useAppWorkspaceState() {
     setPreviewVisible,
     tikzCanvasOpen,
     setTikzCanvasOpen,
+    referenceLibraryOpen,
+    setReferenceLibraryOpen,
     tableCanvasOpen,
     setTableCanvasOpen,
     tikzConverterOpen,
