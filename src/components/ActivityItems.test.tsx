@@ -2,6 +2,7 @@ import { fireEvent, render, screen, cleanup } from "@testing-library/react";
 import { afterEach, expect, it } from "vitest";
 import { ActivityItems } from "./ActivityItems";
 afterEach(() => localStorage.clear());
+const slot = (button: HTMLElement) => button.closest<HTMLElement>("[draggable]")!;
 const items = (
   <ActivityItems>
     <button title="Explorer">Explorer</button>
@@ -22,16 +23,16 @@ it("reorders with the keyboard and restores the order after remount (#258)", () 
 it("moves a dragged activity before its drop target", () => {
   render(items);
   const dataTransfer = { setData() {}, effectAllowed: "", dropEffect: "" };
-  fireEvent.dragStart(screen.getByText("Search").parentElement!, { dataTransfer });
-  fireEvent.drop(screen.getByText("Explorer").parentElement!, { dataTransfer });
+  fireEvent.dragStart(slot(screen.getByText("Search")), { dataTransfer });
+  fireEvent.drop(slot(screen.getByText("Explorer")), { dataTransfer });
   expect(screen.getAllByRole("button")[0]).toHaveTextContent("Search");
 });
 
 it("can drag an activity down onto its immediate neighbor", () => {
   render(items);
   const dataTransfer = { setData() {}, effectAllowed: "", dropEffect: "" };
-  fireEvent.dragStart(screen.getByText("Explorer").parentElement!, { dataTransfer });
-  fireEvent.drop(screen.getByText("Search").parentElement!, { dataTransfer });
+  fireEvent.dragStart(slot(screen.getByText("Explorer")), { dataTransfer });
+  fireEvent.drop(slot(screen.getByText("Search")), { dataTransfer });
   expect(screen.getAllByRole("button")[0]).toHaveTextContent("Search");
 });
 
@@ -78,8 +79,8 @@ it("keeps working when the order cannot be saved", () => {
 
 it("marks the dragged item, accepts drag-over only while dragging and resets on drag end", () => {
   render(items);
-  const explorer = screen.getByText("Explorer").parentElement!;
-  const search = screen.getByText("Search").parentElement!;
+  const explorer = slot(screen.getByText("Explorer"));
+  const search = slot(screen.getByText("Search"));
   const dataTransfer = { setData() {}, effectAllowed: "", dropEffect: "" };
   expect(fireEvent.dragOver(search, { dataTransfer })).toBe(true);
   fireEvent.dragStart(explorer, { dataTransfer });
@@ -93,4 +94,28 @@ it("marks the dragged item, accepts drag-over only while dragging and resets on 
   fireEvent.dragStart(explorer, { dataTransfer });
   fireEvent.drop(explorer, { dataTransfer });
   expect(order()).toEqual(["Explorer", "Search"]);
+});
+
+it("shows a name beside the icon at once, and how to hide an open panel", () => {
+  render(
+    <ActivityItems>
+      <button title="Explorer" aria-pressed>
+        E
+      </button>
+      <button title="Search">S</button>
+    </ActivityItems>,
+  );
+  const tip = () => document.querySelector(".hover-tip");
+  const explorer = screen.getByRole("button", { name: "Explorer" });
+  fireEvent.pointerEnter(explorer.parentElement!, { pointerType: "mouse" });
+  expect(tip()).toHaveTextContent("ExplorerClick again to hide its panel");
+  // The system's own tooltip would come on top a second later.
+  expect(explorer).not.toHaveAttribute("title");
+  fireEvent.click(explorer);
+  expect(tip()).toBeNull();
+  expect(explorer).toHaveAttribute("title", "Explorer");
+  fireEvent.pointerEnter(screen.getByText("S").parentElement!, {
+    pointerType: "touch",
+  });
+  expect(tip()).toBeNull();
 });

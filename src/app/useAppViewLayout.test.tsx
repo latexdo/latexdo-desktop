@@ -70,6 +70,25 @@ describe("useAppViewLayout", () => {
     expect(hook.result.current.focusMode).toBe(false);
   });
 
+  it("remembers a hidden sidebar, but not one focus mode hid", () => {
+    const saved = () => localStorage.getItem("latexdo.sidebar-visible");
+    localStorage.clear();
+    const { ctx, hook } = setup();
+    act(() => hook.result.current.toggleFocusMode());
+    hook.rerender({ c: { ...ctx, sidebarVisible: false, panelVisible: false } });
+    expect(saved()).toBeNull();
+    // As in the app: both change in one step.
+    act(() => {
+      hook.result.current.toggleFocusMode();
+      hook.rerender({ c: ctx });
+    });
+    expect(saved()).toBeNull();
+    hook.rerender({ c: { ...ctx, sidebarVisible: false } });
+    expect(saved()).toBe("false");
+    hook.rerender({ c: ctx });
+    expect(saved()).toBe("true");
+  });
+
   it("resets every pane size", () => {
     const { ctx, hook } = setup();
     act(() => hook.result.current.resetPaneSizes());

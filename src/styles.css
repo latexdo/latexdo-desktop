@@ -29013,9 +29013,40 @@ body.pane-resizing .preview-pane > * {
   background: color-mix(in srgb, var(--accent) 14%, transparent);
   color: var(--accent);
 }
+/* Alive under the pointer: the icon grows, its neighbours a little, and it
+   gives when pressed. */
+.activity-button > svg {
+  transition: scale 220ms cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+.activity-items > div:has(+ div .activity-button:hover) .activity-button > svg,
+.activity-items > div:has(.activity-button:hover) + div .activity-button > svg {
+  scale: 1.07;
+}
+.activity-button:hover > svg {
+  scale: 1.2;
+}
+.activity-button:active > svg {
+  scale: 0.92;
+  transition-duration: 80ms;
+}
+.activity-button.active::before {
+  animation: activity-mark 220ms ease-out;
+}
+@keyframes activity-mark {
+  from {
+    scale: 1 0;
+  }
+}
 @media (prefers-reduced-motion: reduce) {
-  .activity-button {
+  .activity-button,
+  .activity-button > svg {
     transition: none;
+  }
+  .activity-items .activity-button.activity-button > svg {
+    scale: none;
+  }
+  .activity-button.active::before {
+    animation: none;
   }
 }
 

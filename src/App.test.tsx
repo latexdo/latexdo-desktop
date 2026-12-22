@@ -2380,6 +2380,26 @@ describe("App critical UI controls", () => {
     });
   });
 
+  it("hides the open panel when its icon is clicked again, leaving the tabs", async () => {
+    installLatexDoMock();
+    const { container } = render(<App />);
+    const explorer = screen.getByTitle("Explorer");
+    if (!container.querySelector(".sidebar")) fireEvent.click(explorer);
+    expect(explorer).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(explorer);
+    expect(container.querySelector(".sidebar")).toBeNull();
+    expect(explorer).toHaveAttribute("aria-pressed", "false");
+    // Also the next time the app starts.
+    expect(localStorage.getItem("latexdo.sidebar-visible")).toBe("false");
+    // Another one opens its own panel, and does not close anything.
+    fireEvent.click(screen.getByTitle("Extensions"));
+    fireEvent.click(explorer);
+    expect(container.querySelector(".sidebar")).toHaveAttribute(
+      "data-view",
+      "explorer",
+    );
+  });
+
   it("closes the account dialog with Escape", async () => {
     installLatexDoMock();
 

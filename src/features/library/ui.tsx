@@ -1,5 +1,4 @@
-import { useState, type ButtonHTMLAttributes, type ReactNode } from "react";
-import { createPortal } from "react-dom";
+import type { ButtonHTMLAttributes, ReactNode } from "react";
 import {
   AlertOctagon,
   AlertTriangle,
@@ -8,8 +7,7 @@ import {
   Info,
   type LucideIcon,
 } from "lucide-react";
-
-const tipWidth = 240;
+import { useHoverTip } from "../../components/hoverTip";
 
 /**
  * A button that shows only its icon. Its name, and a line on what it does,
@@ -30,22 +28,7 @@ export function IconButton({
   badge?: number;
   tone?: "primary";
 } & Omit<ButtonHTMLAttributes<HTMLButtonElement>, "title" | "children">) {
-  const [tip, setTip] = useState<{ left: number; top: number; up: boolean } | null>(
-    null,
-  );
-  const show = (target: HTMLElement) => {
-    const box = target.getBoundingClientRect();
-    const up = box.bottom + 90 > window.innerHeight;
-    // In the window's own coordinates, and never past its edges.
-    const half = tipWidth / 2 + 8;
-    const middle = box.left + box.width / 2;
-    setTip({
-      left: Math.max(half, Math.min(middle, window.innerWidth - half)),
-      top: up ? box.top - 8 : box.bottom + 8,
-      up,
-    });
-  };
-  const hide = () => setTip(null);
+  const { hide, on, tip } = useHoverTip(label, hint);
   return (
     <>
       <button
@@ -54,18 +37,7 @@ export function IconButton({
         className={`reflib-tool ${tone ? `reflib-tool-${tone}` : ""}`.trim()}
         aria-label={label}
         aria-description={hint}
-        onPointerEnter={(event) => {
-          // A finger has no "over": there the tip would only get in the way.
-          if (event.pointerType !== "touch") show(event.currentTarget);
-        }}
-        onPointerLeave={hide}
-        onFocus={(event) => {
-          if (event.currentTarget.matches(":focus-visible")) show(event.currentTarget);
-        }}
-        onBlur={hide}
-        onKeyDown={(event) => {
-          if (event.key === "Escape") hide();
-        }}
+        {...on}
         onClick={(event) => {
           hide();
           button.onClick?.(event);
@@ -75,20 +47,7 @@ export function IconButton({
         {button["aria-haspopup"] ? <ChevronDown size={12} aria-hidden="true" /> : null}
         {badge ? <span className="reflib-tool-badge">{badge}</span> : null}
       </button>
-      {tip
-        ? createPortal(
-            <div
-              className="reflib-tip"
-              aria-hidden="true"
-              data-up={tip.up || undefined}
-              style={{ left: tip.left, top: tip.top, maxWidth: tipWidth }}
-            >
-              <strong>{label}</strong>
-              {hint ? <span>{hint}</span> : null}
-            </div>,
-            document.body,
-          )
-        : null}
+      {tip}
     </>
   );
 }

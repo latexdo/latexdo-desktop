@@ -64,6 +64,19 @@ const item = (id: string, title: string, changes: object = {}) =>
   })!;
 const click = (name: string | RegExp) =>
   act(async () => void fireEvent.click(screen.getByRole("button", { name })));
+/** Picks from the "…" menu of a library or collection. */
+const pick = async (name: string, entry: string | RegExp) => {
+  await click(`More for ${name}`);
+  await choose(entry);
+};
+const choose = (name: string | RegExp) =>
+  act(
+    async () =>
+      void fireEvent.click(
+        screen.queryByRole("menuitem", { name }) ??
+          screen.getByRole("menuitemcheckbox", { name }),
+      ),
+  );
 const row = (title: string) =>
   screen
     .getByText(title, { selector: ".reflib-item-title" })
@@ -290,7 +303,7 @@ describe("adding references", () => {
     snapshot = { ...snapshot, items: [], collections: [] };
     await open();
     expect(screen.getByText("Your library is empty")).toBeVisible();
-    await click("Add the first item");
+    await click("Paste a DOI or link");
     expect(screen.getByLabelText(/Paste DOIs/)).toBeVisible();
     await click("Unfiled");
     expect(screen.getByText("Every item is in a collection.")).toBeVisible();
@@ -356,7 +369,7 @@ describe("collections", () => {
     fireEvent.change(field, { target: { value: "Never" } });
     fireEvent.keyDown(field, { key: "Escape" });
     expect(library.createCollection).toHaveBeenCalledTimes(1);
-    await click("Rename Chapter");
+    await pick("Chapter", "Rename");
     field = screen.getByLabelText("Collection name");
     fireEvent.change(field, { target: { value: "Part" } });
     await act(async () => void fireEvent.blur(field));
@@ -370,10 +383,10 @@ describe("collections", () => {
     await open();
     await click("Thesis");
     confirm.mockReturnValue(false);
-    await click("Delete Thesis");
+    await pick("Thesis", /^Delete/);
     expect(library.deleteCollection).not.toHaveBeenCalled();
     confirm.mockReturnValue(true);
-    await click("Delete Thesis");
+    await pick("Thesis", /^Delete/);
     expect(library.deleteCollection).toHaveBeenCalledWith("CCCC2222");
     expect(screen.getByRole("heading", { name: "My library" })).toBeVisible();
     expect(screen.getByRole("alert")).toHaveTextContent("It is gone.");
@@ -522,6 +535,105 @@ describe("collections", () => {
     await click("Open the collection Thesis");
     await click("New collection");
     expect(screen.getByLabelText("New collection name")).toBeVisible();
+  });
+
+  it("shows a line to make one, which also takes papers dropped on it", async () => {
+    library.createCollection.mockResolvedValue({ id: "HHHH2222" });
+    await open();
+    const line = screen.getByRole("button", { name: "New collection in My library" });
+    expect(line).toHaveTextContent("New collection");
+    const dataTransfer = {
+      types: ["application/x-latexdo-library-items"],
+      getData: () => '["DDDD2222"]',
+    };
+    fireEvent.dragOver(line, { dataTransfer });
+    expect(line).toHaveTextContent("New collection with these");
+    fireEvent.drop(line, { dataTransfer });
+    const dialog = screen.getByRole("dialog", { name: "New collection with 1 paper" });
+    expect(screen.getByRole("button", { name: "Create" })).toBeDisabled();
+    fireEvent.change(screen.getByLabelText("New collection name"), {
+      target: { value: "Survey" },
+    });
+    fireEvent.change(screen.getByLabelText("Create it in"), {
+      target: { value: "CCCC2222" },
+    });
+    await act(async () => void fireEvent.submit(dialog));
+    expect(library.createCollection).toHaveBeenCalledWith(
+      "Survey",
+      "CCCC2222",
+      "MAIN2222",
+    );
+    expect(library.addToCollection).toHaveBeenCalledWith(["DDDD2222"], "HHHH2222");
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("fills an empty one with papers the library has", async () => {
+    await open();
+    await click("Chapter");
+    expect(screen.getByText("No papers in “Chapter” yet")).toBeVisible();
+    await click("Choose from your library");
+    const dialog = screen.getByRole("dialog", { name: "Add papers to “Chapter”" });
+    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+    fireEvent.click(screen.getByRole("checkbox", { name: /BB/ }));
+    // What was ticked stays so while searching for the next one.
+    fireEvent.change(screen.getByLabelText("Search your library"), {
+      target: { value: "ccc" },
+    });
+    expect(screen.getAllByRole("checkbox")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("checkbox"));
+    expect(screen.getByRole("button", { name: "Add 2 papers" })).toBeEnabled();
+    await act(async () => void fireEvent.submit(dialog));
+    expect(library.addToCollection).toHaveBeenCalledWith(
+      ["BBBB2222", "DDDD2222"],
+      "GGGG2222",
+    );
+    await click("Undo");
+    expect(library.removeFromCollection).toHaveBeenCalledWith(
+      ["BBBB2222", "DDDD2222"],
+      "GGGG2222",
+    );
+  });
+
+  it("files papers with a right click", async () => {
+    await open();
+    fireEvent.contextMenu(row("CCC"));
+    expect(row("CCC")).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("menu", { name: "CCC" })).toBeVisible();
+    await choose("Thesis");
+    expect(library.addToCollection).toHaveBeenCalledWith(["DDDD2222"], "CCCC2222");
+    expect(screen.queryByRole("menu")).toBeNull();
+    // Both chosen, one of them in it already: only the other is added.
+    fireEvent.click(row("A"));
+    fireEvent.click(row("CCC"), { metaKey: true });
+    fireEvent.contextMenu(row("A"));
+    await choose("Thesis");
+    expect(library.addToCollection).toHaveBeenCalledTimes(2);
+    expect(library.addToCollection).toHaveBeenLastCalledWith(["DDDD2222"], "CCCC2222");
+    fireEvent.click(row("A"));
+    fireEvent.contextMenu(row("A"));
+    expect(screen.getByRole("menuitemcheckbox", { name: "Thesis" })).toBeChecked();
+    await choose("Thesis");
+    expect(library.removeFromCollection).toHaveBeenCalledWith(["AAAA2222"], "CCCC2222");
+    fireEvent.contextMenu(row("A"));
+    await choose("New collection with this paper…");
+    expect(screen.getByRole("dialog")).toHaveAccessibleName(/with 1 paper$/);
+  });
+
+  it("moves through a menu with the arrow keys and closes it with Escape", async () => {
+    await open();
+    const more = screen.getByRole("button", { name: "More for Thesis" });
+    more.focus();
+    fireEvent.click(more);
+    const menu = screen.getByRole("menu", { name: "Thesis" });
+    const entries = screen.getAllByRole("menuitem");
+    expect(entries[0]).toHaveFocus();
+    fireEvent.keyDown(menu, { key: "ArrowUp" });
+    expect(entries.at(-1)).toHaveFocus();
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
+    expect(entries[0]).toHaveFocus();
+    fireEvent.keyDown(menu, { key: "Escape" });
+    expect(screen.queryByRole("menu")).toBeNull();
+    expect(more).toHaveFocus();
   });
 
   it("hands requests to the assistant", async () => {

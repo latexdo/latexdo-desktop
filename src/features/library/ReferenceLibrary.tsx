@@ -1,8 +1,11 @@
-import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   BookOpen,
   ChevronDown,
   ChevronRight,
+  Ellipsis,
+  FolderOpen,
+  BookPlus,
   Folder,
   FolderPlus,
   CopyCheck,
@@ -12,10 +15,10 @@ import {
   Plus,
   Settings as SettingsIcon,
   Trash2,
-  X,
 } from "lucide-react";
 import {
   mainLibraryId,
+  type Collection,
   type Item,
   type LibraryInfo,
   type LibrarySnapshot,
@@ -28,6 +31,7 @@ import {
   collectionTree,
   descendants,
   folderTrail,
+  itemsDragType,
   readableAttachment,
   viewLibrary,
   type View,
@@ -37,6 +41,8 @@ import { usePaperChecks } from "./usePaperChecks";
 import { useLibraryDrag, type Undo } from "./useLibraryDrag";
 import { LibraryPage } from "./LibraryPage";
 import { LibrarySettings } from "./LibrarySettings";
+import { LibraryMenu, menuAt, type OpenMenu, type ShowMenu } from "./LibraryMenu";
+import { AddPapersDialog, NewCollectionDialog } from "./CollectionDialogs";
 import "./referenceLibrary.css";
 
 const closedFoldersKey = "latexdo.library.closed-folders";
@@ -94,7 +100,11 @@ export function ReferenceLibrary({
   const [newCollection, setNewCollection] = useState<{
     parentId: string | null;
     libraryId: string;
+    /** Papers to put in it. */
+    ids: string[];
   } | null>(null);
+  const [filling, setFilling] = useState<string | null>(null);
+  const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [newLibrary, setNewLibrary] = useState(false);
   const [reading, setReading] = useState<{ itemId: string; pdf: string } | null>(null);
   const checks = usePaperChecks();
@@ -283,33 +293,108 @@ export function ReferenceLibrary({
     );
   };
 
-  const newFolderField = (depth: number) => (
-    <NameField
-      depth={depth}
-      initial=""
-      label="New collection name"
-      onDone={(name) => {
-        const parentId = newCollection?.parentId ?? null;
-        const libraryId = newCollection?.libraryId;
-        setNewCollection(null);
-        if (name)
-          run(
-            window.latexdo.library
-              .createCollection(name, parentId, libraryId)
-              .then((collection) => open({ kind: "collection", id: collection.id })),
-          );
-      }}
-    />
-  );
-  const startFolder = (parentId: string | null, libraryId = library) => {
+  const showMenu: ShowMenu = (event, label, entries) =>
+    setMenu({ ...menuAt(event), label, entries });
+  const startFolder = (
+    parentId: string | null,
+    libraryId = library,
+    ids: string[] = [],
+  ) => setNewCollection({ parentId, libraryId, ids });
+  const createFolder = async (name: string, parentId: string | null) => {
+    const { libraryId, ids } = newCollection!;
+    setNewCollection(null);
+    const made = await window.latexdo.library.createCollection(
+      name,
+      parentId,
+      libraryId,
+    );
+    if (ids.length) await window.latexdo.library.addToCollection(ids, made.id);
+    setSnapshot(await window.latexdo.library.snapshot());
+    // Shown in the list, whatever was folded away above it.
     setClosed((current) => {
       const next = new Set(current);
       next.delete(libraryId);
-      if (parentId) next.delete(parentId);
+      if (parentId)
+        for (const { id } of folderTrail(collections, parentId)) next.delete(id);
       return next;
     });
-    setNewCollection({ parentId, libraryId });
+    open({ kind: "collection", id: made.id });
   };
+  const fill = async (ids: string[], id: string) => {
+    setFilling(null);
+    await window.latexdo.library.addToCollection(ids, id);
+    const name = collections.find((entry) => entry.id === id)?.name;
+    report(
+      `Added ${ids.length} ${ids.length === 1 ? "paper" : "papers"} to ${name}.`,
+      () => window.latexdo.library.removeFromCollection(ids, id),
+    );
+  };
+  const collectionMenu = (
+    event: React.MouseEvent<HTMLElement>,
+    { id, name, parentId, libraryId }: Collection,
+  ) =>
+    showMenu(event, name, [
+      {
+        label: "Add papers from your library…",
+        icon: BookPlus,
+        run: () => setFilling(id),
+      },
+      {
+        label: "New collection inside…",
+        icon: FolderPlus,
+        run: () => startFolder(id, libraryId),
+      },
+      { label: "Rename", icon: Pencil, run: () => setRenaming(id) },
+      {
+        label: "Delete the collection…",
+        icon: Trash2,
+        danger: true,
+        run: () => {
+          if (
+            !window.confirm(
+              `Delete the collection “${name}”? Its items stay in your library.`,
+            )
+          )
+            return;
+          if (view.kind === "collection" && view.id === id)
+            open(
+              parentId
+                ? { kind: "collection", id: parentId }
+                : { kind: "all", library: libraryId },
+            );
+          run(window.latexdo.library.deleteCollection(id));
+        },
+      },
+    ]);
+  const libraryMenu = (event: React.MouseEvent<HTMLElement>, entry: LibraryInfo) =>
+    showMenu(event, entry.name, [
+      {
+        label: "New collection…",
+        icon: FolderPlus,
+        run: () => startFolder(null, entry.id),
+      },
+      { label: "Rename", icon: Pencil, run: () => setRenaming(entry.id) },
+      ...(entry.id === mainLibraryId
+        ? []
+        : [
+            {
+              label: "Delete the library…",
+              icon: Trash2,
+              danger: true,
+              run: () => {
+                if (
+                  !window.confirm(
+                    `Delete the library “${entry.name}”? Its papers and collections move to “${libraries[0].name}”.`,
+                  )
+                )
+                  return;
+                if (library === entry.id) open({ kind: "all" });
+                run(window.latexdo.library.deleteLibrary(entry.id));
+              },
+            },
+          ]),
+    ]);
+  const fillingCollection = collections.find((entry) => entry.id === filling);
 
   return (
     <div className="reflib-shell">
@@ -346,7 +431,6 @@ export function ReferenceLibrary({
           {libraries.map((entry) => {
             const own = totals.get(entry.id);
             const target: View = { kind: "all", library: entry.id };
-            const here = page === "library" && library === entry.id;
             const shut = closed.has(entry.id);
             return (
               <section key={entry.id} aria-label={entry.name}>
@@ -362,7 +446,10 @@ export function ReferenceLibrary({
                     }}
                   />
                 ) : (
-                  <div className="reflib-collection-row reflib-library-row">
+                  <div
+                    className="reflib-collection-row reflib-library-row"
+                    onContextMenu={(event) => libraryMenu(event, entry)}
+                  >
                     <button
                       type="button"
                       className="reflib-folder-toggle"
@@ -380,50 +467,19 @@ export function ReferenceLibrary({
                       target,
                       entry.name,
                       entry.id === mainLibraryId ? BookOpen : LibraryBig,
-                      here ? undefined : own?.live,
+                      own?.live,
                     )}
-                    {here ? (
-                      <span className="reflib-collection-actions">
-                        <button
-                          type="button"
-                          className="reflib-icon-button reflib-small"
-                          aria-label={`New collection in ${entry.name}`}
-                          title="New collection"
-                          onClick={() => startFolder(null, entry.id)}
-                        >
-                          <FolderPlus size={13} aria-hidden="true" />
-                        </button>
-                        <button
-                          type="button"
-                          className="reflib-icon-button reflib-small"
-                          aria-label={`Rename ${entry.name}`}
-                          title="Rename"
-                          onClick={() => setRenaming(entry.id)}
-                        >
-                          <Pencil size={13} aria-hidden="true" />
-                        </button>
-                        {entry.id !== mainLibraryId ? (
-                          <button
-                            type="button"
-                            className="reflib-icon-button reflib-small"
-                            aria-label={`Delete ${entry.name}`}
-                            title={`Delete the library (what is in it moves to ${libraries[0].name})`}
-                            onClick={() => {
-                              if (
-                                window.confirm(
-                                  `Delete the library “${entry.name}”? Its papers and collections move to “${libraries[0].name}”.`,
-                                )
-                              ) {
-                                open({ kind: "all" });
-                                run(window.latexdo.library.deleteLibrary(entry.id));
-                              }
-                            }}
-                          >
-                            <X size={13} aria-hidden="true" />
-                          </button>
-                        ) : null}
-                      </span>
-                    ) : null}
+                    <span className="reflib-collection-actions">
+                      <button
+                        type="button"
+                        className="reflib-icon-button reflib-small"
+                        aria-label={`More for ${entry.name}`}
+                        aria-haspopup="menu"
+                        onClick={(event) => libraryMenu(event, entry)}
+                      >
+                        <Ellipsis size={15} aria-hidden="true" />
+                      </button>
+                    </span>
                   </div>
                 )}
                 {shut ? null : (
@@ -458,115 +514,86 @@ export function ReferenceLibrary({
                         );
                         const shut = closed.has(collection.id);
                         return (
-                          <Fragment key={collection.id}>
-                            <div
-                              className="reflib-collection-row"
-                              style={{ paddingLeft: 14 + depth * 14 }}
-                              {...drag.folderSource(collection.id)}
-                              {...drag.target(target)}
-                              onDragEnter={() => {
-                                // Waiting over a closed folder opens it.
-                                clearTimeout(springRef.current);
-                                if (shut)
-                                  springRef.current = setTimeout(
-                                    () => toggle(collection.id),
-                                    700,
-                                  );
-                              }}
+                          <div
+                            key={collection.id}
+                            onContextMenu={(event) => collectionMenu(event, collection)}
+                            className="reflib-collection-row"
+                            style={{ paddingLeft: 14 + depth * 14 }}
+                            {...drag.folderSource(collection.id)}
+                            {...drag.target(target)}
+                            onDragEnter={() => {
+                              // Waiting over a closed folder opens it.
+                              clearTimeout(springRef.current);
+                              if (shut)
+                                springRef.current = setTimeout(
+                                  () => toggle(collection.id),
+                                  700,
+                                );
+                            }}
+                          >
+                            <button
+                              type="button"
+                              className="reflib-folder-toggle"
+                              aria-label={`${shut ? "Expand" : "Collapse"} ${collection.name}`}
+                              aria-expanded={!shut}
+                              style={{ visibility: inside ? "visible" : "hidden" }}
+                              onClick={() => toggle(collection.id)}
                             >
-                              <button
-                                type="button"
-                                className="reflib-folder-toggle"
-                                aria-label={`${shut ? "Expand" : "Collapse"} ${collection.name}`}
-                                aria-expanded={!shut}
-                                style={{ visibility: inside ? "visible" : "hidden" }}
-                                onClick={() => toggle(collection.id)}
-                              >
-                                {shut ? (
-                                  <ChevronRight size={13} aria-hidden="true" />
-                                ) : (
-                                  <ChevronDown size={13} aria-hidden="true" />
-                                )}
-                              </button>
-                              <button
-                                type="button"
-                                className={`reflib-nav-item ${active ? "reflib-active" : ""}`}
-                                aria-current={active ? "page" : undefined}
-                                title={collection.name}
-                                onClick={() => open(target)}
-                                onDoubleClick={() => setRenaming(collection.id)}
-                              >
+                              {shut ? (
+                                <ChevronRight size={13} aria-hidden="true" />
+                              ) : (
+                                <ChevronDown size={13} aria-hidden="true" />
+                              )}
+                            </button>
+                            <button
+                              type="button"
+                              className={`reflib-nav-item ${active ? "reflib-active" : ""}`}
+                              aria-current={active ? "page" : undefined}
+                              title={collection.name}
+                              onClick={() => open(target)}
+                              onDoubleClick={() => setRenaming(collection.id)}
+                            >
+                              <span className="reflib-folder-icon">
                                 <Folder size={15} aria-hidden="true" />
-                                <span className="reflib-collection-name">
-                                  {collection.name}
-                                </span>
-                                {!active && counts.get(collection.id) ? (
-                                  <span className="reflib-nav-badge" aria-hidden="true">
-                                    {counts.get(collection.id)}
-                                  </span>
-                                ) : null}
-                              </button>
-                              {active ? (
-                                <span className="reflib-collection-actions">
-                                  <button
-                                    type="button"
-                                    className="reflib-icon-button reflib-small"
-                                    aria-label={`New collection inside ${collection.name}`}
-                                    title="New collection inside this one"
-                                    onClick={() => startFolder(collection.id)}
-                                  >
-                                    <FolderPlus size={13} aria-hidden="true" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="reflib-icon-button reflib-small"
-                                    aria-label={`Rename ${collection.name}`}
-                                    title="Rename"
-                                    onClick={() => setRenaming(collection.id)}
-                                  >
-                                    <Pencil size={13} aria-hidden="true" />
-                                  </button>
-                                  <button
-                                    type="button"
-                                    className="reflib-icon-button reflib-small"
-                                    aria-label={`Delete ${collection.name}`}
-                                    title="Delete the collection (its items stay in the library)"
-                                    onClick={() => {
-                                      if (
-                                        window.confirm(
-                                          `Delete the collection “${collection.name}”? Its items stay in your library.`,
-                                        )
-                                      ) {
-                                        open({ kind: "all" });
-                                        run(
-                                          window.latexdo.library.deleteCollection(
-                                            collection.id,
-                                          ),
-                                        );
-                                      }
-                                    }}
-                                  >
-                                    <X size={13} aria-hidden="true" />
-                                  </button>
+                                <FolderOpen size={15} aria-hidden="true" />
+                              </span>
+                              <span className="reflib-collection-name">
+                                {collection.name}
+                              </span>
+                              {counts.get(collection.id) ? (
+                                <span className="reflib-nav-badge" aria-hidden="true">
+                                  {counts.get(collection.id)}
                                 </span>
                               ) : null}
-                            </div>
-                            {newCollection?.parentId === collection.id
-                              ? newFolderField(depth + 2)
-                              : null}
-                          </Fragment>
+                            </button>
+                            <span className="reflib-collection-actions">
+                              <button
+                                type="button"
+                                className="reflib-icon-button reflib-small"
+                                aria-label={`New collection inside ${collection.name}`}
+                                title="New collection inside this one"
+                                onClick={() => startFolder(collection.id, entry.id)}
+                              >
+                                <FolderPlus size={14} aria-hidden="true" />
+                              </button>
+                              <button
+                                type="button"
+                                className="reflib-icon-button reflib-small"
+                                aria-label={`More for ${collection.name}`}
+                                aria-haspopup="menu"
+                                onClick={(event) => collectionMenu(event, collection)}
+                              >
+                                <Ellipsis size={15} aria-hidden="true" />
+                              </button>
+                            </span>
+                          </div>
                         );
                       })}
-                    {newCollection &&
-                    !newCollection.parentId &&
-                    newCollection.libraryId === entry.id
-                      ? newFolderField(1)
-                      : null}
-                    {!newCollection && !collections.length ? (
-                      <p className="reflib-sidebar-hint">
-                        Make a collection, then drag items onto it.
-                      </p>
-                    ) : null}
+                    <NewCollectionRow
+                      library={entry.name}
+                      takesPapers={library === entry.id && view.kind !== "trash"}
+                      onNew={(ids) => startFolder(null, entry.id, ids)}
+                    />
                     {navButton(
                       { kind: "unfiled", library: entry.id },
                       "Unfiled",
@@ -627,7 +654,9 @@ export function ReferenceLibrary({
             onCite={onCite}
             onAskAi={onAskAi}
             onOpen={open}
-            onNewFolder={() => startFolder(view.kind === "collection" ? view.id : null)}
+            onNewFolder={(ids) => startFolder(null, library, ids)}
+            onFill={setFilling}
+            onMenu={showMenu}
             onRead={read}
             onImportPdfs={() =>
               importPdfs(null, view.kind === "collection" ? view.id : null, library)
@@ -643,6 +672,30 @@ export function ReferenceLibrary({
           <LibrarySettings />
         )}
       </div>
+      {newCollection ? (
+        <NewCollectionDialog
+          collections={collections}
+          libraryId={newCollection.libraryId}
+          libraryName={
+            libraries.find((entry) => entry.id === newCollection.libraryId)?.name ??
+            "My library"
+          }
+          parentId={newCollection.parentId}
+          paperCount={newCollection.ids.length}
+          onCreate={(name, parentId) => run(createFolder(name, parentId))}
+          onClose={() => setNewCollection(null)}
+        />
+      ) : null}
+      {fillingCollection ? (
+        <AddPapersDialog
+          collection={fillingCollection}
+          items={snapshot?.items ?? []}
+          collections={collections}
+          onAdd={(ids) => run(fill(ids, fillingCollection.id))}
+          onClose={() => setFilling(null)}
+        />
+      ) : null}
+      {menu ? <LibraryMenu menu={menu} onClose={() => setMenu(null)} /> : null}
       {toast ? (
         <div className="reflib-toast" role="status">
           {toast.message}
@@ -660,6 +713,48 @@ export function ReferenceLibrary({
         </div>
       ) : null}
     </div>
+  );
+}
+
+/** Always in sight under the collections; papers can be dropped on it, too. */
+function NewCollectionRow({
+  library,
+  takesPapers,
+  onNew,
+}: {
+  library: string;
+  takesPapers: boolean;
+  onNew: (ids: string[]) => void;
+}) {
+  const [over, setOver] = useState(false);
+  return (
+    <button
+      type="button"
+      className="reflib-nav-item reflib-new-collection"
+      aria-label={`New collection in ${library}`}
+      data-drop={over || undefined}
+      onClick={() => onNew([])}
+      onDragOver={(event) => {
+        if (!takesPapers || ![...event.dataTransfer.types].includes(itemsDragType))
+          return;
+        event.preventDefault();
+        event.dataTransfer.dropEffect = "copy";
+        setOver(true);
+      }}
+      onDragLeave={() => setOver(false)}
+      onDrop={(event) => {
+        setOver(false);
+        const dragged = event.dataTransfer.getData(itemsDragType);
+        if (!takesPapers || !dragged) return;
+        event.preventDefault();
+        onNew(JSON.parse(dragged) as string[]);
+      }}
+    >
+      <Plus size={15} aria-hidden="true" />
+      <span className="reflib-collection-name">
+        {over ? "New collection with these" : "New collection"}
+      </span>
+    </button>
   );
 }
 

@@ -1,6 +1,7 @@
 /* The reference library tab. Every class starts with reflib-, so nothing here
    reaches the rest of the workspace. */
 .reflib-shell {
+  position: relative;
   display: grid;
   height: 100%;
   grid-template-columns: 220px minmax(0, 1fr);
@@ -169,44 +170,6 @@
 :is(.reflib-read-box, .reflib-attach-actions)
   > .reflib-tool:first-child:not(.reflib-tool-primary) {
   margin-left: -8px;
-}
-
-/* Drawn on the page itself, outside the library's scrolling area. */
-.reflib-tip {
-  position: fixed;
-  z-index: 1000;
-  display: grid;
-  width: max-content;
-  padding: 7px 10px;
-  border: 1px solid rgb(255 255 255 / 12%);
-  border-radius: 8px;
-  animation: reflib-tip-in 120ms 150ms ease-out both;
-  background: #1f2733;
-  box-shadow: 0 6px 20px rgb(0 0 0 / 22%);
-  color: #fff;
-  font-size: 12px;
-  gap: 2px;
-  line-height: 1.4;
-  pointer-events: none;
-  transform: translateX(-50%);
-}
-
-.reflib-tip[data-up] {
-  transform: translate(-50%, -100%);
-}
-
-.reflib-tip strong {
-  font-weight: 600;
-}
-
-.reflib-tip span {
-  color: #c3cad5;
-}
-
-@keyframes reflib-tip-in {
-  from {
-    opacity: 0;
-  }
 }
 
 .reflib-menu-title {
@@ -526,19 +489,219 @@
   display: flex;
 }
 
-.reflib-collection-row:has(.reflib-collection-actions) .reflib-nav-item {
-  padding-right: 74px;
+/* A row's actions take the place of its count under the pointer. */
+.reflib-collection-actions {
+  opacity: 0;
+  transition: opacity 120ms;
+}
+
+.reflib-collection-row:is(:hover, :focus-within) .reflib-collection-actions {
+  opacity: 1;
+}
+
+.reflib-collection-row:is(:hover, :focus-within) .reflib-nav-badge {
+  visibility: hidden;
+}
+
+.reflib-new-collection {
+  color: var(--text-muted);
+}
+
+/* A folder opens under the pointer, under what is dragged, and when shown. */
+.reflib-folder-icon {
+  display: grid;
+  flex: none;
+}
+
+.reflib-folder-icon > svg {
+  grid-area: 1 / 1;
+  transition:
+    opacity 120ms,
+    scale 220ms cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+
+.reflib-folder-icon > svg:last-child,
+.reflib-collection-row:is(:hover, [data-drop]) .reflib-folder-icon > svg:first-child,
+.reflib-active .reflib-folder-icon > svg:first-child {
+  opacity: 0;
+}
+
+.reflib-collection-row:is(:hover, [data-drop]) .reflib-folder-icon > svg:last-child,
+.reflib-active .reflib-folder-icon > svg:last-child {
+  color: var(--accent);
+  opacity: 1;
+}
+
+.reflib-collection-row:is(:hover, [data-drop]) .reflib-folder-icon > svg {
+  scale: 1.12;
+}
+
+.reflib-tool > svg:first-child {
+  transition: scale 220ms cubic-bezier(0.3, 1.7, 0.5, 1);
+}
+
+.reflib-tool:hover:not(:disabled) > svg:first-child {
+  scale: 1.14;
+}
+
+.reflib-tool:active:not(:disabled) > svg:first-child {
+  scale: 0.92;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reflib-folder-icon.reflib-folder-icon > svg,
+  .reflib-tool.reflib-tool.reflib-tool > svg {
+    scale: none;
+    transition: none;
+  }
+}
+
+/* --- Menus and dialogs over the tab --------------------------------------- */
+
+.reflib-layer {
+  position: absolute;
+  z-index: 20;
+  inset: 0;
+}
+
+.reflib-context-menu {
+  position: absolute;
+  display: grid;
+  min-width: 200px;
+  max-width: 320px;
+  max-height: min(440px, calc(100% - 16px));
+  padding: 5px;
+  border: 1px solid var(--border-input);
+  border-radius: 10px;
+  background: var(--bg-card);
+  box-shadow: 0 10px 30px rgb(0 0 0 / 25%);
+  overflow-y: auto;
+}
+
+.reflib-context-menu > button {
+  display: grid;
+  grid-template-columns: 16px minmax(0, 1fr);
+  align-items: center;
+  padding: 6px 10px 6px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  cursor: pointer;
+  gap: 9px;
+  text-align: left;
+}
+
+.reflib-context-menu > button.reflib-danger {
+  color: var(--error);
+}
+
+.reflib-context-menu > button:is(:hover, :focus-visible) {
+  background: var(--accent-soft);
+  outline: none;
+}
+
+.reflib-context-menu > .reflib-menu-title {
+  margin-top: 4px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.reflib-context-menu > .reflib-menu-title:first-child {
+  margin-top: 0;
+  border-top: 0;
+}
+
+.reflib-context-menu > .reflib-menu-title:empty {
+  padding: 0 0 4px;
+}
+
+.reflib-backdrop {
+  display: grid;
+  background: rgb(0 0 0 / 35%);
+  place-items: center;
+}
+
+.reflib-dialog {
+  display: flex;
+  width: min(440px, calc(100% - 32px));
+  max-height: calc(100% - 32px);
+  flex-direction: column;
+  padding: 20px;
+  border: 1px solid var(--border-input);
+  border-radius: 14px;
+  animation: reflib-dialog-in 180ms cubic-bezier(0.2, 0.9, 0.3, 1.1);
+  background: var(--bg-card);
+  box-shadow: 0 20px 60px rgb(0 0 0 / 35%);
+  gap: 14px;
+}
+
+@keyframes reflib-dialog-in {
+  from {
+    opacity: 0;
+    scale: 0.96;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reflib-dialog {
+    animation: none;
+  }
+}
+
+.reflib-dialog h2 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.reflib-dialog > .reflib-search {
+  flex: none;
+  max-width: none;
+}
+
+.reflib-dialog-field {
+  display: grid;
+  color: var(--text-secondary);
+  font-size: 12px;
+  gap: 5px;
+}
+
+.reflib-dialog-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+.reflib-pick-list {
+  height: 320px;
+  min-height: 80px;
+  overflow-y: auto;
+}
+
+.reflib-pick {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  align-items: center;
+  padding: 6px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  gap: 8px;
+}
+
+.reflib-pick:hover {
+  background: var(--surface-raised-hover);
+}
+
+.reflib-empty-actions {
+  display: flex;
+  margin-top: 16px;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
 }
 
 .reflib-collection-input {
   width: 100%;
   height: 30px;
-}
-
-.reflib-sidebar-hint {
-  margin: 0 10px;
-  color: var(--text-muted);
-  font-size: 11px;
 }
 
 .reflib-library {
@@ -671,6 +834,14 @@
   border-top: 1px solid var(--border-subtle);
 }
 
+.reflib-library-body[data-empty] {
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.reflib-library-body[data-empty] > .reflib-item-pane {
+  display: none;
+}
+
 .reflib-item-list-pane {
   display: flex;
   flex-direction: column;
@@ -783,7 +954,7 @@
 }
 
 .reflib-empty-list {
-  max-width: 460px;
+  max-width: 500px;
   margin: 40px auto;
   padding: 0 16px;
   text-align: center;

@@ -3,7 +3,7 @@ import { Plus } from "lucide-react";
 import { describe, expect, it, vi } from "vitest";
 import { IconButton } from "./ui";
 
-const tip = () => document.querySelector(".reflib-tip");
+const tip = () => document.querySelector(".hover-tip");
 
 describe("IconButton", () => {
   it("shows its name and what it does under the pointer, not as text", () => {
@@ -36,7 +36,7 @@ describe("IconButton", () => {
     button.getBoundingClientRect = () =>
       new DOMRect(0, window.innerHeight - 40, 34, 34);
     fireEvent.pointerEnter(button, { pointerType: "mouse" });
-    expect(tip()).toHaveAttribute("data-up");
+    expect(tip()).toHaveAttribute("data-side", "top");
     expect(parseFloat((tip() as HTMLElement).style.left)).toBeGreaterThanOrEqual(120);
   });
 

@@ -81,6 +81,7 @@ import {
   savePersistedAiChatTabs,
   tierAvailabilityLabel,
   useSystemPrefersDark,
+  sidebarVisibleKey,
 } from "./appShared";
 
 export function useAppWorkspaceState() {
@@ -701,9 +702,11 @@ export function useAppWorkspaceState() {
   const editorPreviewRef = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine>(settings.defaultEngine);
   const [rootFile, setRootFile] = useState("main.tex");
-  const [sidebarVisible, setSidebarVisible] = useState(
-    () => initialWorkspaceFlags.sidebarVisible,
-  );
+  // As it was left last time; before that, as the chosen layout has it.
+  const [sidebarVisible, setSidebarVisible] = useState(() => {
+    const saved = localStorage.getItem(sidebarVisibleKey);
+    return saved ? saved === "true" : initialWorkspaceFlags.sidebarVisible;
+  });
   const [previewVisible, setPreviewVisible] = useState(
     () => initialWorkspaceFlags.previewVisible,
   );

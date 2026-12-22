@@ -152,6 +152,20 @@ beforeEach(() => {
 });
 afterEach(() => vi.unstubAllGlobals());
 
+/** Picks from the "…" menu of a library or collection. */
+const pick = async (name: string, entry: string | RegExp) => {
+  await click(`More for ${name}`);
+  await choose(entry);
+};
+const choose = (name: string | RegExp) =>
+  act(
+    async () =>
+      void fireEvent.click(
+        screen.queryByRole("menuitem", { name }) ??
+          screen.getByRole("menuitemcheckbox", { name }),
+      ),
+  );
+
 describe("several libraries", () => {
   it("shows each one's own items, tags and trash", async () => {
     await open();
@@ -172,22 +186,25 @@ describe("several libraries", () => {
   it("creates, renames and deletes one, but not the first", async () => {
     library.createLibrary.mockResolvedValue({ id: work, name: "Work" });
     await open();
-    expect(screen.queryByRole("button", { name: "Delete My library" })).toBeNull();
+    await click("More for My library");
+    expect(screen.queryByRole("menuitem", { name: /^Delete/ })).toBeNull();
+    await choose("Rename");
+    fireEvent.keyDown(screen.getByLabelText("Library name"), { key: "Escape" });
     await click("New library");
     const field = screen.getByLabelText("New library name");
     fireEvent.change(field, { target: { value: "Work" } });
     await act(async () => void fireEvent.submit(field));
     expect(library.createLibrary).toHaveBeenCalledWith("Work");
     expect(screen.getByRole("heading", { name: "Work" })).toBeVisible();
-    await click("Rename Work");
+    await pick("Work", "Rename");
     const name = screen.getByLabelText("Library name");
     fireEvent.change(name, { target: { value: "Lab" } });
     await act(async () => void fireEvent.submit(name));
     expect(library.renameLibrary).toHaveBeenCalledWith(work, "Lab");
     confirm.mockReturnValueOnce(false);
-    await click("Delete Work");
+    await pick("Work", /^Delete/);
     expect(library.deleteLibrary).not.toHaveBeenCalled();
-    await click("Delete Work");
+    await pick("Work", /^Delete/);
     expect(library.deleteLibrary).toHaveBeenCalledWith(work);
     expect(screen.getByRole("heading", { name: "My library" })).toBeVisible();
   });

@@ -1,4 +1,11 @@
 import { Children, isValidElement, useState, type ReactNode } from "react";
+import { TipBeside } from "./hoverTip";
+
+type ActivityProps = {
+  title: string;
+  "aria-label"?: string;
+  "aria-pressed"?: boolean;
+};
 
 const storageKey = "latexdo.activity-order.v1";
 
@@ -14,7 +21,7 @@ export function ActivityItems({ children }: { children: ReactNode }) {
     }
   });
   const [dragged, setDragged] = useState<string | null>(null);
-  const items = Children.toArray(children).filter(isValidElement<{ title: string }>);
+  const items = Children.toArray(children).filter(isValidElement<ActivityProps>);
   const ids = [...new Set([...order, ...items.map((item) => item.props.title)])];
   const sorted = [...items].sort(
     (a, b) => ids.indexOf(a.props.title) - ids.indexOf(b.props.title),
@@ -63,9 +70,16 @@ export function ActivityItems({ children }: { children: ReactNode }) {
             if (event.key === "ArrowDown") move(target.props.title, item.props.title);
             else move(item.props.title, target.props.title);
           }}
-          title={`${item.props.title} — drag to reorder, or use Alt+Up/Down`}
         >
-          {item}
+          <TipBeside
+            hint={
+              item.props["aria-pressed"]
+                ? "Click again to hide its panel"
+                : "Drag to reorder, or Alt+Up/Down"
+            }
+          >
+            {item}
+          </TipBeside>
         </div>
       ))}
     </div>

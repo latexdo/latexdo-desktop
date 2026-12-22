@@ -27,11 +27,17 @@ import {
 import FileTree from "../../FileTree";
 import { LayoutMenu } from "../../components/LayoutMenu";
 import { ActivityItems } from "../../components/ActivityItems";
+import { TipBeside } from "../../components/hoverTip";
 import { productConfig, productIsPro } from "../../productConfig";
 import { AiSidebar } from "../../components/AiSidebar";
 import { pathForDisplay } from "../../pathDisplay";
 import { flattenEntries } from "../../features/project/projectUtils";
-import { AppIcon, aiChatStateStorageKey, tierAvailabilityLabel } from "../appShared";
+import {
+  AppIcon,
+  aiChatStateStorageKey,
+  tierAvailabilityLabel,
+  type SidebarView,
+} from "../appShared";
 import {
   applyChatModelOption,
   buildChatModelOptions,
@@ -142,8 +148,13 @@ export function renderActivityBar(ctx: AppCtx) {
     settingsOpen,
     sidebarVisible,
     activePath,
+    toggleSidebar,
     toggleToolTab,
   } = ctx;
+  const showing = (view: SidebarView) => sidebarVisible && activeSidebar === view;
+  // The icon of the open panel closes it, which leaves only the tabs.
+  const pick = (view: SidebarView) =>
+    showing(view) ? toggleSidebar() : openSidebar(view);
   const changedFileCount = new Set(
     ctx.gitStatus?.entries?.map((entry) => entry.path) ?? [],
   ).size;
@@ -152,19 +163,17 @@ export function renderActivityBar(ctx: AppCtx) {
     <nav className="activity-bar">
       <ActivityItems>
         <button
-          className={`activity-button ${
-            sidebarVisible && activeSidebar === "explorer" ? "active" : ""
-          }`}
-          onClick={() => openSidebar("explorer")}
+          className={`activity-button ${showing("explorer") ? "active" : ""}`}
+          onClick={() => pick("explorer")}
+          aria-pressed={showing("explorer")}
           title="Explorer"
         >
           <Files size={22} />
         </button>
         <button
-          className={`activity-button ${
-            sidebarVisible && activeSidebar === "sourceControl" ? "active" : ""
-          }`}
-          onClick={() => openSidebar("sourceControl")}
+          className={`activity-button ${showing("sourceControl") ? "active" : ""}`}
+          onClick={() => pick("sourceControl")}
+          aria-pressed={showing("sourceControl")}
           title="Source control"
           aria-label={`Source control${changedFileCount ? ` (${changedFileCount} changed ${changedFileCount === 1 ? "file" : "files"})` : ""}`}
         >
@@ -176,8 +185,9 @@ export function renderActivityBar(ctx: AppCtx) {
           )}
         </button>
         <button
-          className={`activity-button ${sidebarVisible && activeSidebar === "reviews" ? "active" : ""}`}
-          onClick={() => openSidebar("reviews")}
+          className={`activity-button ${showing("reviews") ? "active" : ""}`}
+          onClick={() => pick("reviews")}
+          aria-pressed={showing("reviews")}
           title="Reviews"
           aria-label="Reviews"
         >
@@ -189,10 +199,9 @@ export function renderActivityBar(ctx: AppCtx) {
           ) : null}
         </button>
         <button
-          className={`activity-button ${
-            sidebarVisible && activeSidebar === "discussion" ? "active" : ""
-          }`}
-          onClick={() => openSidebar("discussion")}
+          className={`activity-button ${showing("discussion") ? "active" : ""}`}
+          onClick={() => pick("discussion")}
+          aria-pressed={showing("discussion")}
           title="Discussion"
           aria-label={`Discussion${
             discussionTotals.unread
@@ -218,10 +227,9 @@ export function renderActivityBar(ctx: AppCtx) {
         </button>
         {ctx.discussion.available ? (
           <button
-            className={`activity-button ${
-              sidebarVisible && activeSidebar === "history" ? "active" : ""
-            }`}
-            onClick={() => openSidebar("history")}
+            className={`activity-button ${showing("history") ? "active" : ""}`}
+            onClick={() => pick("history")}
+            aria-pressed={showing("history")}
             title="History"
             aria-label="History: who changed what"
           >
@@ -230,10 +238,9 @@ export function renderActivityBar(ctx: AppCtx) {
         ) : null}
         {productIsPro ? (
           <button
-            className={`activity-button ${
-              sidebarVisible && activeSidebar === "enterprise" ? "active" : ""
-            }`}
-            onClick={() => openSidebar("enterprise")}
+            className={`activity-button ${showing("enterprise") ? "active" : ""}`}
+            onClick={() => pick("enterprise")}
+            aria-pressed={showing("enterprise")}
             title="Enterprise"
           >
             <Building2 size={21} />
@@ -247,10 +254,9 @@ export function renderActivityBar(ctx: AppCtx) {
           <Waypoints size={21} />
         </button>
         <button
-          className={`activity-button ${
-            sidebarVisible && activeSidebar === "ai" ? "active" : ""
-          }`}
-          onClick={() => openSidebar("ai")}
+          className={`activity-button ${showing("ai") ? "active" : ""}`}
+          onClick={() => pick("ai")}
+          aria-pressed={showing("ai")}
           title="AI assistant"
         >
           <AiIcon size={21} />
@@ -318,36 +324,39 @@ export function renderActivityBar(ctx: AppCtx) {
           </button>
         )}
         <button
-          className={`activity-button ${
-            sidebarVisible && activeSidebar === "extensions" ? "active" : ""
-          }`}
-          onClick={() => openSidebar("extensions")}
+          className={`activity-button ${showing("extensions") ? "active" : ""}`}
+          onClick={() => pick("extensions")}
+          aria-pressed={showing("extensions")}
           title="Extensions"
         >
           <Puzzle size={21} />
         </button>
       </ActivityItems>
       <div>
-        <button
-          type="button"
-          className={`activity-button ${profileOpen ? "active" : ""}`}
-          onClick={() => setProfileOpen(true)}
-          title="Account"
-          aria-label="Open account"
-          aria-pressed={profileOpen}
-        >
-          <User size={21} />
-        </button>
-        <button
-          type="button"
-          className={`activity-button ${settingsOpen ? "active" : ""}`}
-          onClick={() => setSettingsOpen(true)}
-          title="Settings"
-          aria-label="Open settings"
-          aria-pressed={settingsOpen}
-        >
-          <Settings size={21} />
-        </button>
+        <TipBeside>
+          <button
+            type="button"
+            className={`activity-button ${profileOpen ? "active" : ""}`}
+            onClick={() => setProfileOpen(true)}
+            title="Account"
+            aria-label="Open account"
+            aria-pressed={profileOpen}
+          >
+            <User size={21} />
+          </button>
+        </TipBeside>
+        <TipBeside>
+          <button
+            type="button"
+            className={`activity-button ${settingsOpen ? "active" : ""}`}
+            onClick={() => setSettingsOpen(true)}
+            title="Settings"
+            aria-label="Open settings"
+            aria-pressed={settingsOpen}
+          >
+            <Settings size={21} />
+          </button>
+        </TipBeside>
       </div>
     </nav>
   );
