@@ -60,12 +60,12 @@ describe("linked results in a PDF", () => {
       expect(await compareWithFolder(await readPdfResults(pdf), root)).toMatchObject({
         repository: "https://example.org/code",
         reproducible: true,
+        local: [{ name: "acc", value: "90%" }],
         problems: [],
         results: [
           {
             name: "acc",
             value: "94.2%",
-            localValue: "90%",
             changedAfterRecording: false,
             inputs: [
               { path: "eval.py", match: "same" },

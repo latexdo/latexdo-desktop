@@ -25,8 +25,6 @@ export interface PdfResult {
   /** The value was edited after it was recorded. */
   changedAfterRecording: boolean;
   inputs: Array<{ path: string; match: PdfInputMatch }>;
-  /** The open folder's value for the same result. */
-  localValue?: string;
 }
 
 export interface PdfResultsReport {
@@ -35,6 +33,8 @@ export interface PdfResultsReport {
   /** Where the authors say the code is. */
   repository?: string;
   results: PdfResult[];
+  /** The open paper's own results, to compare with. */
+  local: Array<{ name: string; value: string }>;
   problems: string[];
 }
 
@@ -82,13 +82,14 @@ export async function readPdfResults(data: Uint8Array): Promise<string> {
 
 export async function compareWithFolder(
   text: string,
-  projectPath: string,
+  /** Null when no paper is open. */
+  projectPath: string | null,
 ): Promise<PdfResultsReport> {
   const { document, results, problems } = parseLinkedResults(text);
-  const local = new Map(
-    (await readLinkedResults(projectPath)).results.map((r) => [r.name, r.value]),
-  );
-  const hashes = await hashInputs(projectPath, results);
+  const own = projectPath ? (await readLinkedResults(projectPath)).results : [];
+  const hashes = projectPath
+    ? await hashInputs(projectPath, results)
+    : new Map<string, string | null>();
   const { repository } = document;
   return {
     reproducible:
@@ -98,6 +99,9 @@ export async function compareWithFolder(
       ? { repository: repository.slice(0, 500) }
       : {}),
     problems,
+    local: own
+      .filter((result) => result.status !== "cited")
+      .map(({ name, value }) => ({ name, value })),
     results: results.map(({ name, value, command, inputs, recorded }) => ({
       name,
       value,
@@ -120,7 +124,6 @@ export async function compareWithFolder(
                 : "different",
         };
       }),
-      localValue: local.get(name),
     })),
   };
 }

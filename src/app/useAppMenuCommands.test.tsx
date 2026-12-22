@@ -20,6 +20,7 @@ const latexdo = {
   getLinkedResults: vi.fn(),
   recordLinkedResults: vi.fn(),
   inspectPdfResults: vi.fn(),
+  addBaselines: vi.fn(),
 };
 
 function makeEditor(hasFocus = false) {
@@ -286,6 +287,11 @@ describe("useAppMenuCommands", () => {
       latexdo.getLinkedResults.mockResolvedValue(
         report(result("a", "outdated"), result("b", "current"), result("c", "changed")),
       );
+      latexdo.recordLinkedResults.mockResolvedValue({
+        ...report(),
+        embedding: "on",
+        repository: "https://example.org/code",
+      });
       const { ctx } = makeCtx({
         askQuickPick: vi.fn(async ({ items }) => ({ item: items.at(-1) })),
       });
@@ -296,7 +302,11 @@ describe("useAppMenuCommands", () => {
         "a",
         "c",
       ]);
-      expect(ctx.setStatusMessage).toHaveBeenLastCalledWith("Recorded 2 results.");
+      expect(ctx.setStatusMessage).toHaveBeenLastCalledWith(
+        expect.stringMatching(
+          /^Recorded 2 results\. The PDF now carries .*example\.org/,
+        ),
+      );
     });
 
     it("does not overwrite unsaved changes to latexdo-results.json", async () => {
@@ -352,6 +362,50 @@ describe("useAppMenuCommands", () => {
       await send("tools.inspectPdfResults");
       await waitFor(() => expect(hook.result.current.pdfResults).toBe(found));
       expect(latexdo.inspectPdfResults).toHaveBeenCalledWith("p1", "main.tex");
+
+      const choices = [{ result: "acc", compareWith: "ours" }];
+      ctx.documentsRef.current = [
+        {
+          kind: "text",
+          relativePath: "latexdo-results.json",
+          content: "new",
+          savedContent: "old",
+        },
+      ];
+      await expect(hook.result.current.savePdfBaselines(choices)).rejects.toThrow(
+        "Save",
+      );
+      ctx.documentsRef.current = [];
+      await act(() => hook.result.current.savePdfBaselines(choices));
+      expect(latexdo.addBaselines).toHaveBeenCalledWith("p1", "main.tex", "i", choices);
+      expect(ctx.recheckLinkedResults).toHaveBeenCalled();
+      expect(hook.result.current.pdfResults).toBeNull();
+    });
+
+    it("switches to a downloaded paper after saving the open one", async () => {
+      const unsaved = {
+        kind: "text",
+        relativePath: "a.tex",
+        content: "b",
+        savedContent: "a",
+      };
+      const { ctx } = makeCtx({
+        projectId: "",
+        documentsRef: { current: [unsaved] },
+        setWelcomeOpen: vi.fn(),
+        loadCollaborationPermissions: vi.fn(),
+      });
+      const hook = mount(ctx);
+      latexdo.inspectPdfResults.mockResolvedValueOnce(null);
+      await send("tools.inspectPdfResults");
+      expect(latexdo.inspectPdfResults).toHaveBeenLastCalledWith(null, null);
+      const project = { id: "p2" } as never;
+      await act(() => hook.result.current.openedPaperFromPdf({ project, found: true }));
+      expect(ctx.saveDocument).toHaveBeenCalledWith(unsaved);
+      expect(ctx.loadProject).toHaveBeenCalledWith(project, true, false);
+      expect(ctx.setStatusMessage).toHaveBeenLastCalledWith(
+        expect.stringContaining("your own copy"),
+      );
     });
 
     it("asks to save an edited script before running it", async () => {

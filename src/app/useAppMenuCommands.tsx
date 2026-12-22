@@ -1,9 +1,10 @@
 import { figureToTikzExtensionId } from "../extensions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FileText } from "lucide-react";
+import type { OpenProject } from "../types";
 import type { PdfResultsReport } from "../../electron/linkedResultsPdf";
-import type { LinkedResult } from "../../electron/linkedResults";
-import { describeLinkedResult } from "../checks/linkedResults";
+import type { LinkedResult, LinkedResultsReport } from "../../electron/linkedResults";
+import { describeLinkedResult, describeReuse } from "../checks/linkedResults";
 import { requestFind } from "../components/FindPanel";
 import { openPdfDiff } from "../features/pdfDiff/pdfDiffStore";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
@@ -69,6 +70,7 @@ export function useAppMenuCommands(ctx: AppCtx20) {
     projectId: string;
     rootFile: string;
     results: LinkedResult[];
+    embedding: LinkedResultsReport["embedding"];
   } | null>(null);
   const [pdfResults, setPdfResults] = useState<
     (PdfResultsReport & { fileName: string; inspectionId: string }) | null
@@ -223,11 +225,15 @@ export function useAppMenuCommands(ctx: AppCtx20) {
       }
       const names =
         picked === allId ? recordable.map((result) => result.name) : [picked];
-      await window.latexdo.recordLinkedResults(projectId, rootFile, names);
+      const recorded = await window.latexdo.recordLinkedResults(
+        projectId,
+        rootFile,
+        names,
+      );
       await latest.current.reloadOpenDocumentsFromDisk();
       latest.current.recheckLinkedResults();
       setStatusMessage(
-        `Recorded ${names.length} result${names.length === 1 ? "" : "s"}.`,
+        `Recorded ${names.length} result${names.length === 1 ? "" : "s"}.${describeReuse(report, recorded)}`,
       );
     };
 
@@ -266,7 +272,12 @@ export function useAppMenuCommands(ctx: AppCtx20) {
         );
         return;
       }
-      setLinkedResultsUpdate({ projectId, rootFile, results });
+      setLinkedResultsUpdate({
+        projectId,
+        rootFile,
+        results,
+        embedding: report.embedding,
+      });
     };
 
     const run = async (command: string) => {
@@ -431,13 +442,10 @@ export function useAppMenuCommands(ctx: AppCtx20) {
           await updateResults();
           return;
         case "tools.inspectPdfResults": {
-          if (!c.projectId || c.hideProjectEntries) {
-            c.setStatusMessage("Open the paper's folder first.");
-            return;
-          }
+          const open = Boolean(c.projectId) && !c.hideProjectEntries;
           const report = await window.latexdo.inspectPdfResults(
-            c.projectId,
-            c.rootFile,
+            open ? c.projectId : null,
+            open ? c.rootFile : null,
           );
           if (report) setPdfResults(report);
           return;
@@ -490,7 +498,62 @@ export function useAppMenuCommands(ctx: AppCtx20) {
     await c.reloadOpenDocumentsFromDisk();
     c.recheckLinkedResults();
     await c.compile();
+    const report = await window.latexdo.getLinkedResults(
+      accepted.projectId,
+      accepted.rootFile,
+    );
+    const reuse = describeReuse(accepted, report).trim();
+    if (reuse) c.setStatusMessage(reuse);
   }, [linkedResultsUpdate]);
+
+  const savePdfBaselines = useCallback(
+    async (choices: Array<{ result: string; compareWith: string }>) => {
+      const c = latest.current;
+      if (!pdfResults || !c.projectId) return;
+      const unsaved = c.documentsRef.current.some(
+        (document) =>
+          isTextDocument(document) &&
+          /(^|\/)latexdo-results\.json$/.test(document.relativePath) &&
+          document.content !== document.savedContent,
+      );
+      if (unsaved) throw new Error("Save latexdo-results.json first.");
+      await window.latexdo.addBaselines(
+        c.projectId,
+        c.rootFile,
+        pdfResults.inspectionId,
+        choices,
+      );
+      setPdfResults(null);
+      await c.reloadOpenDocumentsFromDisk();
+      c.recheckLinkedResults();
+      c.setStatusMessage(
+        `Saved. Write \\resultdiff{${choices[0]!.compareWith}} in the paper to print the difference.`,
+      );
+    },
+    [pdfResults],
+  );
+
+  /** Switches to a paper that was just downloaded from its PDF. */
+  const openedPaperFromPdf = useCallback(
+    async ({ project, found }: { project: OpenProject; found: boolean }) => {
+      const c = latest.current;
+      for (const document of c.documentsRef.current) {
+        if (isTextDocument(document) && document.content !== document.savedContent) {
+          await c.saveDocument(document);
+        }
+      }
+      setPdfResults(null);
+      await c.loadProject(project, true, false);
+      c.setWelcomeOpen(false);
+      await c.loadCollaborationPermissions(project.id);
+      c.setStatusMessage(
+        found
+          ? "This is your own copy. Edit the paper or its code, then choose Tools > Update Linked Results."
+          : "The authors' repository has the code, but not the paper with its latexdo-results.json.",
+      );
+    },
+    [],
+  );
 
   return {
     shortcutsOpen,
@@ -501,5 +564,7 @@ export function useAppMenuCommands(ctx: AppCtx20) {
     linkedResultsAccepted,
     pdfResults,
     setPdfResults,
+    savePdfBaselines,
+    openedPaperFromPdf,
   };
 }

@@ -34,6 +34,36 @@ describe("linked result checks", () => {
     ]);
   });
 
+  it("explains a difference that cannot be printed, and checks its baseline", () => {
+    const check = (...results: LinkedResult[]) =>
+      runLinkedResultChecks(
+        `${loaded}\\resultdiff{a} \\resultdiff{a}`,
+        report(...results),
+      );
+    const theirs = { ...result("b", "cited"), source: "Smith 2024" };
+    const compared = { ...result("a", "current"), baseline: "b", difference: "+1" };
+    expect(check(compared, theirs)).toEqual([]);
+    expect(check(compared, result("b", "outdated"))).toMatchObject([
+      { message: expect.stringContaining('"b"') },
+    ]);
+    expect(check({ ...compared, difference: undefined }, theirs)).toMatchObject([
+      { severity: "error", suggestion: expect.stringContaining("same unit") },
+    ]);
+    expect(check(result("a", "current"))).toMatchObject([
+      { suggestion: expect.stringContaining('"baseline"') },
+    ]);
+  });
+
+  it("says why an anonymous paper does not carry its results", () => {
+    expect(
+      runLinkedResultChecks("", {
+        ...report(),
+        embedding: "anonymous",
+        anonymousFile: "main.tex",
+      }),
+    ).toMatchObject([{ message: expect.stringContaining("main.tex looks anonymous") }]);
+  });
+
   it("asks for the missing \\input", () => {
     expect(
       runLinkedResultChecks("\\result{ok}", report(result("ok", "current"))),

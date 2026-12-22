@@ -13,7 +13,9 @@ import { createReadStream } from "node:fs";
 import { readFile, stat } from "node:fs/promises";
 import path from "node:path";
 import { runGitText } from "./git.js";
+import { anonymousFile, applyReuseDefaults } from "./paperReuse.js";
 import { assertProjectPath } from "./projectPaths.js";
+import { valueDifference } from "./resultValues.js";
 
 export const linkedResultsFile = "latexdo-results.json";
 export const linkedResultsTexFile = "latexdo-results.tex";
@@ -38,6 +40,8 @@ export type LinkedResultStatus =
   | "unrecorded"
   /** The script or data cannot be read. */
   | "missing-input"
+  /** Another paper's value, with its source. */
+  | "cited"
   /** Names neither a script nor data. */
   | "untraced";
 
@@ -63,7 +67,16 @@ export interface LinkedResult {
   /** The inputs behind an "outdated" or "missing-input" status. */
   affectedInputs: string[];
   recorded?: LinkedResultRecord;
+  /** Where another paper's value comes from. */
+  source?: string;
+  /** The result this one is compared with. */
+  baseline?: string;
+  /** This value minus the baseline's, when both are plain numbers. */
+  difference?: string;
 }
+
+/** Whether the PDF carries the results, so its readers can reuse the paper. */
+export type EmbeddingState = "on" | "off" | "anonymous";
 
 export interface LinkedResultsReport {
   /** False when the paper has no latexdo-results.json. */
@@ -71,6 +84,10 @@ export interface LinkedResultsReport {
   results: LinkedResult[];
   /** Why latexdo-results.json, or an entry in it, could not be used. */
   problems: string[];
+  embedding?: EmbeddingState;
+  /** The file that makes the paper look anonymous. */
+  anonymousFile?: string;
+  repository?: string;
 }
 
 export interface ParsedResult {
@@ -80,6 +97,8 @@ export interface ParsedResult {
   run?: string;
   command?: string;
   recorded?: LinkedResultRecord;
+  source?: string;
+  baseline?: string;
 }
 
 interface ParsedResults {
@@ -115,6 +134,14 @@ function parseRecorded(value: unknown): LinkedResultRecord | undefined {
     ...(typeof value.run === "string" ? { run: value.run } : {}),
     ...(value.uncommittedChanges === true ? { uncommittedChanges: true } : {}),
   };
+}
+
+/** "source" is free text, or what LatexDo stores for a value taken from a PDF. */
+function parseSource(value: unknown): string | undefined {
+  const text = isRecord(value) ? value.paper : value;
+  return typeof text === "string" && text.trim()
+    ? text.replace(/\s+/g, " ").trim().slice(0, 300)
+    : undefined;
 }
 
 /** The usual command for a script, or undefined when there is no obvious one. */
@@ -174,7 +201,7 @@ export function parseLinkedResults(
     }
     // A bare value is allowed, so a script can start with {"accuracy": "94.2"}.
     const fields = isRecord(entry) ? entry : { value: entry };
-    const { value, script, data, run } = fields;
+    const { value, script, data, run, baseline } = fields;
     if (
       typeof value !== "string" &&
       !(typeof value === "number" && Number.isFinite(value))
@@ -209,6 +236,14 @@ export function parseLinkedResults(
       problems.push(`Result "${name}" needs "run" to be a one-line command.`);
       continue;
     }
+    if (
+      baseline !== undefined &&
+      (typeof baseline !== "string" || !namePattern.test(baseline))
+    ) {
+      problems.push(`Result "${name}" needs "baseline" to be a result's name.`);
+      continue;
+    }
+    const source = parseSource(fields.source);
     const scriptPath = typeof script === "string" ? script : undefined;
     const command =
       run ??
@@ -222,6 +257,8 @@ export function parseLinkedResults(
       ...(run ? { run } : {}),
       ...(command ? { command } : {}),
       recorded: parseRecorded(fields.recorded),
+      ...(source ? { source } : {}),
+      ...(baseline ? { baseline } : {}),
     });
   }
   return { document, results, problems };
@@ -247,7 +284,7 @@ export function escapeLatexValue(value: string): string {
 
 // embedfile stops the build under XeLaTeX, and may be missing altogether.
 const embedLines = [
-  '% "embed": true puts latexdo-results.json inside the PDF for its readers.',
+  '% "embed" in latexdo-results.json puts that file inside the PDF for its readers.',
   "\\ifdefined\\XeTeXversion",
   "  \\PackageWarning{latexdo}{XeLaTeX cannot embed the linked results. Use pdfLaTeX or LuaLaTeX}",
   "\\else\\IfFileExists{embedfile.sty}{%",
@@ -256,14 +293,30 @@ const embedLines = [
   "}{\\PackageWarning{latexdo}{Install the embedfile package to embed the linked results}}\\fi",
 ];
 
+/** Each result's difference from its baseline, where there is one. */
+export function resultDifferences(
+  results: ReadonlyArray<{ name: string; value: string; baseline?: string }>,
+): Map<string, string> {
+  const values = new Map(results.map((result) => [result.name, result.value]));
+  const differences = new Map<string, string>();
+  for (const { name, value, baseline } of results) {
+    const other = baseline === undefined ? undefined : values.get(baseline);
+    const difference = other === undefined ? undefined : valueDifference(value, other);
+    if (difference !== undefined) differences.set(name, difference);
+  }
+  return differences;
+}
+
 export function renderLinkedResultsTex(
   results: ReadonlyArray<{
     name: string;
     value: string;
+    baseline?: string;
     recorded?: Pick<LinkedResultRecord, "recordedAt">;
   }>,
   options: { embed?: boolean } = {},
 ): string {
+  const differences = resultDifferences(results);
   return [
     generatedHeader,
     "% Use \\input{latexdo-results} in the preamble, then \\result{name} in the text.",
@@ -271,12 +324,16 @@ export function renderLinkedResultsTex(
     "\\newcommand{\\result}[1]{\\ifcsname latexdo.result.#1\\endcsname\\csname latexdo.result.#1\\endcsname\\else ??\\fi}",
     "% \\resultdate{name} prints the day the result was last recorded.",
     "\\newcommand{\\resultdate}[1]{\\ifcsname latexdo.date.#1\\endcsname\\csname latexdo.date.#1\\endcsname\\else ??\\fi}",
+    "% \\resultdiff{name} prints how far it is from its baseline, such as +3.1.",
+    "\\newcommand{\\resultdiff}[1]{\\ifcsname latexdo.diff.#1\\endcsname\\csname latexdo.diff.#1\\endcsname\\else ??\\fi}",
     ...results.flatMap(({ name, value, recorded }) => {
+      const difference = differences.get(name);
       const define = (kind: string, text: string) =>
         `\\expandafter\\def\\csname latexdo.${kind}.${name}\\endcsname{${escapeLatexValue(text)}}`;
       return [
         define("result", value),
         ...(recorded ? [define("date", recorded.recordedAt.slice(0, 10))] : []),
+        ...(difference === undefined ? [] : [define("diff", difference)]),
       ];
     }),
     ...(options.embed ? embedLines : []),
@@ -355,7 +412,7 @@ function describe(
     affectedInputs: string[] = [],
   ): LinkedResult => ({ ...result, status, affectedInputs });
 
-  if (!result.inputs.length) return as("untraced");
+  if (!result.inputs.length) return as(result.source ? "cited" : "untraced");
   if (missing.length) return as("missing-input", missing);
   if (!recorded) return as("unrecorded");
   if (recorded.value !== result.value) return as("changed");
@@ -374,12 +431,26 @@ export async function readLinkedResults(
 ): Promise<LinkedResultsReport> {
   const text = await readIfPresent(await projectFile(projectPath, linkedResultsFile));
   if (text === null) return { exists: false, results: [], problems: [] };
-  const { results, problems } = parseLinkedResults(text);
+  const { document, results, problems } = parseLinkedResults(text);
   const hashes = await hashInputs(projectPath, results);
+  const differences = resultDifferences(results);
+  const hidden = document.embed === true ? await anonymousFile(projectPath) : undefined;
   return {
     exists: true,
-    results: results.map((result) => describe(result, hashes)),
+    results: results.map((result) => ({
+      ...describe(result, hashes),
+      difference: differences.get(result.name),
+    })),
     problems,
+    embedding: hidden
+      ? "anonymous"
+      : document.embed === true || document.embed === "always"
+        ? "on"
+        : "off",
+    ...(hidden ? { anonymousFile: hidden } : {}),
+    ...(typeof document.repository === "string"
+      ? { repository: document.repository.slice(0, 500) }
+      : {}),
   };
 }
 
@@ -403,7 +474,11 @@ export async function syncLinkedResultsTex(
       `${linkedResultsTexFile} was not generated by LatexDo. Rename it to use linked results.`,
     );
   }
-  const next = renderLinkedResultsTex(results, { embed: document.embed === true });
+  // "always" is the authors' way to say that the paper only looks anonymous.
+  const embed =
+    document.embed === "always" ||
+    (document.embed === true && !(await anonymousFile(projectPath)));
+  const next = renderLinkedResultsTex(results, { embed });
   if (next !== previous) await writeText(target, next);
 }
 
@@ -472,6 +547,7 @@ export async function recordLinkedResults(
       recorded,
     });
   }
+  await applyReuseDefaults(projectPath, document);
   // A script may have saved new values while the data was being read.
   if ((await readIfPresent(target)) !== text) {
     throw new Error("latexdo-results.json changed while recording. Try again.");

@@ -26,6 +26,7 @@ import {
   readIfPresent,
   type ParsedResult,
 } from "./linkedResults.js";
+import { parseValue } from "./resultValues.js";
 import { runProcess, type ProcessResult } from "./runProcess.js";
 
 const maxCommands = 20;
@@ -127,15 +128,12 @@ export function compareValues(
   reproduced: string,
 ): "same" | "close" | "different" {
   if (reported.trim() === reproduced.trim()) return "same";
-  const parse = (value: string) =>
-    /^([+-]?(?:\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?)\s*(\D*)$/i.exec(value.trim());
-  const a = parse(reported);
-  const b = parse(reproduced);
-  if (!a || !b || a[2] !== b[2]) return "different";
-  const expected = Number(a[1]);
-  const difference = Math.abs(expected - Number(b[1]));
+  const a = parseValue(reported);
+  const b = parseValue(reproduced);
+  if (!a || !b || a.unit !== b.unit) return "different";
+  const difference = Math.abs(a.number - b.number);
   if (difference === 0) return "same";
-  return difference <= Math.abs(expected) * closeTolerance ? "close" : "different";
+  return difference <= Math.abs(a.number) * closeTolerance ? "close" : "different";
 }
 
 function toolEnv(docker: string): NodeJS.ProcessEnv {
@@ -522,7 +520,9 @@ class Reproduction {
             recorded: _recorded,
             ...rest
           } = entry as Record<string, unknown>;
-          return [name, rest];
+          // Another paper's value is something the scripts may need to read.
+          const cited = rest.source && !rest.script && !rest.data;
+          return [name, cited ? { value: _value, ...rest } : rest];
         }),
     );
     // The folder itself may have been replaced by a link in an earlier command.
@@ -652,7 +652,10 @@ class Reproduction {
             name: result.name,
             reported: result.value,
             verdict: "not-run",
-            detail: "The PDF does not say how to compute it.",
+            detail:
+              result.source && !result.inputs.length
+                ? `Taken from ${result.source}.`
+                : "The PDF does not say how to compute it.",
             differentInputs: [],
           },
       ),

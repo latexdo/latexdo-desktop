@@ -2,6 +2,7 @@ import { isReviewDataPath, mergeReviewContent } from "../collaborations/reviewDa
 import {
   app,
   BrowserWindow,
+  clipboard,
   dialog,
   Menu,
   nativeTheme,
@@ -70,6 +71,14 @@ import {
   recordLinkedResults,
   syncLinkedResultsTex,
 } from "./linkedResults.js";
+import { addBaselines } from "./linkedResultsEdit.js";
+import {
+  cancelOpeningPaper,
+  fetchPaper,
+  folderNameForRepository,
+  paperRepository,
+} from "./linkedResultsOpen.js";
+import { mcpSetupCommands } from "./mcpSetup.js";
 import { compareWithFolder, readPdfResults } from "./linkedResultsPdf.js";
 import {
   cancelReproduction,
@@ -1673,6 +1682,30 @@ async function registerProjectIfTrusted(
     return null;
   }
   return registerProject(rootPath);
+}
+
+/** Shows how to give an agent this paper's results; the person runs it. */
+async function showMcpSetup(): Promise<void> {
+  const commands = mcpSetupCommands({
+    // An AppImage runs from a temporary folder that changes every time.
+    executable: process.env.APPIMAGE ?? process.execPath,
+    script: path.join(app.getAppPath(), "dist-electron", "mcpServer.js"),
+    platform: process.platform,
+  });
+  const { response } = await dialog.showMessageBox({
+    type: "info",
+    title: "Connect Claude Code or Codex",
+    message: "Let your coding agent work with linked results",
+    detail:
+      "Copy the command, run it once in a terminal, then start the agent in your paper's folder.\n\n" +
+      "The agent can list results, link them to scripts, run those scripts and compare with other papers. New values only enter the paper when they are accepted, and the agent asks you according to its own permission settings.",
+    buttons: ["Copy for Claude Code", "Copy for Codex", "Cancel"],
+    defaultId: 0,
+    cancelId: 2,
+    noLink: true,
+  });
+  if (response === 0) clipboard.writeText(commands.claude);
+  if (response === 1) clipboard.writeText(commands.codex);
 }
 
 /** The folder or Research Space opened last, for startup restoration. */
@@ -3798,7 +3831,11 @@ function buildApplicationMenu(): void {
         { type: "separator" },
         menuCommand("Update Linked Results...", "tools.updateResults"),
         menuCommand("Record Linked Results...", "tools.recordResults"),
-        menuCommand("Check Results in a PDF...", "tools.inspectPdfResults"),
+        menuCommand("Reuse or Check a Paper's PDF...", "tools.inspectPdfResults"),
+        {
+          label: "Connect Claude Code or Codex...",
+          click: () => void showMcpSetup(),
+        },
         { type: "separator" },
         editorMenuCommand(
           "Reformulate with AI",
@@ -8573,7 +8610,7 @@ async function startApp(): Promise<void> {
   };
   const inspectedPdfResults = new WeakMap<
     Electron.WebContents,
-    { inspectionId: string; manifest: string }
+    { inspectionId: string; manifest: string; fileName: string; sha256: string }
   >();
   const parseResultNames = (channel: string, value: unknown): string[] => {
     if (!Array.isArray(value) || !value.length || value.length > 4000) {
@@ -8636,7 +8673,11 @@ async function startApp(): Promise<void> {
   ipcMain.handle("results:inspect-pdf", async (event, ...rawArgs: unknown[]) => {
     const channel = "results:inspect-pdf";
     const [projectId, rootFile] = expectIpcArgs(channel, rawArgs, 2);
-    const folder = await linkedResultsFolder(channel, projectId, rootFile);
+    // Reusing a paper is how a reader starts, so no project needs to be open.
+    const folder =
+      projectId === null
+        ? null
+        : await linkedResultsFolder(channel, projectId, rootFile);
     const targetWindow = BrowserWindow.fromWebContents(event.sender);
     const options: Electron.OpenDialogOptions = {
       title: "Choose a PDF with Linked Results",
@@ -8652,12 +8693,79 @@ async function startApp(): Promise<void> {
     if (!info.isFile() || info.size > maxRevisionPdfBytes) {
       throw new Error("Choose a PDF smaller than 128 MB.");
     }
-    const manifest = await readPdfResults(new Uint8Array(await readFile(filePath)));
+    const bytes = await readFile(filePath);
+    // Before reading: pdf.js takes the bytes over.
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    const manifest = await readPdfResults(new Uint8Array(bytes));
     const report = await compareWithFolder(manifest, folder);
     // Kept here, so what runs later is what the PDF said and nothing else.
     const inspectionId = randomUUID();
-    inspectedPdfResults.set(event.sender, { inspectionId, manifest });
-    return { fileName: path.basename(filePath), inspectionId, ...report };
+    const fileName = path.basename(filePath);
+    inspectedPdfResults.set(event.sender, { inspectionId, manifest, fileName, sha256 });
+    return { fileName, inspectionId, ...report };
+  });
+  const inspectedPdf = (
+    channel: string,
+    sender: Electron.WebContents,
+    rawId: unknown,
+  ) => {
+    const inspected = inspectedPdfResults.get(sender);
+    if (inspected?.inspectionId !== parseString(channel, rawId, { maxLength: 100 })) {
+      throw new Error("Choose the PDF again.");
+    }
+    return inspected;
+  };
+  ipcMain.handle("results:add-baselines", async (event, ...rawArgs: unknown[]) => {
+    const channel = "results:add-baselines";
+    const [projectId, rootFile, rawId, rawChoices] = expectIpcArgs(channel, rawArgs, 4);
+    const inspected = inspectedPdf(channel, event.sender, rawId);
+    if (!Array.isArray(rawChoices) || !rawChoices.length || rawChoices.length > 2000) {
+      invalidIpcInput(channel);
+    }
+    const choices = rawChoices.map((choice: unknown) => {
+      if (!isRecord(choice)) invalidIpcInput(channel);
+      return {
+        result: parseString(channel, choice.result, { maxLength: 100 }),
+        compareWith: parseString(channel, choice.compareWith, { maxLength: 100 }),
+      };
+    });
+    const folder = await linkedResultsFolder(channel, projectId, rootFile);
+    return (await addBaselines(folder, inspected, choices, atomicWriteUtf8)).names;
+  });
+  ipcMain.handle("results:open-paper", async (event, ...rawArgs: unknown[]) => {
+    const channel = "results:open-paper";
+    const [rawId] = expectIpcArgs(channel, rawArgs, 1);
+    const { manifest } = inspectedPdf(channel, event.sender, rawId);
+    const repository = paperRepository(manifest);
+    const name = folderNameForRepository(repository);
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const options: Electron.OpenDialogOptions = {
+      title: `Choose where to save ${name}`,
+      message: `Download the paper and its code from ${repository}`,
+      buttonLabel: "Download Here",
+      properties: ["openDirectory", "createDirectory"],
+      defaultPath: app.getPath("documents"),
+    };
+    const chosen = window
+      ? await dialog.showOpenDialog(window, options)
+      : await dialog.showOpenDialog(options);
+    const parent = chosen.canceled ? undefined : chosen.filePaths[0];
+    if (!parent) return null;
+    const stop = () => cancelOpeningPaper();
+    event.sender.once("destroyed", stop);
+    try {
+      const fetched = await fetchPaper(
+        manifest,
+        await availableProjectPath(parent, name),
+      );
+      if (fetched.status === "cancelled") return null;
+      const project = await finishOpeningProject(
+        await registerProjectIfTrusted(window, fetched.paper),
+      );
+      return project && { project, found: fetched.found };
+    } finally {
+      event.sender.removeListener("destroyed", stop);
+    }
   });
   ipcMain.handle("results:reproduce", async (event, ...rawArgs: unknown[]) => {
     const channel = "results:reproduce";
@@ -8708,7 +8816,7 @@ async function startApp(): Promise<void> {
     "results:cancel-reproduction",
     async (_event, ...rawArgs: unknown[]) => {
       expectIpcArgs("results:cancel-reproduction", rawArgs, 0);
-      return cancelReproduction();
+      return cancelReproduction() || cancelOpeningPaper();
     },
   );
   ipcMain.handle("results:cancel-run", async (_event, ...rawArgs: unknown[]) => {

@@ -996,6 +996,8 @@ export default function App() {
         <PdfResultsDialog
           report={ctx.pdfResults}
           onClose={() => ctx.setPdfResults(null)}
+          onUseBaselines={ctx.savePdfBaselines}
+          onOpenPaper={ctx.openedPaperFromPdf}
         />
       ) : null}
       {ctx.linkedResultsUpdate ? (

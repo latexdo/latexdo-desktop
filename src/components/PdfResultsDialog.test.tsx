@@ -12,8 +12,16 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it("compares the PDF's values and files with the open folder", () => {
+it("compares, saves baselines and opens the paper", async () => {
   const onClose = vi.fn();
+  const onOpenPaper = vi.fn().mockResolvedValue(undefined);
+  const onUseBaselines = vi.fn().mockRejectedValue(new Error("Save it first."));
+  const opened = { project: { id: "p" }, found: true };
+  const openPaperFromPdf = vi
+    .fn()
+    .mockResolvedValueOnce(null)
+    .mockResolvedValue(opened);
+  window.latexdo = { openPaperFromPdf } as unknown as typeof window.latexdo;
   render(
     <PdfResultsDialog
       report={{
@@ -22,11 +30,14 @@ it("compares the PDF's values and files with the open folder", () => {
         reproducible: false,
         repository: "https://example.org/code",
         problems: ["Something is off."],
+        local: [
+          { name: "acc", value: "90" },
+          { name: "ours", value: "95" },
+        ],
         results: [
           {
             name: "acc",
             value: "94.2",
-            localValue: "90",
             recordedAt: "2026-12-22T10:00:00.000Z",
             commit: "0123456789abcdef",
             uncommittedChanges: true,
@@ -37,13 +48,15 @@ it("compares the PDF's values and files with the open folder", () => {
         ],
       }}
       onClose={onClose}
+      onUseBaselines={onUseBaselines}
+      onOpenPaper={onOpenPaper}
     />,
   );
   expect(screen.getByRole("heading").textContent).toBe("Results in paper.pdf");
   for (const text of [
     "https://example.org/code",
     "Something is off.",
-    "90 (different)",
+    "90 (-4.2)",
     "Recorded 2026-12-22",
     /0123456789, with uncommitted/,
     /edited after/,
@@ -53,6 +66,20 @@ it("compares the PDF's values and files with the open folder", () => {
     expect(screen.getByText(text)).toBeTruthy();
   }
   expect(screen.queryByRole("button", { name: /Reproduce/ })).toBeNull();
+  fireEvent.change(screen.getByLabelText("Compare acc with"), {
+    target: { value: "ours" },
+  });
+  expect(screen.getByText("95 (+0.8)")).toBeTruthy();
+  fireEvent.click(screen.getByRole("button", { name: "Use as Baselines" }));
+  expect(await screen.findByText("Save it first.")).toBeTruthy();
+  expect(onUseBaselines).toHaveBeenCalledWith([{ result: "acc", compareWith: "ours" }]);
+
+  const edit = () => screen.findByRole("button", { name: "Edit This Paper…" });
+  fireEvent.click(await edit());
+  fireEvent.click(await edit());
+  await vi.waitFor(() => expect(onOpenPaper).toHaveBeenCalledWith(opened));
+  expect(onOpenPaper).toHaveBeenCalledTimes(1);
+  await edit();
   fireEvent.click(screen.getByRole("button", { name: "Close" }));
   expect(onClose).toHaveBeenCalled();
 });
@@ -81,9 +108,12 @@ it("reproduces the paper, shows progress and compares the values", async () => {
         inspectionId: "i",
         reproducible: true,
         problems: [],
+        local: [],
         results: [],
       }}
       onClose={onClose}
+      onUseBaselines={vi.fn()}
+      onOpenPaper={vi.fn()}
     />,
   );
   const start = () =>

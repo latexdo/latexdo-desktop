@@ -23,6 +23,8 @@ import {
   type ParsedResult,
   type WriteText,
 } from "./linkedResults.js";
+import { applyReuseDefaults } from "./paperReuse.js";
+import { lockFolder, isFolderLocked } from "./resultsLock.js";
 import { runProcess } from "./runProcess.js";
 
 const maxCommands = 20;
@@ -62,11 +64,11 @@ const activeRuns = new Map<string, AbortController>();
 const pendingRuns = new Map<string, { runId: string; values: PendingValue[] }>();
 
 export function isRunningLinkedResults(projectPath: string): boolean {
-  return activeRuns.has(projectPath);
+  return activeRuns.has(projectPath) || isFolderLocked(projectPath);
 }
 
 function assertNotRunning(projectPath: string): void {
-  if (activeRuns.has(projectPath)) {
+  if (isRunningLinkedResults(projectPath)) {
     throw new Error("The results of this paper are already being updated.");
   }
 }
@@ -158,6 +160,7 @@ export async function runLinkedResults(
   options: { shell?: ResultsShell; now?: () => Date } = {},
 ): Promise<LinkedResultsRunOutcome> {
   assertNotRunning(projectPath);
+  const unlock = lockFolder(projectPath);
   const controller = new AbortController();
   activeRuns.set(projectPath, controller);
   pendingRuns.delete(projectPath);
@@ -284,6 +287,7 @@ export async function runLinkedResults(
     };
   } finally {
     activeRuns.delete(projectPath);
+    unlock();
   }
 }
 
@@ -295,7 +299,7 @@ export async function acceptLinkedResults(
   writeText: WriteText,
 ): Promise<LinkedResultsReport> {
   const pending = pendingRuns.get(projectPath);
-  if (pending?.runId !== runId || activeRuns.has(projectPath)) {
+  if (pending?.runId !== runId || isRunningLinkedResults(projectPath)) {
     throw new Error("These values are from an earlier run. Update the results again.");
   }
   const accepted = names.map((name) => {
@@ -325,6 +329,7 @@ export async function acceptLinkedResults(
     }
   }
   if (accepted.length) {
+    await applyReuseDefaults(projectPath, document);
     await writeText(target, `${JSON.stringify(document, null, 2)}\n`);
     await syncLinkedResultsTex(projectPath, writeText);
   }

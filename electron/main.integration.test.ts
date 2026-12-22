@@ -593,7 +593,14 @@ describe("compilation and settings", () => {
   });
   it("reproduces only a PDF that was inspected in this window", async () => {
     expect(await call("results:inspect-pdf", project.id, "main.tex")).toBeNull();
+    expect(await call("results:inspect-pdf", null, null)).toBeNull();
     await expect(call("results:reproduce", "made-up")).rejects.toThrow("again");
+    await expect(call("results:open-paper", "made-up")).rejects.toThrow("again");
+    await expect(
+      call("results:add-baselines", project.id, "main.tex", "made-up", [
+        { result: "a", compareWith: "b" },
+      ]),
+    ).rejects.toThrow("again");
     expect(await call("results:cancel-reproduction")).toBe(false);
   });
   it("runs a linked result's command only after confirmation", async () => {

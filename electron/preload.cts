@@ -2298,10 +2298,29 @@ const api = {
     ipcRenderer.invoke("results:run", projectId, rootFile, names),
   /** Lets the person pick a PDF; null when they cancel. Runs nothing. */
   inspectPdfResults: (
-    projectId: string,
-    rootFile: string,
+    projectId: string | null,
+    rootFile: string | null,
   ): Promise<(PdfResultsReport & { fileName: string; inspectionId: string }) | null> =>
     ipcRenderer.invoke("results:inspect-pdf", projectId, rootFile),
+  /** Copies values from an inspected PDF, to compare with. Returns their names. */
+  addBaselines: (
+    projectId: string,
+    rootFile: string,
+    inspectionId: string,
+    choices: Array<{ result: string; compareWith: string }>,
+  ): Promise<string[]> =>
+    ipcRenderer.invoke(
+      "results:add-baselines",
+      projectId,
+      rootFile,
+      inspectionId,
+      choices,
+    ),
+  /** Downloads an inspected PDF's paper and code; null when cancelled. */
+  openPaperFromPdf: (
+    inspectionId: string,
+  ): Promise<{ project: OpenProject; found: boolean } | null> =>
+    ipcRenderer.invoke("results:open-paper", inspectionId),
   /** Asks first, then runs the code behind an inspected PDF in Docker. */
   reproducePdfResults: (inspectionId: string): Promise<ReproductionOutcome> =>
     ipcRenderer.invoke("results:reproduce", inspectionId),

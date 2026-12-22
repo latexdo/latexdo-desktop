@@ -242,8 +242,10 @@ describe("generated LaTeX", () => {
           {
             name: "delta",
             value: "-0.3",
+            baseline: "zero",
             recorded: { recordedAt: "2026-12-22T10:00:00.000Z" },
           },
+          { name: "zero", value: "0.10" },
         ]),
       );
       await writeFile(
@@ -254,7 +256,7 @@ describe("generated LaTeX", () => {
 \section{Got \result{acc.test_1}}
 \begin{figure}\caption{At \result{acc.test_1}}\end{figure}
 $\result{delta}$ and \result{absent}
-\edef\shown{\result{delta} \resultdate{delta}}\typeout{EXPANDED[\shown]}
+\edef\shown{\result{delta} \resultdate{delta} \resultdiff{delta}}\typeout{EXPANDED[\shown]}
 \end{document}`,
       );
       const run = spawnSync(
@@ -262,7 +264,7 @@ $\result{delta}$ and \result{absent}
         ["-interaction=nonstopmode", "-halt-on-error", "main.tex"],
         { cwd: root, encoding: "utf8" },
       );
-      expect(run.stdout).toContain("EXPANDED[-0.3 2026-12-22]");
+      expect(run.stdout).toContain("EXPANDED[-0.3 2026-12-22 -0.40]");
       expect(run.status).toBe(0);
     },
     60_000,

@@ -27,6 +27,15 @@
 .linked-results-table tr[data-changed="true"] td:last-child {
   font-weight: 600;
 }
+.linked-results-table select {
+  max-width: 160px;
+  padding: 3px 6px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 6px;
+  background: var(--bg-card);
+  color: inherit;
+  font: inherit;
+}
 .linked-results-output {
   max-height: 260px;
   overflow: auto;

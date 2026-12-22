@@ -4,6 +4,8 @@ import type {
   ReproducedResult,
   ReproductionOutcome,
 } from "../../electron/linkedResultsReproduce";
+import { valueDifference } from "../../electron/resultValues";
+import type { OpenProject } from "../types";
 import "./LinkedResultsDialog.css";
 
 const matchLabels: Record<PdfResult["inputs"][number]["match"], string> = {
@@ -26,24 +28,69 @@ type Reproduction =
   | { state: "running"; message: string }
   | ({ state: "done" } & Extract<ReproductionOutcome, { status: "done" }>);
 
-function valueComparison(result: PdfResult): string {
-  if (result.localValue === undefined) return "—";
-  return result.localValue === result.value
-    ? `${result.localValue} (same)`
-    : `${result.localValue} (different)`;
+/** Your value, and how far it is from theirs. */
+function valueComparison(mine: string, theirs: string): string {
+  if (mine === theirs) return `${mine} (same)`;
+  return `${mine} (${valueDifference(mine, theirs) ?? "different"})`;
 }
 
-/** What a PDF says about its results, next to the open paper folder. */
+/** What a PDF says about its results: reuse, reproduce or compare with them. */
 export function PdfResultsDialog({
   report,
   onClose,
+  onUseBaselines,
+  onOpenPaper,
 }: {
   report: PdfResultsReport & { fileName: string; inspectionId: string };
   onClose: () => void;
+  /** Saves their values in the open paper, each next to one of its own. */
+  onUseBaselines: (
+    choices: Array<{ result: string; compareWith: string }>,
+  ) => Promise<void>;
+  onOpenPaper: (opened: { project: OpenProject; found: boolean }) => Promise<void>;
 }) {
   const ref = useRef<HTMLDialogElement>(null);
   const [reproduction, setReproduction] = useState<Reproduction>({ state: "idle" });
+  const [comparisons, setComparisons] = useState<ReadonlyMap<string, string>>(
+    () =>
+      new Map(
+        report.results
+          .filter(({ name }) => report.local.some((mine) => mine.name === name))
+          .map(({ name }) => [name, name]),
+      ),
+  );
   const running = reproduction.state === "running";
+
+  const attempt = async (message: string, action: () => Promise<void>) => {
+    setReproduction({ state: "running", message });
+    try {
+      await action();
+      setReproduction({ state: "idle" });
+    } catch (error) {
+      setReproduction({
+        state: "idle",
+        error: error instanceof Error ? error.message : String(error),
+      });
+    }
+  };
+  const openPaper = () =>
+    attempt("Downloading the paper and its code", async () => {
+      const opened = await window.latexdo.openPaperFromPdf(report.inspectionId);
+      if (opened) await onOpenPaper(opened);
+    });
+  const saveBaselines = () =>
+    attempt("Saving the baselines", () =>
+      onUseBaselines(
+        [...comparisons].map(([result, compareWith]) => ({ result, compareWith })),
+      ),
+    );
+  const compareWith = (result: string, mine: string) =>
+    setComparisons((current) => {
+      const next = new Map(current);
+      if (mine) next.set(result, mine);
+      else next.delete(result);
+      return next;
+    });
 
   const reproduce = async () => {
     setReproduction({ state: "running", message: "Checking Docker" });
@@ -87,7 +134,7 @@ export function PdfResultsDialog({
           <p>
             {reproduction.state === "done"
               ? "Computed again from the authors' code. The same value shows that a result can be reproduced, not that it is correct."
-              : "Reported by the PDF's authors and compared with the open folder. Nothing was run, so this does not show that a result is correct."}
+              : "Reported by the PDF's authors. Nothing was run, so this does not show that a result is correct."}
           </p>
         </div>
       </header>
@@ -151,7 +198,7 @@ export function PdfResultsDialog({
             <tr>
               <th>Result</th>
               <th>In the PDF</th>
-              <th>In this folder</th>
+              <th>Your result</th>
               <th>Script and data</th>
             </tr>
           </thead>
@@ -179,7 +226,28 @@ export function PdfResultsDialog({
                     <small>Value edited after it was recorded</small>
                   ) : null}
                 </td>
-                <td>{valueComparison(result)}</td>
+                <td>
+                  {report.local.length ? (
+                    <select
+                      aria-label={`Compare ${result.name} with`}
+                      value={comparisons.get(result.name) ?? ""}
+                      disabled={running}
+                      onChange={(event) => compareWith(result.name, event.target.value)}
+                    >
+                      <option value="">Do not compare</option>
+                      {report.local.map(({ name }) => (
+                        <option key={name}>{name}</option>
+                      ))}
+                    </select>
+                  ) : (
+                    "—"
+                  )}
+                  {report.local
+                    .filter(({ name }) => name === comparisons.get(result.name))
+                    .map(({ name, value }) => (
+                      <small key={name}>{valueComparison(value, result.value)}</small>
+                    ))}
+                </td>
                 <td>
                   {result.inputs.length
                     ? result.inputs.map((input) => (
@@ -209,10 +277,28 @@ export function PdfResultsDialog({
             Close
           </button>
         )}
-        {report.reproducible && !running ? (
+        {comparisons.size && !running ? (
+          <button
+            type="button"
+            className="dialog-cancel"
+            onClick={() => void saveBaselines()}
+          >
+            Use as Baselines
+          </button>
+        ) : null}
+        {report.repository && !running ? (
           <button
             type="button"
             className="dialog-submit"
+            onClick={() => void openPaper()}
+          >
+            Edit This Paper…
+          </button>
+        ) : null}
+        {report.reproducible && !running ? (
+          <button
+            type="button"
+            className="dialog-cancel"
             onClick={() => void reproduce()}
           >
             Reproduce in Docker…
