@@ -4,7 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppWorkspaceLayout } from "./useAppWorkspaceLayout";
 import type { AppCtx11 } from "./appContext";
 import { hookContext, deferred } from "./__tests__/hookHarness";
-vi.mock("./useAppScm", () => ({ useAppScm: () => ({}) }));
+vi.mock("./useAppScm", () => ({
+  // The panel's messages also go to the status line, which these tests read.
+  useAppScm: (ctx: any) => ({
+    notifyScm: (text: string) => ctx.setStatusMessage(text),
+    failScm: (text: string) => ctx.setStatusMessage(text),
+    setScmError: () => {},
+  }),
+}));
 vi.mock("../components/AiSidebar", () => ({
   isAiConfigured: (config: any) => config.provider !== "off",
 }));

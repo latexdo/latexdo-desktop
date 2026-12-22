@@ -56,14 +56,19 @@ import type { ReactElement } from "react";
 // ---------- constants ----------
 
 const GRID_SIZE = 25;
-const DEFAULT_STROKE = "#d6dae2";
+const DEFAULT_STROKE = "#000000";
+
+/** Black is drawn in the canvas's own ink, so it also shows on a dark canvas. */
+function ink(color: string): string {
+  return color === "#000000" ? "var(--tikz-ink)" : color;
+}
 const DEFAULT_FILL = "none";
 const DEFAULT_STROKE_WIDTH = 1.5;
 const DEFAULT_FONT_SIZE = 14;
 
 const COLORS = [
-  "#d6dae2",
   "#000000",
+  "#d6dae2",
   "#ef4444",
   "#f97316",
   "#eab308",
@@ -977,7 +982,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
   function renderShape(s: DrawShape) {
     const isSelected = s.id === selected;
     const base = {
-      stroke: s.stroke,
+      stroke: ink(s.stroke),
       strokeWidth: s.strokeWidth,
       fill: s.fill === "none" || s.fill === "transparent" ? "none" : s.fill,
       strokeDasharray: s.dashed ? "8 4" : undefined,
@@ -1009,7 +1014,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={s.y + s.h / 2}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1042,7 +1047,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={cy}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1076,7 +1081,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={cy}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1124,7 +1129,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 orient="auto"
                 markerUnits="strokeWidth"
               >
-                <path d="M0,0 L0,6 L9,3 z" fill={s.stroke} />
+                <path d="M0,0 L0,6 L9,3 z" fill={ink(s.stroke)} />
               </marker>
             </defs>
             <path d={d} {...base} fill="none" markerEnd={`url(#arrow-${s.id})`} />
@@ -1159,7 +1164,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
             <text
               x={s.x}
               y={s.y}
-              fill={s.stroke}
+              fill={ink(s.stroke)}
               fontSize={s.fontSize}
               dominantBaseline="auto"
               style={{ cursor: tool === "select" ? "move" : "text" }}
@@ -1198,7 +1203,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={cy}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1235,7 +1240,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={s.y + s.h * 0.6}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1273,7 +1278,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={s.y + s.h / 2}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1312,7 +1317,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={s.y + s.h / 2}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1333,7 +1338,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
               y1={s.y}
               x2={s.x + x}
               y2={s.y + s.h}
-              stroke={s.stroke}
+              stroke={ink(s.stroke)}
               strokeWidth={0.5}
             />,
           );
@@ -1346,7 +1351,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
               y1={s.y + y}
               x2={s.x + s.w}
               y2={s.y + y}
-              stroke={s.stroke}
+              stroke={ink(s.stroke)}
               strokeWidth={0.5}
             />,
           );
@@ -1402,7 +1407,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={pcy}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1444,7 +1449,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={scy}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1488,7 +1493,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={ccy}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1527,7 +1532,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={s.y + s.h / 2}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1550,31 +1555,37 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 orient="auto"
                 markerUnits="strokeWidth"
               >
-                <path d="M0,0 L0,6 L9,3 z" fill={s.stroke} />
+                <path d="M0,0 L0,6 L9,3 z" fill={ink(s.stroke)} />
               </marker>
             </defs>
             <path
               d={`M ${s.x} ${s.y + s.h} L ${s.x + s.w} ${s.y + s.h}`}
               markerEnd={`url(#axes-arrow-${s.id})`}
-              stroke={s.stroke}
+              stroke={ink(s.stroke)}
               strokeWidth={s.strokeWidth}
             />
             <path
               d={`M ${s.x} ${s.y + s.h} L ${s.x} ${s.y}`}
               markerEnd={`url(#axes-arrow-${s.id})`}
-              stroke={s.stroke}
+              stroke={ink(s.stroke)}
               strokeWidth={s.strokeWidth}
             />
             <text
               x={s.x + s.w + 8}
               y={s.y + s.h}
-              fill={s.stroke}
+              fill={ink(s.stroke)}
               fontSize={12}
               dominantBaseline="central"
             >
               x
             </text>
-            <text x={s.x} y={s.y - 8} fill={s.stroke} fontSize={12} textAnchor="middle">
+            <text
+              x={s.x}
+              y={s.y - 8}
+              fill={ink(s.stroke)}
+              fontSize={12}
+              textAnchor="middle"
+            >
               y
             </text>
             {isSelected && (
@@ -1614,7 +1625,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
           y1={startY}
           x2={x}
           y2={endY}
-          stroke="#252a34"
+          stroke="var(--tikz-grid)"
           strokeWidth={0.5}
         />,
       );
@@ -1627,7 +1638,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
           y1={y}
           x2={endX}
           y2={y}
-          stroke="#252a34"
+          stroke="var(--tikz-grid)"
           strokeWidth={0.5}
         />,
       );
@@ -2045,7 +2056,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
               y={viewBox.y}
               width={viewBox.w}
               height={viewBox.h}
-              fill="#15181e"
+              fill="var(--tikz-paper)"
             />
             {/* Document area outline & dimension label */}
             <rect
@@ -2054,13 +2065,13 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
               width={canvasSize.width}
               height={canvasSize.height}
               fill="none"
-              stroke="#3a3f49"
+              stroke="var(--tikz-outline)"
               strokeWidth={1}
             />
             <text
               x={canvasSize.width}
               y={canvasSize.height}
-              fill="#616870"
+              fill="var(--text-muted)"
               fontSize={10}
               textAnchor="end"
               dominantBaseline="auto"

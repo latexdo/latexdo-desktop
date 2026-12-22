@@ -5734,6 +5734,21 @@ function gitRecoveryScopeLabel(relativePath?: string): string {
   return label || "changes";
 }
 
+/**
+ * Builds, history and recovery copies are LatexDo's own files. Without this
+ * they are listed as changes, and Commit All would publish them.
+ */
+async function ignoreProjectMetadata(projectPath: string): Promise<void> {
+  const directory = path.join(projectPath, ".latexdo");
+  const stats = await lstat(directory).catch(() => null);
+  if (!stats?.isDirectory()) return;
+  await writeFile(
+    path.join(directory, ".gitignore"),
+    "# LatexDo local history, recovery and workspace metadata\n*\n",
+    { flag: "wx" },
+  ).catch(() => undefined);
+}
+
 async function confirmGitDiscard(
   targetWindow: BrowserWindow | null,
   message: string,
@@ -5812,11 +5827,19 @@ async function gitAdd(projectPath: string, relativePath: string): Promise<void> 
 
 async function gitUnstage(projectPath: string, relativePath: string): Promise<void> {
   const context = await getGitRepositoryContext(projectPath);
-  const repoPath = repoPathForProjectPath(context, relativePath);
+  // A rename is staged as two changes. Unstaging only the new name would leave
+  // the old file staged as deleted, and the next commit would delete it.
+  const { entries } = await readStructuredGitStatus(projectPath);
+  const renamedFrom = entries.find(
+    (entry) => entry.path === relativePath && entry.staged,
+  )?.originalPath;
+  const paths = [relativePath, ...(renamedFrom ? [renamedFrom] : [])].map((file) =>
+    repoPathForProjectPath(context, file),
+  );
   try {
-    await runGitText(context.repositoryRoot, ["restore", "--staged", "--", repoPath]);
+    await runGitText(context.repositoryRoot, ["restore", "--staged", "--", ...paths]);
   } catch {
-    await runGitText(context.repositoryRoot, ["reset", "HEAD", "--", repoPath]);
+    await runGitText(context.repositoryRoot, ["reset", "HEAD", "--", ...paths]);
   }
 }
 
@@ -8095,6 +8118,7 @@ async function startApp(): Promise<void> {
     }
     const projectPath = getProjectRoot(projectId);
     await ensureGitWatchers(projectId, projectPath);
+    await ignoreProjectMetadata(projectPath);
     return readStructuredGitStatus(projectPath);
   });
   ipcMain.handle("git:stage", async (_event, ...rawArgs: unknown[]) => {
@@ -8229,7 +8253,7 @@ async function startApp(): Promise<void> {
     const projectPath = getProjectRoot(projectId);
     const confirmed = await confirmGitDiscard(
       BrowserWindow.fromWebContents(event.sender),
-      "Discard all unstaged changes?",
+      "Discard all unstaged changes? New files are kept.",
     );
     if (!confirmed) {
       return { discarded: false };

@@ -1,5 +1,5 @@
 import { normalizeRelativePath } from "../features/project/projectUtils";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { isAiConfigured } from "../components/AiSidebar";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
 import type { TourStep } from "../features/onboarding/core/TourTypes";
@@ -755,6 +755,9 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
     void window.latexdo.openReleaseNotesPage();
   }, []);
 
+  /** The Source Control panel's messages; its hook is created further down. */
+  const scmRef = useRef<ReturnType<typeof useAppScm> | null>(null);
+
   const stageGitEntry = useCallback(
     async (relativePath: string) => {
       const currentProject = projectIdRef.current;
@@ -770,9 +773,10 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
           closeGitDiffSession();
         }
         await refreshGitData();
+        scmRef.current?.setScmError("");
         setStatusMessage(`Staged ${pathForDisplay(relativePath)}`);
       } catch (error) {
-        setStatusMessage(ipcErrorMessage(error, "Could not stage the file"));
+        scmRef.current?.failScm(ipcErrorMessage(error, "Could not stage the file"));
       } finally {
         setGitActionBusy(null);
       }
@@ -795,9 +799,10 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
           closeGitDiffSession();
         }
         await refreshGitData();
+        scmRef.current?.setScmError("");
         setStatusMessage(`Unstaged ${pathForDisplay(relativePath)}`);
       } catch (error) {
-        setStatusMessage(ipcErrorMessage(error, "Could not unstage the file"));
+        scmRef.current?.failScm(ipcErrorMessage(error, "Could not unstage the file"));
       } finally {
         setGitActionBusy(null);
       }
@@ -816,10 +821,10 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
       setGitCommitMessage("");
       closeGitDiffSession();
       await refreshGitData();
-      setStatusMessage("Created commit");
+      scmRef.current?.notifyScm("Created commit");
       return true;
     } catch (error) {
-      setStatusMessage(ipcErrorMessage(error, "Git commit failed"));
+      scmRef.current?.failScm(ipcErrorMessage(error, "Git commit failed"));
       return false;
     } finally {
       setGitActionBusy(null);
@@ -928,9 +933,11 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
       await refreshProject(currentProject);
       await reloadOpenDocumentsFromDisk();
       await refreshGitData();
-      setStatusMessage("Source control refreshed");
+      scmRef.current?.notifyScm("Source control refreshed");
     } catch (error) {
-      setStatusMessage(ipcErrorMessage(error, "Could not refresh source control"));
+      scmRef.current?.failScm(
+        ipcErrorMessage(error, "Could not refresh source control"),
+      );
     }
   }, [refreshGitData, refreshProject, reloadOpenDocumentsFromDisk]);
 
@@ -962,7 +969,7 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
           relativePath,
         );
         if (!result.discarded) {
-          setStatusMessage("Discard canceled.");
+          scmRef.current?.notifyScm("Discard canceled.");
           return;
         }
         // Without this the tab keeps the discarded text, and the next save
@@ -976,14 +983,16 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
           closeGitDiffSession();
         }
         await refreshGitData();
-        setStatusMessage(
+        scmRef.current?.notifyScm(
           gitDiscardStatusMessage(
             result,
             `Discarded changes in ${pathForDisplay(relativePath)}`,
           ),
         );
       } catch (error) {
-        setStatusMessage(ipcErrorMessage(error, "Could not discard the changes"));
+        scmRef.current?.failScm(
+          ipcErrorMessage(error, "Could not discard the changes"),
+        );
       } finally {
         setGitActionBusy(null);
       }
@@ -1006,9 +1015,10 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
       await window.latexdo.stageAllGit(currentProject);
       closeGitDiffSession();
       await refreshGitData();
+      scmRef.current?.setScmError("");
       setStatusMessage("Staged all changes");
     } catch (error) {
-      setStatusMessage(ipcErrorMessage(error, "Could not stage the changes"));
+      scmRef.current?.failScm(ipcErrorMessage(error, "Could not stage the changes"));
     } finally {
       setGitActionBusy(null);
     }
@@ -1023,9 +1033,10 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
       await window.latexdo.unstageAllGit(currentProject);
       closeGitDiffSession();
       await refreshGitData();
+      scmRef.current?.setScmError("");
       setStatusMessage("Unstaged all changes");
     } catch (error) {
-      setStatusMessage(ipcErrorMessage(error, "Could not unstage the changes"));
+      scmRef.current?.failScm(ipcErrorMessage(error, "Could not unstage the changes"));
     } finally {
       setGitActionBusy(null);
     }
@@ -1037,6 +1048,7 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
     closeGitDiffSession,
     commitGitChanges,
   });
+  scmRef.current = scm;
 
   return {
     ...scm,

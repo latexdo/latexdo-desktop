@@ -161,7 +161,7 @@ export function renderActivityBar(ctx: AppCtx) {
   const discussionTotals = ctx.discussion.totals;
   return (
     <nav className="activity-bar">
-      <ActivityItems>
+      <ActivityItems dividerBefore="Knowledge graph">
         <button
           className={`activity-button ${showing("explorer") ? "active" : ""}`}
           onClick={() => pick("explorer")}

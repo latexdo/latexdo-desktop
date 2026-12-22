@@ -65,6 +65,9 @@ export interface SourceControlViewProps {
   busy: string | null;
   error: string;
   onDismissError: () => void;
+  /** What the last action did; empty again after a moment. */
+  notice?: string;
+  onAbortOperation?: () => void;
   message: string;
   onMessageChange: (message: string) => void;
   /** Previous commit messages, newest first, for ↑ / ↓ in the message box. */
@@ -351,6 +354,10 @@ export function SourceControlView(props: SourceControlViewProps) {
   const hasUpstream = Boolean(status.upstream);
   const working = busy !== null;
   const hasChanges = entries.length > 0;
+  const operation = info?.operation;
+  // Clicking without a message puts the cursor in the message box and says so.
+  const canCommit = !working && !merge.length && (hasChanges || Boolean(operation));
+  const discardable = changes.some((entry) => !entry.untracked);
   const commitState = props.commitState ?? (busy === "commit" ? "busy" : "idle");
 
   const primary = {
@@ -631,6 +638,41 @@ export function SourceControlView(props: SourceControlViewProps) {
               </div>
             ) : null}
 
+            {operation ? (
+              <div className="scm-operation" role="status">
+                <strong>
+                  {operation[0].toUpperCase() + operation.slice(1)} in progress
+                </strong>
+                <span>
+                  {merge.length
+                    ? "Fix the files under Merge Changes, then stage them."
+                    : "All conflicts are resolved."}
+                </span>
+                <div>
+                  <button
+                    type="button"
+                    onClick={props.onAbortOperation}
+                    disabled={working}
+                  >
+                    Abort
+                  </button>
+                  <button
+                    type="button"
+                    className="primary"
+                    onClick={() => onAction({ kind: "continue-operation" })}
+                    disabled={working || merge.length > 0}
+                  >
+                    Complete
+                  </button>
+                </div>
+              </div>
+            ) : null}
+            {props.notice && !error ? (
+              <p className="scm-notice" role="status">
+                {props.notice}
+              </p>
+            ) : null}
+
             <div className="scm-repository-toolbar" aria-label="Repository actions">
               <button
                 type="button"
@@ -680,7 +722,7 @@ export function SourceControlView(props: SourceControlViewProps) {
                 <IconButton
                   icon="check"
                   label={`Commit (${commitKey})`}
-                  disabled={working || !hasChanges || !message.trim()}
+                  disabled={!canCommit}
                   onClick={() => onCommit()}
                 />
                 <IconButton
@@ -707,7 +749,7 @@ export function SourceControlView(props: SourceControlViewProps) {
                 onKeyDown={(event) => {
                   if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
                     event.preventDefault();
-                    if (!working && hasChanges && message.trim()) onCommit();
+                    if (canCommit) onCommit();
                     return;
                   }
                   // ↑ at the start of the box recalls earlier messages, as in VS Code.
@@ -750,9 +792,7 @@ export function SourceControlView(props: SourceControlViewProps) {
                 className={`scm-primary-button ${commitState}`}
                 aria-label={primary.name}
                 title={primary.title}
-                disabled={
-                  working || commitState === "busy" || !hasChanges || !message.trim()
-                }
+                disabled={!canCommit || commitState === "busy"}
                 onClick={primary.run}
               >
                 <span>{primary.text}</span>
@@ -807,8 +847,12 @@ export function SourceControlView(props: SourceControlViewProps) {
                   <IconButton
                     icon="discard"
                     label="Discard all unstaged changes"
-                    title="Discard All Changes"
-                    disabled={busy === "discard-all"}
+                    title={
+                      discardable
+                        ? "Discard All Changes (new files are kept)"
+                        : "Only new files here; discard them one by one"
+                    }
+                    disabled={busy === "discard-all" || !discardable}
                     onClick={props.onDiscardAll}
                   />
                   <IconButton
@@ -885,7 +929,10 @@ export function SourceControlView(props: SourceControlViewProps) {
                 <IconButton
                   icon="target"
                   label="Go to Current Commit"
-                  onClick={graph.onGoToCurrent}
+                  onClick={() => {
+                    setGraphOpen(true);
+                    graph.onGoToCurrent();
+                  }}
                 />
                 <IconButton
                   icon="repo-fetch"

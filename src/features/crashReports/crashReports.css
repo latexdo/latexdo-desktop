@@ -198,7 +198,7 @@
 
 .crash-report-primary {
   border: 0;
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent, #fff);
 }
 

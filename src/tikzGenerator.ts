@@ -471,7 +471,7 @@ function parseHexColor(tikz: string): string {
   if (rgb) {
     return `#${[1, 2, 3].map((i) => parseInt(rgb[i], 10).toString(16).padStart(2, "0")).join("")}`;
   }
-  return "#d6dae2";
+  return "#000000";
 }
 
 function tikzPtToCanvas(tikzPt: string, ch: number): [number, number] | null {
@@ -488,7 +488,7 @@ function parseTikzOptions(optsStr: string): {
   rotation: number;
   fontSize: number;
 } {
-  let stroke = "#d6dae2";
+  let stroke = "#000000";
   let fill = "none";
   let strokeWidth = 1.5;
   let dashed = false;

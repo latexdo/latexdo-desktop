@@ -133,6 +133,8 @@ export function renderSidebarPanel(ctx: AppCtx) {
     refreshSourceControl,
     runScmAction,
     scmError,
+    scmNotice,
+    abortOperation,
     setGitCommitMessage,
     setGitContextMenu,
     setScmError,
@@ -172,6 +174,8 @@ export function renderSidebarPanel(ctx: AppCtx) {
         loading={gitLoading}
         busy={gitActionBusy}
         error={scmError}
+        notice={scmNotice}
+        onAbortOperation={() => void abortOperation()}
         onDismissError={() => setScmError("")}
         message={gitCommitMessage}
         onMessageChange={setGitCommitMessage}

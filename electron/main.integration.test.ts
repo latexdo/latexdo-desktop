@@ -15,6 +15,7 @@ import {
   mkdir,
   readFile,
   readdir,
+  rename,
   rm,
   writeFile,
   symlink,
@@ -1496,6 +1497,32 @@ describe("desktop Git data preservation", () => {
       await readFile(path.join(repo.rootPath, result.recoveryPatch), "utf8"),
     ).toContain("+edited");
     expect(await call("file:read", repo.id, "main.tex")).toContain("\\documentclass");
+  });
+  it("unstages both halves of a rename, so the old file is not deleted", async () => {
+    const git = (...args: string[]) => runGitText(repo.rootPath, args);
+    await git("mv", "main.tex", "renamed.tex");
+    await call("git:unstage", repo.id, "renamed.tex");
+    expect((await git("diff", "--cached", "--name-only")).trim()).toBe("");
+    await rename(
+      path.join(repo.rootPath, "renamed.tex"),
+      path.join(repo.rootPath, "main.tex"),
+    );
+  });
+  it("unstages in a repository without commits", async () => {
+    const git = (...args: string[]) => runGitText(repo.rootPath, args);
+    await git("checkout", "--orphan", "empty");
+    await call("git:unstage", repo.id, "main.tex");
+    expect(await git("ls-files", "main.tex")).toBe("");
+    await call("git:stage-all", repo.id);
+    await call("git:unstage-all", repo.id);
+    expect(await git("ls-files")).toBe("");
+    await git("checkout", "--force", "main");
+  });
+  it("does not list LatexDo's own files as changes", async () => {
+    await mkdir(path.join(repo.rootPath, ".latexdo/build"), { recursive: true });
+    await writeFile(path.join(repo.rootPath, ".latexdo/build/main.aux"), "x");
+    const { entries } = await call("git:status", repo.id);
+    expect(JSON.stringify(entries)).not.toContain(".latexdo");
   });
   it("backs up an untracked file before discarding it and keeps untracked files during discard-all", async () => {
     await call("file:write", repo.id, "draft.tex", "uncommitted research");

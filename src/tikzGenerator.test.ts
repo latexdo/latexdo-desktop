@@ -205,6 +205,12 @@ describe("TikZ generator and parser edge cases", () => {
     expect(code).not.toMatch(/thin|thick/);
   });
 
+  it("keeps a plain drawing black, as LaTeX prints it", () => {
+    const shapes = parseTikzCode("\\draw (0,16) rectangle (2,14);", 1200, 800);
+    expect(shapes[0]).toMatchObject({ kind: "rect", stroke: "#000000" });
+    expect(generateTikzCode(shapes, 1200, 800)).not.toContain("draw=");
+  });
+
   it("parses option fallbacks: unknown colours, rgb colours, bad rotation and fonts", () => {
     const [rect] = parseTikzCode(
       "\\draw[draw=mystery, fill={rgb,255:red,1;green,2;blue,255}, rotate=abc, font=\\small] (0,16) rectangle (2,14);",
@@ -213,7 +219,7 @@ describe("TikZ generator and parser edge cases", () => {
     );
     expect(rect).toMatchObject({
       kind: "rect",
-      stroke: "#d6dae2",
+      stroke: "#000000",
       fill: "#0102ff",
       rotation: 0,
       fontSize: 14,

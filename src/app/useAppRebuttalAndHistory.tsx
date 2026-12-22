@@ -482,8 +482,8 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
   };
 
   // Once dragged, every sidebar view (files, Discussion, Reviews...) shares one
-  // width so switching views does not move the editor. Until then each view
-  // keeps its CSS default. The expanded AI view keeps a width of its own.
+  // width so switching views does not move the editor. Until then they share
+  // --sidebar-width. The expanded AI view keeps a width of its own.
   const sidebarWidthKey =
     activeSidebar === "ai" && aiSidebarExpanded ? "ai-expanded" : "shared";
   const sidebarCustomWidth = sidebarWidths[sidebarWidthKey];

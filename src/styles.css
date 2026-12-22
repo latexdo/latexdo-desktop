@@ -286,27 +286,14 @@ button {
 .sidebar {
   position: relative;
   display: flex;
-  width: 224px;
-  min-width: 170px;
-  flex: 0 0 224px;
+  /* The same for every view, so switching views never moves the editor. */
+  width: var(--sidebar-width);
+  min-width: 0;
+  flex: 0 0 var(--sidebar-width);
   flex-direction: column;
   border-right: 1px solid var(--border-default);
   background: var(--bg-surface);
   color: var(--text-secondary);
-}
-
-.sidebar.source-control-sidebar,
-.sidebar[data-view="source-control"],
-.sidebar:has(.source-control-panel) {
-  width: 360px;
-  min-width: 300px;
-  flex-basis: 360px;
-}
-
-.sidebar[data-view="extensions"] {
-  width: 340px;
-  min-width: 280px;
-  flex-basis: 340px;
 }
 
 .sidebar-header {
@@ -1464,7 +1451,7 @@ button {
 
 .scm-status-badge.added {
   background: rgb(68 157 96 / 18%);
-  color: #62c982;
+  color: light-dark(var(--status-success), #62c982);
 }
 
 .scm-status-badge.deleted {
@@ -1476,12 +1463,12 @@ button {
 .scm-status-badge.untracked,
 .scm-status-badge.type-changed {
   background: rgb(213 169 76 / 18%);
-  color: #e5bd67;
+  color: light-dark(var(--status-warning), #e5bd67);
 }
 
 .scm-status-badge.conflict {
   background: rgb(231 98 63 / 20%);
-  color: #ff8e75;
+  color: light-dark(var(--status-destructive), #ff8e75);
 }
 
 .scm-file-text {
@@ -1542,7 +1529,7 @@ button {
 
 .scm-icon-action.danger:hover:not(:disabled) {
   background: rgb(220 69 69 / 14%);
-  color: #ff8b8b;
+  color: light-dark(var(--status-destructive), #ff8b8b);
 }
 
 .scm-icon-action:disabled {
@@ -1913,15 +1900,15 @@ button {
 }
 
 .file-bib {
-  color: #d2a565;
+  color: light-dark(var(--status-warning), #d2a565);
 }
 
 .file-sty {
-  color: #ad8bd3;
+  color: light-dark(#7a4fb0, #ad8bd3);
 }
 
 .file-image {
-  color: #8bc29d;
+  color: light-dark(var(--status-success), #8bc29d);
 }
 
 .open-folder-button {
@@ -2061,7 +2048,7 @@ button {
 }
 
 .latex-editor-view-toggle button.active {
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent);
 }
 
@@ -3793,7 +3780,7 @@ button {
 .research-note-editor button.primary,
 .research-question-box button {
   border-color: var(--accent);
-  background: var(--accent);
+  background: var(--accent-bg);
   color: white;
   font-weight: 700;
 }
@@ -5128,7 +5115,7 @@ button {
 }
 
 .share-mode.selected .share-mode-icon {
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent);
 }
 
@@ -7292,7 +7279,7 @@ button {
   display: grid;
   flex-shrink: 0;
   min-height: 80px;
-  border-top: 1px solid #2c3038;
+  border-top: 1px solid light-dark(var(--border-default), #2c3038);
   background: var(--bg-panel);
   grid-template-rows: 35px minmax(0, 1fr);
   overflow: hidden;
@@ -7323,14 +7310,14 @@ button {
   padding: 0;
   border: 0;
   background: transparent;
-  color: #7d8490;
+  color: light-dark(var(--text-muted), #7d8490);
   cursor: pointer;
   font-size: 11px;
   font-weight: 600;
 }
 
 .panel-tabs button.active {
-  color: #d2d6dd;
+  color: light-dark(var(--text-secondary), #d2d6dd);
 }
 
 .panel-tabs button.active::after {
@@ -7346,8 +7333,8 @@ button {
 .count-badge {
   padding: 1px 5px;
   border-radius: 8px;
-  background: #353b45;
-  color: #bbc1ca;
+  background: light-dark(var(--accent-soft), #353b45);
+  color: light-dark(var(--text-secondary), #bbc1ca);
   font-size: 9px;
 }
 
@@ -7383,7 +7370,7 @@ button {
 
 .diagnostic-source-marker {
   overflow: hidden;
-  color: #7fb1ff;
+  color: light-dark(var(--accent), #7fb1ff);
   font-family: "SFMono-Regular", Menlo, monospace;
   font-size: 10px;
   text-overflow: ellipsis;
@@ -7403,7 +7390,7 @@ button {
   min-height: 100%;
   margin: 0;
   padding: 10px 13px;
-  color: #aeb5c0;
+  color: light-dark(var(--text-secondary), #aeb5c0);
   font-family: "SFMono-Regular", Menlo, monospace;
   font-size: 10.5px;
   line-height: 1.55;
@@ -7887,11 +7874,6 @@ button {
 }
 
 @media (max-width: 1100px) {
-  .sidebar {
-    width: 190px;
-    flex-basis: 190px;
-  }
-
   .preview-actions span {
     display: none;
   }
@@ -7957,7 +7939,7 @@ button {
 }
 
 .tikz-modal-title {
-  color: #e3e6ec;
+  color: light-dark(var(--text-secondary), #e3e6ec);
   font-weight: 600;
   font-size: 14px;
 }
@@ -7975,8 +7957,8 @@ button {
 }
 
 .tikz-modal-close:hover {
-  background: #282c34;
-  color: #e3e6ec;
+  background: light-dark(var(--bg-row-hover), #282c34);
+  color: light-dark(var(--text-secondary), #e3e6ec);
 }
 
 .tikz-modal-content {
@@ -8041,14 +8023,14 @@ button {
 
 .tikz-tool-btn:hover {
   border-color: var(--border-dialog);
-  background: #24282f;
-  color: #d7dce5;
+  background: light-dark(var(--bg-row-hover), #24282f);
+  color: light-dark(var(--text-secondary), #d7dce5);
 }
 
 .tikz-tool-btn.active {
   border-color: #5a7acc;
-  background: #273252;
-  color: #93b5f8;
+  background: light-dark(var(--accent-soft), #273252);
+  color: light-dark(var(--accent), #93b5f8);
   box-shadow: 0 0 8px rgb(90 122 204 / 18%);
 }
 
@@ -8056,7 +8038,7 @@ button {
   width: 1px;
   height: 24px;
   margin: 0 4px;
-  background: #2e333c;
+  background: light-dark(var(--border-default), #2e333c);
 }
 
 /* Colors */
@@ -8076,7 +8058,7 @@ button {
   width: 16px;
   height: 16px;
   padding: 0;
-  border: 1.5px solid #3b414d;
+  border: 1.5px solid light-dark(var(--border-default), #3b414d);
   border-radius: 3px;
   cursor: pointer;
   transition:
@@ -8126,7 +8108,7 @@ button {
 
 .tikz-prop-value {
   min-width: 28px;
-  color: #9da4af;
+  color: light-dark(var(--text-muted), #9da4af);
   font-size: 9px;
   text-align: right;
 }
@@ -8181,8 +8163,8 @@ button {
 }
 
 .tikz-action-btn:hover:not(:disabled) {
-  background: #282c34;
-  color: #e3e6ec;
+  background: light-dark(var(--bg-row-hover), #282c34);
+  color: light-dark(var(--text-secondary), #e3e6ec);
 }
 
 .tikz-action-btn:disabled {
@@ -8191,12 +8173,18 @@ button {
 }
 
 .tikz-delete-btn:hover:not(:disabled) {
-  background: #3a2028;
-  color: #ee7373;
+  background: light-dark(
+    color-mix(in srgb, var(--status-destructive) 12%, transparent),
+    #3a2028
+  );
+  color: light-dark(var(--text-muted), #ee7373);
 }
 
 .tikz-clear-btn:hover:not(:disabled) {
-  background: #3a3020;
+  background: light-dark(
+    color-mix(in srgb, var(--status-warning) 12%, transparent),
+    #3a3020
+  );
   color: var(--warning);
 }
 
@@ -8274,8 +8262,8 @@ button {
   border: 1px solid var(--border-input);
   border-radius: 4px;
   outline: none;
-  background: #12151a;
-  color: #d7dce5;
+  background: light-dark(var(--bg-input), #12151a);
+  color: light-dark(var(--text-secondary), #d7dce5);
   font-family: inherit;
   font-size: 12px;
 }
@@ -8346,8 +8334,8 @@ button {
   border: 1px solid var(--border-input);
   border-radius: 4px;
   outline: none;
-  background: #12151a;
-  color: #d7dce5;
+  background: light-dark(var(--bg-input), #12151a);
+  color: light-dark(var(--text-secondary), #d7dce5);
   font-family: "SFMono-Regular", Menlo, monospace;
   font-size: 10px;
 }
@@ -8432,7 +8420,7 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #c8cdd6;
+  color: light-dark(var(--text-secondary), #c8cdd6);
   font-size: 12px;
   font-weight: 600;
 }
@@ -8443,8 +8431,12 @@ button {
   align-items: center;
   padding: 0 7px;
   border-radius: 5px;
-  background: linear-gradient(135deg, #1d3057, #223a68);
-  color: #8db4f8;
+  background: linear-gradient(
+    135deg,
+    light-dark(var(--accent-soft), #1d3057),
+    light-dark(var(--accent-soft), #223a68)
+  );
+  color: light-dark(var(--accent), #8db4f8);
   font-family: "Times New Roman", Georgia, serif;
   font-size: 11px;
   font-weight: 700;
@@ -8479,15 +8471,15 @@ button {
 }
 
 .tikz-code-tab:hover {
-  border-color: #4a5261;
+  border-color: light-dark(var(--border-default), #4a5261);
   background: var(--bg-input);
-  color: #c8cdd6;
+  color: light-dark(var(--text-secondary), #c8cdd6);
 }
 
 .tikz-code-tab.active {
   border-color: #5a7acc;
-  background: #273252;
-  color: #93b5f8;
+  background: light-dark(var(--accent-soft), #273252);
+  color: light-dark(var(--accent), #93b5f8);
 }
 
 .tikz-code-actions {
@@ -8514,20 +8506,20 @@ button {
 }
 
 .tikz-code-action-btn:hover {
-  border-color: #4a5261;
-  background: #292e38;
-  color: #e3e6ec;
+  border-color: light-dark(var(--border-default), #4a5261);
+  background: light-dark(var(--bg-row-hover), #292e38);
+  color: light-dark(var(--text-secondary), #e3e6ec);
 }
 
 .tikz-insert-btn {
-  border-color: #3d6ab5;
-  background: #273252;
-  color: #93b5f8;
+  border-color: light-dark(var(--accent), #3d6ab5);
+  background: light-dark(var(--accent-soft), #273252);
+  color: light-dark(var(--accent), #93b5f8);
 }
 
 .tikz-insert-btn:hover {
   border-color: #5a85d6;
-  background: #2e3f6a;
+  background: light-dark(var(--accent-soft), #2e3f6a);
 }
 
 /* Code body */
@@ -8535,14 +8527,14 @@ button {
 .tikz-code-body {
   flex: 1;
   overflow: auto;
-  background: #12151a;
+  background: light-dark(var(--bg-input), #12151a);
 }
 
 .tikz-code-pre {
   min-height: 100%;
   margin: 0;
   padding: 14px 16px;
-  color: #c8cdd6;
+  color: light-dark(var(--text-secondary), #c8cdd6);
   font-family: "SFMono-Regular", "Cascadia Code", "Fira Code", Menlo, monospace;
   font-size: 11.5px;
   line-height: 1.65;
@@ -8563,7 +8555,7 @@ button {
   outline: none;
   resize: none;
   background: transparent;
-  color: #c8cdd6;
+  color: light-dark(var(--text-secondary), #c8cdd6);
   font-family: "SFMono-Regular", "Cascadia Code", "Fira Code", Menlo, monospace;
   font-size: 11.5px;
   line-height: 1.65;
@@ -8571,7 +8563,7 @@ button {
 }
 
 .tikz-code-textarea:focus {
-  background: #0e1116;
+  background: light-dark(var(--bg-input), #0e1116);
 }
 
 .tikz-apply-btn {
@@ -8586,10 +8578,13 @@ button {
 
 .tikz-parse-error {
   padding: 6px 12px;
-  color: #f87171;
+  color: light-dark(var(--text-muted), #f87171);
   font-size: 11px;
-  background: #2d1517;
-  border-bottom: 1px solid #4a2022;
+  background: light-dark(
+    color-mix(in srgb, var(--status-destructive) 12%, transparent),
+    #2d1517
+  );
+  border-bottom: 1px solid light-dark(var(--border-default), #4a2022);
 }
 
 /* Code footer */
@@ -8636,7 +8631,7 @@ button {
   border: 1px solid var(--border-subtle);
   border-radius: 3px;
   background: transparent;
-  color: #858e9c;
+  color: light-dark(var(--text-muted), #858e9c);
   cursor: pointer;
   padding: 0;
   font-size: 11px;
@@ -8652,7 +8647,7 @@ button {
   min-width: 32px;
   text-align: center;
   font-variant-numeric: tabular-nums;
-  color: #858e9c;
+  color: light-dark(var(--text-muted), #858e9c);
 }
 
 /* ===== Responsive ===== */
@@ -8701,9 +8696,9 @@ button {
   justify-content: center;
   gap: 8px;
   padding: 8px;
-  border: 1px solid #3d4653;
+  border: 1px solid light-dark(var(--border-default), #3d4653);
   border-radius: 6px;
-  background: #252b35;
+  background: light-dark(var(--bg-button-secondary), #252b35);
   color: var(--text-primary);
   cursor: pointer;
   font-size: 12px;
@@ -8713,8 +8708,8 @@ button {
 
 .review-sidebar .sidebar-primary-action:hover,
 .rebuttal-sidebar .sidebar-primary-action:hover {
-  border-color: #4a5567;
-  background: #2d3440;
+  border-color: light-dark(var(--border-default), #4a5567);
+  background: light-dark(var(--bg-row-hover), #2d3440);
 }
 
 .sidebar-empty {
@@ -8723,7 +8718,7 @@ button {
   align-items: center;
   justify-content: center;
   padding: 40px 20px;
-  color: var(--text-placeholder);
+  color: var(--text-muted);
   text-align: center;
 }
 
@@ -8736,12 +8731,11 @@ button {
 .sidebar-empty .sub-text {
   margin-top: 4px;
   font-size: 11px;
-  opacity: 0.7;
 }
 
 .sidebar-item-card {
   padding: 12px;
-  border-bottom: 1px solid #252a34;
+  border-bottom: 1px solid light-dark(var(--border-default), #252a34);
 }
 
 .review-chat-card,
@@ -8874,7 +8868,7 @@ button {
   height: 4px;
   border-bottom: 1px solid #7ca6ff;
   border-left: 1px solid #7ca6ff;
-  background: #141820;
+  background: light-dark(var(--bg-row-hover), #141820);
   transform: rotate(-35deg);
 }
 
@@ -8888,7 +8882,7 @@ button {
 .review-comment {
   padding: 6px 8px;
   border-radius: 4px;
-  background: #252b35;
+  background: light-dark(var(--bg-card), #252b35);
 }
 
 .review-thread-empty {
@@ -8904,7 +8898,7 @@ button {
   align-items: center;
   gap: 4px;
   margin-bottom: 4px;
-  color: #9099a6;
+  color: light-dark(var(--text-muted), #9099a6);
   font-size: 10px;
 }
 
@@ -8914,7 +8908,7 @@ button {
 }
 
 .comment-text {
-  color: #d1d5db;
+  color: light-dark(var(--text-secondary), #d1d5db);
   font-size: 11px;
   line-height: 1.4;
 }
@@ -8933,7 +8927,7 @@ button {
   border: 1px solid var(--border-card);
   border-radius: 4px;
   background: var(--bg-canvas);
-  color: #d1d5db;
+  color: light-dark(var(--text-secondary), #d1d5db);
   font-size: 11px;
   resize: none;
 }
@@ -8972,7 +8966,7 @@ button {
 .rebuttal-field label {
   display: block;
   margin-bottom: 4px;
-  color: #9099a6;
+  color: light-dark(var(--text-muted), #9099a6);
   font-size: 10px;
   font-weight: 600;
   text-transform: uppercase;
@@ -9029,7 +9023,7 @@ button {
 }
 
 .mode-button-mini.active {
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent);
 }
 
@@ -9542,7 +9536,7 @@ button {
   background: var(--bg-root);
   border: 1px solid var(--border-subtle);
   border-radius: 4px;
-  color: #e3e6ec;
+  color: light-dark(var(--text-secondary), #e3e6ec);
   font-size: 13px;
   text-align: center;
   outline: none;
@@ -9913,7 +9907,7 @@ button {
 }
 
 .notation-manager-def-btn:hover {
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent);
 }
 
@@ -10308,7 +10302,7 @@ button {
   padding: 0 12px;
   border: 0;
   border-radius: 6px;
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent);
   cursor: pointer;
   font-size: 12px;
@@ -11089,14 +11083,6 @@ button {
 }
 
 /* ===== Git source control, graph, and revision workbench ===== */
-.sidebar.source-control-sidebar,
-.sidebar[data-view="source-control"],
-.sidebar:has(.source-control-panel) {
-  width: 360px;
-  min-width: 300px;
-  flex: 0 0 360px;
-}
-
 .source-control-panel {
   min-width: 0;
   background: var(--bg-sidebar);
@@ -11704,7 +11690,7 @@ button {
 .git-graph-ref.head,
 .git-graph-ref.current {
   border-color: var(--accent);
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent);
 }
 
@@ -11735,7 +11721,7 @@ button {
 .git-ref-label.current,
 .git-graph-ref.current {
   border-color: var(--accent);
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent);
 }
 
@@ -12170,27 +12156,7 @@ button {
   background: var(--border-subtle);
 }
 
-@media (max-width: 1100px) {
-  .sidebar.source-control-sidebar,
-  .sidebar[data-view="source-control"],
-  .sidebar:has(.source-control-panel),
-  .sidebar[data-view="extensions"] {
-    width: min(340px, 40vw);
-    min-width: 280px;
-    flex-basis: min(340px, 40vw);
-  }
-}
-
 @media (max-width: 820px) {
-  .sidebar.source-control-sidebar,
-  .sidebar[data-view="source-control"],
-  .sidebar:has(.source-control-panel),
-  .sidebar[data-view="extensions"] {
-    width: min(320px, calc(100vw - 48px));
-    min-width: min(280px, calc(100vw - 48px));
-    flex-basis: min(320px, calc(100vw - 48px));
-  }
-
   .scm-head {
     padding: 0 14px;
   }
@@ -12409,7 +12375,7 @@ button {
 .scm-detail-refs > .head,
 .scm-detail-refs > .current {
   border-color: var(--accent);
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent);
 }
 
@@ -15032,9 +14998,6 @@ button {
 
 /* ----- AI Sidebar ----- */
 .sidebar[data-view="ai"] {
-  width: 304px;
-  min-width: 260px;
-  flex-basis: 304px;
   background: var(--bg-sidebar);
 }
 
@@ -16995,7 +16958,7 @@ button {
   display: grid;
   flex-shrink: 0;
   min-height: 80px;
-  border-top: 1px solid #2c3038;
+  border-top: 1px solid light-dark(var(--border-default), #2c3038);
   background: var(--bg-panel);
   grid-template-rows: 35px minmax(0, 1fr);
   overflow: hidden;
@@ -17026,14 +16989,14 @@ button {
   padding: 0;
   border: 0;
   background: transparent;
-  color: #7d8490;
+  color: light-dark(var(--text-muted), #7d8490);
   cursor: pointer;
   font-size: 11px;
   font-weight: 600;
 }
 
 .panel-tabs button.active {
-  color: #d2d6dd;
+  color: light-dark(var(--text-secondary), #d2d6dd);
 }
 
 .panel-tabs button.active::after {
@@ -17049,8 +17012,8 @@ button {
 .count-badge {
   padding: 1px 5px;
   border-radius: 8px;
-  background: #353b45;
-  color: #bbc1ca;
+  background: light-dark(var(--accent-soft), #353b45);
+  color: light-dark(var(--text-secondary), #bbc1ca);
   font-size: 9px;
 }
 
@@ -17086,7 +17049,7 @@ button {
 
 .diagnostic-source-marker {
   overflow: hidden;
-  color: #7fb1ff;
+  color: light-dark(var(--accent), #7fb1ff);
   font-family: "SFMono-Regular", Menlo, monospace;
   font-size: 10px;
   text-overflow: ellipsis;
@@ -17106,7 +17069,7 @@ button {
   min-height: 100%;
   margin: 0;
   padding: 10px 13px;
-  color: #aeb5c0;
+  color: light-dark(var(--text-secondary), #aeb5c0);
   font-family: "SFMono-Regular", Menlo, monospace;
   font-size: 10.5px;
   line-height: 1.55;
@@ -17590,11 +17553,6 @@ button {
 }
 
 @media (max-width: 1100px) {
-  .sidebar {
-    width: 190px;
-    flex-basis: 190px;
-  }
-
   .preview-actions span {
     display: none;
   }
@@ -17660,7 +17618,7 @@ button {
 }
 
 .tikz-modal-title {
-  color: #e3e6ec;
+  color: light-dark(var(--text-secondary), #e3e6ec);
   font-weight: 600;
   font-size: 14px;
 }
@@ -17678,8 +17636,8 @@ button {
 }
 
 .tikz-modal-close:hover {
-  background: #282c34;
-  color: #e3e6ec;
+  background: light-dark(var(--bg-row-hover), #282c34);
+  color: light-dark(var(--text-secondary), #e3e6ec);
 }
 
 .tikz-modal-content {
@@ -17744,14 +17702,14 @@ button {
 
 .tikz-tool-btn:hover {
   border-color: var(--border-dialog);
-  background: #24282f;
-  color: #d7dce5;
+  background: light-dark(var(--bg-row-hover), #24282f);
+  color: light-dark(var(--text-secondary), #d7dce5);
 }
 
 .tikz-tool-btn.active {
   border-color: #5a7acc;
-  background: #273252;
-  color: #93b5f8;
+  background: light-dark(var(--accent-soft), #273252);
+  color: light-dark(var(--accent), #93b5f8);
   box-shadow: 0 0 8px rgb(90 122 204 / 18%);
 }
 
@@ -17759,7 +17717,7 @@ button {
   width: 1px;
   height: 24px;
   margin: 0 4px;
-  background: #2e333c;
+  background: light-dark(var(--border-default), #2e333c);
 }
 
 /* Colors */
@@ -17779,7 +17737,7 @@ button {
   width: 16px;
   height: 16px;
   padding: 0;
-  border: 1.5px solid #3b414d;
+  border: 1.5px solid light-dark(var(--border-default), #3b414d);
   border-radius: 3px;
   cursor: pointer;
   transition:
@@ -17829,7 +17787,7 @@ button {
 
 .tikz-prop-value {
   min-width: 28px;
-  color: #9da4af;
+  color: light-dark(var(--text-muted), #9da4af);
   font-size: 9px;
   text-align: right;
 }
@@ -17884,8 +17842,8 @@ button {
 }
 
 .tikz-action-btn:hover:not(:disabled) {
-  background: #282c34;
-  color: #e3e6ec;
+  background: light-dark(var(--bg-row-hover), #282c34);
+  color: light-dark(var(--text-secondary), #e3e6ec);
 }
 
 .tikz-action-btn:disabled {
@@ -17894,12 +17852,18 @@ button {
 }
 
 .tikz-delete-btn:hover:not(:disabled) {
-  background: #3a2028;
-  color: #ee7373;
+  background: light-dark(
+    color-mix(in srgb, var(--status-destructive) 12%, transparent),
+    #3a2028
+  );
+  color: light-dark(var(--text-muted), #ee7373);
 }
 
 .tikz-clear-btn:hover:not(:disabled) {
-  background: #3a3020;
+  background: light-dark(
+    color-mix(in srgb, var(--status-warning) 12%, transparent),
+    #3a3020
+  );
   color: var(--warning);
 }
 
@@ -17977,8 +17941,8 @@ button {
   border: 1px solid var(--border-input);
   border-radius: 4px;
   outline: none;
-  background: #12151a;
-  color: #d7dce5;
+  background: light-dark(var(--bg-input), #12151a);
+  color: light-dark(var(--text-secondary), #d7dce5);
   font-family: inherit;
   font-size: 12px;
 }
@@ -18049,8 +18013,8 @@ button {
   border: 1px solid var(--border-input);
   border-radius: 4px;
   outline: none;
-  background: #12151a;
-  color: #d7dce5;
+  background: light-dark(var(--bg-input), #12151a);
+  color: light-dark(var(--text-secondary), #d7dce5);
   font-family: "SFMono-Regular", Menlo, monospace;
   font-size: 10px;
 }
@@ -18135,7 +18099,7 @@ button {
   display: flex;
   align-items: center;
   gap: 8px;
-  color: #c8cdd6;
+  color: light-dark(var(--text-secondary), #c8cdd6);
   font-size: 12px;
   font-weight: 600;
 }
@@ -18146,8 +18110,12 @@ button {
   align-items: center;
   padding: 0 7px;
   border-radius: 5px;
-  background: linear-gradient(135deg, #1d3057, #223a68);
-  color: #8db4f8;
+  background: linear-gradient(
+    135deg,
+    light-dark(var(--accent-soft), #1d3057),
+    light-dark(var(--accent-soft), #223a68)
+  );
+  color: light-dark(var(--accent), #8db4f8);
   font-family: "Times New Roman", Georgia, serif;
   font-size: 11px;
   font-weight: 700;
@@ -18182,15 +18150,15 @@ button {
 }
 
 .tikz-code-tab:hover {
-  border-color: #4a5261;
+  border-color: light-dark(var(--border-default), #4a5261);
   background: var(--bg-input);
-  color: #c8cdd6;
+  color: light-dark(var(--text-secondary), #c8cdd6);
 }
 
 .tikz-code-tab.active {
   border-color: #5a7acc;
-  background: #273252;
-  color: #93b5f8;
+  background: light-dark(var(--accent-soft), #273252);
+  color: light-dark(var(--accent), #93b5f8);
 }
 
 .tikz-code-actions {
@@ -18217,20 +18185,20 @@ button {
 }
 
 .tikz-code-action-btn:hover {
-  border-color: #4a5261;
-  background: #292e38;
-  color: #e3e6ec;
+  border-color: light-dark(var(--border-default), #4a5261);
+  background: light-dark(var(--bg-row-hover), #292e38);
+  color: light-dark(var(--text-secondary), #e3e6ec);
 }
 
 .tikz-insert-btn {
-  border-color: #3d6ab5;
-  background: #273252;
-  color: #93b5f8;
+  border-color: light-dark(var(--accent), #3d6ab5);
+  background: light-dark(var(--accent-soft), #273252);
+  color: light-dark(var(--accent), #93b5f8);
 }
 
 .tikz-insert-btn:hover {
   border-color: #5a85d6;
-  background: #2e3f6a;
+  background: light-dark(var(--accent-soft), #2e3f6a);
 }
 
 /* Code body */
@@ -18238,14 +18206,14 @@ button {
 .tikz-code-body {
   flex: 1;
   overflow: auto;
-  background: #12151a;
+  background: light-dark(var(--bg-input), #12151a);
 }
 
 .tikz-code-pre {
   min-height: 100%;
   margin: 0;
   padding: 14px 16px;
-  color: #c8cdd6;
+  color: light-dark(var(--text-secondary), #c8cdd6);
   font-family: "SFMono-Regular", "Cascadia Code", "Fira Code", Menlo, monospace;
   font-size: 11.5px;
   line-height: 1.65;
@@ -18266,7 +18234,7 @@ button {
   outline: none;
   resize: none;
   background: transparent;
-  color: #c8cdd6;
+  color: light-dark(var(--text-secondary), #c8cdd6);
   font-family: "SFMono-Regular", "Cascadia Code", "Fira Code", Menlo, monospace;
   font-size: 11.5px;
   line-height: 1.65;
@@ -18274,7 +18242,7 @@ button {
 }
 
 .tikz-code-textarea:focus {
-  background: #0e1116;
+  background: light-dark(var(--bg-input), #0e1116);
 }
 
 .tikz-apply-btn {
@@ -18289,10 +18257,13 @@ button {
 
 .tikz-parse-error {
   padding: 6px 12px;
-  color: #f87171;
+  color: light-dark(var(--text-muted), #f87171);
   font-size: 11px;
-  background: #2d1517;
-  border-bottom: 1px solid #4a2022;
+  background: light-dark(
+    color-mix(in srgb, var(--status-destructive) 12%, transparent),
+    #2d1517
+  );
+  border-bottom: 1px solid light-dark(var(--border-default), #4a2022);
 }
 
 /* Code footer */
@@ -18339,7 +18310,7 @@ button {
   border: 1px solid var(--border-subtle);
   border-radius: 3px;
   background: transparent;
-  color: #858e9c;
+  color: light-dark(var(--text-muted), #858e9c);
   cursor: pointer;
   padding: 0;
   font-size: 11px;
@@ -18355,7 +18326,7 @@ button {
   min-width: 32px;
   text-align: center;
   font-variant-numeric: tabular-nums;
-  color: #858e9c;
+  color: light-dark(var(--text-muted), #858e9c);
 }
 
 /* ===== Responsive ===== */
@@ -18404,9 +18375,9 @@ button {
   justify-content: center;
   gap: 8px;
   padding: 8px;
-  border: 1px solid #3d4653;
+  border: 1px solid light-dark(var(--border-default), #3d4653);
   border-radius: 6px;
-  background: #252b35;
+  background: light-dark(var(--bg-button-secondary), #252b35);
   color: var(--text-primary);
   cursor: pointer;
   font-size: 12px;
@@ -18416,8 +18387,8 @@ button {
 
 .review-sidebar .sidebar-primary-action:hover,
 .rebuttal-sidebar .sidebar-primary-action:hover {
-  border-color: #4a5567;
-  background: #2d3440;
+  border-color: light-dark(var(--border-default), #4a5567);
+  background: light-dark(var(--bg-row-hover), #2d3440);
 }
 
 .sidebar-empty {
@@ -18426,7 +18397,7 @@ button {
   align-items: center;
   justify-content: center;
   padding: 40px 20px;
-  color: var(--text-placeholder);
+  color: var(--text-muted);
   text-align: center;
 }
 
@@ -18439,12 +18410,11 @@ button {
 .sidebar-empty .sub-text {
   margin-top: 4px;
   font-size: 11px;
-  opacity: 0.7;
 }
 
 .sidebar-item-card {
   padding: 12px;
-  border-bottom: 1px solid #252a34;
+  border-bottom: 1px solid light-dark(var(--border-default), #252a34);
 }
 
 .review-chat-card,
@@ -18577,7 +18547,7 @@ button {
   height: 4px;
   border-bottom: 1px solid #7ca6ff;
   border-left: 1px solid #7ca6ff;
-  background: #141820;
+  background: light-dark(var(--bg-row-hover), #141820);
   transform: rotate(-35deg);
 }
 
@@ -18646,7 +18616,7 @@ button {
 .review-comment {
   padding: 6px 8px;
   border-radius: 4px;
-  background: #252b35;
+  background: light-dark(var(--bg-card), #252b35);
 }
 
 .review-thread-empty {
@@ -18662,7 +18632,7 @@ button {
   align-items: center;
   gap: 4px;
   margin-bottom: 4px;
-  color: #9099a6;
+  color: light-dark(var(--text-muted), #9099a6);
   font-size: 10px;
 }
 
@@ -18672,7 +18642,7 @@ button {
 }
 
 .comment-text {
-  color: #d1d5db;
+  color: light-dark(var(--text-secondary), #d1d5db);
   font-size: 11px;
   line-height: 1.4;
 }
@@ -18691,7 +18661,7 @@ button {
   border: 1px solid var(--border-card);
   border-radius: 4px;
   background: var(--bg-canvas);
-  color: #d1d5db;
+  color: light-dark(var(--text-secondary), #d1d5db);
   font-size: 11px;
   resize: none;
 }
@@ -18730,7 +18700,7 @@ button {
 .rebuttal-field label {
   display: block;
   margin-bottom: 4px;
-  color: #9099a6;
+  color: light-dark(var(--text-muted), #9099a6);
   font-size: 10px;
   font-weight: 600;
   text-transform: uppercase;
@@ -18787,7 +18757,7 @@ button {
 }
 
 .mode-button-mini.active {
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent);
 }
 
@@ -19300,7 +19270,7 @@ button {
   background: var(--bg-root);
   border: 1px solid var(--border-subtle);
   border-radius: 4px;
-  color: #e3e6ec;
+  color: light-dark(var(--text-secondary), #e3e6ec);
   font-size: 13px;
   text-align: center;
   outline: none;
@@ -19671,7 +19641,7 @@ button {
 }
 
 .notation-manager-def-btn:hover {
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent);
 }
 
@@ -20066,7 +20036,7 @@ button {
   padding: 0 12px;
   border: 0;
   border-radius: 6px;
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent);
   cursor: pointer;
   font-size: 12px;
@@ -20847,14 +20817,6 @@ button {
 }
 
 /* ===== Git source control, graph, and revision workbench ===== */
-.sidebar.source-control-sidebar,
-.sidebar[data-view="source-control"],
-.sidebar:has(.source-control-panel) {
-  width: 360px;
-  min-width: 300px;
-  flex: 0 0 360px;
-}
-
 .source-control-panel {
   min-width: 0;
   background: var(--bg-sidebar);
@@ -21462,7 +21424,7 @@ button {
 .git-graph-ref.head,
 .git-graph-ref.current {
   border-color: var(--accent);
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent);
 }
 
@@ -21493,7 +21455,7 @@ button {
 .git-ref-label.current,
 .git-graph-ref.current {
   border-color: var(--accent);
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent);
 }
 
@@ -21928,27 +21890,7 @@ button {
   background: var(--border-subtle);
 }
 
-@media (max-width: 1100px) {
-  .sidebar.source-control-sidebar,
-  .sidebar[data-view="source-control"],
-  .sidebar:has(.source-control-panel),
-  .sidebar[data-view="extensions"] {
-    width: min(340px, 40vw);
-    min-width: 280px;
-    flex-basis: min(340px, 40vw);
-  }
-}
-
 @media (max-width: 820px) {
-  .sidebar.source-control-sidebar,
-  .sidebar[data-view="source-control"],
-  .sidebar:has(.source-control-panel),
-  .sidebar[data-view="extensions"] {
-    width: min(320px, calc(100vw - 48px));
-    min-width: min(280px, calc(100vw - 48px));
-    flex-basis: min(320px, calc(100vw - 48px));
-  }
-
   .scm-head {
     padding: 0 14px;
   }
@@ -22167,7 +22109,7 @@ button {
 .scm-detail-refs > .head,
 .scm-detail-refs > .current {
   border-color: var(--accent);
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent);
 }
 
@@ -24829,9 +24771,6 @@ button {
 
 /* ----- AI Sidebar ----- */
 .sidebar[data-view="ai"] {
-  width: 304px;
-  min-width: 260px;
-  flex-basis: 304px;
   background: var(--bg-sidebar);
 }
 
@@ -25754,12 +25693,6 @@ button {
 }
 
 @media (max-width: 900px) {
-  .sidebar[data-view="ai"] {
-    width: min(360px, calc(100vw - 48px));
-    min-width: min(260px, calc(100vw - 48px));
-    flex-basis: min(360px, calc(100vw - 48px));
-  }
-
   .ai-wizard {
     width: min(720px, calc(100vw - 28px));
     height: min(720px, calc(100vh - 28px));
@@ -26613,7 +26546,7 @@ button {
   padding: 6px 10px;
   border-radius: 6px;
   border: 1px solid var(--accent);
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent);
   cursor: pointer;
   font-size: 12px;
@@ -27694,7 +27627,7 @@ body.pane-resizing .preview-pane > * {
   height: 100%;
 }
 .scm-view {
-  --scm-action-accent: light-dark(#176b85, #287f98);
+  --scm-action-accent: var(--accent-bg);
   --scm-modified: light-dark(#895503, #e2c08d);
   --scm-added: light-dark(#587c0c, #81b88b);
   --scm-untracked: light-dark(#007100, #73c991);
@@ -27871,7 +27804,7 @@ body.pane-resizing .preview-pane > * {
   font-size: 11px;
   line-height: 16px;
   color: var(--color-on-accent);
-  background: var(--accent);
+  background: var(--accent-bg);
 }
 
 /* The Changes pane: message box, Commit button, file groups. */
@@ -28186,7 +28119,7 @@ body.pane-resizing .preview-pane > * {
 .scm-menu button:focus-visible {
   outline: none;
   color: var(--color-on-accent);
-  background: var(--accent);
+  background: var(--accent-bg);
 }
 .scm-menu button:disabled {
   color: var(--color-text-quaternary);
@@ -28334,7 +28267,7 @@ body.pane-resizing .preview-pane > * {
 }
 .scm-graph-ref.current {
   color: var(--color-on-accent);
-  background: var(--accent);
+  background: var(--accent-bg);
 }
 .scm-graph-more {
   display: none;
@@ -28455,6 +28388,7 @@ body.pane-resizing .preview-pane > * {
   overflow-y: auto;
 }
 .quick-pick-item {
+  color: var(--color-text-primary);
   display: flex;
   align-items: center;
   gap: 8px;
@@ -28466,7 +28400,7 @@ body.pane-resizing .preview-pane > * {
 }
 .quick-pick-item.selected {
   color: var(--color-on-accent);
-  background: var(--accent);
+  background: var(--accent-bg);
 }
 .quick-pick-icon {
   display: inline-flex;
@@ -28602,7 +28536,7 @@ body.pane-resizing .preview-pane > * {
 .speech-install-actions .speech-install-primary {
   border-color: var(--accent);
   color: var(--color-on-accent);
-  background: var(--accent);
+  background: var(--accent-bg);
 }
 .speech-installed {
   display: flex;
@@ -28712,7 +28646,7 @@ body.pane-resizing .preview-pane > * {
   font-size: 10.5px;
   font-weight: 600;
   color: var(--color-on-accent);
-  background: var(--accent);
+  background: var(--accent-bg);
 }
 .ai-choice-badge.installed {
   color: var(--status-success);
@@ -28766,7 +28700,7 @@ body.pane-resizing .preview-pane > * {
 }
 .ai-choice-segmented button.active {
   color: var(--color-on-accent);
-  background: var(--accent);
+  background: var(--accent-bg);
 }
 .ai-wizard-model-step .ai-wizard-model-details {
   margin-top: 12px;
@@ -29564,8 +29498,11 @@ body.pane-resizing .preview-pane > * {
 }
 
 .table-remove-btn:hover:not(:disabled) {
-  background: #3a2028;
-  color: #ee7373;
+  background: light-dark(
+    color-mix(in srgb, var(--status-destructive) 12%, transparent),
+    #3a2028
+  );
+  color: light-dark(var(--text-muted), #ee7373);
 }
 
 .table-row-head {
@@ -30046,7 +29983,7 @@ body.pane-resizing .preview-pane > * {
 
 .ai-send-blocked-actions button:first-child {
   border-color: var(--accent);
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent, #fff);
 }
 
@@ -30280,7 +30217,7 @@ body.pane-resizing .preview-pane > * {
 /* "Define" is an action: a solid accent button with readable text. */
 .notation-manager-def-btn {
   border-color: var(--accent);
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent);
 }
 
@@ -30626,7 +30563,7 @@ body.pane-resizing .preview-pane > * {
 
 .citation-manager-root .citation-card-actions button.primary {
   border-color: var(--accent);
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent);
 }
 
@@ -31777,7 +31714,7 @@ button.collaborator-avatar.collaborator-emoji:disabled {
   height: 17px;
   padding: 0 4px;
   border-radius: 10px;
-  background: var(--accent);
+  background: var(--accent-bg);
   color: #fff;
   font-size: 10px;
   font-weight: 600;
@@ -32388,7 +32325,7 @@ body.pane-resizing-row .preview-pane > * {
   height: 30px;
   margin: 0 3px;
   border-radius: 50%;
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent);
 }
 .read-aloud-bar .read-aloud-play:hover:not(:disabled) {
@@ -33596,7 +33533,7 @@ body.pane-resizing-row .preview-pane > * {
 
 .vl-prompt button[type="submit"] {
   border-color: var(--accent);
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent);
 }
 
@@ -34435,4 +34372,72 @@ select:not([multiple]) {
 .citation-card
   p.citation-verification-note:is([data-status="mismatch"], [data-status="retracted"]) {
   color: var(--danger);
+}
+
+/* A line between the side panels and the tools that open a workspace. */
+.activity-divider {
+  display: block;
+  width: 20px;
+  height: 1px;
+  margin: 6px auto;
+  background: var(--border-default);
+}
+
+/* Source Control says what an action did, and how to finish a stopped one. */
+.scm-notice {
+  flex: none;
+  margin: 2px 12px 8px 20px;
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+.scm-operation {
+  display: grid;
+  flex: none;
+  gap: 4px;
+  margin: 2px 12px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--warning-border);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--warning) 8%, transparent);
+  font-size: 12px;
+  line-height: 1.4;
+}
+.scm-operation strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+.scm-operation > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 4px;
+}
+.scm-operation button {
+  height: 24px;
+  padding: 0 10px;
+  border: 1px solid var(--border-default);
+  border-radius: var(--radius-sm);
+  background: var(--bg-button-secondary);
+  color: var(--text-primary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.scm-operation button.primary {
+  border-color: transparent;
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+}
+.scm-operation button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+
+/* The empty preview sits on the PDF stage, dark or sepia whatever the theme. */
+.preview-empty {
+  color-scheme: dark;
+}
+.app-shell[data-pdf-theme="sepia"] .preview-empty {
+  color-scheme: light;
 }

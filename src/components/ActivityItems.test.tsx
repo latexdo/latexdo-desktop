@@ -119,3 +119,26 @@ it("shows a name beside the icon at once, and how to hide an open panel", () => 
   });
   expect(tip()).toBeNull();
 });
+
+it("keeps side panels and workspaces apart, whatever the saved order", () => {
+  localStorage.setItem(
+    "latexdo.activity-order.v1",
+    JSON.stringify(["Library", "Git", "Files", "Graph"]),
+  );
+  const { container } = render(
+    <ActivityItems dividerBefore="Graph">
+      <button title="Files">Files</button>
+      <button title="Git">Git</button>
+      <button title="Graph">Graph</button>
+      <button title="Library">Library</button>
+    </ActivityItems>,
+  );
+  const shown = () =>
+    [...container.querySelectorAll("button, [role=separator]")].map(
+      (element) => element.textContent || "|",
+    );
+  expect(shown()).toEqual(["Git", "Files", "|", "Library", "Graph"]);
+  // Moving a panel past the line leaves everything where it is.
+  fireEvent.keyDown(screen.getByText("Files"), { key: "ArrowDown", altKey: true });
+  expect(shown()).toEqual(["Git", "Files", "|", "Library", "Graph"]);
+});

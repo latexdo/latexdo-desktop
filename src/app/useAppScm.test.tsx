@@ -159,7 +159,10 @@ describe("source control actions", () => {
   it("requires a message, changes and conflict resolution", async () => {
     const h = setup({ gitCommitMessage: " " });
     await act(() => h.result.current.commitScm());
-    expect(h.ctx.setStatusMessage).toHaveBeenLastCalledWith("Enter a commit message.");
+    expect(h.ctx.setStatusMessage).toHaveBeenLastCalledWith(
+      "Write a commit message first.",
+    );
+    expect(h.result.current.scmNotice).toBe("Write a commit message first.");
     h.ctx.gitCommitMessage = "message";
     h.ctx.gitStatus.entries = [];
     h.rerender();
@@ -171,6 +174,52 @@ describe("source control actions", () => {
     h.rerender();
     await act(() => h.result.current.commitScm());
     expect(h.result.current.scmError).toContain("merge conflicts");
+  });
+  it("completes a stopped merge from the commit button, or aborts it", async () => {
+    api.getGitRepositoryInfo.mockResolvedValue({ ...info(), operation: "merge" });
+    const h = setup({ gitCommitMessage: "" });
+    await act(async () => {});
+    await act(() => h.result.current.commitScm());
+    expect(api.runGitAction).toHaveBeenLastCalledWith("p", {
+      kind: "continue-operation",
+    });
+    await h.start(() => h.result.current.abortOperation());
+    await h.choose("ok");
+    await h.done();
+    expect(api.runGitAction).toHaveBeenLastCalledWith("p", { kind: "abort-operation" });
+  });
+  it("shows the stopped operation instead of the conflict error", async () => {
+    const h = setup();
+    api.getGitRepositoryInfo.mockResolvedValue({ ...info(), operation: "merge" });
+    api.runGitAction.mockRejectedValueOnce(
+      new Error("Git stopped on merge conflicts."),
+    );
+    await act(() => h.result.current.runScmAction({ kind: "pull" }));
+    expect(h.result.current.scmError).toBe("");
+    expect(h.deps.reloadOpenDocumentsFromDisk).toHaveBeenCalled();
+  });
+  it("asks again before deleting a branch with unmerged work", async () => {
+    const h = setup();
+    const refusal = new Error(
+      "This branch has commits that are not merged anywhere else.",
+    );
+    api.runGitAction.mockRejectedValueOnce(refusal);
+    await h.start(() => h.result.current.deleteBranch());
+    await h.choose("feature");
+    await h.choose("cancel");
+    await h.done();
+    expect(api.runGitAction).toHaveBeenCalledTimes(1);
+    expect(h.result.current.scmError).toBe("");
+    api.runGitAction.mockRejectedValueOnce(refusal);
+    await h.start(() => h.result.current.deleteBranch());
+    await h.choose("feature");
+    await h.choose("ok");
+    await h.done();
+    expect(api.runGitAction).toHaveBeenLastCalledWith("p", {
+      kind: "delete-branch",
+      branch: "feature",
+      force: true,
+    });
   });
   it("asks before smart commits and remembers Always", async () => {
     const h = setup();

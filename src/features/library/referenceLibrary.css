@@ -134,7 +134,7 @@
 
 .reflib-tool.reflib-tool-primary,
 .reflib-tool.reflib-tool-primary:hover:not(:disabled) {
-  background: var(--accent);
+  background: var(--accent-bg);
   color: #fff;
 }
 
@@ -154,7 +154,7 @@
   min-width: 15px;
   padding: 0 4px;
   border-radius: 999px;
-  background: var(--accent);
+  background: var(--accent-bg);
   color: #fff;
   font-size: 10px;
   font-variant-numeric: tabular-nums;
@@ -207,7 +207,7 @@
 
 .reflib-button.reflib-primary {
   border-color: transparent;
-  background: var(--accent);
+  background: var(--accent-bg);
   color: #fff;
 }
 

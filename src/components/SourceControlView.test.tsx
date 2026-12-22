@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from "vitest";
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import {
   CommitContextMenu,
   SourceControlView,
@@ -107,12 +107,33 @@ describe("SourceControlView", () => {
     expect(props.onPickBranch).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Pull changes" }));
     expect(props.onAction).toHaveBeenCalledWith({ kind: "pull" });
+    // Without a message the button still answers: it asks for one.
+    fireEvent.click(screen.getByRole("button", { name: "Commit" }));
+    expect(props.onCommit).toHaveBeenCalledOnce();
+  });
+
+  it("offers to complete or abort a stopped merge, once conflicts are resolved", () => {
+    const stopped = { operation: "merge", branches: [], remotes: [], stashCount: 0 };
+    const onAbortOperation = vi.fn();
+    const extra = { info: stopped as never, onAbortOperation };
+    view({ entries: [{ ...modified, conflicted: true }] }, extra);
+    expect(screen.getByText("Merge in progress")).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Complete" })).toBeDisabled();
     expect(screen.getByRole("button", { name: "Commit" })).toBeDisabled();
-    fireEvent.keyDown(screen.getByRole("textbox", { name: "Commit message" }), {
-      key: "Enter",
-      ctrlKey: true,
-    });
-    expect(props.onCommit).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Abort" }));
+    expect(onAbortOperation).toHaveBeenCalledOnce();
+    cleanup();
+    const props = view({ entries: [] }, { ...extra, notice: "Staged." });
+    expect(screen.getByText("Staged.")).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Complete" }));
+    expect(props.onAction).toHaveBeenCalledWith({ kind: "continue-operation" });
+  });
+
+  it("does not offer to discard all when there are only new files", () => {
+    view({ entries: [{ ...modified, untracked: true }] });
+    expect(
+      screen.getByRole("button", { name: "Discard all unstaged changes" }),
+    ).toBeDisabled();
   });
 
   it("shows status letters and VS Code's row actions", () => {

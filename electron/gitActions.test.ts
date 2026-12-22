@@ -11,6 +11,7 @@ vi.mock("./git.js", () => ({
   getGitRepositoryContext: vi.fn(async () => ({
     repositoryRoot: "/repo",
     projectPrefix: git.prefix,
+    gitDirectory: "/repo/.git",
   })),
   runGitText: vi.fn(async (_root: string, args: string[]) => {
     git.calls.push(args);

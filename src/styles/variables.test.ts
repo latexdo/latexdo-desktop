@@ -24,4 +24,25 @@ describe("style variables", () => {
     );
     expect(undefinedUses).toEqual([]);
   });
+
+  it("give every sidebar view the same width", () => {
+    const widths = sources
+      .filter(({ file }) => file.endsWith(".css"))
+      .flatMap(({ text }) => [...text.matchAll(/([^{}]*)\{([^{}]*)\}/g)])
+      // The expanded AI chat fills the window instead.
+      .filter(([, selector]) => !selector.includes("ai-sidebar-expanded"))
+      .filter(([, selector]) =>
+        selector
+          .replace(/\/\*[\s\S]*?\*\//g, "")
+          .split(",")
+          .some((part) => /^\.sidebar(?:[.[:]\S*)?$/.test(part.trim())),
+      )
+      .flatMap(
+        ([, , body]) => body.match(/(?<![\w-])(?:width|flex(?:-basis)?):[^;]+/g) ?? [],
+      );
+    expect(widths).toEqual([
+      "width: var(--sidebar-width)",
+      "flex: 0 0 var(--sidebar-width)",
+    ]);
+  });
 });
