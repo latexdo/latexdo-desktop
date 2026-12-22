@@ -28,6 +28,41 @@ export class HttpError extends Error {
   }
 }
 
+/** The service answered, but not the question: busy, or out of order. */
+export function isUnanswered(error: unknown): boolean {
+  if (!(error instanceof HttpError)) return false;
+  return error.status === null || error.status === 429 || error.status >= 500;
+}
+
+/*
+ * Services that refuse requests sent too quickly, and the pause each asks for
+ * between two. Crossref counts a search as five lookups of a known DOI.
+ */
+function pauseFor(url: URL): number {
+  if (url.hostname === "api.crossref.org")
+    return url.pathname === "/works" ? 1000 : 200;
+  return url.hostname === "export.arxiv.org" ? 3000 : 0;
+}
+
+const turns = new Map<string, Promise<void>>();
+
+/** Runs one request at a time per slow service, with its pause in between. */
+async function inTurn<T>(url: URL, pause: number, work: () => Promise<T>): Promise<T> {
+  if (!pause) return work();
+  const previous = turns.get(url.hostname) ?? Promise.resolve();
+  const answer = previous.then(work);
+  turns.set(
+    url.hostname,
+    answer.then(
+      () => sleep(pause),
+      () => sleep(pause),
+    ),
+  );
+  return answer;
+}
+
+const sleep = (ms: number) => new Promise<void>((resolve) => setTimeout(resolve, ms));
+
 /** http(s) addresses only, never files, data or app schemes. */
 export function webUrl(value: unknown): string | null {
   if (typeof value !== "string" || value.length > 4096) return null;
@@ -54,9 +89,25 @@ export class Http {
   ): Promise<Response> {
     const safe = webUrl(url);
     if (!safe) throw new HttpError(`Not a web address: ${url}`);
-    let response: Response;
+    const address = new URL(safe);
+    // Tests answer at once and have no limits.
+    const pause = this.options.fetch ? 0 : pauseFor(address);
+    const send = () => inTurn(address, pause, () => this.send(safe, init));
+    const response = await send();
+    if (response.status !== 429 && response.status !== 503) return response;
+    const wanted = Number(response.headers.get("retry-after")) * 1000 || pause || 1000;
+    if (wanted > 10_000) return response;
+    void response.body?.cancel().catch(() => undefined);
+    await sleep(this.options.fetch ? 0 : wanted);
+    return send();
+  }
+
+  private async send(
+    safe: string,
+    init: { accept?: string; timeoutMs?: number; method?: string },
+  ): Promise<Response> {
     try {
-      response = await this.fetch(safe, {
+      return await this.fetch(safe, {
         method: init.method ?? "GET",
         redirect: "follow",
         headers: {
@@ -72,7 +123,6 @@ export class Http {
           : "could not be reached";
       throw new HttpError(`${new URL(safe).hostname} ${reason}.`);
     }
-    return response;
   }
 
   async text(url: string, accept = "text/html,application/xhtml+xml;q=0.9,*/*;q=0.5") {

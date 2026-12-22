@@ -1,6 +1,7 @@
 import { emitProductEvent } from "../../features/onboarding/core/ProductEvents";
 import { usePdfReviewMarkers } from "../../features/review/usePdfReviewMarkers";
 import { PdfThemePicker } from "../../components/PdfThemePicker";
+import { PdfWheelZoom } from "../../components/PdfWheelZoom";
 import { supportLatexDoUrl } from "../../features/settings/settings";
 import {
   ArrowLeftToLine,
@@ -734,15 +735,13 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
           ref={pdfSurfaceRef}
           className="pdf-surface"
           onScroll={schedulePdfScrollSync}
-          onWheel={(e) => {
-            if (e.ctrlKey || e.metaKey) {
-              e.preventDefault();
-              setPdfScale((s) =>
-                Math.max(60, Math.min(180, s + (e.deltaY > 0 ? -10 : 10))),
-              );
-            }
-          }}
         >
+          <PdfWheelZoom
+            surface={pdfSurfaceRef}
+            onStep={(direction) =>
+              setPdfScale((s) => Math.max(60, Math.min(180, s + direction * 10)))
+            }
+          />
           {pdfData ? (
             <Suspense
               fallback={

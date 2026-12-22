@@ -2,7 +2,7 @@
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { draftFromArxivAtom, draftFromMods, Fetchers } from "./fetchers.js";
 import { PdfFinder } from "./findPdf.js";
 import { draftFromHtml } from "./html.js";
@@ -531,5 +531,37 @@ describe("Library", () => {
     expect(library.export(null, "bibtex")).toContain("@article{a,");
     expect(JSON.parse(library.export(null, "csl-json"))).toHaveLength(2);
     expect(library.export(null, "ris")).toContain("TY  - BOOK");
+  });
+});
+
+describe("services with a request limit", () => {
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.unstubAllGlobals();
+  });
+
+  it("are asked one request at a time, and once more after a refusal", async () => {
+    vi.useFakeTimers();
+    let active = 0;
+    let most = 0;
+    let calls = 0;
+    vi.stubGlobal("fetch", async () => {
+      most = Math.max(most, (active += 1));
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      active -= 1;
+      calls += 1;
+      return calls === 1 ? new Response("", { status: 429 }) : json({ ok: true });
+    });
+    const http = new Http({ userAgent: "test" });
+    const all = Promise.all(
+      ["a", "b", "c"].map((query) =>
+        http.json(`https://api.crossref.org/works?query=${query}`),
+      ),
+    );
+    await vi.advanceTimersByTimeAsync(900);
+    expect(calls).toBe(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await all).toHaveLength(3);
+    expect([calls, most]).toEqual([4, 1]);
   });
 });

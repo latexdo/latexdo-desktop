@@ -189,6 +189,30 @@ describe("texToolPath", () => {
 describe("parseDiagnostics", () => {
   const parse = (output: string) => compiler.parseDiagnostics(output, root, "main.tex");
 
+  it("reports the last LaTeX run, not what earlier runs had yet to resolve", () => {
+    const undefinedCitation = (key: string) =>
+      `LaTeX Warning: Citation \`${key}' on page 1 undefined on input line 6.`;
+    const output = [
+      "Run number 1 of rule 'pdflatex'",
+      undefinedCitation("known"),
+      "",
+      undefinedCitation("typo"),
+      "",
+      "Latexmk: Getting log file 'main.log'",
+      "Run number 1 of rule 'bibtex main'",
+      "main.bib:3: Warning: from the tool in between",
+      "Latexmk: applying rule 'pdflatex'...",
+      "Run number 2 of rule 'pdflatex'",
+      undefinedCitation("typo"),
+      "",
+    ].join("\n");
+    const messages = parse(output).map((diagnostic) => diagnostic.message);
+    expect(messages).toHaveLength(2);
+    expect(messages.join()).toContain("tool in between");
+    expect(messages.join()).toContain("typo");
+    expect(messages.join()).not.toContain("known");
+  });
+
   it("reads file:line:column errors and warnings, deduplicated", () => {
     const output = [
       `${path.join(root, "chap.tex")}:12:3: ! Undefined control sequence.`,

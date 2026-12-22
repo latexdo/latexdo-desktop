@@ -5,6 +5,7 @@
  * often that of a paper it cites. Only the title or the identifier is sent.
  */
 import type { Fetchers } from "./fetchers.js";
+import { isUnanswered } from "./http.js";
 import { extractIdentifiers } from "./identifiers.js";
 import { normalizedTitle } from "./text.js";
 import type { Identifier, Item, ItemDraft, PdfFacts } from "./types.js";
@@ -39,7 +40,7 @@ export async function identifyPaper(
     try {
       return (await work()).find(same) ?? null;
     } catch (error) {
-      unreachable = error;
+      if (isUnanswered(error)) unreachable = error;
       return null;
     }
   };
@@ -59,7 +60,6 @@ export async function identifyPaper(
     if (found) return found;
   }
   // "Not found" must mean that somebody was asked.
-  if (unreachable && (unreachable as { status?: unknown }).status === null)
-    throw unreachable;
+  if (unreachable) throw unreachable;
   return null;
 }

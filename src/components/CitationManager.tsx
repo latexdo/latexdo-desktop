@@ -20,7 +20,10 @@ import {
   createBibtexStub,
   type CitationLibraryAnalysis,
 } from "../latex/citationAnalysis";
-import type { CitationVerification } from "../features/citations/citationVerification";
+import {
+  citationVerificationLabel,
+  type CitationVerification,
+} from "../features/citations/citationVerification";
 
 type CitationManagerTab = "library" | "used" | "gaps" | "quality";
 export type CitationInsertCommand = "cite" | "citep" | "citet" | "parencite";
@@ -60,37 +63,16 @@ const citationCommands: Array<{
   { command: "parencite", label: "\\parencite", description: "biblatex style" },
 ];
 
-function verificationStatusLabel(status: CitationVerification["status"]): string {
-  switch (status) {
-    case "verified":
-      return "Verified";
-    case "probable":
-      return "Likely";
-    case "mismatch":
-      return "DOI conflict";
-    case "unverified":
-      return "Unverified";
-    case "error":
-      return "Error";
-  }
-}
-
 function verificationStatusTitle(verification: CitationVerification): string {
-  const match = verification.matches[0];
-  switch (verification.status) {
-    case "verified":
-      return `Verified against ${match?.provider ?? "Crossref"}`;
-    case "probable":
-      return `Likely a match (${Math.round((match?.score ?? 0) * 100)}%)`;
-    case "mismatch":
-      return "Recorded DOI disagrees with the matching paper";
-    case "unverified":
-      return "No matching scholarly record found";
-    case "error":
-      return verification.error
-        ? `Verification unavailable (${verification.error})`
-        : "Verification unavailable";
+  if (verification.status === "verified") {
+    return `The title and authors agree with ${verification.matches[0]?.provider ?? "the record"}`;
   }
+  return (
+    verification.note ??
+    (verification.error
+      ? `Could not be checked (${verification.error})`
+      : "Could not be checked")
+  );
 }
 
 function entrySearchText(entry: CitationEntry): string {
@@ -482,6 +464,7 @@ export function CitationManager({
                 const usageCount = usageCountByKey.get(entry.key) ?? 0;
                 const score = citationQualityScore(entry);
                 const issues = qualityIssuesByKey.get(entry.key) ?? [];
+                const verification = verificationByKey.get(entry.key);
                 return (
                   <article
                     key={`${entry.sourceFile}:${entry.key}`}
@@ -501,18 +484,12 @@ export function CitationManager({
                             Incomplete
                           </span>
                         ) : null}
-                        {verificationByKey.has(entry.key) ? (
+                        {verification ? (
                           <span
-                            className={`citation-verification ${
-                              verificationByKey.get(entry.key)?.status ?? "error"
-                            }`}
-                            title={verificationStatusTitle(
-                              verificationByKey.get(entry.key)!,
-                            )}
+                            className={`citation-verification ${verification.status}`}
+                            title={verificationStatusTitle(verification)}
                           >
-                            {verificationStatusLabel(
-                              verificationByKey.get(entry.key)!.status,
-                            )}
+                            {citationVerificationLabel(verification)}
                           </span>
                         ) : null}
                       </div>
@@ -533,6 +510,14 @@ export function CitationManager({
                           </span>
                         ) : null}
                       </div>
+                      {verification?.note && verification.status !== "verified" ? (
+                        <p
+                          className="citation-verification-note"
+                          data-status={verification.status}
+                        >
+                          {verification.note}
+                        </p>
+                      ) : null}
                       {issues.length ? (
                         <div className="citation-card-issues">
                           {issues.slice(0, 3).map((issue) => (

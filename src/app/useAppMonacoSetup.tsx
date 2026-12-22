@@ -659,13 +659,17 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
       );
       providerDisposables.push(
         instance.languages.registerHoverProvider("latex", {
-          provideHover: (model, position) => {
+          provideHover: async (model, position) => {
             const lineContent = model.getLineContent(position.lineNumber);
             const citation = citationKeyAtPosition(lineContent, position.column - 1);
             if (!citation) return null;
             const entry = citationEntriesByKeyRef.current.get(citation.key);
             if (!entry) return null;
-            void verifyCitationCached(entry);
+            // A slow answer is there the next time; the details show meanwhile.
+            await Promise.race([
+              verifyCitationCached(entry).catch(() => null),
+              new Promise((resolve) => setTimeout(resolve, 4000)),
+            ]);
             return {
               range: new instance.Range(
                 position.lineNumber,
@@ -679,7 +683,6 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
                     entry,
                     peekCachedVerification(entry),
                   ),
-                  isTrusted: true,
                 },
               ],
             };

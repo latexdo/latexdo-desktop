@@ -162,6 +162,9 @@
   /* While a paper is read aloud. */
   --bg-statusbar-reading: #9b2c6f;
   --bg-modal-backdrop: light-dark(rgb(15 23 42 / 36%), rgb(5 7 11 / 62%));
+  --bg-app: var(--bg-root);
+  --bg-secondary: var(--bg-card);
+  --bg-hover: var(--surface-raised-hover);
   --bg-row-hover: var(--surface-raised-hover);
   --bg-row-active: var(--selection-bg);
   --bg-menu: var(--surface-overlay);
@@ -183,6 +186,7 @@
   --text-primary: var(--color-text-primary);
   --text-secondary: var(--color-text-secondary);
   --text-muted: var(--color-text-tertiary);
+  --text-subtle: var(--color-text-tertiary);
   --text-dim: var(--color-text-quaternary);
   --text-placeholder: var(--color-text-placeholder);
   --text-on-accent: var(--color-on-accent);
@@ -207,6 +211,7 @@
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
   --accent-panel: color-mix(in srgb, var(--accent) 13%, var(--bg-surface));
 
+  --danger: var(--status-destructive);
   --error: var(--status-destructive);
   --error-border: var(--status-destructive-border);
   --error-bg: var(--status-destructive-bg);
@@ -315,8 +320,8 @@
     --separator-strong: light-dark(#7c8798, #4b5261);
     --separator-subtle: light-dark(#9aa4b3, #3a414d);
     --separator-input: light-dark(#6b7686, #4f5866);
-    --text-quaternary: var(--text-tertiary);
-    --text-placeholder: var(--text-tertiary);
+    --text-dim: var(--text-muted);
+    --text-placeholder: var(--text-muted);
   }
 }
 

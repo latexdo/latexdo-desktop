@@ -811,6 +811,11 @@ describe("network and external navigation policy", () => {
     "http://127.0.0.1/private",
     "https://evil.example/",
     "https://api.crossref.org.evil.example/",
+    "https://api.crossref.org/members/1",
+    "https://api.crossref.org/works/../members",
+    "https://api.datacite.org/clients",
+    "https://doi.org/10.1000/xyz",
+    "https://doi.org:8443/api/handles/10.1000%2Fxyz",
     "file:///secret",
   ])("blocks scholarly SSRF destination %s", async (url) => {
     expect(await call("scholarly:fetch-json", url)).toMatchObject({
@@ -818,6 +823,15 @@ describe("network and external navigation policy", () => {
       error: "Unsupported scholarly metadata URL.",
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it.each([
+    "https://api.crossref.org/works/10.1000%2Fxyz",
+    "https://api.datacite.org/dois?query=latex",
+    "https://api.datacite.org/dois/10.48550%2Farxiv.1706.03762",
+    "https://doi.org/api/handles/10.1000%2Fxyz",
+  ])("reads a paper's record from %s", async (url) => {
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 200 }));
+    expect(await call("scholarly:fetch-json", url)).toEqual({ ok: true, json: {} });
   });
   it("fetches allowed metadata and surfaces upstream errors", async () => {
     fetchMock.mockResolvedValueOnce(

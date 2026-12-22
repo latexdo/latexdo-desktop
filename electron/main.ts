@@ -4022,6 +4022,14 @@ function safeExternalUrl(value: unknown): string | null {
   return null;
 }
 
+/** Public databases of papers, and the one path of each that is read. */
+const scholarlyMetadataPaths: Record<string, RegExp | undefined> = {
+  "api.openalex.org": /^\/works$/,
+  "api.crossref.org": /^\/works(?:\/10\.[^/]+)?$/,
+  "api.datacite.org": /^\/dois(?:\/10\.[^/]+)?$/,
+  "doi.org": /^\/api\/handles\/10\.[^/]+$/,
+};
+
 function safeScholarlyMetadataUrl(value: unknown): string | null {
   if (
     typeof value !== "string" ||
@@ -4033,14 +4041,13 @@ function safeScholarlyMetadataUrl(value: unknown): string | null {
 
   try {
     const url = new URL(value.trim());
-    const allowedHost =
-      url.hostname === "api.openalex.org" || url.hostname === "api.crossref.org";
+    const allowedPath = scholarlyMetadataPaths[url.hostname];
     if (
       url.protocol === "https:" &&
-      allowedHost &&
+      allowedPath?.test(url.pathname) &&
+      !url.port &&
       !url.username &&
       !url.password &&
-      url.pathname === "/works" &&
       url.search.length <= 2048
     ) {
       return url.href;

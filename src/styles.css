@@ -7061,7 +7061,7 @@ button {
   padding: 24px 24px 20px;
   border: 1px solid var(--border-card);
   border-radius: 12px;
-  background: var(--bg-secondary);
+  background: var(--bg-menu);
   color: var(--text-primary);
   text-align: center;
   box-shadow: 0 18px 48px rgb(0 0 0 / 35%);
@@ -10719,7 +10719,7 @@ button {
   color: var(--info);
 }
 
-.citation-card-heading span.citation-verification.mismatch {
+.citation-card-heading span.citation-verification:is(.mismatch, .retracted) {
   border-color: rgba(226, 119, 119, 0.45);
   color: var(--danger);
 }
@@ -16764,7 +16764,7 @@ button {
   padding: 24px 24px 20px;
   border: 1px solid var(--border-card);
   border-radius: 12px;
-  background: var(--bg-secondary);
+  background: var(--bg-menu);
   color: var(--text-primary);
   text-align: center;
   box-shadow: 0 18px 48px rgb(0 0 0 / 35%);
@@ -20477,7 +20477,7 @@ button {
   color: var(--info);
 }
 
-.citation-card-heading span.citation-verification.mismatch {
+.citation-card-heading span.citation-verification:is(.mismatch, .retracted) {
   border-color: rgba(226, 119, 119, 0.45);
   color: var(--danger);
 }
@@ -28931,7 +28931,7 @@ body.pane-resizing .preview-pane > * {
 .ai-message-markdown th,
 .ai-message-markdown td {
   padding: 5px 8px;
-  border: 1px solid var(--border);
+  border: 1px solid var(--border-default);
 }
 .ai-message-markdown a {
   color: var(--accent);
@@ -34425,4 +34425,14 @@ select:not([multiple]) {
   background-position: right 8px center !important;
   background-repeat: no-repeat !important;
   text-overflow: ellipsis;
+}
+
+.citation-card p.citation-verification-note {
+  margin-top: 6px;
+  color: var(--text-secondary);
+}
+
+.citation-card
+  p.citation-verification-note:is([data-status="mismatch"], [data-status="retracted"]) {
+  color: var(--danger);
 }

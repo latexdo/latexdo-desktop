@@ -119,6 +119,8 @@ beforeEach(async () => {
         const answer = Object.entries(answers).find(([start]) => url.startsWith(start));
         if (!answer) return new Response("", { status: 404 });
         if (answer[1] === "offline") throw new TypeError("fetch failed");
+        if (answer[1] === "busy") return new Response("", { status: 429 });
+        if (answer[1] === "broken") return new Response("", { status: 500 });
         return typeof answer[1] === "string"
           ? new Response(answer[1])
           : Response.json(answer[1]);
@@ -335,5 +337,10 @@ describe("looking a PDF up online", () => {
   it("does not call a paper unknown when nobody could be asked", async () => {
     answers = { "https://": "offline" };
     await expect(match({ titles: [title], text: "" })).rejects.toThrow();
+    // Refused for asking too often, or out of order: nobody looked either.
+    for (const answer of ["busy", "broken"]) {
+      answers = { "https://": answer };
+      await expect(match({ titles: [title], text: "" })).rejects.toThrow("HTTP");
+    }
   });
 });

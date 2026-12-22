@@ -509,11 +509,33 @@ function fallbackProblemBlock(
   return null;
 }
 
+/**
+ * latexmk runs LaTeX until references settle. Citations are always undefined
+ * in the first run; only the last run describes the PDF. What BibTeX and the
+ * other tools printed in between is kept.
+ */
+function withoutEarlierLatexRuns(output: string): string {
+  const lines = output.split(/\r?\n/);
+  const isLatexRun = (line: string) =>
+    /^Run number \d+ of rule '\w*latex\w*'/.test(line);
+  const last = lines.map(isLatexRun).lastIndexOf(true);
+  let skipping = false;
+  return lines
+    .filter((line, index) => {
+      if (index >= last) return true;
+      if (isLatexRun(line)) skipping = true;
+      else if (/^(?:Latexmk: |Run number )/.test(line)) skipping = false;
+      return !skipping;
+    })
+    .join("\n");
+}
+
 export function parseDiagnostics(
-  output: string,
+  fullOutput: string,
   projectPath: string,
   rootFile: string,
 ): Diagnostic[] {
+  const output = withoutEarlierLatexRuns(fullOutput);
   const diagnostics: Diagnostic[] = [];
   const seen = new Set<string>();
   const fileLinePattern = /^(.*?\.(?:tex|sty|cls|bib)):(\d+):(?:(\d+):)?\s*(.*)$/gm;
