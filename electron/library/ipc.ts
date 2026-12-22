@@ -10,15 +10,17 @@ import { ipcMain } from "../trustedIpc.js";
 import { Http, webUrl, type Fetch } from "./http.js";
 import { Library } from "./library.js";
 import { SettingsStore } from "./settings.js";
-import { LibraryStore } from "./store.js";
+import { LibraryStore, safeFileName } from "./store.js";
 import {
   creatorRoles,
   editableFields,
   sourceKinds,
+  type CommentFormat,
   type Creator,
   type ExportFormat,
   type ItemChanges,
   type LibrarySettingsState,
+  type PdfFacts,
   type SourceKind,
 } from "./types.js";
 
@@ -58,6 +60,28 @@ function ids(channel: string, value: unknown): string[] {
 
 function optionalId(channel: string, value: unknown): string | null {
   return value === null || value === undefined ? null : id(channel, value);
+}
+
+/** The library something goes to; the main one when none is named. */
+function libraryOf(channel: string, value: unknown): string | undefined {
+  return optionalId(channel, value) ?? undefined;
+}
+
+function record(channel: string, value: unknown): Record<string, unknown> {
+  if (!value || typeof value !== "object" || Array.isArray(value)) invalid(channel);
+  return value as Record<string, unknown>;
+}
+
+function files(channel: string, value: unknown, max: number): string[] {
+  if (!Array.isArray(value) || value.length > max) invalid(channel);
+  return value.map((entry) => {
+    const file = shortText(channel, entry, 4096);
+    return path.isAbsolute(file) ? file : invalid(channel);
+  });
+}
+
+function commentFormat(channel: string, value: unknown): CommentFormat {
+  return value === "markdown" || value === "text" ? value : invalid(channel);
 }
 
 function shortText(channel: string, value: unknown, max: number): string {
@@ -159,6 +183,18 @@ export function registerLibraryIpc(deps: LibraryIpcDeps): void {
       return run(...args);
     });
   };
+  const save = async (title: string, text: string, extension: string, name: string) => {
+    const file = await deps.chooseSaveFile({
+      title,
+      defaultPath: path.join(
+        deps.documentsPath(),
+        safeFileName(`${name || "references"}.${extension}`),
+      ),
+      filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
+    });
+    if (file) await writeFile(file, text, "utf8");
+    return file;
+  };
   const settingsState = (): LibrarySettingsState => ({
     settings: settings.current,
     storagePath: store.storagePath,
@@ -166,21 +202,26 @@ export function registerLibraryIpc(deps: LibraryIpcDeps): void {
   });
 
   handle("library:snapshot", () => store.snapshot());
-  handle("library:add", (text, collection) =>
+  handle("library:add", (text, collection, target) =>
     library.add(
       shortText("library:add", text, 100_000),
       optionalId("library:add", collection),
       // The PDF search asks several sites and can take many seconds; its link
       // appears on the item when it is found.
       false,
+      libraryOf("library:add", target),
     ),
   );
-  handle("library:source-list", (text, kind) => {
+  handle("library:source-list", (text, kind, target) => {
     const channel = "library:source-list";
     if (!sourceKinds.includes(kind as SourceKind)) invalid(channel);
-    return library.sources.list(shortText(channel, text, 2000), kind as SourceKind);
+    return library.sources.list(
+      shortText(channel, text, 2000),
+      kind as SourceKind,
+      libraryOf(channel, target),
+    );
   });
-  handle("library:source-add", (listing, indexes, collection) => {
+  handle("library:source-add", (listing, indexes, collection, target) => {
     const channel = "library:source-add";
     if (
       !Array.isArray(indexes) ||
@@ -192,12 +233,14 @@ export function registerLibraryIpc(deps: LibraryIpcDeps): void {
       id(channel, listing),
       indexes as number[],
       optionalId(channel, collection),
+      libraryOf(channel, target),
     );
   });
-  handle("library:create", async (collection) => {
+  handle("library:create", async (collection, target) => {
     const item = await store.add(
       { title: "Untitled", type: "article-journal", source: "manual" },
       optionalId("library:create", collection),
+      libraryOf("library:create", target),
     );
     return item.id;
   });
@@ -214,10 +257,70 @@ export function registerLibraryIpc(deps: LibraryIpcDeps): void {
     store.emptyTrash(items === null ? undefined : ids("library:empty-trash", items)),
   );
 
-  handle("library:collection-create", (name, parent) =>
+  handle("library:library-create", (name) =>
+    store.createLibrary(shortText("library:library-create", name, 200)),
+  );
+  handle("library:library-rename", (target, name) =>
+    store.renameLibrary(
+      id("library:library-rename", target),
+      shortText("library:library-rename", name, 200),
+    ),
+  );
+  handle("library:library-delete", (target) =>
+    store.deleteLibrary(id("library:library-delete", target)),
+  );
+  handle("library:items-merge", (keep, items) =>
+    store.mergeItems(
+      id("library:items-merge", keep),
+      ids("library:items-merge", items),
+    ),
+  );
+
+  handle("library:reading-save", (item, attachment, reading) => {
+    const channel = "library:reading-save";
+    const { page, offset, pages, seen } = record(channel, reading);
+    // The store checks every number.
+    return store.saveReading(id(channel, item), id(channel, attachment), {
+      page: page as number,
+      offset: offset as number,
+      pages: pages as number,
+      seen: seen as number[],
+    });
+  });
+  handle("library:finished", (items, finished) =>
+    store.setFinished(ids("library:finished", items), finished === true),
+  );
+  handle("library:annotation-save", (item, annotation) =>
+    store.saveAnnotation(
+      id("library:annotation-save", item),
+      record("library:annotation-save", annotation),
+    ),
+  );
+  handle("library:annotation-delete", (item, annotation) =>
+    store.deleteAnnotation(
+      id("library:annotation-delete", item),
+      id("library:annotation-delete", annotation),
+    ),
+  );
+  handle("library:comments-text", (items, format) =>
+    library.exportComments(
+      ids("library:comments-text", items),
+      commentFormat("library:comments-text", format),
+    ),
+  );
+  handle("library:comments-file", async (items, format, name) => {
+    const channel = "library:comments-file";
+    const chosen = commentFormat(channel, format);
+    const text = library.exportComments(ids(channel, items), chosen);
+    const extension = chosen === "markdown" ? "md" : "txt";
+    return save("Export comments", text, extension, shortText(channel, name, 300));
+  });
+
+  handle("library:collection-create", (name, parent, target) =>
     store.createCollection(
       shortText("library:collection-create", name, 200),
       optionalId("library:collection-create", parent),
+      libraryOf("library:collection-create", target),
     ),
   );
   handle("library:collection-rename", (collection, name) =>
@@ -242,10 +345,11 @@ export function registerLibraryIpc(deps: LibraryIpcDeps): void {
     ),
   );
 
-  handle("library:collection-move", (collection, parent) =>
+  handle("library:collection-move", (collection, parent, target) =>
     store.moveCollection(
       id("library:collection-move", collection),
       optionalId("library:collection-move", parent),
+      libraryOf("library:collection-move", target),
     ),
   );
   handle("library:items-file", (moves, from) => {
@@ -253,9 +357,12 @@ export function registerLibraryIpc(deps: LibraryIpcDeps): void {
     if (!Array.isArray(moves) || moves.length > 10_000) invalid(channel);
     return store.fileItems(
       moves.map((move: unknown) => {
-        if (!move || typeof move !== "object") invalid(channel);
-        const { ids: items, to } = move as Record<string, unknown>;
-        return { ids: ids(channel, items), to: optionalId(channel, to) };
+        const { ids: items, to, libraryId } = record(channel, move);
+        return {
+          ids: ids(channel, items),
+          to: optionalId(channel, to),
+          libraryId: libraryOf(channel, libraryId),
+        };
       }),
       from === "all" ? from : optionalId(channel, from),
     );
@@ -271,15 +378,46 @@ export function registerLibraryIpc(deps: LibraryIpcDeps): void {
       shortText("library:pdf-link", url, 4096),
     ),
   );
+  handle("library:pdf-read", (item, attachment) =>
+    library.readPdf(id("library:pdf-read", item), id("library:pdf-read", attachment)),
+  );
+  handle("library:pdf-match", (item, facts) => {
+    const channel = "library:pdf-match";
+    const { titles, text } = record(channel, facts);
+    return library.matchOnline(id(channel, item), {
+      titles: textList(channel, titles),
+      text: shortText(channel, text, 20_000),
+    } satisfies PdfFacts);
+  });
+  handle("library:pdf-write-info", (item, attachment) =>
+    library.writePdfInfo(
+      id("library:pdf-write-info", item),
+      id("library:pdf-write-info", attachment),
+    ),
+  );
+  handle("library:pdf-import", async (paths, collection, target) => {
+    const channel = "library:pdf-import";
+    const place = optionalId(channel, collection);
+    const into = libraryOf(channel, target);
+    const chosen =
+      paths === null || paths === undefined
+        ? await deps.chooseFiles({
+            title: "Add PDFs to your library",
+            properties: ["openFile", "multiSelections"],
+            filters: [{ name: "PDF", extensions: ["pdf"] }],
+          })
+        : files(channel, paths, 500);
+    return library.importPdfs(chosen ?? [], place, into);
+  });
   // Files come from the system's file dialog, or from a drop (the preload
   // reads the dropped file's path).
   handle("library:pdf-attach", async (item, kind, paths) => {
     const channel = "library:pdf-attach";
     const target = id(channel, item);
     if (kind !== "stored" && kind !== "file") invalid(channel);
-    let files: string[];
+    let chosen: string[];
     if (paths === null || paths === undefined) {
-      files =
+      chosen =
         (await deps.chooseFiles({
           title:
             kind === "stored"
@@ -292,14 +430,10 @@ export function registerLibraryIpc(deps: LibraryIpcDeps): void {
           ],
         })) ?? [];
     } else {
-      if (!Array.isArray(paths) || paths.length > 50) invalid(channel);
-      files = paths.map((entry) => {
-        const file = shortText(channel, entry, 4096);
-        return path.isAbsolute(file) ? file : invalid(channel);
-      });
+      chosen = files(channel, paths, 50);
     }
-    for (const file of files) await store.addFile(target, file, kind);
-    return files.length;
+    for (const file of chosen) await store.addFile(target, file, kind);
+    return chosen.length;
   });
   handle("library:pdf-remove", (item, attachment) =>
     store.removeAttachment(
@@ -338,23 +472,22 @@ export function registerLibraryIpc(deps: LibraryIpcDeps): void {
       exportFormat("library:export-text", format),
     ),
   );
-  handle("library:export-file", async (items, format) => {
+  handle("library:export-file", async (items, format, name) => {
     const chosen = exportFormat("library:export-file", format);
     const text = library.export(
       items === null ? null : ids("library:export-file", items),
       chosen,
     );
-    const extension = exportExtensions[chosen];
-    const file = await deps.chooseSaveFile({
-      title: "Export references",
-      defaultPath: path.join(deps.documentsPath(), `references.${extension}`),
-      filters: [{ name: extension.toUpperCase(), extensions: [extension] }],
-    });
-    if (file) await writeFile(file, text, "utf8");
-    return file;
+    return save(
+      "Export references",
+      text,
+      exportExtensions[chosen],
+      name === undefined ? "references" : shortText("library:export-file", name, 300),
+    );
   });
-  handle("library:import-file", async (collection) => {
+  handle("library:import-file", async (collection, into) => {
     const target = optionalId("library:import-file", collection);
+    const destination = libraryOf("library:import-file", into);
     const files = await deps.chooseFiles({
       title: "Import references",
       properties: ["openFile"],
@@ -368,12 +501,13 @@ export function registerLibraryIpc(deps: LibraryIpcDeps): void {
     if (!files?.[0]) return null;
     if ((await stat(files[0])).size > maxImportBytes)
       throw new Error("That file is larger than 50 MB.");
-    return library.import(await readFile(files[0], "utf8"), target);
+    return library.import(await readFile(files[0], "utf8"), target, destination);
   });
-  handle("library:import-text", (text, collection) =>
+  handle("library:import-text", (text, collection, target) =>
     library.import(
       shortText("library:import-text", text, maxImportBytes),
       optionalId("library:import-text", collection),
+      libraryOf("library:import-text", target),
     ),
   );
 

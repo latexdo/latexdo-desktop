@@ -355,8 +355,13 @@ function PdfPage({
           transform:
             outputScale === 1 ? undefined : [outputScale, 0, 0, outputScale, 0, 0],
         });
+        // Zooming or leaving stops the drawing, also while the text is still on
+        // its way: that is no error, and the text is then for another size.
+        renderTask.promise.catch(() => undefined);
+        const textContentSource = await page.getTextContent();
+        if (cancelled) return;
         textLayer = new TextLayer({
-          textContentSource: await page.getTextContent(),
+          textContentSource,
           container: textLayerElement,
           viewport,
         });

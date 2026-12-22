@@ -567,13 +567,18 @@
 
 .reflib-item-row {
   display: grid;
-  grid-template-columns: 22px minmax(0, 1fr) auto;
+  grid-template-columns: 22px minmax(0, 1fr) auto auto;
   align-items: center;
   gap: 8px;
   padding: 7px 8px;
   border-radius: 7px;
   cursor: default;
   user-select: none;
+}
+
+/* Without a ring the key still stands at the end. */
+.reflib-item-row > .reflib-item-key {
+  grid-column: 4;
 }
 
 .reflib-item-row:hover {
@@ -1040,4 +1045,529 @@
 
 .reflib-source-title {
   overflow-wrap: anywhere;
+}
+
+/* --- Several libraries ---------------------------------------------------- */
+
+.reflib-shell {
+  grid-template-columns: 240px minmax(0, 1fr);
+}
+
+.reflib-libraries {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 6px;
+  min-height: 0;
+  overflow-x: hidden;
+  overflow-y: auto;
+}
+
+.reflib-library-row .reflib-nav-item {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.reflib-libraries .reflib-collection-list {
+  overflow: visible;
+}
+
+.reflib-libraries .reflib-collection-list > .reflib-nav-item {
+  gap: 8px;
+  padding: 6px 8px 6px 36px;
+}
+
+.reflib-library > .reflib-move-library,
+.reflib-move-library {
+  width: auto;
+  max-width: 190px;
+  height: 30px;
+}
+
+.reflib-library[data-drop] {
+  background: none;
+}
+
+/* --- Reading progress ------------------------------------------------------ */
+
+.reflib-ring {
+  position: relative;
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  color: var(--accent);
+}
+
+.reflib-ring[data-done] {
+  color: var(--success);
+}
+
+.reflib-ring svg {
+  grid-area: 1 / 1;
+}
+
+.reflib-ring > svg:first-child {
+  width: 100%;
+  height: 100%;
+  transform: rotate(-90deg);
+}
+
+.reflib-ring circle {
+  fill: none;
+  stroke: var(--border-subtle);
+  stroke-width: 5;
+}
+
+.reflib-ring .reflib-ring-value {
+  stroke: currentColor;
+  stroke-linecap: round;
+  transition: stroke-dasharray 400ms ease;
+}
+
+.reflib-begun {
+  margin-bottom: 14px;
+}
+
+.reflib-begun h2 {
+  margin: 0 0 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.reflib-begun > div {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: 8px;
+}
+
+.reflib-begun button {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 10px;
+  background: var(--bg-card);
+  cursor: pointer;
+  text-align: left;
+}
+
+.reflib-begun button:hover {
+  border-color: var(--accent);
+}
+
+.reflib-begun button > span:last-child {
+  display: grid;
+  min-width: 0;
+}
+
+.reflib-begun .reflib-item-title {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reflib-read-box {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin: 10px 0;
+}
+
+.reflib-shell [aria-pressed="true"].reflib-button {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+/* --- The reader ------------------------------------------------------------- */
+
+.reflib-reader {
+  position: relative;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  margin-top: -16px;
+}
+
+/* The library is a size container, so "fixed" would not mean the window. */
+.reflib-reader > .pdf-selection-toolbar {
+  position: absolute;
+}
+
+.reflib-reader > .reflib-notice {
+  margin: 8px 14px;
+}
+
+.reflib-reader-bar,
+.reflib-reader-progress {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 14px;
+}
+
+.reflib-reader-bar {
+  flex-wrap: wrap;
+}
+
+.reflib-reader-progress {
+  padding-top: 0;
+  border-bottom: 1px solid var(--border-subtle);
+  font-variant-numeric: tabular-nums;
+}
+
+.reflib-reader-title {
+  display: grid;
+  flex: 1 1 160px;
+  min-width: 0;
+}
+
+.reflib-reader-title > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reflib-reader-zoom {
+  display: inline-flex;
+  gap: 4px;
+}
+
+.reflib-reader-percent {
+  min-width: 66px;
+  color: var(--text-secondary);
+  text-align: right;
+}
+
+.reflib-page-field {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.reflib-page-field .reflib-input {
+  width: 46px;
+  height: 26px;
+  padding: 0 6px;
+  text-align: right;
+}
+
+.reflib-trail-bar {
+  display: flex;
+  flex: 1;
+  gap: clamp(0px, 0.2vw, 3px);
+  align-items: flex-end;
+  min-width: 0;
+  height: 28px;
+}
+
+.reflib-trail-bar button {
+  position: relative;
+  flex: 1 1 0;
+  min-width: 1px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.reflib-trail-bar button::before {
+  position: absolute;
+  right: 0;
+  bottom: 4px;
+  left: 0;
+  height: 7px;
+  border-radius: 4px;
+  background: var(--border-default);
+  content: "";
+  transition: background 300ms ease;
+}
+
+.reflib-trail-bar button:hover::before {
+  height: 10px;
+}
+
+.reflib-trail-bar button[data-seen]::before {
+  background: var(--accent);
+}
+
+.reflib-trail-bar[data-done] button::before {
+  background: var(--success);
+}
+
+.reflib-trail-bar button[data-commented]::after {
+  position: absolute;
+  bottom: 14px;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: #f0a020;
+  content: "";
+}
+
+.reflib-trail-bar button[aria-current]::after {
+  content: none;
+}
+
+.reflib-trail-bar svg {
+  position: absolute;
+  z-index: 1;
+  bottom: 12px;
+  left: calc(50% - 6.5px);
+  color: var(--accent);
+}
+
+.reflib-trail-bar[data-done] svg {
+  color: var(--success);
+}
+
+.reflib-reader-body {
+  display: grid;
+  flex: 1;
+  grid-template-columns: minmax(0, 1fr);
+  min-height: 0;
+}
+
+.reflib-reader-body[data-panel] {
+  grid-template-columns: minmax(0, 1fr) 290px;
+}
+
+.reflib-reader-pages {
+  min-width: 0;
+  overflow: auto;
+  background: var(--pdf-stage-background);
+}
+
+.reflib-reader-pages .pdf-page .textLayer :is(span, br) {
+  cursor: text;
+}
+
+.reflib-comments {
+  padding: 12px;
+  overflow-y: auto;
+  border-left: 1px solid var(--border-subtle);
+}
+
+.reflib-comments ul {
+  display: grid;
+  gap: 8px;
+  margin: 10px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.reflib-shell [data-color="yellow"] {
+  --mark: #e8b900;
+}
+.reflib-shell [data-color="green"] {
+  --mark: #40a85a;
+}
+.reflib-shell [data-color="blue"] {
+  --mark: #5d8beb;
+}
+.reflib-shell [data-color="pink"] {
+  --mark: #e0669a;
+}
+.reflib-shell [data-color="orange"] {
+  --mark: #ee8a2c;
+}
+
+.reflib-comments li,
+.reflib-comment-form {
+  border: 1px solid var(--border-subtle);
+  border-left: 4px solid var(--mark);
+  border-radius: 8px;
+  background: var(--bg-card);
+}
+
+.reflib-comments li[data-focused] {
+  border-color: var(--mark);
+}
+
+.reflib-comments li {
+  display: flex;
+  align-items: flex-start;
+}
+
+.reflib-comments li > .reflib-comment-form {
+  flex: 1;
+  border: 0;
+}
+
+.reflib-comment-main,
+.reflib-comment-form {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 8px 10px;
+}
+
+.reflib-comments > .reflib-comment-form {
+  margin-top: 10px;
+}
+
+.reflib-comment-main {
+  flex: 1;
+  border: 0;
+  background: none;
+  cursor: pointer;
+  text-align: left;
+}
+
+.reflib-comment-main > span,
+.reflib-comments q {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.reflib-comments q {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-style: italic;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 4;
+}
+
+.reflib-comment-actions {
+  display: grid;
+  flex: none;
+  padding: 4px;
+}
+
+.reflib-comment-form textarea {
+  height: auto;
+  padding: 8px 10px;
+  resize: vertical;
+}
+
+.reflib-colors {
+  display: inline-flex;
+}
+
+.reflib-shell .reflib-color {
+  display: inline-grid;
+  width: 26px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  place-items: center;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.reflib-color::before {
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: var(--mark);
+  content: "";
+}
+
+.reflib-color[aria-pressed="true"]::before {
+  box-shadow:
+    0 0 0 2px var(--bg-card),
+    0 0 0 4px var(--mark);
+}
+
+/* --- Papers checked online, duplicates --------------------------------------- */
+
+.reflib-checks {
+  margin-bottom: 14px;
+}
+
+.reflib-checks header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 16px;
+}
+
+.reflib-checks header label {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--text-secondary);
+}
+
+.reflib-checks ul {
+  max-height: 34vh;
+  margin: 8px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.reflib-checks li {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 8px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.reflib-checks li > svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.reflib-checks li > div:first-of-type {
+  display: grid;
+  flex: 1 1 260px;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.reflib-duplicates {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 0 0 24px;
+  overflow-y: auto;
+  list-style: none;
+}
+
+.reflib-duplicates fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+.reflib-duplicates legend {
+  font-weight: 600;
+}
+
+.reflib-duplicates label {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  padding: 6px 0;
+}
+
+.reflib-duplicates label > span {
+  display: grid;
+}
+
+@container reflib (max-width: 760px) {
+  .reflib-reader-body[data-panel] {
+    grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: minmax(0, 3fr) minmax(120px, 2fr);
+  }
+
+  .reflib-comments {
+    border-top: 1px solid var(--border-subtle);
+    border-left: 0;
+  }
 }

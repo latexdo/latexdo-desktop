@@ -13,13 +13,13 @@ import type {
   Item,
   ItemMove,
 } from "../../../electron/library/types";
-import { sourceKinds } from "../../../electron/library/types";
+import { mainLibraryId, sourceKinds } from "../../../electron/library/types";
 import type { LatexDoApi } from "../../../electron/preload.cjs";
 import type { ToolResult, ToolSchema } from "../ai/aiTypes";
 import type { ScholarlyPaper } from "../scholarly/scholarlyTypes";
 import { cleanDoi } from "../../../electron/library/identifiers";
 import { normalizedTitle } from "../../../electron/library/text";
-import { creatorSummary, folderPath, visibleItems, year } from "./view";
+import { creatorSummary, folderPath, progressOf, visibleItems, year } from "./view";
 
 export interface LibraryAccess {
   api: Pick<
@@ -30,6 +30,7 @@ export interface LibraryAccess {
     | "addFromSource"
     | "update"
     | "trash"
+    | "createLibrary"
     | "createCollection"
     | "renameCollection"
     | "moveCollection"
@@ -57,6 +58,11 @@ function pickNumbers(value: string, count: number): number[] {
 }
 
 const pageSize = 60;
+const libraryParam = {
+  type: "string",
+  description:
+    "Which of the user's libraries, by name. Leave out for the main one. list_library names them.",
+} as const;
 const keysParam = {
   type: "string",
   description: "Citation keys from list_library, separated by commas.",
@@ -66,7 +72,7 @@ export const libraryToolSchemas: ToolSchema[] = [
   {
     name: "list_library",
     description:
-      "Look into the user's personal reference library (shared by all their projects, separate from the paper's .bib): its folders and its items with their citation keys. Filter with query and folder. Shows 60 items at a time; use offset for more.",
+      "Look into the user's personal reference library (shared by all their projects, separate from the paper's .bib): its folders (shown to the user as collections) and its items with their citation keys, tags and reading progress. Filter with query and folder. Shows 60 items at a time; use offset for more.",
     params: {
       query: {
         type: "string",
@@ -78,6 +84,7 @@ export const libraryToolSchemas: ToolSchema[] = [
         description: 'Folder path such as "Thesis/Methods", or "Unfiled".',
       },
       offset: { type: "integer", description: "Item offset, starting at 0." },
+      library: libraryParam,
     },
     required: [],
   },
@@ -103,6 +110,7 @@ export const libraryToolSchemas: ToolSchema[] = [
         type: "string",
         description: "Folder path to put them in; it is created when missing.",
       },
+      library: libraryParam,
     },
     required: ["references"],
   },
@@ -129,8 +137,16 @@ export const libraryToolSchemas: ToolSchema[] = [
         type: "string",
         description: "Folder path to put them in; it is created when missing.",
       },
+      library: libraryParam,
     },
     required: ["source", "kind"],
+  },
+  {
+    name: "create_library",
+    description:
+      "Create another library, separate from the user's others, with its own folders and trash. Use folders to sort within one library.",
+    params: { name: { type: "string", description: "The library's name." } },
+    required: ["name"],
   },
   {
     name: "create_library_folders",
@@ -141,6 +157,7 @@ export const libraryToolSchemas: ToolSchema[] = [
         description:
           'Folder paths, one per line. "Thesis/Methods" makes Methods inside Thesis.',
       },
+      library: libraryParam,
     },
     required: ["paths"],
   },
@@ -158,6 +175,11 @@ export const libraryToolSchemas: ToolSchema[] = [
         type: "boolean",
         description: "Keep the items in their present folders as well.",
       },
+      library: {
+        type: "string",
+        description:
+          "The library the folders are in, by name; items of another library move there. Leave out for the main one.",
+      },
     },
     required: ["plan"],
   },
@@ -171,6 +193,7 @@ export const libraryToolSchemas: ToolSchema[] = [
         type: "string",
         description: 'Its new full path, for example "Archive/Old thesis".',
       },
+      library: libraryParam,
     },
     required: ["path", "new_path"],
   },
@@ -178,7 +201,10 @@ export const libraryToolSchemas: ToolSchema[] = [
     name: "delete_library_folder",
     description:
       "Delete a library folder. Its items stay in the library and its subfolders move up a level.",
-    params: { path: { type: "string", description: "The folder's path." } },
+    params: {
+      path: { type: "string", description: "The folder's path." },
+      library: libraryParam,
+    },
     required: ["path"],
   },
   {
@@ -270,8 +296,10 @@ function requireItems(items: Item[], keys: string[]): Item[] {
 }
 
 /** The folder at a path, made with its parents when missing. */
-async function ensureFolder(library: LibraryAccess, path: string) {
-  const { collections } = await library.api.snapshot();
+async function ensureFolder(library: LibraryAccess, path: string, libraryId: string) {
+  const collections = (await library.api.snapshot()).collections.filter(
+    (folder) => folder.libraryId === libraryId,
+  );
   const existing = exactFolder(collections, path);
   if (existing) return { id: existing.id, created: false };
   let parentId: string | null = null;
@@ -284,9 +312,17 @@ async function ensureFolder(library: LibraryAccess, path: string) {
     const found = exactFolder(collections, parts.slice(0, index + 1).join("/"));
     parentId = found
       ? found.id
-      : (await library.api.createCollection(name, parentId)).id;
+      : (await library.api.createCollection(name, parentId, libraryId)).id;
   }
   return { id: parentId!, created: true };
+}
+
+function readingSummary(item: Item): string | undefined {
+  const { status, percent, page, pages } = progressOf(item);
+  if (status === "new") return undefined;
+  return status === "finished"
+    ? "read"
+    : `${percent}% read, at page ${page} of ${pages}`;
 }
 
 const count = (value: number, noun: string) =>
@@ -306,16 +342,31 @@ export async function executeLibraryTool(
 ): Promise<ToolResult> {
   const ok = (content: string): ToolResult => ({ ok: true, content });
   const declined = ok("The user declined this change. Nothing was changed.");
-  const { items, collections } = await library.api.snapshot();
+  const snapshot = await library.api.snapshot();
+  const { items } = snapshot;
+  const wanted = text(args.library);
+  const chosenLibrary = wanted
+    ? snapshot.libraries.find(
+        (entry) => entry.name.toLowerCase() === wanted.toLowerCase(),
+      )
+    : snapshot.libraries.find((entry) => entry.id === mainLibraryId);
+  if (!chosenLibrary)
+    throw new Error(
+      `There is no library "${wanted}". Libraries: ${snapshot.libraries.map((entry) => entry.name).join(", ")}.`,
+    );
+  const libraryId = chosenLibrary.id;
+  const collections = snapshot.collections.filter(
+    (folder) => folder.libraryId === libraryId,
+  );
 
   switch (name) {
     case "list_library": {
       const folder = text(args.folder);
       const view =
         !folder || /^my library$/i.test(folder)
-          ? ({ kind: "all" } as const)
+          ? ({ kind: "all", library: libraryId } as const)
           : /^unfiled$/i.test(folder) && !exactFolder(collections, folder)
-            ? ({ kind: "unfiled" } as const)
+            ? ({ kind: "unfiled", library: libraryId } as const)
             : ({
                 kind: "collection",
                 id: requireFolder(collections, folder).id,
@@ -334,6 +385,13 @@ export async function executeLibraryTool(
           : 0;
       return ok(
         JSON.stringify({
+          library: chosenLibrary.name,
+          otherLibraries:
+            snapshot.libraries.length > 1
+              ? snapshot.libraries
+                  .filter((entry) => entry.id !== libraryId)
+                  .map((entry) => entry.name)
+              : undefined,
           folders: collections
             .map(({ id }) => ({
               path: folderPath(collections, id),
@@ -358,6 +416,8 @@ export async function executeLibraryTool(
             folders: item.collections.map((id) => folderPath(collections, id)),
             tags: item.tags.length ? item.tags : undefined,
             note: item.note.slice(0, 200) || undefined,
+            reading: readingSummary(item),
+            comments: item.annotations.length || undefined,
           })),
           nextOffset: offset + pageSize < found.length ? offset + pageSize : null,
         }),
@@ -397,10 +457,10 @@ export async function executeLibraryTool(
       const references = text(args.references);
       if (!references) throw new Error("Missing 'references'.");
       const folder = text(args.folder);
-      const outcomes = await library.api.add(references, null);
+      const outcomes = await library.api.add(references, null, libraryId);
       const ids = outcomes.flatMap(({ itemId }) => (itemId ? [itemId] : []));
       if (folder && ids.length) {
-        const { id } = await ensureFolder(library, folder);
+        const { id } = await ensureFolder(library, folder, libraryId);
         await library.api.fileItems([{ ids, to: id }], null);
       }
       const now = await library.api.snapshot();
@@ -423,7 +483,7 @@ export async function executeLibraryTool(
       const source = text(args.source).slice(0, 2000);
       const kind = sourceKinds.find((entry) => entry === args.kind);
       if (!source || !kind) throw new Error("Missing 'source' or 'kind'.");
-      const listing = await library.api.listSource(source, kind);
+      const listing = await library.api.listSource(source, kind, libraryId);
       const numbers = text(args.numbers);
       if (!numbers) {
         const shown = listing.entries.slice(0, 200);
@@ -443,12 +503,32 @@ export async function executeLibraryTool(
       }
       const indexes = pickNumbers(numbers, listing.entries.length);
       const folder = text(args.folder);
-      const target = folder ? (await ensureFolder(library, folder)).id : null;
-      const result = await library.api.addFromSource(listing.id, indexes, target);
+      const target = folder
+        ? (await ensureFolder(library, folder, libraryId)).id
+        : null;
+      const result = await library.api.addFromSource(
+        listing.id,
+        indexes,
+        target,
+        libraryId,
+      );
       return ok(
         `Added ${result.added} from ${listing.name}; ${result.duplicates} were already in the library.` +
           (folder ? ` In the folder ${folder}.` : ""),
       );
+    }
+
+    case "create_library": {
+      const name = text(args.name);
+      if (!name) throw new Error("Missing 'name'.");
+      if (
+        snapshot.libraries.some(
+          (entry) => entry.name.toLowerCase() === name.toLowerCase(),
+        )
+      )
+        return ok(`Already there: ${name}`);
+      await library.api.createLibrary(name);
+      return ok(`Created the library ${name}.`);
     }
 
     case "create_library_folders": {
@@ -456,7 +536,7 @@ export async function executeLibraryTool(
       if (!paths.length) throw new Error("Missing 'paths'.");
       const lines: string[] = [];
       for (const path of paths) {
-        const { created } = await ensureFolder(library, path);
+        const { created } = await ensureFolder(library, path, libraryId);
         lines.push(`${created ? "Created" : "Already there"}: ${path}`);
       }
       return ok(lines.join("\n"));
@@ -497,7 +577,9 @@ export async function executeLibraryTool(
       for (const { path, items: own } of steps)
         moves.push({
           ids: own.map((item) => item.id),
-          to: path === null ? null : (await ensureFolder(library, path)).id,
+          to: path === null ? null : (await ensureFolder(library, path, libraryId)).id,
+          // Leaving all folders is not leaving the library, unless one was named.
+          ...(path === null && wanted ? { libraryId } : {}),
         });
       await library.api.fileItems(moves, keep ? null : "all");
       return ok(
@@ -525,7 +607,9 @@ export async function executeLibraryTool(
         throw new Error("A folder cannot be moved inside itself.");
       if (!(await approve("Move a library folder", `${from}\n→ ${to}`)))
         return declined;
-      const parentId = parentPath ? (await ensureFolder(library, parentPath)).id : null;
+      const parentId = parentPath
+        ? (await ensureFolder(library, parentPath, libraryId)).id
+        : null;
       if (parentId !== folder.parentId)
         await library.api.moveCollection(folder.id, parentId);
       if (newName !== folder.name)

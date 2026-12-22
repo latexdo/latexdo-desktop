@@ -2,6 +2,8 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArchiveRestore,
   BookDown,
+  BookOpenCheck,
+  FileInput,
   ChevronDown,
   Copy,
   FileDown,
@@ -34,13 +36,21 @@ import {
   folderPath,
   folderTrail,
   itemsDragType,
+  progressOf,
   tagCounts,
   typeLabels,
+  viewLibrary,
   visibleItems,
   year,
+  type ReadingStatus,
   type SortKey,
   type View,
 } from "./view";
+import { CommentsRows } from "./CommentsMenu";
+import { DuplicatesView } from "./DuplicatesView";
+import { PaperChecksPanel } from "./PaperChecksPanel";
+import { ProgressRing } from "./ReadingProgress";
+import type { PaperCheck, PaperChecks } from "./usePaperChecks";
 import { isPastedReference } from "./citeFromLibrary";
 import { ItemPane } from "./ItemPane";
 import { SourcePanel, sourceOf } from "./SourcePanel";
@@ -63,10 +73,16 @@ const importSummary = (verb: string, result: ImportResult) =>
   ".";
 
 function viewTitle(snapshot: LibrarySnapshot | null, view: View): string {
-  if (view.kind === "all") return "My library";
-  if (view.kind === "unfiled") return "Unfiled";
-  if (view.kind === "trash") return "Trash";
-  return snapshot?.collections.find((entry) => entry.id === view.id)?.name ?? "Folder";
+  if (view.kind === "collection")
+    return (
+      snapshot?.collections.find((entry) => entry.id === view.id)?.name ?? "Collection"
+    );
+  if (view.kind === "all")
+    return (
+      snapshot?.libraries.find((entry) => entry.id === viewLibrary(view, []))?.name ??
+      "My library"
+    );
+  return { unfiled: "Unfiled", duplicates: "Duplicates", trash: "Trash" }[view.kind];
 }
 
 export function LibraryPage({
@@ -83,6 +99,10 @@ export function LibraryPage({
   onToast,
   projectBibliography = "",
   ownOrcid,
+  onRead,
+  onImportPdfs,
+  checks,
+  duplicates,
 }: {
   snapshot: LibrarySnapshot | null;
   view: View;
@@ -97,10 +117,17 @@ export function LibraryPage({
   onToast: Report;
   projectBibliography?: string;
   ownOrcid?: string;
+  /** Opens an item's PDF in the reader. */
+  onRead: (item: Item, attachmentId?: string) => void;
+  onImportPdfs: () => void;
+  checks: PaperChecks;
+  /** Items of this library that are the same paper. */
+  duplicates: Item[][];
 }) {
   const [search, setSearch] = useState("");
   const [tag, setTag] = useState<string | null>(null);
   const [sort, setSort] = useState<SortKey>("added");
+  const [status, setStatus] = useState<ReadingStatus | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [anchor, setAnchor] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -117,16 +144,33 @@ export function LibraryPage({
   const items = useMemo(() => snapshot?.items ?? [], [snapshot]);
   const collections = useMemo(() => snapshot?.collections ?? [], [snapshot]);
   const list = useMemo(
-    () => visibleItems(items, collections, view, search, tag, sort),
-    [items, collections, view, search, tag, sort],
+    () => visibleItems(items, collections, view, search, tag, sort, status),
+    [items, collections, view, search, tag, sort, status],
   );
-  const tags = useMemo(() => tagCounts(items).slice(0, 40), [items]);
+  const libraryId = viewLibrary(view, collections);
+  const libraries = snapshot?.libraries ?? [];
+  const tags = useMemo(
+    () => tagCounts(items.filter((item) => item.libraryId === libraryId)).slice(0, 40),
+    [items, libraryId],
+  );
+  // Papers begun and not finished, the last one opened first.
+  const begun = useMemo(
+    () =>
+      view.kind === "all"
+        ? visibleItems(items, collections, view, "", null, "read", "reading").slice(
+            0,
+            4,
+          )
+        : [],
+    [items, collections, view],
+  );
   const collectionId = view.kind === "collection" ? view.id : null;
 
   // Leaving a view clears what was picked in it.
   useEffect(() => {
     setSelected([]);
     setTag(null);
+    setStatus(null);
   }, [view]);
 
   // Items that left the view (trashed, removed) are no longer selected.
@@ -138,7 +182,7 @@ export function LibraryPage({
     });
   }, [list]);
 
-  useEffect(() => setVisibleCount(pageSize), [view, search, tag, sort]);
+  useEffect(() => setVisibleCount(pageSize), [view, search, tag, sort, status]);
 
   const run = async (label: string, work: () => Promise<unknown>) => {
     setBusy(label);
@@ -162,7 +206,7 @@ export function LibraryPage({
       return Promise.resolve();
     }
     return run("Looking up…", async () => {
-      const result = await window.latexdo.library.add(text, collectionId);
+      const result = await window.latexdo.library.add(text, collectionId, libraryId);
       setOutcomes(result);
       const added = result.filter((outcome) => outcome.itemId);
       if (added.length) setSelected([added[0].itemId!]);
@@ -219,10 +263,44 @@ export function LibraryPage({
     setAnchor(item.id);
   };
 
+  const filtered = Boolean(search || tag || status);
+  const exported = selected.length
+    ? list.filter((item) => selected.includes(item.id))
+    : list;
+  const exportName = viewTitle(snapshot, view);
+
+  const acceptMatches = (accepted: PaperCheck[], writeToPdf: boolean) =>
+    run("Saving…", async () => {
+      const unwritten: string[] = [];
+      for (const { itemId, match } of accepted) {
+        if (!match) continue;
+        await window.latexdo.library.update(itemId, match.details);
+        await window.latexdo.library.regenerateKey(itemId);
+        checks.dismiss(itemId);
+        const pdf = items
+          .find((item) => item.id === itemId)
+          ?.attachments.find(
+            (entry) =>
+              entry.kind === "stored" && entry.contentType === "application/pdf",
+          );
+        if (writeToPdf && pdf)
+          await window.latexdo.library
+            .writePdfInfo(itemId, pdf.id)
+            // Signed and protected PDFs are left alone; the item has it all.
+            .catch((reason: unknown) => unwritten.push(errorText(reason)));
+      }
+      onToast(
+        `Updated ${accepted.length} ${accepted.length === 1 ? "paper" : "papers"}.` +
+          (unwritten.length
+            ? ` ${unwritten.length === 1 ? "One PDF" : `${unwritten.length} PDFs`} kept as it was: ${unwritten[0]}`
+            : ""),
+      );
+    });
+
   const exportItems = (format: ExportFormat, target: "copy" | "file") =>
     run("Exporting…", async () => {
       setExportOpen(false);
-      const ids = selected.length ? selected : list.map((item) => item.id);
+      const ids = exported.map((item) => item.id);
       if (target === "copy") {
         await navigator.clipboard.writeText(
           await window.latexdo.library.exportText(ids, format),
@@ -231,7 +309,7 @@ export function LibraryPage({
           `Copied ${ids.length} ${ids.length === 1 ? "reference" : "references"} as ${exportLabels[format]}.`,
         );
       } else {
-        const file = await window.latexdo.library.exportFile(ids, format);
+        const file = await window.latexdo.library.exportFile(ids, format, exportName);
         if (file) onToast(`Saved ${file}`);
       }
     });
@@ -250,9 +328,12 @@ export function LibraryPage({
   const trail = collectionId ? folderTrail(collections, collectionId) : [];
   // Like a file manager: the folders in here come before the items.
   const folders =
-    (view.kind === "all" || collectionId) && !search && !tag
+    (view.kind === "all" || collectionId) && !filtered
       ? collections
-          .filter((folder) => folder.parentId === collectionId)
+          .filter(
+            (folder) =>
+              folder.parentId === collectionId && folder.libraryId === libraryId,
+          )
           .sort((a, b) => a.name.localeCompare(b.name))
       : [];
   const ask = (request: string) =>
@@ -263,17 +344,20 @@ export function LibraryPage({
     });
 
   return (
-    <div className="reflib-library">
+    <div
+      className="reflib-library"
+      {...(view.kind === "duplicates" ? {} : drag.target(view, "page"))}
+    >
       <header className="reflib-library-header">
         <div className="reflib-library-title">
           {trail.length ? (
-            <nav className="reflib-trail" aria-label="Folder path">
+            <nav className="reflib-trail" aria-label="Collection path">
               <button
                 type="button"
                 className="reflib-link-button"
-                onClick={() => onOpen({ kind: "all" })}
+                onClick={() => onOpen({ kind: "all", library: libraryId })}
               >
-                Library
+                {viewTitle(snapshot, { kind: "all", library: libraryId })}
               </button>
               {trail.slice(0, -1).map((folder) => (
                 <span key={folder.id}>
@@ -293,9 +377,11 @@ export function LibraryPage({
             </nav>
           ) : null}
           <h1>{viewTitle(snapshot, view)}</h1>
-          <span className="reflib-muted">
-            {list.length} {list.length === 1 ? "item" : "items"}
-          </span>
+          {view.kind === "duplicates" ? null : (
+            <span className="reflib-muted">
+              {list.length} {list.length === 1 ? "item" : "items"}
+            </span>
+          )}
         </div>
         <div className="reflib-toolbar">
           {!trash ? (
@@ -329,16 +415,25 @@ export function LibraryPage({
                   type="button"
                   className="reflib-button"
                   aria-expanded={asking}
-                  title="The assistant can search for papers, add them and sort them into folders"
+                  title="The assistant can search for papers, add them and sort them into collections"
                   onClick={() => setAsking((open) => !open)}
                 >
                   <Sparkles size={14} aria-hidden="true" />
                   Ask AI
                 </button>
               ) : null}
+              <button
+                type="button"
+                className="reflib-button"
+                title="Copies PDFs from this computer into the library and looks each paper up online"
+                onClick={onImportPdfs}
+              >
+                <FileInput size={14} aria-hidden="true" />
+                Add PDFs
+              </button>
               <button type="button" className="reflib-button" onClick={onNewFolder}>
                 <FolderPlus size={14} aria-hidden="true" />
-                New folder
+                New collection
               </button>
               <button
                 type="button"
@@ -346,7 +441,9 @@ export function LibraryPage({
                 title="An empty item to fill in by hand"
                 onClick={() =>
                   void run("Creating…", async () =>
-                    setSelected([await window.latexdo.library.create(collectionId)]),
+                    setSelected([
+                      await window.latexdo.library.create(collectionId, libraryId),
+                    ]),
                   )
                 }
               >
@@ -359,7 +456,7 @@ export function LibraryPage({
                 title="A .bib file, CSL-JSON, or the library.json of LatexDo Library"
                 onClick={() =>
                   void importReferences(() =>
-                    window.latexdo.library.importFile(collectionId),
+                    window.latexdo.library.importFile(collectionId, libraryId),
                   )
                 }
               >
@@ -376,6 +473,7 @@ export function LibraryPage({
                       window.latexdo.library.importText(
                         projectBibliography,
                         collectionId,
+                        libraryId,
                       ),
                     )
                   }
@@ -393,59 +491,98 @@ export function LibraryPage({
               onClick={() => {
                 if (
                   window.confirm(
-                    `Delete ${list.length} items for good, with the PDFs kept in the library?`,
+                    `Delete ${list.length} ${list.length === 1 ? "item" : "items"} for good, with the PDFs kept in the library?`,
                   )
                 )
-                  void run("Emptying…", () => window.latexdo.library.emptyTrash(null));
+                  void run("Emptying…", () =>
+                    // Of this library, and only what is shown.
+                    window.latexdo.library.emptyTrash(list.map((item) => item.id)),
+                  );
               }}
             >
               <Trash2 size={14} aria-hidden="true" />
               Empty trash
             </button>
           )}
-          <div className="reflib-menu-anchor">
-            <button
-              type="button"
-              className="reflib-button"
-              aria-haspopup="menu"
-              aria-expanded={exportOpen}
-              disabled={!list.length}
-              onClick={() => setExportOpen((open) => !open)}
-            >
-              <FileDown size={14} aria-hidden="true" />
-              Export {selected.length ? `${selected.length} selected` : "all shown"}
-              <ChevronDown size={13} aria-hidden="true" />
-            </button>
-            {exportOpen ? (
-              <div
-                className="reflib-menu"
-                role="menu"
-                onMouseLeave={() => setExportOpen(false)}
+          {view.kind === "duplicates" ? null : (
+            <div className="reflib-menu-anchor">
+              <button
+                type="button"
+                className="reflib-button"
+                aria-haspopup="menu"
+                aria-expanded={exportOpen}
+                disabled={!list.length}
+                onClick={() => setExportOpen((open) => !open)}
               >
-                {(Object.keys(exportLabels) as ExportFormat[]).map((format) => (
-                  <div className="reflib-menu-row" key={format}>
-                    <span>{exportLabels[format]}</span>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="reflib-link-button"
-                      onClick={() => void exportItems(format, "copy")}
-                    >
-                      Copy
-                    </button>
-                    <button
-                      type="button"
-                      role="menuitem"
-                      className="reflib-link-button"
-                      onClick={() => void exportItems(format, "file")}
-                    >
-                      Save…
-                    </button>
-                  </div>
+                <FileDown size={14} aria-hidden="true" />
+                Bibliography:{" "}
+                {selected.length
+                  ? `${selected.length} selected`
+                  : filtered
+                    ? `${list.length} shown`
+                    : exportName}
+                <ChevronDown size={13} aria-hidden="true" />
+              </button>
+              {exportOpen ? (
+                <div
+                  className="reflib-menu"
+                  role="menu"
+                  onMouseLeave={() => setExportOpen(false)}
+                >
+                  {(Object.keys(exportLabels) as ExportFormat[]).map((format) => (
+                    <div className="reflib-menu-row" key={format}>
+                      <span>{exportLabels[format]}</span>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="reflib-link-button"
+                        aria-label={`Copy as ${exportLabels[format]}`}
+                        onClick={() => void exportItems(format, "copy")}
+                      >
+                        Copy
+                      </button>
+                      <button
+                        type="button"
+                        role="menuitem"
+                        className="reflib-link-button"
+                        aria-label={`Save as ${exportLabels[format]}`}
+                        onClick={() => void exportItems(format, "file")}
+                      >
+                        Save…
+                      </button>
+                    </div>
+                  ))}
+                  {exported.some((item) => item.annotations.length) ? (
+                    <CommentsRows
+                      items={exported}
+                      name={exportName}
+                      onToast={onToast}
+                      onDone={() => setExportOpen(false)}
+                    />
+                  ) : null}
+                </div>
+              ) : null}
+            </div>
+          )}
+          {collectionId && libraries.length > 1 ? (
+            <select
+              className="reflib-input reflib-move-library"
+              aria-label="Move this collection to another library"
+              value=""
+              onChange={(event) =>
+                drag.moveFolder(collectionId, null, event.target.value)
+              }
+            >
+              <option value="">Move collection to…</option>
+              {libraries
+                .filter((entry) => entry.id !== libraryId)
+                .map((entry) => (
+                  <option key={entry.id} value={entry.id}>
+                    {entry.name}
+                  </option>
                 ))}
-              </div>
-            ) : null}
-          </div>
+            </select>
+          ) : null}
         </div>
       </header>
 
@@ -454,6 +591,7 @@ export function LibraryPage({
           key={`${source.kind}:${source.text}`}
           collections={collections}
           collectionId={collectionId}
+          libraryId={libraryId}
           ownOrcid={ownOrcid}
           initial={source}
           onClose={() => setSource(null)}
@@ -480,7 +618,7 @@ export function LibraryPage({
             id="reflib-ask-text"
             className="reflib-input"
             autoFocus
-            placeholder="Find 5 key papers on graph neural networks and put them in a new folder"
+            placeholder="Find 5 key papers on graph neural networks and put them in a new collection"
             value={askText}
             onChange={(event) => setAskText(event.target.value)}
           />
@@ -499,11 +637,11 @@ export function LibraryPage({
                 disabled={Boolean(busy)}
                 onClick={() =>
                   void ask(
-                    "Sort my library into folders by topic. Reuse the folders that fit and create the ones that are missing.",
+                    "Sort my library into collections by topic. Reuse the collections that fit and create the ones that are missing.",
                   )
                 }
               >
-                Sort my library into folders
+                Sort my library into collections
               </button>
             ) : null}
             <span className="reflib-muted">
@@ -617,322 +755,477 @@ export function LibraryPage({
       ) : null}
       <LoadingLine active={Boolean(busy)} />
 
-      <div className="reflib-library-body">
-        <section className="reflib-item-list-pane" aria-label="Items">
-          <div className="reflib-list-controls">
-            <label className="reflib-search">
-              <Search size={14} aria-hidden="true" />
-              <span className="reflib-sr-only">Search</span>
-              <input
-                className="reflib-input"
-                type="search"
-                placeholder="Search titles, authors, DOIs, tags…"
-                value={search}
-                onChange={(event) => setSearch(event.target.value)}
-              />
-            </label>
-            <label className="reflib-sort">
-              <span className="reflib-sr-only">Sort by</span>
-              <select
-                className="reflib-input"
-                value={sort}
-                onChange={(event) => setSort(event.target.value as SortKey)}
-              >
-                <option value="added">Newest first</option>
-                <option value="title">Title</option>
-                <option value="creator">Author</option>
-                <option value="year">Year</option>
-              </select>
-            </label>
+      <PaperChecksPanel
+        checks={checks.checks}
+        items={items}
+        busy={Boolean(busy)}
+        onAccept={(accepted, writeToPdf) => void acceptMatches(accepted, writeToPdf)}
+        onTitle={(check) =>
+          void run("Saving…", async () => {
+            await window.latexdo.library.update(check.itemId, { title: check.title });
+            await window.latexdo.library.regenerateKey(check.itemId);
+            checks.dismiss(check.itemId);
+          })
+        }
+        onMerge={(check) =>
+          void run("Merging…", async () => {
+            await window.latexdo.library.mergeItems(check.match!.duplicateId!, [
+              check.itemId,
+            ]);
+            checks.dismiss(check.itemId);
+            onToast("The PDF is now with the paper you already had.");
+          })
+        }
+        onRetry={(item) =>
+          void checks.check(
+            item,
+            item.attachments.find((entry) => entry.kind !== "link")?.id,
+          )
+        }
+        onDismiss={checks.dismiss}
+      />
+
+      {begun.length && !filtered ? (
+        <section className="reflib-begun" aria-label="Continue reading">
+          <h2>Continue reading</h2>
+          <div>
+            {begun.map((item) => {
+              const progress = progressOf(item);
+              return (
+                <button
+                  key={item.id}
+                  type="button"
+                  aria-label={`Continue reading ${item.title}`}
+                  onClick={() => onRead(item)}
+                >
+                  <ProgressRing progress={progress} size={34} />
+                  <span>
+                    <span className="reflib-item-title">{item.title}</span>
+                    <span className="reflib-muted">
+                      Page {progress.page} of {progress.pages} · {progress.percent}%
+                    </span>
+                  </span>
+                </button>
+              );
+            })}
           </div>
-          {tags.length ? (
-            <div className="reflib-tag-filter" role="group" aria-label="Filter by tag">
-              {tags.map(({ tag: name, count }) => (
-                <button
-                  key={name}
-                  type="button"
-                  className="reflib-tag-chip"
-                  aria-pressed={tag === name}
-                  onClick={() => setTag(tag === name ? null : name)}
-                >
-                  {name} <span className="reflib-muted">{count}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
-
-          {folders.length ? (
-            <div className="reflib-folders" role="group" aria-label="Folders">
-              {folders.map((folder) => (
-                <button
-                  key={folder.id}
-                  type="button"
-                  className="reflib-folder"
-                  aria-label={`Open the folder ${folder.name}`}
-                  onClick={() => onOpen({ kind: "collection", id: folder.id })}
-                  {...drag.folderSource(folder.id)}
-                  {...drag.target({ kind: "collection", id: folder.id }, "tile")}
-                >
-                  <Folder size={15} aria-hidden="true" />
-                  <span className="reflib-collection-name">{folder.name}</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
-
-          {!snapshot ? null : list.length ? (
-            <ul
-              className="reflib-item-list"
-              role="listbox"
-              aria-multiselectable="true"
-              aria-label="Items"
-            >
-              {list.slice(0, visibleCount).map((item) => {
-                const isSelected = selected.includes(item.id);
-                const pdf = item.attachments.length > 0;
-                return (
-                  <li
-                    key={item.id}
-                    role="option"
-                    aria-selected={isSelected}
-                    tabIndex={0}
-                    className="reflib-item-row"
-                    draggable
-                    onDragStart={(event) => {
-                      const ids = isSelected ? selected : [item.id];
-                      event.dataTransfer.setData(itemsDragType, JSON.stringify(ids));
-                      event.dataTransfer.effectAllowed = "copyMove";
-                    }}
-                    onClick={(event) => select(item, event)}
-                    onKeyDown={(event) => {
-                      const index = list.indexOf(item);
-                      if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-                        event.preventDefault();
-                        const next = list[index + (event.key === "ArrowDown" ? 1 : -1)];
-                        if (next) {
-                          setSelected([next.id]);
-                          setAnchor(next.id);
-                          (
-                            event.currentTarget.parentElement?.children[
-                              list.indexOf(next)
-                            ] as HTMLElement | undefined
-                          )?.focus();
-                        }
-                      } else if (event.key === " " || event.key === "Enter") {
-                        event.preventDefault();
-                        select(item, event);
-                      }
-                    }}
-                  >
-                    <span
-                      className="reflib-item-icon"
-                      title={pdf ? "Has a PDF" : typeLabels[item.type]}
-                    >
-                      {pdf ? (
-                        item.attachments.some(
-                          (attachment) => attachment.kind !== "link",
-                        ) ? (
-                          <FileText size={15} aria-label="PDF kept in the library" />
-                        ) : (
-                          <Link2 size={15} aria-label="PDF link" />
-                        )
-                      ) : (
-                        <span className="reflib-item-dot" aria-hidden="true" />
-                      )}
-                    </span>
-                    <span className="reflib-item-main">
-                      <span className="reflib-item-title">
-                        {item.title || "Untitled"}
-                      </span>
-                      <span className="reflib-item-meta">
-                        {[
-                          creatorSummary(item),
-                          year(item),
-                          item.containerTitle || typeLabels[item.type],
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
-                      </span>
-                    </span>
-                    <span className="reflib-item-key reflib-code" title="Citation key">
-                      {item.citationKey}
-                    </span>
-                  </li>
-                );
-              })}
-              {list.length > visibleCount ? (
-                <li>
-                  <button
-                    type="button"
-                    className="reflib-link-button"
-                    onClick={() => setVisibleCount((count) => count + pageSize * 3)}
-                  >
-                    Show more ({(list.length - visibleCount).toLocaleString()} more)
-                  </button>
-                </li>
-              ) : null}
-            </ul>
-          ) : search && !trash && isPastedReference(search) ? (
-            <div className="reflib-empty-list">
-              <p className="reflib-muted">That is not in your library yet.</p>
-              <button
-                type="button"
-                className="reflib-button reflib-primary"
-                disabled={Boolean(busy)}
-                onClick={() => {
-                  setSearch("");
-                  void add(search);
-                }}
-              >
-                <Plus size={14} aria-hidden="true" /> Look it up and add it
-              </button>
-            </div>
-          ) : (
-            <EmptyState
-              view={view}
-              filtered={Boolean(search || tag)}
-              onAdd={() => {
-                setAdding(true);
-                setTimeout(() => addRef.current?.focus(), 0);
-              }}
-            />
-          )}
         </section>
+      ) : null}
 
-        <aside className="reflib-item-pane" aria-label="Item details">
-          {single ? (
-            <ItemPane
-              key={single.id}
-              item={single}
-              collections={collections}
-              inTrash={trash}
-              onCite={onCite}
-              onProblem={onProblem}
-              onToast={onToast}
-            />
-          ) : selectedItems.length > 1 ? (
-            <div className="reflib-multi-pane">
-              <h2>{selectedItems.length} items selected</h2>
-              <p className="reflib-muted">Drag them onto a folder, or:</p>
-              <div className="reflib-stack-tight">
-                {trash ? (
-                  <>
-                    <button
-                      type="button"
-                      className="reflib-button"
-                      onClick={() =>
-                        void run("Restoring…", () =>
-                          window.latexdo.library.trash(selected, false),
-                        )
-                      }
-                    >
-                      <ArchiveRestore size={14} aria-hidden="true" /> Restore
-                    </button>
-                    <button
-                      type="button"
-                      className="reflib-button reflib-danger"
-                      onClick={() => {
-                        if (window.confirm(`Delete ${selected.length} items for good?`))
-                          void run("Deleting…", () =>
-                            window.latexdo.library.emptyTrash(selected),
-                          );
+      {view.kind === "duplicates" ? (
+        <DuplicatesView
+          groups={duplicates}
+          collections={collections}
+          busy={Boolean(busy)}
+          onMerge={(keep, others) =>
+            void run("Merging…", async () => {
+              await window.latexdo.library.mergeItems(keep, others);
+              onToast(
+                `Merged ${others.length + 1} items. The ${others.length === 1 ? "other one is" : "others are"} in the trash.`,
+              );
+            })
+          }
+        />
+      ) : (
+        <div className="reflib-library-body">
+          <section className="reflib-item-list-pane" aria-label="Items">
+            <div className="reflib-list-controls">
+              <label className="reflib-search">
+                <Search size={14} aria-hidden="true" />
+                <span className="reflib-sr-only">Search</span>
+                <input
+                  className="reflib-input"
+                  type="search"
+                  placeholder="Search titles, authors, DOIs, tags…"
+                  value={search}
+                  onChange={(event) => setSearch(event.target.value)}
+                />
+              </label>
+              <label className="reflib-sort">
+                <span className="reflib-sr-only">Sort by</span>
+                <select
+                  className="reflib-input"
+                  value={sort}
+                  onChange={(event) => setSort(event.target.value as SortKey)}
+                >
+                  <option value="added">Newest first</option>
+                  <option value="read">Last read</option>
+                  <option value="title">Title</option>
+                  <option value="creator">Author</option>
+                  <option value="year">Year</option>
+                </select>
+              </label>
+              {trash ? null : (
+                <label className="reflib-sort">
+                  <span className="reflib-sr-only">Reading status</span>
+                  <select
+                    className="reflib-input"
+                    value={status ?? ""}
+                    onChange={(event) =>
+                      setStatus((event.target.value || null) as ReadingStatus | null)
+                    }
+                  >
+                    <option value="">Read or not</option>
+                    <option value="new">To read</option>
+                    <option value="reading">Reading</option>
+                    <option value="finished">Read</option>
+                  </select>
+                </label>
+              )}
+            </div>
+            {tags.length ? (
+              <div
+                className="reflib-tag-filter"
+                role="group"
+                aria-label="Filter by tag"
+              >
+                {tags.map(({ tag: name, count }) => (
+                  <button
+                    key={name}
+                    type="button"
+                    className="reflib-tag-chip"
+                    aria-pressed={tag === name}
+                    onClick={() => setTag(tag === name ? null : name)}
+                  >
+                    {name} <span className="reflib-muted">{count}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            {folders.length ? (
+              <div className="reflib-folders" role="group" aria-label="Collections">
+                {folders.map((folder) => (
+                  <button
+                    key={folder.id}
+                    type="button"
+                    className="reflib-folder"
+                    aria-label={`Open the collection ${folder.name}`}
+                    onClick={() => onOpen({ kind: "collection", id: folder.id })}
+                    {...drag.folderSource(folder.id)}
+                    {...drag.target({ kind: "collection", id: folder.id }, "tile")}
+                  >
+                    <Folder size={15} aria-hidden="true" />
+                    <span className="reflib-collection-name">{folder.name}</span>
+                  </button>
+                ))}
+              </div>
+            ) : null}
+
+            {!snapshot ? null : list.length ? (
+              <ul
+                className="reflib-item-list"
+                role="listbox"
+                aria-multiselectable="true"
+                aria-label="Items"
+              >
+                {list.slice(0, visibleCount).map((item) => {
+                  const isSelected = selected.includes(item.id);
+                  const pdf = item.attachments.length > 0;
+                  return (
+                    <li
+                      key={item.id}
+                      role="option"
+                      aria-selected={isSelected}
+                      tabIndex={0}
+                      className="reflib-item-row"
+                      draggable
+                      onDragStart={(event) => {
+                        const ids = isSelected ? selected : [item.id];
+                        event.dataTransfer.setData(itemsDragType, JSON.stringify(ids));
+                        event.dataTransfer.effectAllowed = "copyMove";
                       }}
-                    >
-                      <Trash2 size={14} aria-hidden="true" /> Delete for good
-                    </button>
-                  </>
-                ) : (
-                  <>
-                    {onCite ? (
-                      <button
-                        type="button"
-                        className="reflib-button reflib-primary"
-                        onClick={() => void run("Citing…", () => onCite(selectedItems))}
-                      >
-                        <Quote size={14} aria-hidden="true" /> Cite in paper
-                      </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="reflib-button"
-                      onClick={() => void exportItems("bibtex", "copy")}
-                    >
-                      <Copy size={14} aria-hidden="true" /> Copy as BibTeX
-                    </button>
-                    <button
-                      type="button"
-                      className="reflib-button"
-                      onClick={() => {
-                        const keys = selectedItems
-                          .map((item) => item.citationKey)
-                          .join(",");
-                        void navigator.clipboard
-                          .writeText(`\\cite{${keys}}`)
-                          .then(() => onToast(`Copied \\cite{${keys}}`));
+                      onClick={(event) => select(item, event)}
+                      onDoubleClick={() => {
+                        if (!trash && pdf) onRead(item);
                       }}
-                    >
-                      <Copy size={14} aria-hidden="true" /> Copy \cite{"{…}"}
-                    </button>
-                    {collections.length ? (
-                      <select
-                        className="reflib-input"
-                        aria-label="Move to a folder"
-                        value=""
-                        onChange={(event) =>
-                          drag.moveItems(selected, event.target.value)
+                      onKeyDown={(event) => {
+                        const index = list.indexOf(item);
+                        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                          event.preventDefault();
+                          const next =
+                            list[index + (event.key === "ArrowDown" ? 1 : -1)];
+                          if (next) {
+                            setSelected([next.id]);
+                            setAnchor(next.id);
+                            (
+                              event.currentTarget.parentElement?.children[
+                                list.indexOf(next)
+                              ] as HTMLElement | undefined
+                            )?.focus();
+                          }
+                        } else if (event.key === " " || event.key === "Enter") {
+                          event.preventDefault();
+                          select(item, event);
                         }
+                      }}
+                    >
+                      <span
+                        className="reflib-item-icon"
+                        title={pdf ? "Has a PDF" : typeLabels[item.type]}
                       >
-                        <option value="">
-                          {collectionId ? "Move to folder…" : "Add to folder…"}
-                        </option>
-                        {collectionTree(collections)
-                          .filter(({ collection }) => collection.id !== collectionId)
-                          .map(({ collection }) => (
-                            <option key={collection.id} value={collection.id}>
-                              {folderPath(collections, collection.id)}
-                            </option>
-                          ))}
-                      </select>
-                    ) : null}
-                    {collectionId ? (
+                        {pdf ? (
+                          item.attachments.some(
+                            (attachment) => attachment.kind !== "link",
+                          ) ? (
+                            <FileText size={15} aria-label="PDF kept in the library" />
+                          ) : (
+                            <Link2 size={15} aria-label="PDF link" />
+                          )
+                        ) : (
+                          <span className="reflib-item-dot" aria-hidden="true" />
+                        )}
+                      </span>
+                      <span className="reflib-item-main">
+                        <span className="reflib-item-title">
+                          {item.title || "Untitled"}
+                        </span>
+                        <span className="reflib-item-meta">
+                          {[
+                            creatorSummary(item),
+                            year(item),
+                            item.containerTitle || typeLabels[item.type],
+                          ]
+                            .filter(Boolean)
+                            .join(" · ")}
+                        </span>
+                      </span>
+                      <ProgressRing progress={progressOf(item)} />
+                      <span
+                        className="reflib-item-key reflib-code"
+                        title="Citation key"
+                      >
+                        {item.citationKey}
+                      </span>
+                    </li>
+                  );
+                })}
+                {list.length > visibleCount ? (
+                  <li>
+                    <button
+                      type="button"
+                      className="reflib-link-button"
+                      onClick={() => setVisibleCount((count) => count + pageSize * 3)}
+                    >
+                      Show more ({(list.length - visibleCount).toLocaleString()} more)
+                    </button>
+                  </li>
+                ) : null}
+              </ul>
+            ) : search && !trash && isPastedReference(search) ? (
+              <div className="reflib-empty-list">
+                <p className="reflib-muted">That is not in your library yet.</p>
+                <button
+                  type="button"
+                  className="reflib-button reflib-primary"
+                  disabled={Boolean(busy)}
+                  onClick={() => {
+                    setSearch("");
+                    void add(search);
+                  }}
+                >
+                  <Plus size={14} aria-hidden="true" /> Look it up and add it
+                </button>
+              </div>
+            ) : (
+              <EmptyState
+                view={view}
+                filtered={filtered}
+                onAdd={() => {
+                  setAdding(true);
+                  setTimeout(() => addRef.current?.focus(), 0);
+                }}
+              />
+            )}
+          </section>
+
+          <aside className="reflib-item-pane" aria-label="Item details">
+            {single ? (
+              <ItemPane
+                key={single.id}
+                item={single}
+                collections={collections}
+                libraries={libraries}
+                inTrash={trash}
+                onRead={onRead}
+                onCheck={checks.check}
+                onMoveTo={(target) => drag.moveItems([single.id], null, false, target)}
+                onCite={onCite}
+                onProblem={onProblem}
+                onToast={onToast}
+              />
+            ) : selectedItems.length > 1 ? (
+              <div className="reflib-multi-pane">
+                <h2>{selectedItems.length} items selected</h2>
+                <p className="reflib-muted">Drag them onto a collection, or:</p>
+                <div className="reflib-stack-tight">
+                  {trash ? (
+                    <>
                       <button
                         type="button"
                         className="reflib-button"
                         onClick={() =>
-                          void run("Removing…", () =>
-                            window.latexdo.library.removeFromCollection(
-                              selected,
-                              collectionId,
-                            ),
+                          void run("Restoring…", () =>
+                            window.latexdo.library.trash(selected, false),
                           )
                         }
                       >
-                        <FolderMinus size={14} aria-hidden="true" /> Remove from this
-                        folder
+                        <ArchiveRestore size={14} aria-hidden="true" /> Restore
                       </button>
-                    ) : null}
-                    <button
-                      type="button"
-                      className="reflib-button reflib-danger"
-                      onClick={() =>
-                        void run("Moving to trash…", () =>
-                          window.latexdo.library.trash(selected),
-                        )
-                      }
-                    >
-                      <Trash2 size={14} aria-hidden="true" /> Move to trash
-                    </button>
-                  </>
-                )}
+                      <button
+                        type="button"
+                        className="reflib-button reflib-danger"
+                        onClick={() => {
+                          if (
+                            window.confirm(`Delete ${selected.length} items for good?`)
+                          )
+                            void run("Deleting…", () =>
+                              window.latexdo.library.emptyTrash(selected),
+                            );
+                        }}
+                      >
+                        <Trash2 size={14} aria-hidden="true" /> Delete for good
+                      </button>
+                    </>
+                  ) : (
+                    <>
+                      {onCite ? (
+                        <button
+                          type="button"
+                          className="reflib-button reflib-primary"
+                          onClick={() =>
+                            void run("Citing…", () => onCite(selectedItems))
+                          }
+                        >
+                          <Quote size={14} aria-hidden="true" /> Cite in paper
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="reflib-button"
+                        onClick={() => void exportItems("bibtex", "copy")}
+                      >
+                        <Copy size={14} aria-hidden="true" /> Copy as BibTeX
+                      </button>
+                      <button
+                        type="button"
+                        className="reflib-button"
+                        onClick={() => {
+                          const keys = selectedItems
+                            .map((item) => item.citationKey)
+                            .join(",");
+                          void navigator.clipboard
+                            .writeText(`\\cite{${keys}}`)
+                            .then(() => onToast(`Copied \\cite{${keys}}`));
+                        }}
+                      >
+                        <Copy size={14} aria-hidden="true" /> Copy \cite{"{…}"}
+                      </button>
+                      {collections.length || libraries.length > 1 ? (
+                        <select
+                          className="reflib-input"
+                          aria-label="Move to a collection"
+                          value=""
+                          onChange={(event) => {
+                            const target = event.target.value;
+                            if (libraries.some((entry) => entry.id === target))
+                              drag.moveItems(selected, null, false, target);
+                            else drag.moveItems(selected, target);
+                          }}
+                        >
+                          <option value="">
+                            {collectionId
+                              ? "Move to collection…"
+                              : "Add to collection…"}
+                          </option>
+                          {libraries.map((entry) => (
+                            <optgroup key={entry.id} label={entry.name}>
+                              {entry.id !== libraryId ? (
+                                <option value={entry.id}>
+                                  {entry.name}, no collection
+                                </option>
+                              ) : null}
+                              {collectionTree(collections)
+                                .filter(
+                                  ({ collection }) =>
+                                    collection.libraryId === entry.id &&
+                                    collection.id !== collectionId,
+                                )
+                                .map(({ collection }) => (
+                                  <option key={collection.id} value={collection.id}>
+                                    {folderPath(collections, collection.id)}
+                                  </option>
+                                ))}
+                            </optgroup>
+                          ))}
+                        </select>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="reflib-button"
+                        onClick={() =>
+                          void run("Saving…", () =>
+                            window.latexdo.library.setFinished(selected, true),
+                          )
+                        }
+                      >
+                        <BookOpenCheck size={14} aria-hidden="true" /> Mark as read
+                      </button>
+                      {duplicates.some(
+                        (group) =>
+                          selected.filter((id) => group.some((item) => item.id === id))
+                            .length > 1,
+                      ) ? (
+                        <button
+                          type="button"
+                          className="reflib-link-button"
+                          onClick={() =>
+                            onOpen({ kind: "duplicates", library: libraryId })
+                          }
+                        >
+                          Some of these are the same paper
+                        </button>
+                      ) : null}
+                      {collectionId ? (
+                        <button
+                          type="button"
+                          className="reflib-button"
+                          onClick={() =>
+                            void run("Removing…", () =>
+                              window.latexdo.library.removeFromCollection(
+                                selected,
+                                collectionId,
+                              ),
+                            )
+                          }
+                        >
+                          <FolderMinus size={14} aria-hidden="true" /> Remove from this
+                          collection
+                        </button>
+                      ) : null}
+                      <button
+                        type="button"
+                        className="reflib-button reflib-danger"
+                        onClick={() =>
+                          void run("Moving to trash…", () =>
+                            window.latexdo.library.trash(selected),
+                          )
+                        }
+                      >
+                        <Trash2 size={14} aria-hidden="true" /> Move to trash
+                      </button>
+                    </>
+                  )}
+                </div>
               </div>
-            </div>
-          ) : (
-            <div className="reflib-pane-empty reflib-muted">
-              {list.length ? "Select an item to see and edit its details." : null}
-            </div>
-          )}
-        </aside>
-      </div>
+            ) : (
+              <div className="reflib-pane-empty reflib-muted">
+                {list.length ? "Select an item to see and edit its details." : null}
+              </div>
+            )}
+          </aside>
+        </div>
+      )}
     </div>
   );
 }
@@ -953,17 +1246,23 @@ function EmptyState({
   if (view.kind === "trash")
     return <p className="reflib-empty-list reflib-muted">The trash is empty.</p>;
   if (view.kind === "unfiled")
-    return <p className="reflib-empty-list reflib-muted">Every item is in a folder.</p>;
+    return (
+      <p className="reflib-empty-list reflib-muted">Every item is in a collection.</p>
+    );
   return (
     <div className="reflib-empty-list">
       <h2>
-        {view.kind === "collection" ? "This folder is empty" : "Your library is empty"}
+        {view.kind === "collection"
+          ? "This collection is empty"
+          : "Your library is empty"}
       </h2>
       <p className="reflib-muted">
         Paste a DOI, an arXiv ID, an ISBN, a PubMed ID or a link to an article anywhere
-        on this page. Its details are fetched, with a free PDF when there is one, and
-        you can cite it in any project.
-        {view.kind === "collection" ? " You can also drag items onto the folder." : ""}
+        on this page, or drop PDFs on it. Its details are fetched, with a free PDF when
+        there is one, and you can cite it in any project.
+        {view.kind === "collection"
+          ? " You can also drag items onto the collection."
+          : ""}
       </p>
       <button type="button" className="reflib-button reflib-primary" onClick={onAdd}>
         <Plus size={14} aria-hidden="true" />{" "}

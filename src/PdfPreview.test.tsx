@@ -98,6 +98,39 @@ describe("PdfPreview", () => {
     pdfjsMock.getDocument.mockClear();
   });
 
+  it("takes a zoom while a page is still being drawn for no error", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      {} as unknown as RenderingContext as never,
+    );
+    const unhandled: unknown[] = [];
+    const listen = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", listen);
+    try {
+      const proxy = pdfjsMock.createDocument("zoomed");
+      const page = await proxy.getPage(1);
+      let stop = () => {};
+      page.render = vi.fn(() => {
+        const promise = new Promise<void>((_, reject) => {
+          stop = () => reject(new Error("Rendering cancelled, page 1"));
+        });
+        return { promise, cancel: vi.fn(() => stop()) };
+      });
+      // The text never comes for the first size.
+      page.getTextContent = () => new Promise(() => {});
+      const props = { data: new Uint8Array([1]), target: null };
+      const view = render(<PdfPreview {...props} scale={100} />);
+      pdfjsMock.tasks[0].resolve(proxy);
+      await waitFor(() => expect(page.render).toHaveBeenCalledTimes(1));
+      view.rerender(<PdfPreview {...props} scale={120} />);
+      await waitFor(() => expect(page.render).toHaveBeenCalledTimes(2));
+      view.unmount();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", listen);
+    }
+  });
+
   it("highlights a matched word and retains page-local annotation overlays", async () => {
     Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
       configurable: true,

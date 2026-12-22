@@ -24,7 +24,9 @@ const library = {
 };
 const onAdded = vi.fn();
 const onClose = vi.fn();
-const collections: Collection[] = [{ id: "CCCC2222", name: "Thesis", parentId: null }];
+const collections: Collection[] = [
+  { id: "CCCC2222", name: "Thesis", libraryId: "MAIN2222", parentId: null },
+];
 const result = { added: 2, duplicates: 0, failed: 0 };
 
 beforeEach(() => {
@@ -41,6 +43,7 @@ const open = (props: Partial<Parameters<typeof SourcePanel>[0]> = {}) =>
     <SourcePanel
       collections={collections}
       collectionId={null}
+      libraryId="MAIN2222"
       onAdded={onAdded}
       onClose={onClose}
       {...props}
@@ -59,13 +62,22 @@ describe("getting papers from a source", () => {
   it("shows the papers first and adds the ticked ones to a new folder", async () => {
     open();
     await look(/ORCID iD/, " 0000-0002-1825-0097 ");
-    expect(library.listSource).toHaveBeenCalledWith("0000-0002-1825-0097", "orcid");
+    expect(library.listSource).toHaveBeenCalledWith(
+      "0000-0002-1825-0097",
+      "orcid",
+      "MAIN2222",
+    );
     expect(screen.getByText(/3 of 300 papers · 1 already/)).toBeInTheDocument();
     expect(screen.getByRole("checkbox", { name: /Here already/ })).toBeDisabled();
     fireEvent.click(screen.getByRole("checkbox", { name: /On trees/ }));
     await click("Add 1 paper");
-    expect(library.createCollection).toHaveBeenCalledWith("Ada Doe", null);
-    expect(library.addFromSource).toHaveBeenCalledWith("LLLL2222", [0], "NNNN2222");
+    expect(library.createCollection).toHaveBeenCalledWith("Ada Doe", null, "MAIN2222");
+    expect(library.addFromSource).toHaveBeenCalledWith(
+      "LLLL2222",
+      [0],
+      "NNNN2222",
+      "MAIN2222",
+    );
     expect(onAdded).toHaveBeenCalledWith(result, "NNNN2222");
   });
 
@@ -73,7 +85,11 @@ describe("getting papers from a source", () => {
     open({ collectionId: "CCCC2222" });
     await click("arXiv author");
     await look(/full name/, "Ada Doe");
-    expect(library.listSource).toHaveBeenCalledWith("Ada Doe", "arxiv-author");
+    expect(library.listSource).toHaveBeenCalledWith(
+      "Ada Doe",
+      "arxiv-author",
+      "MAIN2222",
+    );
     const everything = screen.getByRole("checkbox", { name: "All new papers" });
     expect(everything).toBeChecked();
     fireEvent.click(everything);
@@ -83,24 +99,39 @@ describe("getting papers from a source", () => {
     });
     fireEvent.click(screen.getByRole("checkbox", { name: "All that match" }));
     await click("Add 1 paper");
-    expect(library.addFromSource).toHaveBeenCalledWith("LLLL2222", [2], "CCCC2222");
+    expect(library.addFromSource).toHaveBeenCalledWith(
+      "LLLL2222",
+      [2],
+      "CCCC2222",
+      "MAIN2222",
+    );
     expect(library.createCollection).not.toHaveBeenCalled();
   });
 
   it("uses a folder of the same name, or none", async () => {
-    open({ collections: [{ id: "DDDD2222", name: "Ada Doe", parentId: null }] });
+    open({
+      collections: [
+        { id: "DDDD2222", name: "Ada Doe", libraryId: "MAIN2222", parentId: null },
+      ],
+    });
     await look(/ORCID iD/, "x");
     await click("Add 2 papers");
     expect(library.addFromSource).toHaveBeenLastCalledWith(
       "LLLL2222",
       [0, 2],
       "DDDD2222",
+      "MAIN2222",
     );
     fireEvent.change(screen.getByLabelText("Put them in"), {
       target: { value: "library" },
     });
     await click("Add 2 papers");
-    expect(library.addFromSource).toHaveBeenLastCalledWith("LLLL2222", [0, 2], null);
+    expect(library.addFromSource).toHaveBeenLastCalledWith(
+      "LLLL2222",
+      [0, 2],
+      null,
+      "MAIN2222",
+    );
   });
 
   it("fetches the person's own papers in one click, and shows what went wrong", async () => {
@@ -109,7 +140,11 @@ describe("getting papers from a source", () => {
     );
     open({ ownOrcid: "0000-0002-1825-0097" });
     await click("My own papers");
-    expect(library.listSource).toHaveBeenCalledWith("0000-0002-1825-0097", "orcid");
+    expect(library.listSource).toHaveBeenCalledWith(
+      "0000-0002-1825-0097",
+      "orcid",
+      "MAIN2222",
+    );
     await waitFor(() =>
       expect(screen.getByText(/could not be reached/)).toBeInTheDocument(),
     );

@@ -1,9 +1,10 @@
 import { useMemo, useState } from "react";
-import type {
-  Collection,
-  ImportResult,
-  SourceKind,
-  SourceListing,
+import {
+  mainLibraryId,
+  type Collection,
+  type ImportResult,
+  type SourceKind,
+  type SourceListing,
 } from "../../../electron/library/types";
 import { collectionTree } from "./view";
 import { errorText, Notice } from "./ui";
@@ -69,6 +70,7 @@ const newFolder = "new";
 export function SourcePanel({
   collections,
   collectionId,
+  libraryId,
   ownOrcid,
   initial,
   onAdded,
@@ -77,6 +79,8 @@ export function SourcePanel({
   collections: Collection[];
   /** The folder being looked at. */
   collectionId: string | null;
+  /** The library being looked at. */
+  libraryId?: string;
   /** The ORCID iD of the person's profile, if they connected one. */
   ownOrcid?: string;
   initial?: { text: string; kind: SourceKind };
@@ -107,7 +111,7 @@ export function SourcePanel({
   const look = (query: string, from: SourceKind) =>
     work("Looking…", async () => {
       setListing(null);
-      const found = await window.latexdo.library.listSource(query, from);
+      const found = await window.latexdo.library.listSource(query, from, libraryId);
       setListing(found);
       setFilter("");
       setPicked(
@@ -120,16 +124,21 @@ export function SourcePanel({
       let folder = target === inLibrary || target === newFolder ? null : target;
       if (target === newFolder) {
         const same = collections.find(
-          (entry) => entry.parentId === null && entry.name === listing.name,
+          (entry) =>
+            entry.parentId === null &&
+            entry.name === listing.name &&
+            entry.libraryId === (libraryId ?? mainLibraryId),
         );
         folder =
           same?.id ??
-          (await window.latexdo.library.createCollection(listing.name, null)).id;
+          (await window.latexdo.library.createCollection(listing.name, null, libraryId))
+            .id;
       }
       const result = await window.latexdo.library.addFromSource(
         listing.id,
         [...picked],
         folder,
+        libraryId,
       );
       onAdded(result, folder);
     });
@@ -293,13 +302,18 @@ export function SourcePanel({
               value={target}
               onChange={(event) => setTarget(event.target.value)}
             >
-              <option value={newFolder}>A folder named “{listing.name}”</option>
-              <option value={inLibrary}>My library, no folder</option>
-              {collectionTree(collections).map(({ collection, depth }) => (
-                <option key={collection.id} value={collection.id}>
-                  {`${"\u00A0\u00A0".repeat(depth)}${collection.name}`}
-                </option>
-              ))}
+              <option value={newFolder}>A collection named “{listing.name}”</option>
+              <option value={inLibrary}>This library, no collection</option>
+              {collectionTree(collections)
+                .filter(
+                  ({ collection }) =>
+                    collection.libraryId === (libraryId ?? mainLibraryId),
+                )
+                .map(({ collection, depth }) => (
+                  <option key={collection.id} value={collection.id}>
+                    {`${"\u00A0\u00A0".repeat(depth)}${collection.name}`}
+                  </option>
+                ))}
             </select>
             <button
               type="button"

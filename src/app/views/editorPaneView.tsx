@@ -905,6 +905,10 @@ export function renderToolTabs(ctx: AppCtx) {
         <ReferenceLibrary
           active={activePath === toolTabIds.referenceLibrary}
           ownOrcid={ctx.aiConfig.profile.orcidId || undefined}
+          pdfTheme={ctx.settings.pdfReadingTheme}
+          onPdfThemeChange={(pdfReadingTheme) =>
+            ctx.setSettings((current) => ({ ...current, pdfReadingTheme }))
+          }
           onAskAi={
             ctx.aiIsDesktop ? (request) => askAiAboutLibrary(ctx, request) : undefined
           }

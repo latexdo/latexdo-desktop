@@ -61,3 +61,30 @@ function identifierKeys(
 export function findDuplicate(items: Item[], draft: ItemDraft): Item | null {
   return new DuplicateIndex(items).find(draft);
 }
+
+const otherWork = (a: Item, b: Item) =>
+  Boolean(a.doi && b.doi && a.doi.toLowerCase() !== b.doi.toLowerCase());
+
+/** Items that are the same paper, in groups of two or more, newest group first. */
+export function duplicateGroups(items: Item[]): Item[][] {
+  const index = new DuplicateIndex([]);
+  const groupOf = new Map<string, Item[]>();
+  for (const item of items) {
+    if (item.deleted) continue;
+    const match = index.find(item);
+    if (match) {
+      const group = groupOf.get(match.id) ?? [match];
+      // An entry without a DOI resembles both a preprint and its journal
+      // version; it must not bring those two together.
+      const shared = identifierKeys(item).some((key) =>
+        identifierKeys(match).includes(key),
+      );
+      if (!shared && group.some((other) => otherWork(other, item))) continue;
+      group.push(item);
+      groupOf.set(match.id, group);
+      groupOf.set(item.id, group);
+    }
+    index.add(item);
+  }
+  return [...new Set(groupOf.values())];
+}

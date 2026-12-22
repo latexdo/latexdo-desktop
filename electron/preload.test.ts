@@ -300,20 +300,20 @@ describe("isolated desktop bridge", () => {
 describe("the reference library's bridge", () => {
   it.each([
     ["snapshot", "library:snapshot", []],
-    ["add", "library:add", ["10.1234/x", null]],
-    ["listSource", "library:source-list", ["0000-0002-1825-0097", "orcid"]],
-    ["addFromSource", "library:source-add", ["AAAA2222", [0, 2], null]],
-    ["create", "library:create", [null]],
+    ["add", "library:add", ["10.1234/x", null, "WWWW2222"]],
+    ["listSource", "library:source-list", ["0000-0002-1825-0097", "orcid", "WWWW2222"]],
+    ["addFromSource", "library:source-add", ["AAAA2222", [0, 2], null, "WWWW2222"]],
+    ["create", "library:create", [null, "WWWW2222"]],
     ["update", "library:update", ["AAAA2222", { title: "A" }]],
     ["regenerateKey", "library:regenerate-key", ["AAAA2222"]],
     ["trash", "library:trash", [["AAAA2222"], false]],
     ["emptyTrash", "library:empty-trash", [["AAAA2222"]]],
-    ["createCollection", "library:collection-create", ["Thesis", null]],
+    ["createCollection", "library:collection-create", ["Thesis", null, "WWWW2222"]],
     ["renameCollection", "library:collection-rename", ["CCCC2222", "Book"]],
     ["deleteCollection", "library:collection-delete", ["CCCC2222"]],
     ["addToCollection", "library:collection-add", [["AAAA2222"], "CCCC2222"]],
     ["removeFromCollection", "library:collection-remove", [["AAAA2222"], "CCCC2222"]],
-    ["moveCollection", "library:collection-move", ["CCCC2222", null]],
+    ["moveCollection", "library:collection-move", ["CCCC2222", null, "WWWW2222"]],
     ["fileItems", "library:items-file", [[{ ids: ["AAAA2222"], to: null }], "all"]],
     ["findPdf", "library:pdf-find", ["AAAA2222"]],
     ["keepPdfCopy", "library:pdf-keep", ["AAAA2222", "LLLL2222"]],
@@ -322,11 +322,24 @@ describe("the reference library's bridge", () => {
     ["openAttachment", "library:pdf-open", ["AAAA2222", "LLLL2222"]],
     ["revealAttachment", "library:pdf-reveal", ["AAAA2222", "LLLL2222"]],
     ["exportText", "library:export-text", [null, "bibtex"]],
-    ["exportFile", "library:export-file", [["AAAA2222"], "ris"]],
-    ["importFile", "library:import-file", [null]],
-    ["importText", "library:import-text", ["@article{a}", null]],
+    ["exportFile", "library:export-file", [["AAAA2222"], "ris", "Thesis"]],
+    ["importFile", "library:import-file", [null, "WWWW2222"]],
+    ["importText", "library:import-text", ["@article{a}", null, "WWWW2222"]],
     ["getSettings", "library:settings-get", []],
     ["saveSettings", "library:settings-save", [{ pdfMode: "link" }]],
+    ["createLibrary", "library:library-create", ["Work"]],
+    ["renameLibrary", "library:library-rename", ["WWWW2222", "Lab"]],
+    ["deleteLibrary", "library:library-delete", ["WWWW2222"]],
+    ["mergeItems", "library:items-merge", ["AAAA2222", ["BBBB2222"]]],
+    ["saveReading", "library:reading-save", ["AAAA2222", "LLLL2222", { page: 2 }]],
+    ["setFinished", "library:finished", [["AAAA2222"], true]],
+    ["saveAnnotation", "library:annotation-save", ["AAAA2222", { comment: "x" }]],
+    ["deleteAnnotation", "library:annotation-delete", ["AAAA2222", "NNNN2222"]],
+    ["commentsText", "library:comments-text", [["AAAA2222"], "markdown"]],
+    ["commentsFile", "library:comments-file", [["AAAA2222"], "text", "Thesis"]],
+    ["readPdf", "library:pdf-read", ["AAAA2222", "LLLL2222"]],
+    ["matchOnline", "library:pdf-match", ["AAAA2222", { titles: [], text: "" }]],
+    ["writePdfInfo", "library:pdf-write-info", ["AAAA2222", "LLLL2222"]],
     ["openFolder", "library:open-folder", []],
   ] as const)("%s asks the app", async (method, channel, args) => {
     await (api.library[method] as (...values: unknown[]) => Promise<unknown>)(...args);
@@ -349,6 +362,24 @@ describe("the reference library's bridge", () => {
       "AAAA2222",
       "file",
       null,
+    );
+  });
+
+  it("imports dropped PDFs by their paths, or asks for them", async () => {
+    bridge.getPathForFile.mockReturnValueOnce("/tmp/a.pdf");
+    await api.library.importPdfs([new File(["a"], "a.pdf")], "CCCC2222", "WWWW2222");
+    expect(bridge.invoke).toHaveBeenLastCalledWith(
+      "library:pdf-import",
+      ["/tmp/a.pdf"],
+      "CCCC2222",
+      "WWWW2222",
+    );
+    await api.library.importPdfs(null, null, "WWWW2222");
+    expect(bridge.invoke).toHaveBeenLastCalledWith(
+      "library:pdf-import",
+      null,
+      null,
+      "WWWW2222",
     );
   });
 

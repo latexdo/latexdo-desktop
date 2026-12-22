@@ -3,26 +3,40 @@
  * PDF, keep a copy, import and export. The store keeps the data; this file
  * decides what to fetch and in which order.
  */
+import { open, readFile, rename, rm, stat, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { itemToBibtex, draftFromBibEntry, parseBibtex } from "./bibtex.js";
 import { draftFromCsl, itemToCsl } from "./csl.js";
+import { findDuplicate } from "./duplicates.js";
 import { Fetchers } from "./fetchers.js";
 import { PdfFinder, type PdfCandidate } from "./findPdf.js";
 import { Http, webUrl } from "./http.js";
+import { commentsText } from "./comments.js";
+import { identifyPaper } from "./identify.js";
 import { extractIdentifiers } from "./identifiers.js";
+import { withPdfInfo } from "./pdfInfo.js";
 import { itemToRis } from "./ris.js";
 import { LibrarySources } from "./sources.js";
 import { LibraryStore, sanitizeItem } from "./store.js";
-import type {
-  AddOutcome,
-  ExportFormat,
-  FindPdfResult,
-  ImportResult,
-  Item,
-  ItemDraft,
-  LibrarySettings,
+import { creatorName, yearOf } from "./text.js";
+import {
+  editableFields,
+  type AddOutcome,
+  type CommentFormat,
+  type PaperMatch,
+  type PdfFacts,
+  type PdfImport,
+  type ExportFormat,
+  type FindPdfResult,
+  type ImportResult,
+  type Item,
+  type ItemChanges,
+  type ItemDraft,
+  type LibrarySettings,
 } from "./types.js";
 
 const maxInputsPerAdd = 50;
+const maxPdfBytes = 300 * 1024 * 1024;
 
 export interface LibraryDeps {
   store: LibraryStore;
@@ -105,6 +119,7 @@ export class Library {
     text: string,
     collectionId: string | null,
     waitForPdf = true,
+    libraryId?: string,
   ): Promise<AddOutcome[]> {
     const inputs = Library.inputs(text);
     if (!inputs.length) {
@@ -117,12 +132,13 @@ export class Library {
         },
       ];
     }
+    const place = this.store.place(collectionId, libraryId);
     const outcomes: AddOutcome[] = [];
     // A few at a time: registries throttle clients that rush them.
     const queue = [...inputs];
     const workers = Array.from({ length: Math.min(3, queue.length) }, async () => {
       for (let next = queue.shift(); next; next = queue.shift()) {
-        outcomes.push(await this.addOne(next, collectionId, waitForPdf));
+        outcomes.push(await this.addOne(next, place, waitForPdf));
       }
     });
     await Promise.all(workers);
@@ -133,7 +149,7 @@ export class Library {
 
   private async addOne(
     input: ReturnType<typeof Library.inputs>[number],
-    collectionId: string | null,
+    { collectionId, libraryId }: ReturnType<LibraryStore["place"]>,
     waitForPdf: boolean,
   ): Promise<AddOutcome> {
     let draft: ItemDraft;
@@ -142,7 +158,7 @@ export class Library {
     } catch (error) {
       return { input: input.input, status: "failed", error: message(error) };
     }
-    const duplicate = this.store.duplicateOf(draft);
+    const duplicate = this.store.duplicateOf(draft, libraryId);
     if (duplicate) {
       if (collectionId && !duplicate.collections.includes(collectionId)) {
         await this.store
@@ -156,7 +172,7 @@ export class Library {
         title: duplicate.title,
       };
     }
-    const item = await this.store.add(draft, collectionId);
+    const item = await this.store.add(draft, collectionId, libraryId);
     let pdf = false;
     if (this.deps.settings().findPdfOnAdd) {
       const known = (draft.pdfUrls ?? []).map(
@@ -202,7 +218,7 @@ export class Library {
   }
 
   /** Downloads a linked PDF into storage, so it stays even if the link dies. */
-  async keepCopy(itemId: string, attachmentId: string): Promise<void> {
+  async keepCopy(itemId: string, attachmentId: string): Promise<string> {
     const item = this.store.get(itemId);
     const attachment = this.store.attachment(itemId, attachmentId);
     if (!item || !attachment || attachment.kind !== "link" || !attachment.url) {
@@ -217,6 +233,128 @@ export class Library {
       size,
       target.id,
     );
+    return target.id;
+  }
+
+  /** PDFs from this computer: an item for each, with a copy of the file. */
+  async importPdfs(
+    files: string[],
+    collectionId: string | null,
+    libraryId?: string,
+  ): Promise<PdfImport[]> {
+    const place = this.store.place(collectionId, libraryId);
+    const results: PdfImport[] = [];
+    for (const file of files) {
+      const name = path.basename(file);
+      try {
+        const { size } = await stat(file);
+        if (size > maxPdfBytes) throw new Error("It is larger than 300 MB.");
+        if (!(await isPdf(file))) throw new Error("It is not a PDF.");
+        const existing = await this.store.itemWithFile(file, place.libraryId);
+        if (existing) {
+          if (place.collectionId)
+            await this.store.addToCollection([existing.id], place.collectionId);
+          results.push({ file: name, status: "duplicate", itemId: existing.id });
+          continue;
+        }
+        const item = await this.store.add(
+          {
+            title: name
+              .replace(/\.pdf$/i, "")
+              .replace(/[_\s]+/g, " ")
+              .trim(),
+            type: "article-journal",
+            source: "a PDF",
+          },
+          place.collectionId,
+          place.libraryId,
+        );
+        const attachment = await this.store.addFile(item.id, file, "stored");
+        results.push({
+          file: name,
+          status: "added",
+          itemId: item.id,
+          attachmentId: attachment.id,
+        });
+      } catch (error) {
+        results.push({ file: name, status: "failed", error: message(error) });
+      }
+    }
+    return results;
+  }
+
+  /** The bytes of a PDF kept in the library or linked on this computer. */
+  async readPdf(itemId: string, attachmentId: string): Promise<Buffer> {
+    const file = this.store.filePath(itemId, attachmentId);
+    if (!file) throw new Error("That file cannot be read here.");
+    const info = await stat(file).catch(() => null);
+    if (!info) throw new Error(`The file is missing: ${file}`);
+    if (info.size > maxPdfBytes) throw new Error("That PDF is larger than 300 MB.");
+    if (!(await isPdf(file))) throw new Error("Only PDFs can be read here.");
+    return readFile(file);
+  }
+
+  /** The published record of an item, if there is one; nothing is changed. */
+  async matchOnline(itemId: string, facts: PdfFacts): Promise<PaperMatch | null> {
+    const item = this.store.get(itemId);
+    if (!item) throw new Error("That item is no longer in the library.");
+    const draft = await identifyPaper(this.fetchers, item, facts);
+    if (!draft) return null;
+    // Checked like any record, so what is shown is what would be saved.
+    const clean = sanitizeItem(draft)!;
+    const details: ItemChanges = { creators: clean.creators };
+    for (const field of editableFields) {
+      if (field === "citationKey" || field === "note" || !clean[field]) continue;
+      (details as Record<string, string>)[field] = clean[field];
+    }
+    const others = this.store
+      .itemsIn(item.libraryId)
+      .filter((entry) => entry.id !== itemId);
+    return {
+      details,
+      service: clean.source,
+      duplicateId: findDuplicate(others, draft)?.id ?? null,
+    };
+  }
+
+  /** Writes an item's details into the copy of a PDF kept in the library. */
+  async writePdfInfo(itemId: string, attachmentId: string): Promise<void> {
+    const item = this.store.get(itemId);
+    const attachment = this.store.attachment(itemId, attachmentId);
+    const file = this.store.filePath(itemId, attachmentId);
+    if (!item || attachment?.kind !== "stored" || !file)
+      throw new Error("Only a PDF kept in the library can be changed.");
+    const changed = withPdfInfo(await this.readPdf(itemId, attachmentId), {
+      title: item.title,
+      author: item.creators
+        .filter((creator) => creator.role === "author")
+        .map(creatorName)
+        .join(", "),
+      subject: [
+        item.containerTitle,
+        yearOf(item.date),
+        item.doi ? `doi:${item.doi}` : "",
+        item.arxiv ? `arXiv:${item.arxiv}` : "",
+      ]
+        .filter(Boolean)
+        .join(", "),
+      keywords: item.tags.join(", "),
+    });
+    const temporary = `${file}.${process.pid}.tmp`;
+    try {
+      await writeFile(temporary, changed, { mode: 0o600 });
+      await rename(temporary, file);
+    } catch (error) {
+      await rm(temporary, { force: true });
+      throw error;
+    }
+  }
+
+  exportComments(ids: string[], format: CommentFormat): string {
+    const items = this.store.pick(ids).filter((item) => item.annotations.length);
+    if (!items.length)
+      throw new Error("There are no highlights or comments to export.");
+    return commentsText(items, format);
   }
 
   async addLink(itemId: string, url: string): Promise<void> {
@@ -226,17 +364,25 @@ export class Library {
   }
 
   /** BibTeX/biblatex or CSL-JSON text → items (duplicates skipped). */
-  async import(text: string, collectionId: string | null): Promise<ImportResult> {
+  async import(
+    text: string,
+    collectionId: string | null,
+    libraryId?: string,
+  ): Promise<ImportResult> {
     const parsed = parseReferences(text);
     const { drafts } = parsed;
     let failed = parsed.failed;
     if (parsed.saved)
-      return { ...(await this.store.addAll(drafts, collectionId)), failed: 0 };
+      return {
+        ...(await this.store.addAll(drafts, collectionId, libraryId)),
+        failed: 0,
+      };
     const usable = drafts.filter((draft) => draft.title).slice(0, 10_000);
     failed += drafts.length - usable.length;
     const { added, duplicates } = await this.store.addAll(
       usable.map((draft) => ({ ...draft, source: draft.source || "import" })),
       collectionId,
+      libraryId,
     );
     return { added, duplicates, failed };
   }
@@ -304,6 +450,16 @@ function savedLibraryItems(parsed: unknown): ItemDraft[] | null {
             : [],
       ),
     }));
+}
+
+async function isPdf(file: string): Promise<boolean> {
+  const handle = await open(file, "r");
+  try {
+    const { buffer, bytesRead } = await handle.read(Buffer.alloc(1024), 0, 1024, 0);
+    return buffer.subarray(0, bytesRead).includes("%PDF-");
+  } finally {
+    await handle.close();
+  }
 }
 
 /** "Doe 2024 - A study of things.pdf" */

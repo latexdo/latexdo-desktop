@@ -1,6 +1,10 @@
 import { useState } from "react";
 import {
   ArchiveRestore,
+  BookOpen,
+  BookOpenCheck,
+  FileSignature,
+  Globe,
   Copy,
   ExternalLink,
   FileSearch,
@@ -24,9 +28,20 @@ import {
   type EditableField,
   type Item,
   type ItemChanges,
+  type LibraryInfo,
 } from "../../../electron/library/types";
 import { errorText, LoadingLine } from "./ui";
-import { bytes, dateTime, folderPath, shortReference, typeLabels } from "./view";
+import { CommentsRows } from "./CommentsMenu";
+import { ProgressRing } from "./ReadingProgress";
+import {
+  bytes,
+  dateTime,
+  folderPath,
+  progressOf,
+  readableAttachment,
+  shortReference,
+  typeLabels,
+} from "./view";
 
 const sourceLabels: Record<Attachment["source"], string> = {
   doi: "publisher",
@@ -105,14 +120,23 @@ function fieldsFor(type: Item["type"]): FieldSpec[] {
 export function ItemPane({
   item,
   collections,
+  libraries,
   inTrash,
+  onRead,
+  onCheck,
+  onMoveTo,
   onCite,
   onProblem,
   onToast,
 }: {
   item: Item;
   collections: Collection[];
+  libraries: LibraryInfo[];
   inTrash: boolean;
+  onRead: (item: Item, attachmentId?: string) => void;
+  /** Looks for the paper online and proposes its details. */
+  onCheck: (item: Item, attachmentId?: string) => Promise<void>;
+  onMoveTo: (libraryId: string) => void;
   onCite?: (items: Item[]) => Promise<void>;
   onProblem: (message: string) => void;
   onToast: (message: string) => void;
@@ -155,7 +179,14 @@ export function ItemPane({
     item.collections.includes(collection.id),
   );
   const others = collections.filter(
-    (collection) => !item.collections.includes(collection.id),
+    (collection) =>
+      collection.libraryId === item.libraryId &&
+      !item.collections.includes(collection.id),
+  );
+  const progress = progressOf(item);
+  const readable = readableAttachment(item);
+  const localPdf = item.attachments.find(
+    (entry) => entry.kind !== "link" && entry.contentType === "application/pdf",
   );
 
   return (
@@ -163,7 +194,9 @@ export function ItemPane({
       className={`reflib-item-detail ${dragging ? "reflib-dragging" : ""}`}
       onDragOver={(event) => {
         if (inTrash || !event.dataTransfer.types.includes("Files")) return;
+        // For this item, not for the library around it.
         event.preventDefault();
+        event.stopPropagation();
         event.dataTransfer.dropEffect = "copy";
         setDragging(true);
       }}
@@ -174,6 +207,7 @@ export function ItemPane({
       onDrop={(event) => {
         if (inTrash) return;
         event.preventDefault();
+        event.stopPropagation();
         setDragging(false);
         const files = [...event.dataTransfer.files];
         if (files.length)
@@ -245,6 +279,56 @@ export function ItemPane({
         disabled={inTrash}
         onSave={(title) => void save({ title })}
       />
+
+      {inTrash ? null : (
+        <section className="reflib-read-box" aria-label="Reading">
+          {readable ? (
+            <button
+              type="button"
+              className="reflib-button reflib-primary"
+              title={
+                readable.kind === "link"
+                  ? "Downloads a copy into the library, then opens it"
+                  : undefined
+              }
+              onClick={() => onRead(item)}
+            >
+              <BookOpen size={14} aria-hidden="true" />
+              {progress.status === "reading"
+                ? `Continue at page ${progress.page}`
+                : "Read"}
+            </button>
+          ) : null}
+          <ProgressRing progress={progress} size={26} />
+          {progress.status === "reading" ? (
+            <span className="reflib-muted">{progress.percent}%</span>
+          ) : null}
+          <button
+            type="button"
+            className="reflib-button"
+            aria-pressed={progress.status === "finished"}
+            onClick={() =>
+              void run("", () =>
+                window.latexdo.library.setFinished(
+                  [item.id],
+                  progress.status !== "finished",
+                ),
+              )
+            }
+          >
+            <BookOpenCheck size={14} aria-hidden="true" />
+            {progress.status === "finished" ? "Mark as not read" : "Mark as read"}
+          </button>
+          <button
+            type="button"
+            className="reflib-button"
+            title="Looks for the published paper and proposes its details; nothing changes until you accept"
+            onClick={() => void onCheck(item, localPdf?.id)}
+          >
+            <Globe size={14} aria-hidden="true" /> Check online
+          </button>
+        </section>
+      )}
 
       <section className="reflib-detail-section" aria-label="Creators">
         {item.creators.map((creator, index) => (
@@ -464,6 +548,40 @@ export function ItemPane({
                   </span>
                 </div>
                 <span className="reflib-attachment-actions">
+                  {attachment.kind !== "link" &&
+                  attachment.contentType === "application/pdf" &&
+                  !inTrash ? (
+                    <button
+                      type="button"
+                      className="reflib-icon-button reflib-small"
+                      title="Read it here"
+                      aria-label={`Read ${attachment.title}`}
+                      onClick={() => onRead(item, attachment.id)}
+                    >
+                      <BookOpen size={13} aria-hidden="true" />
+                    </button>
+                  ) : null}
+                  {attachment.kind === "stored" &&
+                  attachment.contentType === "application/pdf" &&
+                  !inTrash ? (
+                    <button
+                      type="button"
+                      className="reflib-icon-button reflib-small"
+                      title="Write the title, authors and identifiers into this copy of the PDF"
+                      aria-label="Write the details into the PDF"
+                      onClick={() =>
+                        void run("Writing the details into the PDF…", async () => {
+                          await window.latexdo.library.writePdfInfo(
+                            item.id,
+                            attachment.id,
+                          );
+                          onToast("The PDF now carries the title and authors.");
+                        })
+                      }
+                    >
+                      <FileSignature size={13} aria-hidden="true" />
+                    </button>
+                  ) : null}
                   {attachment.kind === "link" && !inTrash ? (
                     <button
                       type="button"
@@ -510,10 +628,23 @@ export function ItemPane({
                       }
                       aria-label={`Remove ${attachment.title}`}
                       onClick={() => {
+                        const comments = item.annotations.filter(
+                          (entry) => entry.attachmentId === attachment.id,
+                        ).length;
                         if (
-                          attachment.kind !== "stored" ||
+                          (attachment.kind !== "stored" && !comments) ||
                           window.confirm(
-                            "Remove this PDF? The copy kept in the library is deleted.",
+                            [
+                              "Remove this PDF?",
+                              attachment.kind === "stored"
+                                ? "The copy kept in the library is deleted."
+                                : "",
+                              comments
+                                ? `Your ${comments} ${comments === 1 ? "comment" : "comments"} on it ${comments === 1 ? "is" : "are"} deleted too.`
+                                : "",
+                            ]
+                              .filter(Boolean)
+                              .join(" "),
                           )
                         )
                           void run("", () =>
@@ -633,6 +764,21 @@ export function ItemPane({
         ) : null}
       </section>
 
+      {item.annotations.length ? (
+        <section className="reflib-detail-section" aria-label="Comments">
+          <h3>
+            {item.annotations.length}{" "}
+            {item.annotations.length === 1 ? "comment" : "comments"} and highlights
+          </h3>
+          <CommentsRows
+            items={[item]}
+            name={item.title}
+            onToast={onToast}
+            onDone={() => undefined}
+          />
+        </section>
+      ) : null}
+
       <section className="reflib-detail-section" aria-label="Details">
         <div className="reflib-field-grid">
           {fieldsFor(item.type).map((spec) => (
@@ -704,9 +850,9 @@ export function ItemPane({
         </div>
       </section>
 
-      {collections.length ? (
-        <section className="reflib-detail-section" aria-label="Folders">
-          <h3>Folders</h3>
+      {memberOf.length || others.length || libraries.length > 1 ? (
+        <section className="reflib-detail-section" aria-label="Collections">
+          <h3>Collections</h3>
           <div className="reflib-chips">
             {memberOf.map((collection) => (
               <span className="reflib-chip" key={collection.id}>
@@ -731,7 +877,7 @@ export function ItemPane({
             {!inTrash && others.length ? (
               <select
                 className="reflib-input reflib-chip-input"
-                aria-label="Add to a folder"
+                aria-label="Add to a collection"
                 value=""
                 onChange={(event) => {
                   if (event.target.value)
@@ -746,6 +892,23 @@ export function ItemPane({
                     {folderPath(collections, collection.id)}
                   </option>
                 ))}
+              </select>
+            ) : null}
+            {!inTrash && libraries.length > 1 ? (
+              <select
+                className="reflib-input reflib-chip-input"
+                aria-label="Move to another library"
+                value=""
+                onChange={(event) => onMoveTo(event.target.value)}
+              >
+                <option value="">Move to library…</option>
+                {libraries
+                  .filter((entry) => entry.id !== item.libraryId)
+                  .map((entry) => (
+                    <option key={entry.id} value={entry.id}>
+                      {entry.name}
+                    </option>
+                  ))}
               </select>
             ) : null}
           </div>

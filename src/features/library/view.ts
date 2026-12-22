@@ -1,17 +1,71 @@
 // What the item list shows: which items, in which order, how they read.
-import type { Collection, Item, ItemType } from "../../../electron/library/types";
+import {
+  mainLibraryId,
+  type Collection,
+  type Item,
+  type ItemType,
+} from "../../../electron/library/types";
 
+/** Part of one library; the main one unless another is named. */
 export type View =
-  | { kind: "all" }
-  | { kind: "unfiled" }
-  | { kind: "trash" }
+  | { kind: "all" | "unfiled" | "duplicates" | "trash"; library?: string }
   | { kind: "collection"; id: string };
+
+export function viewLibrary(view: View, collections: Collection[]): string {
+  return (
+    (view.kind === "collection"
+      ? collections.find((entry) => entry.id === view.id)?.libraryId
+      : view.library) ?? mainLibraryId
+  );
+}
+
+export type ReadingStatus = "new" | "reading" | "finished";
+
+export interface Progress {
+  status: ReadingStatus;
+  /** Pages read, 0 to 100. */
+  percent: number;
+  page: number;
+  pages: number;
+  openedAt: string;
+  attachmentId: string | null;
+}
+
+/** How far an item was read, from the PDF that was open last. */
+export function progressOf(item: Item): Progress {
+  const last = item.attachments
+    .filter((entry) => entry.reading)
+    .sort((a, b) => b.reading!.openedAt.localeCompare(a.reading!.openedAt))[0];
+  const reading = last?.reading;
+  const percent = reading ? Math.round((reading.seen.length / reading.pages) * 100) : 0;
+  return {
+    status: item.finishedAt ? "finished" : reading ? "reading" : "new",
+    percent: item.finishedAt ? 100 : percent,
+    page: reading?.page ?? 0,
+    pages: reading?.pages ?? 0,
+    openedAt: reading?.openedAt ?? item.finishedAt,
+    attachmentId: last?.id ?? null,
+  };
+}
+
+const isPdf = (attachment: Item["attachments"][number]) =>
+  attachment.contentType === "application/pdf";
+
+/** What "Read" opens: the PDF read last, a file here, or one to download. */
+export function readableAttachment(item: Item) {
+  return (
+    item.attachments.find((entry) => entry.id === progressOf(item).attachmentId) ??
+    item.attachments.find((entry) => entry.kind !== "link" && isPdf(entry)) ??
+    item.attachments.find(isPdf) ??
+    null
+  );
+}
 
 /** Drag data types: items, or a folder, dragged onto a folder. */
 export const itemsDragType = "application/x-latexdo-library-items";
 export const folderDragType = "application/x-latexdo-library-folder";
 
-export type SortKey = "added" | "title" | "creator" | "year";
+export type SortKey = "added" | "read" | "title" | "creator" | "year";
 
 export const typeLabels: Record<ItemType, string> = {
   "article-journal": "Journal article",
@@ -96,6 +150,7 @@ function haystack(item: Item): string {
     item.citationKey,
     item.tags.join(" "),
     item.note,
+    ...item.annotations.map((entry) => `${entry.quote} ${entry.comment}`),
   ]
     .join(" ")
     .normalize("NFKD")
@@ -111,7 +166,9 @@ export function visibleItems(
   search: string,
   tag: string | null,
   sort: SortKey,
+  status: ReadingStatus | null = null,
 ): Item[] {
+  const library = viewLibrary(view, collections);
   const words = search
     .normalize("NFKD")
     .replace(/[̀-ͯ]/g, "")
@@ -121,6 +178,8 @@ export function visibleItems(
   const inCollection =
     view.kind === "collection" ? descendants(collections, view.id) : null;
   const list = items.filter((item) => {
+    if (item.libraryId !== library) return false;
+    if (status && progressOf(item).status !== status) return false;
     if (view.kind === "trash" ? !item.deleted : item.deleted) return false;
     if (view.kind === "unfiled" && item.collections.length) return false;
     if (inCollection && !item.collections.some((id) => inCollection.has(id)))
@@ -134,6 +193,8 @@ export function visibleItems(
   });
   const compare = {
     added: (a: Item, b: Item) => b.addedAt.localeCompare(a.addedAt),
+    read: (a: Item, b: Item) =>
+      progressOf(b).openedAt.localeCompare(progressOf(a).openedAt),
     title: (a: Item, b: Item) =>
       a.title.localeCompare(b.title, undefined, { sensitivity: "base" }),
     creator: (a: Item, b: Item) =>

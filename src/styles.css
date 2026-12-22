@@ -3207,6 +3207,16 @@ button {
   --pdf-paper-background: #f7eedb;
   --pdf-stage-background: #d8d0bf;
 }
+/* Highlights darken white paper; on dark paper that would hide them. */
+.app-shell:is(
+    [data-pdf-theme="dark"],
+    [data-pdf-theme="midnight"],
+    [data-pdf-theme="system"][data-resolved-appearance="dark"]
+  )
+  .pdf-user-annotation {
+  mix-blend-mode: screen;
+  opacity: 0.65;
+}
 .app-shell[data-pdf-theme="dark"],
 .app-shell[data-pdf-theme="system"][data-resolved-appearance="dark"] {
   --pdf-page-filter: invert(0.9) hue-rotate(180deg) brightness(0.93);

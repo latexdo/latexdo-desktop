@@ -342,3 +342,70 @@ describe("reference library IPC", () => {
     expect(await call("library:import-file", null)).toBeNull();
   });
 });
+
+describe("several libraries, PDFs and comments over IPC", () => {
+  const pdf = "%PDF-1.4 not much of one";
+  it("imports chosen or dropped PDFs, reads them and keeps comments", async () => {
+    const file = path.join(root, "My paper.pdf");
+    await writeFile(file, pdf);
+    const work = await call<{ id: string }>("library:library-create", "Work");
+    chooseFiles.mockResolvedValue([file]);
+    const [added] = await call<Array<{ itemId: string; attachmentId: string }>>(
+      "library:pdf-import",
+      null,
+      null,
+      work.id,
+    );
+    const { itemId, attachmentId } = added;
+    expect((await snapshot()).items[0]).toMatchObject({
+      title: "My paper",
+      libraryId: work.id,
+    });
+    const bytes = await call<Uint8Array>("library:pdf-read", itemId, attachmentId);
+    expect(Buffer.from(bytes).toString()).toBe(pdf);
+    await call("library:reading-save", itemId, attachmentId, {
+      page: 1,
+      offset: 0.5,
+      pages: 2,
+      seen: [1],
+    });
+    await call("library:annotation-save", itemId, { attachmentId, comment: "Good" });
+    expect(await call("library:comments-text", [itemId], "markdown")).toContain("Good");
+    const target = path.join(root, "out.md");
+    chooseSaveFile.mockResolvedValue(target);
+    expect(
+      await call("library:comments-file", [itemId], "markdown", "a/b: notes"),
+    ).toBe(target);
+    expect(await readFile(target, "utf8")).toContain("# My paper");
+    const { items } = await snapshot();
+    expect(items[0].attachments[0].reading).toMatchObject({ page: 1, seen: [1] });
+    await call("library:annotation-delete", itemId, items[0].annotations[0].id);
+    await call("library:finished", [itemId], true);
+    await call("library:library-rename", work.id, "Lab");
+    await call("library:library-delete", work.id);
+    expect((await snapshot()).libraries).toHaveLength(1);
+    // It is not really a PDF inside, so nothing is written to it.
+    await expect(call("library:pdf-write-info", itemId, attachmentId)).rejects.toThrow(
+      "damaged",
+    );
+    expect(await readFile(file, "utf8")).toBe(pdf);
+    await call("library:update", itemId, { doi: "10.1234/example" });
+    expect(
+      await call("library:pdf-match", itemId, { titles: [], text: "" }),
+    ).toMatchObject({ details: { title: "A study of citations" } });
+  });
+
+  it.each([
+    ["library:library-create", [5]],
+    ["library:library-delete", ["../x"]],
+    ["library:items-merge", ["ABCD2345", ["../x"]]],
+    ["library:reading-save", ["ABCD2345", "../x", {}]],
+    ["library:finished", ["ABCD2345", true]],
+    ["library:comments-text", [["ABCD2345"], "html"]],
+    ["library:pdf-match", ["ABCD2345", { titles: "x", text: "" }]],
+    ["library:pdf-import", [["relative.pdf"], null, null]],
+    ["library:pdf-read", ["ABCD2345", "../../x"]],
+  ])("refuses bad values for %s", async (channel, args) => {
+    await expect(call(channel, ...args)).rejects.toThrow("Invalid IPC");
+  });
+});

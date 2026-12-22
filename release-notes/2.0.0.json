@@ -11,7 +11,7 @@
       "id": "reference-library",
       "category": "new",
       "title": "Your reference library, in every project",
-      "description": "Paste a DOI, a link, an arXiv ID, an ISBN or a PubMed ID and LatexDo saves the reference with its details. Sort references into folders, add notes and tags, and keep a link to the PDF or a copy of it. Open it from the Reference library button in the left bar."
+      "description": "Paste a DOI, a link, an arXiv ID, an ISBN or a PubMed ID and LatexDo saves the reference with its details. Sort references into collections, add notes and tags, and keep a link to the PDF or a copy of it. Open it from the Reference library button in the left bar."
     },
     {
       "id": "cite-from-library",
@@ -23,19 +23,37 @@
       "id": "library-sources",
       "category": "new",
       "title": "Build your library from ORCID, arXiv and more",
-      "description": "Give an ORCID iD, an arXiv author or topic, a HAL author page, a public Zotero group or the address of a .bib file. LatexDo lists the papers, and you choose which ones to keep and in which folder."
+      "description": "Give an ORCID iD, an arXiv author or topic, a HAL author page, a public Zotero group or the address of a .bib file. LatexDo lists the papers, and you choose which ones to keep and in which collection."
     },
     {
       "id": "library-folders",
       "category": "new",
-      "title": "Folders you can drag and drop",
-      "description": "Drag references onto a folder to file them, and drag folders into each other. Drop a link from your browser on a folder to add it there. Every move can be undone."
+      "title": "Collections you can drag and drop",
+      "description": "Drag references onto a collection to file them, and drag collections into each other. Drop a link from your browser on a collection to add it there. Every move can be undone."
+    },
+    {
+      "id": "several-libraries",
+      "category": "new",
+      "title": "As many libraries as you need",
+      "description": "Keep separate libraries, each with its own collections and trash. Drag papers or whole collections from one to another, find the papers you have twice, and merge them without losing notes or files."
+    },
+    {
+      "id": "library-reader",
+      "category": "new",
+      "title": "Read papers and pick up where you stopped",
+      "description": "A paper opens at the place you left. Highlight in five colors, write comments, change the page background, and watch the trail of pages fill up as you read. Extract your comments as Markdown or text."
+    },
+    {
+      "id": "library-pdfs",
+      "category": "new",
+      "title": "Add the PDFs you already have",
+      "description": "Choose or drop PDFs. LatexDo looks each paper up online by its title or identifier, proposes its details, and writes them into the library's copy of the PDF if you accept. Your own file is not changed."
     },
     {
       "id": "library-assistant",
       "category": "new",
       "title": "Let the assistant look after your library",
-      "description": "Choose Ask AI in the library to search for papers online, add them, and sort everything into folders. It asks before it changes what you already have, and never deletes for good."
+      "description": "Choose Ask AI in the library to search for papers online, add them, and sort everything into collections. It asks before it changes what you already have, and never deletes for good."
     },
     {
       "id": "library-import",

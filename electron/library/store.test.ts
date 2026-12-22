@@ -43,7 +43,7 @@ describe("LibraryStore", () => {
     expect(
       JSON.parse(await readFile(path.join(directory, "library.json"), "utf8"))
         .schemaVersion,
-    ).toBe(1);
+    ).toBe(2);
   });
 
   it("keeps a typed key a key, and refuses one already used", async () => {

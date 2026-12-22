@@ -75,16 +75,23 @@ import type { LinkedResultsRunOutcome } from "./linkedResultsRun.js" with {
 };
 import type {
   AddOutcome,
+  Annotation,
   Collection,
+  CommentFormat,
   ExportFormat,
   FindPdfResult,
   ImportResult,
   Item,
   ItemChanges,
   ItemMove,
+  LibraryInfo,
   LibrarySettings,
   LibrarySettingsState,
   LibrarySnapshot,
+  PaperMatch,
+  PdfFacts,
+  PdfImport,
+  Reading,
   SourceKind,
   SourceListing,
 } from "./library/types.js" with { "resolution-mode": "import" };
@@ -2160,23 +2167,39 @@ const api = {
      * DOIs, ISBNs, arXiv and PubMed IDs, or links, pasted in any form. It
      * answers once they are saved; a PDF link follows when one is found.
      */
-    add: (text: string, collectionId: string | null): Promise<AddOutcome[]> =>
-      ipcRenderer.invoke("library:add", text, collectionId),
+    add: (
+      text: string,
+      collectionId: string | null,
+      /** Here and below: where it goes when no collection says so. */
+      libraryId?: string,
+    ): Promise<AddOutcome[]> =>
+      ipcRenderer.invoke("library:add", text, collectionId, libraryId),
     /**
      * The papers of an ORCID record, an arXiv author, topic or category, a HAL
      * author, a public Zotero group, or a .bib file on the web.
      */
-    listSource: (text: string, kind: SourceKind): Promise<SourceListing> =>
-      ipcRenderer.invoke("library:source-list", text, kind),
+    listSource: (
+      text: string,
+      kind: SourceKind,
+      libraryId?: string,
+    ): Promise<SourceListing> =>
+      ipcRenderer.invoke("library:source-list", text, kind, libraryId),
     /** Saves entries of such a list, by their place in it. */
     addFromSource: (
       listingId: string,
       indexes: number[],
       collectionId: string | null,
+      libraryId?: string,
     ): Promise<ImportResult> =>
-      ipcRenderer.invoke("library:source-add", listingId, indexes, collectionId),
-    create: (collectionId: string | null): Promise<string> =>
-      ipcRenderer.invoke("library:create", collectionId),
+      ipcRenderer.invoke(
+        "library:source-add",
+        listingId,
+        indexes,
+        collectionId,
+        libraryId,
+      ),
+    create: (collectionId: string | null, libraryId?: string): Promise<string> =>
+      ipcRenderer.invoke("library:create", collectionId, libraryId),
     update: (id: string, changes: ItemChanges): Promise<Item> =>
       ipcRenderer.invoke("library:update", id, changes),
     regenerateKey: (id: string): Promise<Item> =>
@@ -2185,8 +2208,64 @@ const api = {
       ipcRenderer.invoke("library:trash", ids, deleted),
     emptyTrash: (ids: string[] | null = null): Promise<number> =>
       ipcRenderer.invoke("library:empty-trash", ids),
-    createCollection: (name: string, parentId: string | null): Promise<Collection> =>
-      ipcRenderer.invoke("library:collection-create", name, parentId),
+    createLibrary: (name: string): Promise<LibraryInfo> =>
+      ipcRenderer.invoke("library:library-create", name),
+    renameLibrary: (id: string, name: string): Promise<void> =>
+      ipcRenderer.invoke("library:library-rename", id, name),
+    /** What is in it moves to the main library. */
+    deleteLibrary: (id: string): Promise<void> =>
+      ipcRenderer.invoke("library:library-delete", id),
+    /** Several items that are one paper become the first; the rest are trashed. */
+    mergeItems: (keepId: string, ids: string[]): Promise<Item> =>
+      ipcRenderer.invoke("library:items-merge", keepId, ids),
+    saveReading: (
+      itemId: string,
+      attachmentId: string,
+      reading: Omit<Reading, "openedAt">,
+    ): Promise<void> =>
+      ipcRenderer.invoke("library:reading-save", itemId, attachmentId, reading),
+    setFinished: (ids: string[], finished: boolean): Promise<void> =>
+      ipcRenderer.invoke("library:finished", ids, finished),
+    saveAnnotation: (
+      itemId: string,
+      annotation: Omit<Annotation, "id" | "createdAt" | "modifiedAt"> & { id?: string },
+    ): Promise<Annotation> =>
+      ipcRenderer.invoke("library:annotation-save", itemId, annotation),
+    deleteAnnotation: (itemId: string, annotationId: string): Promise<void> =>
+      ipcRenderer.invoke("library:annotation-delete", itemId, annotationId),
+    commentsText: (ids: string[], format: CommentFormat): Promise<string> =>
+      ipcRenderer.invoke("library:comments-text", ids, format),
+    commentsFile: (
+      ids: string[],
+      format: CommentFormat,
+      name: string,
+    ): Promise<string | null> =>
+      ipcRenderer.invoke("library:comments-file", ids, format, name),
+    readPdf: (itemId: string, attachmentId: string): Promise<Uint8Array> =>
+      ipcRenderer.invoke("library:pdf-read", itemId, attachmentId),
+    /** Looks for the published record of an item; changes nothing. */
+    matchOnline: (itemId: string, facts: PdfFacts): Promise<PaperMatch | null> =>
+      ipcRenderer.invoke("library:pdf-match", itemId, facts),
+    writePdfInfo: (itemId: string, attachmentId: string): Promise<void> =>
+      ipcRenderer.invoke("library:pdf-write-info", itemId, attachmentId),
+    /** Opens the file dialog, or takes PDFs dropped on the window. */
+    importPdfs: (
+      dropped: File[] | null,
+      collectionId: string | null,
+      libraryId?: string,
+    ): Promise<PdfImport[]> =>
+      ipcRenderer.invoke(
+        "library:pdf-import",
+        dropped?.map((file) => webUtils.getPathForFile(file)).filter(Boolean) ?? null,
+        collectionId,
+        libraryId,
+      ),
+    createCollection: (
+      name: string,
+      parentId: string | null,
+      libraryId?: string,
+    ): Promise<Collection> =>
+      ipcRenderer.invoke("library:collection-create", name, parentId, libraryId),
     renameCollection: (id: string, name: string): Promise<void> =>
       ipcRenderer.invoke("library:collection-rename", id, name),
     deleteCollection: (id: string): Promise<void> =>
@@ -2196,8 +2275,12 @@ const api = {
     removeFromCollection: (ids: string[], collectionId: string): Promise<void> =>
       ipcRenderer.invoke("library:collection-remove", ids, collectionId),
     /** Puts a folder inside another one, or (null) at the top level. */
-    moveCollection: (id: string, parentId: string | null): Promise<void> =>
-      ipcRenderer.invoke("library:collection-move", id, parentId),
+    moveCollection: (
+      id: string,
+      parentId: string | null,
+      libraryId?: string,
+    ): Promise<void> =>
+      ipcRenderer.invoke("library:collection-move", id, parentId, libraryId),
     /**
      * Files items in folders, taking them out of `from` first: a folder with
      * its subfolders, "all" folders, or (null) none.
@@ -2206,7 +2289,8 @@ const api = {
       ipcRenderer.invoke("library:items-file", moves, from),
     findPdf: (itemId: string): Promise<FindPdfResult> =>
       ipcRenderer.invoke("library:pdf-find", itemId),
-    keepPdfCopy: (itemId: string, attachmentId: string): Promise<void> =>
+    /** Resolves to the id of the attachment with the copy. */
+    keepPdfCopy: (itemId: string, attachmentId: string): Promise<string> =>
       ipcRenderer.invoke("library:pdf-keep", itemId, attachmentId),
     addPdfLink: (itemId: string, url: string): Promise<void> =>
       ipcRenderer.invoke("library:pdf-link", itemId, url),
@@ -2230,12 +2314,23 @@ const api = {
       ipcRenderer.invoke("library:pdf-reveal", itemId, attachmentId),
     exportText: (ids: string[] | null, format: ExportFormat): Promise<string> =>
       ipcRenderer.invoke("library:export-text", ids, format),
-    exportFile: (ids: string[] | null, format: ExportFormat): Promise<string | null> =>
-      ipcRenderer.invoke("library:export-file", ids, format),
-    importFile: (collectionId: string | null): Promise<ImportResult | null> =>
-      ipcRenderer.invoke("library:import-file", collectionId),
-    importText: (text: string, collectionId: string | null): Promise<ImportResult> =>
-      ipcRenderer.invoke("library:import-text", text, collectionId),
+    exportFile: (
+      ids: string[] | null,
+      format: ExportFormat,
+      name?: string,
+    ): Promise<string | null> =>
+      ipcRenderer.invoke("library:export-file", ids, format, name),
+    importFile: (
+      collectionId: string | null,
+      libraryId?: string,
+    ): Promise<ImportResult | null> =>
+      ipcRenderer.invoke("library:import-file", collectionId, libraryId),
+    importText: (
+      text: string,
+      collectionId: string | null,
+      libraryId?: string,
+    ): Promise<ImportResult> =>
+      ipcRenderer.invoke("library:import-text", text, collectionId, libraryId),
     getSettings: (): Promise<LibrarySettingsState> =>
       ipcRenderer.invoke("library:settings-get"),
     saveSettings: (settings: LibrarySettings): Promise<LibrarySettingsState> =>

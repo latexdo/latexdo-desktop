@@ -56,10 +56,53 @@ export interface Attachment {
   version?: "submittedVersion" | "acceptedVersion" | "publishedVersion";
   size?: number;
   addedAt: string;
+  /** How far this PDF was read in LatexDo. */
+  reading?: Reading;
+}
+
+export interface Reading {
+  /** The page at the top of the window, from 1. */
+  page: number;
+  /** How far down that page, 0 to 1. */
+  offset: number;
+  pages: number;
+  /** The pages that stayed on the screen long enough to be read. */
+  seen: number[];
+  openedAt: string;
+}
+
+export const annotationColors = ["yellow", "green", "blue", "pink", "orange"] as const;
+export type AnnotationColor = (typeof annotationColors)[number];
+
+/** A highlighted passage, with or without a comment, or a comment on a page. */
+export interface Annotation {
+  id: string;
+  attachmentId: string;
+  page: number;
+  color: AnnotationColor;
+  /** The passage; empty for a comment on the page. */
+  quote: string;
+  comment: string;
+  /** Where the passage is, as fractions of the page. */
+  rects: Array<{ x: number; y: number; width: number; height: number }>;
+  createdAt: string;
+  modifiedAt: string;
+}
+
+export type CommentFormat = "markdown" | "text";
+
+/** The library everyone starts with; it cannot be deleted. */
+export const mainLibraryId = "MAIN2222";
+
+/** One of the person's libraries: its own items, collections and trash. */
+export interface LibraryInfo {
+  id: string;
+  name: string;
 }
 
 export interface Item {
   id: string;
+  libraryId: string;
   type: ItemType;
   title: string;
   creators: Creator[];
@@ -86,6 +129,9 @@ export interface Item {
   collections: string[];
   citationKey: string;
   attachments: Attachment[];
+  annotations: Annotation[];
+  /** When it was read to the end, or marked as read; "" until then. */
+  finishedAt: string;
   addedAt: string;
   modifiedAt: string;
   /** In the trash; emptied for good from there. */
@@ -127,17 +173,23 @@ export interface ItemChanges extends Partial<Pick<Item, EditableField>> {
 
 export interface Collection {
   id: string;
+  libraryId: string;
   name: string;
   parentId: string | null;
 }
 
-/** Items to put in a folder, or (null) to leave outside every folder. */
+/**
+ * Items to put in a folder, or (null) to leave outside every folder. A folder
+ * of another library, or `libraryId`, takes them to that library.
+ */
 export interface ItemMove {
   ids: string[];
   to: string | null;
+  libraryId?: string;
 }
 
 export interface LibrarySnapshot {
+  libraries: LibraryInfo[];
   items: Item[];
   collections: Collection[];
   storagePath: string;
@@ -173,6 +225,31 @@ export interface FindPdfResult {
   found: boolean;
   /** The addresses that were tried, for the person to see why none worked. */
   tried: string[];
+}
+
+/** What happened to each PDF of an import. */
+export interface PdfImport {
+  file: string;
+  status: "added" | "duplicate" | "failed";
+  itemId?: string;
+  attachmentId?: string;
+  error?: string;
+}
+
+/** What the window read in a PDF, to find the paper online. */
+export interface PdfFacts {
+  /** The largest text of the first page, or the title in the file. */
+  titles: string[];
+  /** The start of the first page. */
+  text: string;
+}
+
+/** A published record that is the same paper; saved only when accepted. */
+export interface PaperMatch {
+  details: ItemChanges;
+  service: string;
+  /** Another item of this library that is this paper already. */
+  duplicateId: string | null;
 }
 
 export type ExportFormat = "bibtex" | "biblatex" | "csl-json" | "ris";

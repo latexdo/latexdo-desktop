@@ -7,7 +7,8 @@
  * Every change is written atomically (temporary file, then rename) and in
  * order; listeners hear about each change so the window stays current.
  */
-import { randomInt } from "node:crypto";
+import { createHash, randomInt } from "node:crypto";
+import { createReadStream } from "node:fs";
 import {
   copyFile,
   mkdir,
@@ -23,9 +24,12 @@ import { DuplicateIndex, findDuplicate } from "./duplicates.js";
 import { cleanArxiv, cleanDoi, cleanIsbn } from "./identifiers.js";
 import { normalizeDate, normalizePages } from "./text.js";
 import {
+  annotationColors,
   creatorRoles,
   editableFields,
   itemTypes,
+  mainLibraryId,
+  type Annotation,
   type Attachment,
   type AttachmentKind,
   type Collection,
@@ -35,13 +39,18 @@ import {
   type ItemDraft,
   type ItemMove,
   type ItemType,
+  type LibraryInfo,
   type LibrarySettings,
   type LibrarySnapshot,
+  type Reading,
 } from "./types.js";
 
-const schemaVersion = 1;
+// 2: several libraries, highlights and reading progress.
+const schemaVersion = 2;
 const idAlphabet = "23456789ABCDEFGHIJKLMNPQRSTUVWXYZ";
 const maxItems = 100_000;
+const maxAnnotations = 5000;
+const maxLibraries = 200;
 
 export function newId(): string {
   let id = "";
@@ -137,6 +146,71 @@ export function safeFileName(name: string): string {
   return cleaned || "file.pdf";
 }
 
+const isId = (value: unknown): value is string =>
+  typeof value === "string" && /^[A-Z0-9]{8}$/.test(value);
+
+function number(value: unknown, min: number, max: number): number {
+  return typeof value === "number" && Number.isFinite(value)
+    ? Math.min(max, Math.max(min, value))
+    : min;
+}
+
+const maxPages = 100_000;
+
+export function cleanReading(value: unknown, now: string): Reading | null {
+  if (!value || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  const pages = Math.round(number(record.pages, 0, maxPages));
+  if (!pages) return null;
+  return {
+    page: Math.round(number(record.page, 1, pages)),
+    offset: number(record.offset, 0, 1),
+    pages,
+    seen: Array.isArray(record.seen)
+      ? [...new Set(record.seen as unknown[])]
+          .filter(
+            (page): page is number =>
+              Number.isInteger(page) && Number(page) >= 1 && Number(page) <= pages,
+          )
+          .sort((a, b) => a - b)
+      : [],
+    openedAt: text(record.openedAt, 40) || now,
+  };
+}
+
+export function cleanAnnotation(value: unknown, now: string): Annotation | null {
+  if (!value || typeof value !== "object") return null;
+  const record = value as Record<string, unknown>;
+  const quote = text(record.quote, 5000);
+  const comment = text(record.comment, 20_000);
+  if (!isId(record.attachmentId) || !(quote || comment)) return null;
+  return {
+    id: isId(record.id) ? record.id : newId(),
+    attachmentId: record.attachmentId,
+    page: Math.round(number(record.page, 1, maxPages)),
+    color:
+      annotationColors.find((color) => color === record.color) ?? annotationColors[0],
+    quote,
+    comment,
+    rects: Array.isArray(record.rects)
+      ? record.rects.slice(0, 500).flatMap((entry: unknown) => {
+          if (!entry || typeof entry !== "object") return [];
+          const rect = entry as Record<string, unknown>;
+          return [
+            {
+              x: number(rect.x, 0, 1),
+              y: number(rect.y, 0, 1),
+              width: number(rect.width, 0, 1),
+              height: number(rect.height, 0, 1),
+            },
+          ];
+        })
+      : [],
+    createdAt: text(record.createdAt, 40) || now,
+    modifiedAt: text(record.modifiedAt, 40) || now,
+  };
+}
+
 function cleanAttachment(value: unknown): Attachment | null {
   if (!value || typeof value !== "object") return null;
   const record = value as Record<string, unknown>;
@@ -168,6 +242,8 @@ function cleanAttachment(value: unknown): Attachment | null {
   ) {
     attachment.version = record.version;
   }
+  const reading = cleanReading(record.reading, attachment.addedAt);
+  if (reading) attachment.reading = reading;
   if (kind === "link" && !attachment.url) return null;
   if (kind !== "link" && !attachment.path) return null;
   // Stored files live in the storage folder: a relative path, no climbing out.
@@ -193,6 +269,7 @@ export function sanitizeItem(
     : "other";
   const item: Item = {
     id: /^[A-Z0-9]{8}$/.test(String(record.id)) ? String(record.id) : newId(),
+    libraryId: isId(record.libraryId) ? record.libraryId : mainLibraryId,
     type,
     title: text(record.title, 1000),
     creators: cleanCreators(record.creators),
@@ -224,12 +301,27 @@ export function sanitizeItem(
           .map(cleanAttachment)
           .filter((entry): entry is Attachment => Boolean(entry))
       : [],
+    annotations: Array.isArray(record.annotations)
+      ? record.annotations
+          .slice(0, maxAnnotations)
+          .map((entry) => cleanAnnotation(entry, now))
+          .filter((entry): entry is Annotation => Boolean(entry))
+      : [],
+    finishedAt: text(record.finishedAt, 40),
     addedAt: text(record.addedAt, 40) || now,
     modifiedAt: text(record.modifiedAt, 40) || now,
     deleted: record.deleted === true,
     source: text(record.source, 60),
   };
   return item;
+}
+
+/** Of the first `size` bytes: information added at the end does not count. */
+async function fileHash(file: string, size: number): Promise<string> {
+  const hash = createHash("sha256");
+  for await (const chunk of createReadStream(file, { end: Math.max(0, size - 1) }))
+    hash.update(chunk as Buffer);
+  return hash.digest("hex");
 }
 
 export interface StoreOptions {
@@ -242,6 +334,7 @@ export interface StoreOptions {
 export class LibraryStore {
   private items: Item[] = [];
   private collections: Collection[] = [];
+  private libraries: LibraryInfo[] = [{ id: mainLibraryId, name: "My library" }];
   private writing: Promise<void> = Promise.resolve();
   private listeners = new Set<() => void>();
 
@@ -303,6 +396,13 @@ export class LibraryStore {
         "Your reference library was saved by a newer LatexDo. Update LatexDo to open it.",
       );
     const now = this.now();
+    const libraries = new Map([[mainLibraryId, "My library"]]);
+    if (Array.isArray(parsed?.libraries))
+      for (const entry of parsed.libraries.slice(0, maxLibraries)) {
+        const { id, name } = (entry ?? {}) as Record<string, unknown>;
+        if (isId(id) && text(name, 200)) libraries.set(id, text(name, 200));
+      }
+    this.libraries = [...libraries].map(([id, name]) => ({ id, name }));
     this.items = Array.isArray(parsed?.items)
       ? parsed.items
           .slice(0, maxItems)
@@ -319,6 +419,10 @@ export class LibraryStore {
             ? [
                 {
                   id,
+                  libraryId:
+                    isId(record.libraryId) && libraries.has(record.libraryId)
+                      ? record.libraryId
+                      : mainLibraryId,
                   name,
                   parentId:
                     typeof record.parentId === "string" ? record.parentId : null,
@@ -327,10 +431,17 @@ export class LibraryStore {
             : [];
         })
       : [];
-    const ids = new Set(this.collections.map((collection) => collection.id));
+    const byId = new Map(this.collections.map((entry) => [entry.id, entry]));
     for (const collection of this.collections) {
-      if (collection.parentId && !ids.has(collection.parentId))
-        collection.parentId = null;
+      // A collection is in the library of the one it is inside.
+      const parent = byId.get(collection.parentId ?? "");
+      if (parent?.libraryId !== collection.libraryId) collection.parentId = null;
+    }
+    for (const item of this.items) {
+      if (!libraries.has(item.libraryId)) item.libraryId = mainLibraryId;
+      item.collections = item.collections.filter(
+        (id) => byId.get(id)?.libraryId === item.libraryId,
+      );
     }
     // Every item gets a citation key once, then keeps it.
     const taken = new Set(this.items.map((item) => item.citationKey).filter(Boolean));
@@ -354,6 +465,7 @@ export class LibraryStore {
 
   snapshot(): LibrarySnapshot {
     return {
+      libraries: this.libraries,
       items: this.items,
       collections: this.collections,
       storagePath: this.storagePath,
@@ -373,7 +485,12 @@ export class LibraryStore {
   /** Writes the library; changes queue up so the file is never half-written. */
   private persist(): Promise<void> {
     const content = `${JSON.stringify(
-      { schemaVersion, items: this.items, collections: this.collections },
+      {
+        schemaVersion,
+        libraries: this.libraries,
+        items: this.items,
+        collections: this.collections,
+      },
       null,
       1,
     )}\n`;
@@ -397,14 +514,35 @@ export class LibraryStore {
 
   // --- Items ------------------------------------------------------------------
 
-  duplicateOf(draft: ItemDraft): Item | null {
-    return findDuplicate(this.items, draft);
+  /** The items of one library, its trash included. */
+  itemsIn(libraryId: string): Item[] {
+    return this.items.filter((item) => item.libraryId === libraryId);
   }
 
-  async add(draft: ItemDraft, collectionId: string | null = null): Promise<Item> {
+  /** Where something new goes: a collection decides the library. */
+  place(collectionId: string | null, libraryId = mainLibraryId) {
+    const collection = this.collections.find((entry) => entry.id === collectionId);
+    if (!collection && !this.libraries.some((entry) => entry.id === libraryId))
+      throw new Error("That library no longer exists.");
+    return {
+      libraryId: collection?.libraryId ?? libraryId,
+      collectionId: collection?.id ?? null,
+    };
+  }
+
+  /** The same paper in that library; other libraries may have it too. */
+  duplicateOf(draft: ItemDraft, libraryId = mainLibraryId): Item | null {
+    return findDuplicate(this.itemsIn(libraryId), draft);
+  }
+
+  async add(
+    draft: ItemDraft,
+    collectionId: string | null = null,
+    libraryId = mainLibraryId,
+  ): Promise<Item> {
     const item = this.insert(
       draft,
-      collectionId,
+      this.place(collectionId, libraryId),
       new Set(this.items.map((entry) => entry.citationKey)),
     );
     await this.changed();
@@ -415,8 +553,10 @@ export class LibraryStore {
   async addAll(
     drafts: ItemDraft[],
     collectionId: string | null = null,
+    libraryId = mainLibraryId,
   ): Promise<{ added: number; duplicates: number }> {
-    const known = new DuplicateIndex(this.items);
+    const place = this.place(collectionId, libraryId);
+    const known = new DuplicateIndex(this.itemsIn(place.libraryId));
     const taken = new Set(this.items.map((entry) => entry.citationKey));
     let added = 0;
     let duplicates = 0;
@@ -425,16 +565,12 @@ export class LibraryStore {
       if (existing) {
         duplicates += 1;
         // Importing into a collection files what was already here, too.
-        if (
-          collectionId &&
-          this.collections.some((entry) => entry.id === collectionId) &&
-          !existing.collections.includes(collectionId)
-        ) {
-          existing.collections.push(collectionId);
+        if (place.collectionId && !existing.collections.includes(place.collectionId)) {
+          existing.collections.push(place.collectionId);
         }
         continue;
       }
-      const item = this.insert(draft, collectionId, taken);
+      const item = this.insert(draft, place, taken);
       known.add(item);
       taken.add(item.citationKey);
       added += 1;
@@ -445,7 +581,7 @@ export class LibraryStore {
 
   private insert(
     draft: ItemDraft,
-    collectionId: string | null,
+    place: { libraryId: string; collectionId: string | null },
     taken: Set<string>,
   ): Item {
     if (this.items.length >= maxItems) throw new Error("The library is full.");
@@ -456,10 +592,8 @@ export class LibraryStore {
       now,
     )!;
     if (!item.title) item.title = "Untitled";
-    item.collections =
-      collectionId && this.collections.some((entry) => entry.id === collectionId)
-        ? [collectionId]
-        : [];
+    item.libraryId = place.libraryId;
+    item.collections = place.collectionId ? [place.collectionId] : [];
     item.citationKey = uniqueCitationKey(
       item.citationKey || baseCitationKey(item, this.pattern()),
       taken,
@@ -477,7 +611,11 @@ export class LibraryStore {
     if (changes.creators) next.creators = changes.creators;
     if (changes.tags) next.tags = changes.tags;
     if (changes.collections) {
-      const known = new Set(this.collections.map((collection) => collection.id));
+      const known = new Set(
+        this.collections
+          .filter((collection) => collection.libraryId === item.libraryId)
+          .map((collection) => collection.id),
+      );
       next.collections = changes.collections.filter((collectionId) =>
         known.has(collectionId),
       );
@@ -545,18 +683,171 @@ export class LibraryStore {
     return removed.length;
   }
 
+  /**
+   * Makes one item of several that are the same paper. The one kept gets what
+   * it lacks from the others, with their tags, collections, files and
+   * comments; the others go to the trash.
+   */
+  async mergeItems(keepId: string, ids: string[]): Promise<Item> {
+    const keep = this.require(keepId);
+    const others = [...new Set(ids)]
+      .filter((id) => id !== keepId)
+      .map((id) => this.require(id));
+    if (others.some((item) => item.libraryId !== keep.libraryId))
+      throw new Error("Only items of the same library can be merged.");
+    for (const other of others) {
+      for (const field of editableFields) {
+        if (field === "type" || field === "citationKey" || field === "note") continue;
+        if (!keep[field]) keep[field] = other[field];
+      }
+      if (!keep.creators.length) keep.creators = other.creators;
+      if (other.note && !keep.note.includes(other.note))
+        keep.note = [keep.note, other.note].filter(Boolean).join("\n\n");
+      keep.tags = [...new Set([...keep.tags, ...other.tags])];
+      keep.collections = [...new Set([...keep.collections, ...other.collections])];
+      const urls = new Set(keep.attachments.map(({ url }) => url).filter(Boolean));
+      // The files are the kept item's now: emptying the trash must not take them.
+      keep.attachments.push(
+        ...other.attachments.filter(
+          (entry) => entry.kind !== "link" || !urls.has(entry.url),
+        ),
+      );
+      keep.annotations.push(...other.annotations);
+      keep.finishedAt ||= other.finishedAt;
+      other.attachments = [];
+      other.annotations = [];
+      other.deleted = true;
+      other.modifiedAt = this.now();
+    }
+    keep.deleted = false;
+    keep.modifiedAt = this.now();
+    await this.changed();
+    return keep;
+  }
+
+  // --- Reading ----------------------------------------------------------------
+
+  /** Where the person is in a PDF, and which pages they have read. */
+  async saveReading(
+    itemId: string,
+    attachmentId: string,
+    value: Omit<Reading, "openedAt">,
+  ): Promise<void> {
+    const item = this.require(itemId);
+    const attachment = item.attachments.find((entry) => entry.id === attachmentId);
+    if (!attachment) throw new Error("That attachment is gone.");
+    const now = this.now();
+    const reading = cleanReading({ ...value, openedAt: now }, now);
+    if (!reading) return;
+    attachment.reading = reading;
+    if (reading.seen.length === reading.pages) item.finishedAt ||= now;
+    await this.changed();
+  }
+
+  /** Marks items as read, or as not read yet (which starts them over). */
+  async setFinished(ids: string[], finished: boolean): Promise<void> {
+    for (const id of new Set(ids)) {
+      const item = this.require(id);
+      if (finished) item.finishedAt ||= this.now();
+      else {
+        item.finishedAt = "";
+        for (const { reading } of item.attachments) if (reading) reading.seen = [];
+      }
+    }
+    await this.changed();
+  }
+
+  /** Adds a highlight or comment, or changes the one with the same id. */
+  async saveAnnotation(itemId: string, value: unknown): Promise<Annotation> {
+    const item = this.require(itemId);
+    const now = this.now();
+    const annotation = cleanAnnotation(value, now);
+    if (!annotation) throw new Error("A comment needs some text.");
+    if (!item.attachments.some(({ id }) => id === annotation.attachmentId))
+      throw new Error("That attachment is gone.");
+    const index = item.annotations.findIndex(({ id }) => id === annotation.id);
+    if (index < 0 && item.annotations.length >= maxAnnotations)
+      throw new Error("This paper has too many comments.");
+    if (index >= 0) annotation.createdAt = item.annotations[index].createdAt;
+    annotation.modifiedAt = now;
+    if (index < 0) item.annotations.push(annotation);
+    else item.annotations[index] = annotation;
+    await this.changed();
+    return annotation;
+  }
+
+  async deleteAnnotation(itemId: string, annotationId: string): Promise<void> {
+    const item = this.require(itemId);
+    item.annotations = item.annotations.filter(({ id }) => id !== annotationId);
+    await this.changed();
+  }
+
+  // --- Libraries ----------------------------------------------------------------
+
+  async createLibrary(name: string): Promise<LibraryInfo> {
+    const clean = text(name, 200);
+    if (!clean) throw new Error("A library needs a name.");
+    if (this.libraries.length >= maxLibraries)
+      throw new Error("There are too many libraries.");
+    const library = { id: newId(), name: clean };
+    this.libraries.push(library);
+    await this.changed();
+    return library;
+  }
+
+  async renameLibrary(id: string, name: string): Promise<void> {
+    const library = this.libraries.find((entry) => entry.id === id);
+    const clean = text(name, 200);
+    if (!library || !clean) throw new Error("That library cannot be renamed.");
+    library.name = clean;
+    await this.changed();
+  }
+
+  /**
+   * Deletes a library, never what is in it: its items and collections go to
+   * the main library, inside a collection with the deleted library's name.
+   */
+  async deleteLibrary(id: string): Promise<void> {
+    const library = this.libraries.find((entry) => entry.id === id);
+    if (!library) return;
+    if (id === mainLibraryId) throw new Error("The first library cannot be deleted.");
+    const items = this.itemsIn(id);
+    const collections = this.collections.filter((entry) => entry.libraryId === id);
+    if (items.some((item) => !item.deleted) || collections.length) {
+      const folder: Collection = {
+        id: newId(),
+        libraryId: mainLibraryId,
+        name: library.name,
+        parentId: null,
+      };
+      for (const collection of collections) {
+        collection.libraryId = mainLibraryId;
+        collection.parentId ??= folder.id;
+      }
+      this.collections.push(folder);
+      for (const item of items)
+        if (!item.collections.length) item.collections = [folder.id];
+    }
+    for (const item of items) item.libraryId = mainLibraryId;
+    this.libraries = this.libraries.filter((entry) => entry !== library);
+    await this.changed();
+  }
+
   // --- Collections ------------------------------------------------------------
 
-  async createCollection(name: string, parentId: string | null): Promise<Collection> {
+  async createCollection(
+    name: string,
+    parentId: string | null,
+    libraryId = mainLibraryId,
+  ): Promise<Collection> {
     const clean = text(name, 200);
     if (!clean) throw new Error("A collection needs a name.");
+    const place = this.place(parentId, libraryId);
     const collection: Collection = {
       id: newId(),
+      libraryId: place.libraryId,
       name: clean,
-      parentId:
-        parentId && this.collections.some((entry) => entry.id === parentId)
-          ? parentId
-          : null,
+      parentId: place.collectionId,
     };
     this.collections.push(collection);
     await this.changed();
@@ -571,8 +862,15 @@ export class LibraryStore {
     await this.changed();
   }
 
-  /** Puts a collection inside another one, or (null) at the top level. */
-  async moveCollection(id: string, parentId: string | null): Promise<void> {
+  /**
+   * Puts a collection inside another one, or (null) at the top level. To
+   * another library it goes with everything inside, items included.
+   */
+  async moveCollection(
+    id: string,
+    parentId: string | null,
+    toLibrary?: string,
+  ): Promise<void> {
     const byId = new Map(this.collections.map((entry) => [entry.id, entry]));
     const collection = byId.get(id);
     if (!collection || (parentId && !byId.has(parentId)))
@@ -583,7 +881,19 @@ export class LibraryStore {
       next = byId.get(next)?.parentId ?? null;
     }
     if (above.has(id)) throw new Error("A folder cannot be moved inside itself.");
+    const { libraryId } = this.place(parentId, toLibrary ?? collection.libraryId);
     collection.parentId = parentId;
+    if (collection.libraryId !== libraryId) {
+      const inside = this.withDescendants([id]);
+      for (const entry of this.collections)
+        if (inside.has(entry.id)) entry.libraryId = libraryId;
+      for (const item of this.items) {
+        const kept = item.collections.filter((entry) => inside.has(entry));
+        if (!kept.length) continue;
+        item.collections = kept;
+        item.libraryId = libraryId;
+      }
+    }
     await this.changed();
   }
 
@@ -596,16 +906,13 @@ export class LibraryStore {
     const known = new Set(this.collections.map((entry) => entry.id));
     if (moves.some(({ to }) => to && !known.has(to)))
       throw new Error("That folder no longer exists.");
-    const leaving = new Set(from === "all" ? known : from ? [from] : []);
-    for (let grew = leaving.size > 0; grew; ) {
-      const before = leaving.size;
-      for (const { id, parentId } of this.collections)
-        if (parentId && leaving.has(parentId)) leaving.add(id);
-      grew = leaving.size > before;
-    }
+    const leaving = this.withDescendants(from === "all" ? known : from ? [from] : []);
     const targets = new Map<string, Set<string>>();
-    for (const { ids, to } of moves) {
+    const libraries = new Map<string, string>();
+    for (const { ids, to, libraryId } of moves) {
+      const place = to || libraryId ? this.place(to, libraryId) : null;
       for (const id of ids) {
+        if (place) libraries.set(id, place.libraryId);
         const folders = targets.get(id) ?? new Set<string>();
         if (to) folders.add(to);
         targets.set(id, folders);
@@ -614,14 +921,26 @@ export class LibraryStore {
     for (const item of this.items) {
       const folders = targets.get(item.id);
       if (!folders) continue;
+      const libraryId = libraries.get(item.id) ?? item.libraryId;
+      // The folders of the library it leaves stay behind.
+      const stay = libraryId === item.libraryId ? item.collections : [];
+      item.libraryId = libraryId;
       item.collections = [
-        ...new Set([
-          ...item.collections.filter((entry) => !leaving.has(entry)),
-          ...folders,
-        ]),
+        ...new Set([...stay.filter((entry) => !leaving.has(entry)), ...folders]),
       ];
     }
     await this.changed();
+  }
+
+  private withDescendants(ids: Iterable<string>): Set<string> {
+    const found = new Set(ids);
+    for (let grew = found.size > 0; grew; ) {
+      const before = found.size;
+      for (const { id, parentId } of this.collections)
+        if (parentId && found.has(parentId)) found.add(id);
+      grew = found.size > before;
+    }
+    return found;
   }
 
   /** Deletes a collection (not its items); its subcollections move up a level. */
@@ -638,12 +957,15 @@ export class LibraryStore {
   }
 
   async addToCollection(ids: string[], collectionId: string): Promise<void> {
-    if (!this.collections.some((entry) => entry.id === collectionId)) {
-      throw new Error("That collection no longer exists.");
-    }
+    const collection = this.collections.find((entry) => entry.id === collectionId);
+    if (!collection) throw new Error("That collection no longer exists.");
     const wanted = new Set(ids);
     for (const item of this.items) {
-      if (wanted.has(item.id) && !item.collections.includes(collectionId)) {
+      if (
+        wanted.has(item.id) &&
+        item.libraryId === collection.libraryId &&
+        !item.collections.includes(collectionId)
+      ) {
         item.collections.push(collectionId);
       }
     }
@@ -812,6 +1134,9 @@ export class LibraryStore {
     const attachment = item.attachments.find((entry) => entry.id === attachmentId);
     if (!attachment) return;
     item.attachments = item.attachments.filter((entry) => entry !== attachment);
+    item.annotations = item.annotations.filter(
+      (entry) => entry.attachmentId !== attachmentId,
+    );
     item.modifiedAt = this.now();
     await this.changed();
     await this.removeStoredFile(attachment);
@@ -834,6 +1159,24 @@ export class LibraryStore {
     if (attachment.kind === "file") return attachment.path;
     const absolute = path.resolve(this.storagePath, attachment.path);
     return absolute.startsWith(this.storagePath + path.sep) ? absolute : null;
+  }
+
+  /** An item of that library which already keeps a copy of this very file. */
+  async itemWithFile(file: string, libraryId: string): Promise<Item | null> {
+    const { size } = await stat(file);
+    let hash = "";
+    for (const item of this.itemsIn(libraryId)) {
+      if (item.deleted) continue;
+      for (const attachment of item.attachments) {
+        // Details written into our copy make it longer than what was added.
+        if (attachment.kind !== "stored" || attachment.size !== size) continue;
+        const copy = this.filePath(item.id, attachment.id);
+        const other = copy && (await fileHash(copy, size).catch(() => null));
+        hash ||= await fileHash(file, size);
+        if (other === hash) return item;
+      }
+    }
+    return null;
   }
 
   attachment(itemId: string, attachmentId: string): Attachment | undefined {

@@ -67,9 +67,11 @@ const api = (): LibraryAccess["api"] => ({
   }),
   update: (id, changes) => store.update(id, changes),
   trash: (ids, deleted = true) => store.setDeleted(ids, deleted),
-  createCollection: (name, parent) => store.createCollection(name, parent),
+  createLibrary: (name) => store.createLibrary(name),
+  createCollection: (name, parent, target) =>
+    store.createCollection(name, parent, target),
   renameCollection: (id, name) => store.renameCollection(id, name),
-  moveCollection: (id, parent) => store.moveCollection(id, parent),
+  moveCollection: (id, parent, target) => store.moveCollection(id, parent, target),
   deleteCollection: (id) => store.deleteCollection(id),
   fileItems: (moves, from) => store.fileItems(moves, from),
 });
@@ -362,5 +364,54 @@ describe("when the tools are offered", () => {
     expect(prompt(agentToolSchemas)).toContain("organize_library plan");
     expect(prompt(agentToolSchemas)).toContain("do work without a project");
     expect(prompt([])).not.toContain("reference library");
+  });
+});
+
+describe("several libraries", () => {
+  it("creates one, sorts within it, and moves papers there", async () => {
+    await callTool("create_library", { name: "Work" });
+    expect((await callTool("create_library", { name: "work" })).content).toMatch(
+      /Already there/,
+    );
+    const work = store.snapshot().libraries[1];
+    await callTool("create_library_folders", {
+      paths: "Thesis/New",
+      library: "work",
+    });
+    // The other library's folder of the same name is another folder.
+    const made = store.snapshot().collections.filter((f) => f.libraryId === work.id);
+    expect(made.map(({ name }) => name)).toEqual(["Thesis", "New"]);
+    await callTool("organize_library", {
+      plan: "Thesis/New: doe2020",
+      library: "Work",
+    });
+    expect(item("doe2020")).toMatchObject({
+      libraryId: work.id,
+      collections: [made[1].id],
+    });
+    const list = async (args: object) =>
+      JSON.parse((await callTool("list_library", args)).content);
+    expect(await list({})).toMatchObject({
+      library: "My library",
+      otherLibraries: ["Work"],
+      totalItems: 2,
+    });
+    expect(await list({ library: "Work" })).toMatchObject({
+      totalItems: 1,
+      folders: [
+        { path: "Thesis", items: 1 },
+        { path: "Thesis/New", items: 1 },
+      ],
+    });
+    const unknown = await callTool("list_library", { library: "Home" });
+    expect(unknown.content).toMatch(/no library "Home".*My library, Work/);
+  });
+
+  it("tells how far papers were read", async () => {
+    await store.setFinished([item("doe2020").id], true);
+    const { items } = JSON.parse((await callTool("list_library")).content);
+    expect(items.map((entry: { reading?: string }) => entry.reading)).toEqual(
+      expect.arrayContaining(["read"]),
+    );
   });
 });

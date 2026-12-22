@@ -16,6 +16,9 @@ const names = [
   "removeAttachment",
   "openAttachment",
   "revealAttachment",
+  "setFinished",
+  "writePdfInfo",
+  "commentsText",
 ] as const;
 const library = Object.fromEntries(names.map((name) => [name, vi.fn()])) as Record<
   (typeof names)[number],
@@ -27,8 +30,8 @@ const onProblem = vi.fn();
 const onToast = vi.fn();
 
 const collections = [
-  { id: "CCCC2222", name: "Thesis", parentId: null },
-  { id: "DDDD2222", name: "Course", parentId: null },
+  { id: "CCCC2222", name: "Thesis", parentId: null, libraryId: "MAIN2222" },
+  { id: "DDDD2222", name: "Course", parentId: null, libraryId: "MAIN2222" },
 ] as Collection[];
 const base = {
   id: "AAAA2222",
@@ -63,6 +66,19 @@ const stored = {
   addedAt: "2026-01-01T00:00:00.000Z",
 };
 
+const onRead = vi.fn();
+const onCheck = vi.fn();
+const onMoveTo = vi.fn();
+const shared = {
+  libraries: [
+    { id: "MAIN2222", name: "My library" },
+    { id: "WWWW2222", name: "Work" },
+  ],
+  onRead,
+  onCheck,
+  onMoveTo,
+};
+
 function show(
   changes: object = {},
   props: Partial<React.ComponentProps<typeof ItemPane>> = {},
@@ -72,6 +88,7 @@ function show(
     <ItemPane
       item={item}
       collections={collections}
+      {...shared}
       inTrash={false}
       onProblem={onProblem}
       onToast={onToast}
@@ -134,6 +151,7 @@ describe("the details of a reference", () => {
       <ItemPane
         item={{ ...item, title: "Renamed", citationKey: "new2015" }}
         collections={collections}
+        {...shared}
         inTrash={false}
         onProblem={onProblem}
         onToast={onToast}
@@ -276,7 +294,7 @@ describe("the details of a reference", () => {
     await click("Remove the tag deep");
     expect(saved()).toEqual({ tags: [] });
     await act(async () => {
-      fireEvent.change(screen.getByLabelText("Add to a folder"), {
+      fireEvent.change(screen.getByLabelText("Add to a collection"), {
         target: { value: "DDDD2222" },
       });
     });
@@ -301,5 +319,53 @@ describe("the details of a reference", () => {
     expect(library.attachFiles).not.toHaveBeenCalled();
     await click("Restore");
     expect(library.trash).toHaveBeenLastCalledWith(["AAAA2222"], false);
+  });
+});
+
+describe("reading and checking a reference", () => {
+  const pdf = { ...stored, contentType: "application/pdf" };
+  const button = (name: string | RegExp) => screen.getByRole("button", { name });
+  const press = (name: string | RegExp) =>
+    act(async () => void fireEvent.click(button(name)));
+
+  it("reads, marks, checks online and writes into the PDF", async () => {
+    const { item } = show({ attachments: [pdf] });
+    await press("Read");
+    expect(onRead).toHaveBeenLastCalledWith(item);
+    await press("Read PDF kept");
+    expect(onRead).toHaveBeenLastCalledWith(item, "SSSS2222");
+    await press("Mark as read");
+    expect(library.setFinished).toHaveBeenLastCalledWith(["AAAA2222"], true);
+    await press("Check online");
+    expect(onCheck).toHaveBeenLastCalledWith(item, "SSSS2222");
+    await press("Write the details into the PDF");
+    expect(library.writePdfInfo).toHaveBeenLastCalledWith("AAAA2222", "SSSS2222");
+    expect(onToast).toHaveBeenLastCalledWith(
+      expect.stringMatching(/title and authors/),
+    );
+    await act(
+      async () =>
+        void fireEvent.change(screen.getByLabelText("Move to another library"), {
+          target: { value: "WWWW2222" },
+        }),
+    );
+    expect(onMoveTo).toHaveBeenCalledWith("WWWW2222");
+  });
+
+  it("warns that comments go with the PDF", async () => {
+    const confirm = vi.fn().mockReturnValue(false);
+    vi.stubGlobal("confirm", confirm);
+    show({
+      attachments: [pdf],
+      annotations: [
+        { id: "NNNN2222", attachmentId: "SSSS2222", comment: "Good", page: 1 },
+      ],
+    });
+    expect(screen.getByRole("heading", { name: /1 comment and/ })).toBeVisible();
+    await press(/^Remove .*PDF|^Remove$/);
+    expect(confirm).toHaveBeenCalledWith(
+      expect.stringContaining("Your 1 comment on it is deleted too."),
+    );
+    expect(library.removeAttachment).not.toHaveBeenCalled();
   });
 });

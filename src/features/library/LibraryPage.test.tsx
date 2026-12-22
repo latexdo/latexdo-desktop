@@ -30,6 +30,21 @@ const names = [
   "getSettings",
   "listSource",
   "addFromSource",
+  "createLibrary",
+  "renameLibrary",
+  "deleteLibrary",
+  "mergeItems",
+  "setFinished",
+  "importPdfs",
+  "matchOnline",
+  "writePdfInfo",
+  "readPdf",
+  "update",
+  "regenerateKey",
+  "keepPdfCopy",
+  "saveReading",
+  "commentsText",
+  "commentsFile",
 ] as const;
 const library = Object.fromEntries(names.map((name) => [name, vi.fn()])) as Record<
   (typeof names)[number],
@@ -73,6 +88,7 @@ beforeEach(() => {
   writeText.mockResolvedValue(undefined);
   confirm.mockReturnValue(true);
   snapshot = {
+    libraries: [{ id: "MAIN2222", name: "My library" }],
     items: [
       item("AAAA2222", "A", { tags: ["deep"], collections: ["CCCC2222"] }),
       item("BBBB2222", "BB", { collections: ["CCCC2222"] }),
@@ -81,8 +97,8 @@ beforeEach(() => {
       item("FFFF2222", "Old22", { deleted: true }),
     ],
     collections: [
-      { id: "CCCC2222", name: "Thesis", parentId: null },
-      { id: "GGGG2222", name: "Chapter", parentId: "CCCC2222" },
+      { id: "CCCC2222", libraryId: "MAIN2222", name: "Thesis", parentId: null },
+      { id: "GGGG2222", libraryId: "MAIN2222", name: "Chapter", parentId: "CCCC2222" },
     ] as Collection[],
     storagePath: "/library/storage",
   };
@@ -117,7 +133,12 @@ describe("papers from a source", () => {
     );
     await click("Show papers");
     await click("Add 1 paper");
-    expect(library.addFromSource).toHaveBeenCalledWith("LLLL2222", [0], "CCCC2222");
+    expect(library.addFromSource).toHaveBeenCalledWith(
+      "LLLL2222",
+      [0],
+      "CCCC2222",
+      "MAIN2222",
+    );
     expect(screen.getByRole("status")).toHaveTextContent(
       "Added 1 item, 2 already in the library.",
     );
@@ -155,7 +176,7 @@ describe("finding references", () => {
     await open();
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "10.1234/x" } });
     await click(/Look it up/);
-    expect(library.add).toHaveBeenCalledWith("10.1234/x", null);
+    expect(library.add).toHaveBeenCalledWith("10.1234/x", null, "MAIN2222");
     expect(screen.getByLabelText("Results of the last add")).toHaveTextContent(
       "Not added",
     );
@@ -206,11 +227,15 @@ describe("choosing references", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Copied 2 references");
     await click(/^Copy \\cite/);
     expect(writeText).toHaveBeenLastCalledWith("\\cite{a,bb}");
-    await click(/Export 2 selected/);
+    await click(/Bibliography: 2 selected/);
     await act(async () => {
-      fireEvent.click(screen.getAllByRole("menuitem", { name: "Save…" })[3]);
+      fireEvent.click(screen.getByRole("menuitem", { name: "Save as RIS" }));
     });
-    expect(library.exportFile).toHaveBeenCalledWith(["AAAA2222", "BBBB2222"], "ris");
+    expect(library.exportFile).toHaveBeenCalledWith(
+      ["AAAA2222", "BBBB2222"],
+      "ris",
+      "My library",
+    );
     expect(screen.getByRole("status")).toHaveTextContent("Saved /home/references.ris");
     await click("Move to trash");
     expect(library.trash).toHaveBeenCalledWith(["AAAA2222", "BBBB2222"]);
@@ -218,9 +243,9 @@ describe("choosing references", () => {
 
   it("exports everything shown when nothing is chosen", async () => {
     await open();
-    await click(/Export all shown/);
+    await click(/Bibliography: My library/);
     await act(async () => {
-      fireEvent.click(screen.getAllByRole("menuitem", { name: "Copy" })[0]);
+      fireEvent.click(screen.getByRole("menuitem", { name: "Copy as BibTeX (.bib)" }));
     });
     expect(library.exportText.mock.lastCall![0]).toHaveLength(3);
   });
@@ -238,7 +263,7 @@ describe("adding references", () => {
     await act(async () => {
       fireEvent.keyDown(field, { key: "Enter", ctrlKey: true });
     });
-    expect(library.add).toHaveBeenCalledWith("10.1234/x", null);
+    expect(library.add).toHaveBeenCalledWith("10.1234/x", null, "MAIN2222");
     expect(screen.getByText("Already in the library")).toBeVisible();
     expect(screen.queryByLabelText(/Paste DOIs/)).toBeNull();
     expect(row("BB")).toHaveAttribute("aria-selected", "true");
@@ -268,7 +293,7 @@ describe("adding references", () => {
     await click("Add the first item");
     expect(screen.getByLabelText(/Paste DOIs/)).toBeVisible();
     await click("Unfiled");
-    expect(screen.getByText("Every item is in a folder.")).toBeVisible();
+    expect(screen.getByText("Every item is in a collection.")).toBeVisible();
     await click("Trash");
     expect(screen.getByText("The trash is empty.")).toBeVisible();
   });
@@ -290,11 +315,11 @@ describe("the trash", () => {
     await click("Delete for good");
     expect(library.emptyTrash).toHaveBeenLastCalledWith(["EEEE2222", "FFFF2222"]);
     await click("Empty trash");
-    expect(library.emptyTrash).toHaveBeenLastCalledWith(null);
+    expect(library.emptyTrash).toHaveBeenLastCalledWith(["EEEE2222", "FFFF2222"]);
   });
 });
 
-describe("folders", () => {
+describe("collections", () => {
   it("opens one, takes references out and adds to it", async () => {
     await open();
     await click("Thesis");
@@ -313,27 +338,31 @@ describe("folders", () => {
   it("creates one once, renames it, and drops the change on Escape", async () => {
     library.createCollection.mockResolvedValue({ id: "GGGG2222" });
     await open();
-    await click("New top-level folder");
-    let field = screen.getByLabelText("New folder name");
+    await click("New collection in My library");
+    let field = screen.getByLabelText("New collection name");
     fireEvent.change(field, { target: { value: " Course " } });
     await act(async () => {
       fireEvent.submit(field);
       fireEvent.blur(field);
     });
-    expect(library.createCollection).toHaveBeenCalledExactlyOnceWith("Course", null);
+    expect(library.createCollection).toHaveBeenCalledExactlyOnceWith(
+      "Course",
+      null,
+      "MAIN2222",
+    );
     expect(screen.getByRole("heading", { name: "Chapter" })).toBeVisible();
-    await click("New folder inside Chapter");
-    field = screen.getByLabelText("New folder name");
+    await click("New collection inside Chapter");
+    field = screen.getByLabelText("New collection name");
     fireEvent.change(field, { target: { value: "Never" } });
     fireEvent.keyDown(field, { key: "Escape" });
     expect(library.createCollection).toHaveBeenCalledTimes(1);
     await click("Rename Chapter");
-    field = screen.getByLabelText("Folder name");
+    field = screen.getByLabelText("Collection name");
     fireEvent.change(field, { target: { value: "Part" } });
     await act(async () => void fireEvent.blur(field));
     expect(library.renameCollection).toHaveBeenCalledWith("GGGG2222", "Part");
     fireEvent.doubleClick(screen.getByRole("button", { name: "Thesis" }));
-    expect(screen.getByLabelText("Folder name")).toHaveValue("Thesis");
+    expect(screen.getByLabelText("Collection name")).toHaveValue("Thesis");
   });
 
   it("deletes one after asking, and says when that failed", async () => {
@@ -379,13 +408,13 @@ describe("folders", () => {
     await open();
     expect(await drag(row("CCC"), folder("Thesis"))).toBe(true);
     expect(library.fileItems).toHaveBeenLastCalledWith(
-      [{ ids: ["DDDD2222"], to: "CCCC2222" }],
+      [{ ids: ["DDDD2222"], to: "CCCC2222", libraryId: "MAIN2222" }],
       null,
     );
     expect(screen.getByRole("status")).toHaveTextContent("Added 1 item to Thesis.");
     await click("Undo");
     expect(library.fileItems).toHaveBeenLastCalledWith(
-      [{ ids: ["DDDD2222"], to: null }],
+      [{ ids: ["DDDD2222"], to: null, libraryId: "MAIN2222" }],
       "all",
     );
     expect(screen.queryByRole("status")).toBeNull();
@@ -396,12 +425,14 @@ describe("folders", () => {
     await click("Thesis");
     fireEvent.click(row("A"));
     fireEvent.click(row("BB"), { shiftKey: true });
-    const moves = [{ ids: ["AAAA2222", "BBBB2222"], to: "GGGG2222" }];
-    await drag(row("A"), screen.getByRole("button", { name: /Open the folder/ }));
+    const moves = [
+      { ids: ["AAAA2222", "BBBB2222"], to: "GGGG2222", libraryId: "MAIN2222" },
+    ];
+    await drag(row("A"), screen.getByRole("button", { name: /Open the collection/ }));
     expect(library.fileItems).toHaveBeenLastCalledWith(moves, "CCCC2222");
     await drag(row("A"), folder("Chapter"), { altKey: true });
     expect(library.fileItems).toHaveBeenLastCalledWith(moves, null);
-    fireEvent.change(screen.getByLabelText("Move to a folder"), {
+    fireEvent.change(screen.getByLabelText("Move to a collection"), {
       target: { value: "GGGG2222" },
     });
     expect(library.fileItems).toHaveBeenLastCalledWith(moves, "CCCC2222");
@@ -416,7 +447,7 @@ describe("folders", () => {
     expect(library.trash).toHaveBeenLastCalledWith(["AAAA2222"], false);
     await drag(row("A"), screen.getByRole("button", { name: "Unfiled" }));
     expect(library.fileItems).toHaveBeenLastCalledWith(
-      [{ ids: ["AAAA2222"], to: null }],
+      [{ ids: ["AAAA2222"], to: null, libraryId: "MAIN2222" }],
       "all",
     );
     await click(/^Trash/);
@@ -424,7 +455,7 @@ describe("folders", () => {
     expect(library.trash).toHaveBeenLastCalledWith(["EEEE2222"], false);
     await drag(row("Old1"), folder("Thesis"));
     expect(library.fileItems).toHaveBeenLastCalledWith(
-      [{ ids: ["EEEE2222"], to: "CCCC2222" }],
+      [{ ids: ["EEEE2222"], to: "CCCC2222", libraryId: "MAIN2222" }],
       null,
     );
     await click("Undo");
@@ -436,9 +467,17 @@ describe("folders", () => {
     expect(await drag(folder("Thesis"), folder("Chapter"))).toBe(false);
     expect(library.moveCollection).not.toHaveBeenCalled();
     await drag(folder("Chapter"), screen.getByRole("button", { name: /^My library/ }));
-    expect(library.moveCollection).toHaveBeenLastCalledWith("GGGG2222", null);
+    expect(library.moveCollection).toHaveBeenLastCalledWith(
+      "GGGG2222",
+      null,
+      "MAIN2222",
+    );
     await click("Undo");
-    expect(library.moveCollection).toHaveBeenLastCalledWith("GGGG2222", "CCCC2222");
+    expect(library.moveCollection).toHaveBeenLastCalledWith(
+      "GGGG2222",
+      "CCCC2222",
+      "MAIN2222",
+    );
     await drag(folder("Chapter"), folder("Thesis"));
     expect(library.moveCollection).toHaveBeenCalledTimes(2);
   });
@@ -449,7 +488,11 @@ describe("folders", () => {
     await drag(null, folder("Thesis"), {
       data: { "text/plain": "https://doi.org/10.1234/x" },
     });
-    expect(library.add).toHaveBeenCalledWith("https://doi.org/10.1234/x", "CCCC2222");
+    expect(library.add).toHaveBeenCalledWith(
+      "https://doi.org/10.1234/x",
+      "CCCC2222",
+      "MAIN2222",
+    );
     expect(screen.getByRole("status")).toHaveTextContent("Added New one.");
     await drag(null, folder("Thesis"), { data: { "text/plain": "some words" } });
     expect(library.add).toHaveBeenCalledTimes(1);
@@ -462,8 +505,8 @@ describe("folders", () => {
 
   it("opens folders like a file manager and remembers the closed ones", async () => {
     const view = await open();
-    await click("Open the folder Thesis");
-    await click("Open the folder Chapter");
+    await click("Open the collection Thesis");
+    await click("Open the collection Chapter");
     expect(screen.getByRole("heading", { name: "Chapter" })).toBeVisible();
     await click("Go to Thesis");
     await click("Collapse Thesis");
@@ -476,9 +519,9 @@ describe("folders", () => {
     expect(
       await screen.findByRole("button", { name: "Chapter" }, { timeout: 2000 }),
     ).toBeVisible();
-    await click("Open the folder Thesis");
-    await click("New folder");
-    expect(screen.getByLabelText("New folder name")).toBeVisible();
+    await click("Open the collection Thesis");
+    await click("New collection");
+    expect(screen.getByLabelText("New collection name")).toBeVisible();
   });
 
   it("hands requests to the assistant", async () => {
@@ -494,8 +537,8 @@ describe("folders", () => {
     expect(screen.queryByLabelText(/What should the assistant/)).toBeNull();
     onAskAi.mockRejectedValue(new Error("Choose a provider."));
     await click("Ask AI");
-    await click("Sort my library into folders");
-    expect(onAskAi.mock.lastCall?.[0]).toMatch(/into folders by topic/);
+    await click("Sort my library into collections");
+    expect(onAskAi.mock.lastCall?.[0]).toMatch(/into collections by topic/);
     expect(screen.getByRole("alert")).toHaveTextContent("Choose a provider.");
   });
 

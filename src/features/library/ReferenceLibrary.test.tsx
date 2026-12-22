@@ -23,6 +23,7 @@ const library = {
 beforeEach(() => {
   vi.clearAllMocks();
   snapshot = {
+    libraries: [{ id: "MAIN2222", name: "My library" }],
     items: [item("AAAA2222", "Alpha"), item("BBBB3333", "Beta")],
     collections: [],
     storagePath: "/library/storage",
@@ -50,7 +51,7 @@ describe("ReferenceLibrary", () => {
     await paste(screen.getByPlaceholderText(/Search titles/), "10.1234/x");
     expect(library.add).not.toHaveBeenCalled();
     await paste(document.body, "10.1234/x");
-    expect(library.add).toHaveBeenCalledWith("10.1234/x", null);
+    expect(library.add).toHaveBeenCalledWith("10.1234/x", null, "MAIN2222");
     expect(screen.getByLabelText("Results of the last add")).toHaveTextContent("Added");
   });
 
@@ -82,7 +83,11 @@ describe("ReferenceLibrary", () => {
     await act(async () => {
       fireEvent.click(screen.getByRole("button", { name: /this project's/ }));
     });
-    expect(library.importText).toHaveBeenCalledWith("@article{a, title={A}}", null);
+    expect(library.importText).toHaveBeenCalledWith(
+      "@article{a, title={A}}",
+      null,
+      "MAIN2222",
+    );
     expect(screen.getByRole("status")).toHaveTextContent(
       "Imported 2 items, 1 already in the library.",
     );

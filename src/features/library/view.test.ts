@@ -7,6 +7,8 @@ import {
   creatorSummary,
   dateTime,
   descendants,
+  progressOf,
+  readableAttachment,
   shortReference,
   tagCounts,
   visibleItems,
@@ -116,5 +118,52 @@ describe("the library's item list", () => {
     ]);
     expect(dateTime("never")).toBe("–");
     expect(dateTime(Date.UTC(2026, 5, 15, 12))).toContain("Jun 2026");
+  });
+});
+
+describe("how far a paper was read", () => {
+  const pdf = (id: string, kind = "stored", reading?: object) => ({
+    id,
+    kind,
+    title: "PDF",
+    path: `x/${id}.pdf`,
+    url: kind === "link" ? "https://example.org/a.pdf" : undefined,
+    contentType: "application/pdf",
+    reading,
+  });
+  const at = (page: number, seen: number[], openedAt: string) => ({
+    page,
+    offset: 0,
+    pages: 3,
+    seen,
+    openedAt,
+  });
+  const withPdfs = (...attachments: object[]) =>
+    make({ id: "AAAA2222", title: "A", attachments });
+
+  it("follows the PDF that was open last", () => {
+    const item = withPdfs(
+      pdf("PPPP2222", "stored", at(3, [1, 2, 3], "2026-01-01")),
+      pdf("QQQQ2222", "stored", at(2, [1], "2026-02-01")),
+    );
+    expect(progressOf(item)).toMatchObject({
+      status: "reading",
+      percent: 33,
+      page: 2,
+      attachmentId: "QQQQ2222",
+    });
+    expect(readableAttachment(item)?.id).toBe("QQQQ2222");
+    expect(progressOf({ ...item, finishedAt: "2026-03-01" })).toMatchObject({
+      status: "finished",
+      percent: 100,
+    });
+  });
+
+  it("opens a file here before one to download, and nothing without any", () => {
+    const item = withPdfs(pdf("LLLL2222", "link"), pdf("PPPP2222"));
+    expect(progressOf(item).status).toBe("new");
+    expect(readableAttachment(item)?.id).toBe("PPPP2222");
+    expect(readableAttachment(withPdfs(pdf("LLLL2222", "link")))?.id).toBe("LLLL2222");
+    expect(readableAttachment(withPdfs())).toBeNull();
   });
 });

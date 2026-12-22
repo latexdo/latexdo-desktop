@@ -12,12 +12,13 @@ import { HttpError, webUrl, type Http } from "./http.js";
 import { cleanArxiv, cleanDoi, cleanIsbn } from "./identifiers.js";
 import { newId, type LibraryStore } from "./store.js";
 import { normalizeDate, oneLine, parseName, yearOf } from "./text.js";
-import type {
-  ImportResult,
-  ItemDraft,
-  ItemType,
-  SourceKind,
-  SourceListing,
+import {
+  mainLibraryId,
+  type ImportResult,
+  type ItemDraft,
+  type ItemType,
+  type SourceKind,
+  type SourceListing,
 } from "./types.js";
 
 /** One listing holds at most this many papers. */
@@ -67,7 +68,11 @@ export class LibrarySources {
 
   constructor(private readonly deps: SourcesDeps) {}
 
-  async list(text: string, kind: SourceKind): Promise<SourceListing> {
+  async list(
+    text: string,
+    kind: SourceKind,
+    libraryId?: string,
+  ): Promise<SourceListing> {
     const query = text.trim();
     if (!query) throw new Error("Say where to look first.");
     const found = await this.find(query, kind);
@@ -86,7 +91,7 @@ export class LibrarySources {
     // Only what may still be on the screen is kept.
     this.listings.set(id, found);
     for (const old of [...this.listings.keys()].slice(0, -5)) this.listings.delete(old);
-    const known = new DuplicateIndex(this.deps.store.snapshot().items);
+    const known = this.known(libraryId);
     return {
       id,
       name: found.name,
@@ -110,12 +115,13 @@ export class LibrarySources {
     listingId: string,
     indexes: number[],
     collectionId: string | null,
+    libraryId?: string,
   ): Promise<ImportResult> {
     const found = this.listings.get(listingId);
     if (!found) throw new Error("That list is out of date. Look it up again.");
     const chosen = [...new Set(indexes)].flatMap((index) => found.drafts[index] ?? []);
     if (!chosen.length) throw new Error("Choose at least one paper.");
-    const known = new DuplicateIndex(this.deps.store.snapshot().items);
+    const known = this.known(this.deps.store.place(collectionId, libraryId).libraryId);
     const fresh = chosen.filter((draft) => !known.find(draft));
     const complete = found.orcid
       ? await this.completeOrcid(fresh, found.orcid, found.putCodes!)
@@ -123,8 +129,13 @@ export class LibrarySources {
     const result = await this.deps.store.addAll(
       chosen.map((draft) => this.withPdfLink(complete.get(draft) ?? draft)),
       collectionId,
+      libraryId,
     );
     return { ...result, failed: 0 };
+  }
+
+  private known(libraryId = mainLibraryId) {
+    return new DuplicateIndex(this.deps.store.itemsIn(libraryId));
   }
 
   private withPdfLink(draft: ItemDraft): ItemDraft {

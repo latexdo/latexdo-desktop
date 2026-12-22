@@ -80,6 +80,32 @@ export class Fetchers {
     }
   }
 
+  /** The best matches for a title; the caller judges them. */
+  async crossrefByTitle(title: string): Promise<ItemDraft[]> {
+    const url = new URL("https://api.crossref.org/works");
+    url.searchParams.set("query.bibliographic", title);
+    url.searchParams.set("rows", "5");
+    const email = this.options.contactEmail?.().trim();
+    if (email) url.searchParams.set("mailto", email);
+    const { message } = await this.http.json<{
+      message?: { items?: Array<Record<string, unknown>> };
+    }>(url.toString());
+    return (message?.items ?? []).map((record) =>
+      withSource(draftFromCsl(record), "Crossref", cleanDoi(String(record.DOI ?? ""))),
+    );
+  }
+
+  async arxivByTitle(title: string): Promise<ItemDraft[]> {
+    const words = title.replace(/[^\p{L}\p{N}\s-]+/gu, " ").trim();
+    const url = new URL("https://export.arxiv.org/api/query");
+    url.searchParams.set("search_query", `ti:"${words}"`);
+    url.searchParams.set("max_results", "5");
+    const { body } = await this.http.text(url.toString(), "application/atom+xml");
+    return (body.match(/<entry\b[^>]*>[\s\S]*?<\/entry>/gi) ?? []).flatMap(
+      (entry) => draftFromArxivAtom(entry) ?? [],
+    );
+  }
+
   async arxiv(id: string): Promise<ItemDraft> {
     const clean = cleanArxiv(`arXiv:${id}`) || cleanArxiv(id);
     if (!clean) throw new Error(`${id} is not an arXiv ID.`);
