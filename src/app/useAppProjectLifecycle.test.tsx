@@ -244,11 +244,40 @@ describe("loadProject", () => {
   });
 });
 
+describe("saving over another program's change", () => {
+  it("asks, and keeps the other version", async () => {
+    const api = stubLatexdo({ readFile: vi.fn(async () => "theirs") });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const { ctx, setters } = makeCtx();
+    ctx.projectIdRef.current = "conflict";
+    ctx.documentsRef.current = [doc("main.tex", "mine", "old")];
+    ctx.activePathRef.current = "/p/main.tex";
+    const { result } = mount(ctx);
+    // Cmd+S: nothing is written or built, and it says why.
+    await act(() => result.current.saveActiveAndCompile());
+    expect(api.writeFile).not.toHaveBeenCalled();
+    expect(api.compile).not.toHaveBeenCalled();
+    expect(setters.setStatusMessage).toHaveBeenLastCalledWith(
+      expect.stringContaining("is not saved"),
+    );
+    confirm.mockReturnValue(true);
+    await act(() => result.current.saveDocument(ctx.documentsRef.current[0]));
+    expect(api.writeFile.mock.calls).toEqual([
+      [
+        "conflict",
+        expect.stringMatching(/^\.latexdo\/recovery\/\d+-main\.tex$/),
+        "theirs",
+      ],
+      ["conflict", "main.tex", "mine"],
+    ]);
+  });
+});
+
 describe("leaving a project", () => {
   const next = { id: "next", rootPath: "/n", name: "Next" } as any;
 
   it("saves unsaved tabs in the project they belong to", async () => {
-    const api = stubLatexdo();
+    const api = stubLatexdo({ readFile: vi.fn(async () => "saved") });
     const { ctx } = makeCtx();
     ctx.projectIdRef.current = "old";
     ctx.documentsRef.current = [doc("main.tex", "typed", "saved"), doc("b.tex")];
@@ -263,6 +292,7 @@ describe("leaving a project", () => {
 
   it("asks before losing what could not be saved", async () => {
     stubLatexdo({
+      readFile: vi.fn(async () => "saved"),
       writeFile: vi.fn(async () => Promise.reject(new Error("disk full"))),
     });
     const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
@@ -428,7 +458,7 @@ describe("saveDocument", () => {
   });
 
   it("writes the document and marks only that content as saved", async () => {
-    const api = stubLatexdo();
+    const api = stubLatexdo({ readFile: vi.fn(async () => "old") });
     const a = doc("a.tex", "new", "old");
     const b = doc("b.tex", "b2", "b1");
     const { ctx, setters, state } = makeCtx();
@@ -447,7 +477,7 @@ describe("saveDocument", () => {
   });
 
   it("guards saves during collaboration", async () => {
-    const api = stubLatexdo();
+    const api = stubLatexdo({ readFile: vi.fn(async () => "x") });
     const collab = { collaborationState: { enabled: true, token: "t" } };
     const viewer = makeCtx({ ...collab, currentUserRole: "viewer" });
     viewer.ctx.projectIdRef.current = "p";
@@ -681,6 +711,7 @@ describe("saveActiveAndCompile", () => {
   it("saves the active document before compiling", async () => {
     const api = stubLatexdo({
       compile: vi.fn(async () => okResult({ pdfPath: undefined })),
+      readFile: vi.fn(async () => "o"),
     });
     const active = doc("main.tex", "n", "o");
     const { ctx } = makeCtx();

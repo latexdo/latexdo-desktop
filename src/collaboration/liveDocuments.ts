@@ -50,6 +50,65 @@ function liveDocument(projectId: string, relativePath: string): LiveDocument | n
     : null;
 }
 
+/** Another program changed a file since its tab was opened or saved. */
+export class FileChangedError extends Error {
+  constructor(
+    readonly relativePath: string,
+    readonly onDisk: string,
+  ) {
+    super(
+      `${relativePath} was changed by another program. Save it to choose which version to keep.`,
+    );
+  }
+}
+
+type OpenTabs = { projectId: string; documents: readonly OpenDocument[] };
+let openTabs: () => OpenTabs = () => ({ projectId: "", documents: [] });
+/** What LatexDo itself last wrote, before the tab hears that it was saved. */
+const lastWritten = new Map<string, string>();
+
+export function setOpenTabs(read: () => OpenTabs): void {
+  openTabs = read;
+}
+
+/** Writes a local file, unless that would undo a change its tab never saw. */
+async function writeKnownFile(
+  projectId: string,
+  relativePath: string,
+  content: string,
+  known: string | undefined,
+): Promise<void> {
+  const key = keyFor(projectId, relativePath);
+  if (known !== undefined && projectId !== sharedProjectId) {
+    const onDisk = await window.latexdo
+      .readFile(projectId, relativePath)
+      // Deleted or unreadable: there is no newer text to protect.
+      .catch(() => null);
+    if (
+      typeof onDisk === "string" &&
+      ![known, content, lastWritten.get(key)].includes(onDisk)
+    ) {
+      throw new FileChangedError(relativePath, onDisk);
+    }
+    lastWritten.set(key, content);
+  }
+  await window.latexdo.writeFile(projectId, relativePath, content);
+}
+
+/** Keeps the other program's version in .latexdo/recovery, then writes this one. */
+export async function replaceChangedFile(
+  projectId: string,
+  document: Pick<OpenDocument, "relativePath" | "content">,
+  onDisk: string,
+): Promise<string> {
+  const name = normalizeRelativePath(document.relativePath).replaceAll("/", "_");
+  const backup = `.latexdo/recovery/${Date.now()}-${name}`;
+  await window.latexdo.writeFile(projectId, backup, onDisk);
+  // Checked against the version just kept: a still newer one asks again.
+  await writeKnownFile(projectId, document.relativePath, document.content, onDisk);
+  return backup;
+}
+
 /** Writes a project file; an open shared one changes as if it were typed. */
 export async function writeProjectFile(
   projectId: string,
@@ -58,7 +117,15 @@ export async function writeProjectFile(
 ): Promise<void> {
   const live = liveDocument(projectId, relativePath);
   if (!live) {
-    await window.latexdo.writeFile(projectId, relativePath, content);
+    const tabs = openTabs();
+    const path = normalizeRelativePath(relativePath);
+    const tab =
+      tabs.projectId === projectId
+        ? tabs.documents.find(
+            (document) => normalizeRelativePath(document.relativePath) === path,
+          )
+        : undefined;
+    await writeKnownFile(projectId, relativePath, content, tab?.savedContent);
     const left = leftBehind.get(keyFor(projectId, relativePath));
     if (left?.sent) left.text = content;
     return;
@@ -95,7 +162,7 @@ export function applyChange(base: string, next: string, text: string): string | 
 /** Saves an open tab. */
 export async function saveOpenDocument(
   projectId: string,
-  document: Pick<OpenDocument, "relativePath" | "content">,
+  document: Pick<OpenDocument, "relativePath" | "content" | "savedContent">,
 ): Promise<void> {
   const { relativePath, content } = document;
   // Typing in a shared file is already on its way: wait for it to arrive.
@@ -105,7 +172,9 @@ export async function saveOpenDocument(
     projectId === sharedProjectId
       ? leftBehind.get(keyFor(projectId, relativePath))
       : null;
-  if (!left) return window.latexdo.writeFile(projectId, relativePath, content);
+  if (!left) {
+    return writeKnownFile(projectId, relativePath, content, document.savedContent);
+  }
   if (!left.sent) {
     throw new Error(
       `Open ${relativePath} while connected to finish sending your edits. They are kept on this computer.`,

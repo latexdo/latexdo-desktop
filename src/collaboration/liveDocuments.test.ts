@@ -1,14 +1,20 @@
 import { beforeEach, expect, it, vi } from "vitest";
 import {
+  FileChangedError,
   applyChange,
   registerLiveDocument,
   releaseLiveDocument,
+  replaceChangedFile,
   saveOpenDocument,
+  setOpenTabs,
   setSharedProject,
   writeProjectFile,
 } from "./liveDocuments";
 
-const api = { writeFile: vi.fn(async () => {}), readFile: vi.fn(async () => "") };
+const api = {
+  writeFile: vi.fn(async (..._args: string[]) => {}),
+  readFile: vi.fn(async () => ""),
+};
 const live = {
   projectId: "p",
   relativePath: "main.tex",
@@ -26,7 +32,11 @@ beforeEach(() => {
 
 it("never writes a whole snapshot over a live file", async () => {
   registerLiveDocument(live);
-  await saveOpenDocument("p", { relativePath: "main.tex", content: "mine" });
+  await saveOpenDocument("p", {
+    relativePath: "main.tex",
+    content: "mine",
+    savedContent: "",
+  });
   expect(live.flush).toHaveBeenCalledOnce();
   expect(live.replaceText).not.toHaveBeenCalled();
   await writeProjectFile("p", "./main.tex", "by a tool");
@@ -42,7 +52,7 @@ it("keeps a co-author's edits when a tab that was left is saved", async () => {
   registerLiveDocument(live);
   releaseLiveDocument(live, "One. Two.", true);
   const save = (content: string) =>
-    saveOpenDocument("p", { relativePath: "main.tex", content });
+    saveOpenDocument("p", { relativePath: "main.tex", content, savedContent: "" });
   await save("One. Two.");
   expect(api.writeFile).not.toHaveBeenCalled();
   api.readFile.mockResolvedValue("Zero. One. Two.");
@@ -60,4 +70,40 @@ it("makes one change in a text that moved on, or refuses", () => {
   expect(applyChange("a b c", "a X c", "0 a b c 9")).toBe("0 a X c 9");
   expect(applyChange("a b c", "a X c", "a b c a b c")).toBeNull();
   expect(applyChange("a b c", "a X c", "none")).toBeNull();
+});
+
+it("never undoes another program's change to an open file", async () => {
+  setSharedProject("");
+  const tab = { relativePath: "a.tex", content: "mine", savedContent: "old" };
+  api.readFile.mockResolvedValue("old");
+  await saveOpenDocument("p", tab);
+  expect(api.writeFile).toHaveBeenCalledTimes(1);
+  // LatexDo's own last write is not someone else's change.
+  api.readFile.mockResolvedValue("mine");
+  await saveOpenDocument("p", { ...tab, content: "mine, longer" });
+  expect(api.writeFile).toHaveBeenCalledTimes(2);
+
+  api.readFile.mockResolvedValue("theirs");
+  await expect(saveOpenDocument("p", tab)).rejects.toBeInstanceOf(FileChangedError);
+  // Builds, AI edits and citation tools write through here.
+  setOpenTabs(() => ({ projectId: "p", documents: [tab as never] }));
+  await expect(writeProjectFile("p", "./a.tex", "tool")).rejects.toThrow(
+    "changed by another program",
+  );
+  expect(api.writeFile).toHaveBeenCalledTimes(2);
+  await writeProjectFile("p", "closed.tex", "tool");
+  expect(api.writeFile).toHaveBeenCalledTimes(3);
+
+  const backup = await replaceChangedFile("p", tab, "theirs");
+  expect(api.writeFile.mock.calls.slice(3)).toEqual([
+    ["p", backup, "theirs"],
+    ["p", "a.tex", "mine"],
+  ]);
+  api.readFile.mockResolvedValue("theirs again");
+  await expect(replaceChangedFile("p", tab, "theirs")).rejects.toThrow("changed by");
+
+  api.readFile.mockRejectedValue(new Error("deleted"));
+  await saveOpenDocument("p", tab);
+  expect(api.writeFile).toHaveBeenLastCalledWith("p", "a.tex", "mine");
+  setOpenTabs(() => ({ projectId: "", documents: [] }));
 });

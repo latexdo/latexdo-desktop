@@ -1,4 +1,9 @@
-import { saveOpenDocument, writeProjectFile } from "../collaboration/liveDocuments";
+import {
+  FileChangedError,
+  replaceChangedFile,
+  saveOpenDocument,
+  writeProjectFile,
+} from "../collaboration/liveDocuments";
 import { useCallback, useEffect, useRef } from "react";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
 import type { CompileResult, OpenProject, OpenDocument, ProjectEntry } from "../types";
@@ -334,7 +339,24 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
               : "Wait for secure collaboration sync before saving."),
         );
       }
-      await saveOpenDocument(currentProject, document);
+      let message = `Saved ${pathForDisplay(document.relativePath)}`;
+      try {
+        await saveOpenDocument(currentProject, document);
+      } catch (error) {
+        if (!(error instanceof FileChangedError)) throw error;
+        const name = pathForDisplay(document.relativePath);
+        if (
+          !window.confirm(
+            `Another program changed ${name} while you had unsaved changes.\n\nReplace it with your version? The other version is kept in .latexdo/recovery.\n\nCancel saves nothing. To use the other version, close this tab without saving and open the file again.`,
+          )
+        ) {
+          throw new Error(
+            `${name} is not saved: another program changed it. Your text is still in the tab.`,
+          );
+        }
+        const backup = await replaceChangedFile(currentProject, document, error.onDisk);
+        message += `. The other version is in ${backup}`;
+      }
       // Mark only what was written: edits typed during the write stay unsaved.
       setDocuments((current) => {
         const nextDocuments = current.map((item) =>
@@ -346,7 +368,7 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
         return nextDocuments;
       });
       scheduleGitRefreshRef.current();
-      setStatusMessage(`Saved ${pathForDisplay(document.relativePath)}`);
+      setStatusMessage(message);
     },
     [collaborationState.enabled, collaborationState.token, currentUserRole],
   );
@@ -501,7 +523,12 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
       (item) => item.path === activePathRef.current,
     );
     if (document) {
-      await saveDocument(document);
+      try {
+        await saveDocument(document);
+      } catch (error) {
+        setStatusMessage(ipcErrorMessage(error, "The file could not be saved."));
+        return;
+      }
     }
     await compile();
   }, [compile, saveDocument]);

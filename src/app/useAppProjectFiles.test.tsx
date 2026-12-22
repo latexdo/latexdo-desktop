@@ -222,6 +222,7 @@ describe("compile saves", () => {
     const root = doc();
     const chapter = doc("chapter.tex", "chapter edits");
     ctx.documentsRef.current = [root, chapter];
+    api.readFile.mockResolvedValue(root.savedContent);
     api.writeFile.mockImplementation(async (_id, path) => {
       if (path === "main.tex") throw new Error("disk full");
     });
@@ -249,6 +250,7 @@ describe("compile saves", () => {
     const root = doc();
     const chapter = doc("chapter.tex");
     ctx.documentsRef.current = [root, chapter];
+    api.readFile.mockResolvedValue(root.savedContent);
     api.writeFile.mockImplementation(async (_id, path) => {
       if (path === "main.tex")
         ctx.documentsRef.current = [{ ...root, content: "newer edit" }, chapter];

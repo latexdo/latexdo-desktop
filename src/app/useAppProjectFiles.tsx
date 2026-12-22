@@ -1,4 +1,8 @@
-import { saveOpenDocument, writeProjectFile } from "../collaboration/liveDocuments";
+import {
+  saveOpenDocument,
+  setOpenTabs,
+  writeProjectFile,
+} from "../collaboration/liveDocuments";
 import { mergeReviewData } from "../../collaborations/reviewData.mjs";
 import { useCallback, useEffect, useRef } from "react";
 import { ensureMetadataIgnore } from "../features/project/metadataIgnore";
@@ -87,6 +91,13 @@ export function useAppProjectFiles(ctx: AppCtx02) {
   useEffect(() => {
     hideProjectEntriesRef.current = hideProjectEntries;
   }, [hideProjectEntries]);
+
+  useEffect(() => {
+    setOpenTabs(() => ({
+      projectId: projectIdRef.current,
+      documents: documentsRef.current,
+    }));
+  }, [documentsRef, projectIdRef]);
 
   useEffect(() => {
     activePathRef.current = activePath;
