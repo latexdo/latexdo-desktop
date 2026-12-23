@@ -4,7 +4,7 @@
  * send; maintainers list and triage them with an admin token.
  *
  *   POST  /api/reports              a report from the app (no auth, rate limited)
- *   GET   /api/issues?status=&limit=  problems, newest first      (admin)
+ *   GET   /api/issues?status=&limit=&offset=  problems, newest first      (admin)
  *   GET   /api/issues/:fingerprint  one problem with its samples (admin)
  *   PATCH /api/issues/:fingerprint  {status, fixedIn, githubIssue} (admin)
  *   GET   /api/stats?days=30        counts per day, version, platform (admin)
@@ -124,7 +124,12 @@ export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     try {
       const url = new URL(request.url);
-      const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+      let parts: string[];
+      try {
+        parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
+      } catch {
+        throw new ReportError(400, "Malformed address.");
+      }
 
       if (url.pathname === "/" || (parts[0] === "api" && parts[1] === "health")) {
         return json(200, { ok: true, product: "LatexDo crash reports", version: 1 });
@@ -170,9 +175,18 @@ export default {
             Math.max(Number(url.searchParams.get("limit")) || 50, 1),
             200,
           );
-          return json(200, {
-            issues: await store(env).listIssues((status as IssueStatus) || null, limit),
-          });
+          const offset = Math.max(
+            Math.floor(Number(url.searchParams.get("offset")) || 0),
+            0,
+          );
+          return json(
+            200,
+            await store(env).listIssues(
+              (status as IssueStatus) || null,
+              Math.floor(limit),
+              offset,
+            ),
+          );
         }
         if (parts.length === 3 && /^[0-9a-f]{16,64}$/.test(parts[2])) {
           if (request.method === "GET") {
@@ -181,7 +195,9 @@ export default {
             return json(200, found);
           }
           if (request.method === "PATCH") {
-            const body = (await readJson(request)) as Record<string, unknown>;
+            const body = (await readJson(request)) as Record<string, unknown> | null;
+            if (!body || typeof body !== "object")
+              throw new ReportError(400, "Invalid changes.");
             const changes: {
               status?: IssueStatus;
               fixedIn?: string | null;

@@ -193,3 +193,54 @@ test(
     assert.ok(after.body.issuesByStatus.open >= 1);
   },
 );
+
+test("answers a malformed address with 400", async () => {
+  const { status } = await call("GET", "/api/%E0%A4%A");
+  assert.equal(status, 400);
+});
+
+test(
+  "pages through problems, counts people once and dates a regression",
+  { skip: !adminToken },
+  async () => {
+    const auth = { authorization: `Bearer ${adminToken}` };
+    const people = async () =>
+      (await call("GET", "/api/stats?days=1", undefined, auth)).body.totals.reporters;
+    // The other tests may have used up this minute's rate limit.
+    const submit = async (body) => {
+      for (;;) {
+        const sent = await call("POST", "/api/reports", body);
+        if (sent.status !== 429) return sent;
+        await new Promise((resolve) => setTimeout(resolve, 5_000));
+      }
+    };
+    const before = await people();
+    const reporter = randomUUID();
+    const [first, second] = [0, 1].map(() => randomBytes(8).toString("hex"));
+    await submit({ report: report(first), reporter });
+    await submit({ report: report(second), reporter });
+    assert.equal(await people(), before + 1);
+
+    const page = (offset) =>
+      call("GET", `/api/issues?limit=1&offset=${offset}`, undefined, auth);
+    const [one, two] = [await page(0), await page(1)];
+    assert.ok(one.body.total >= 2);
+    assert.notEqual(one.body.issues[0].fingerprint, two.body.issues[0].fingerprint);
+
+    const patched = await call(
+      "PATCH",
+      `/api/issues/${first}`,
+      { status: "fixed", fixedIn: "1.0.0" },
+      auth,
+    );
+    assert.ok(patched.body.issue.fixedAt > 0);
+    const build = (builtAt) =>
+      report(first, { environment: { ...report(first).environment, builtAt } });
+    const old = await submit({ report: build("2020-01-01T00:00:00Z"), reporter });
+    assert.equal(old.body.status, "fixed", "a build older than the fix cannot have it");
+    const back = await submit({ report: build("2999-01-01T00:00:00Z"), reporter });
+    assert.equal(back.body.status, "regressed");
+    const detail = await call("GET", `/api/issues/${first}`, undefined, auth);
+    assert.ok(detail.body.issue.regressedAt >= detail.body.issue.fixedAt);
+  },
+);

@@ -428,7 +428,7 @@ const mainDiagnostics = createDiagnosticReporter({
 // Real bugs among the recorded problems are offered to the person to report.
 const crashReports = createCrashReporter({
   getUserDataPath: () => app.getPath("userData"),
-  getEnvironment: () => crashReportEnvironment(app.getVersion()),
+  getEnvironment: () => crashReportEnvironment(app.getVersion(), buildInfo),
   scrub: crashReportScrubOptions(),
   serverUrl: crashReportServerUrl(),
   openExternal: (url) => shell.openExternal(url),

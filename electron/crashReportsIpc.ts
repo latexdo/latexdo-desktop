@@ -30,7 +30,10 @@ export function crashReportServerUrl(env: NodeJS.ProcessEnv = process.env): stri
   return defaultCrashReportServerUrl;
 }
 
-export function crashReportEnvironment(appVersion: string): CrashReportEnvironment {
+export function crashReportEnvironment(
+  appVersion: string,
+  build?: { commit?: string; builtAt?: string } | null,
+): CrashReportEnvironment {
   return {
     appVersion,
     platform: process.platform,
@@ -39,6 +42,8 @@ export function crashReportEnvironment(appVersion: string): CrashReportEnvironme
     electron: process.versions.electron ?? "",
     chrome: process.versions.chrome ?? "",
     node: process.versions.node,
+    ...(build?.commit ? { commit: build.commit } : {}),
+    ...(build?.builtAt ? { builtAt: build.builtAt } : {}),
   };
 }
 

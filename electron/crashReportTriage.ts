@@ -430,6 +430,9 @@ export interface CrashReportEnvironment {
   electron: string;
   chrome: string;
   node: string;
+  /** The exact build: several builds can share one version. */
+  commit?: string;
+  builtAt?: string;
 }
 
 /** Exactly what leaves the machine, and what the person sees before it does. */
@@ -459,14 +462,19 @@ export function buildCrashReport(
   options: ScrubOptions & { id: string },
 ): CrashReport {
   const stack = event.error.stack
-    ? scrubText(event.error.stack, options).split("\n").slice(0, 40).join("\n")
+    ? scrubText(event.error.stack, options)
+        .split("\n")
+        .slice(0, 40)
+        .join("\n")
+        // The server's limit; the diagnostics log cuts a little above it.
+        .slice(0, 12_000)
     : undefined;
   return {
     schemaVersion: 1,
     id: options.id,
     fingerprint: verdict.fingerprint,
     category: verdict.category,
-    title: scrubText(verdict.title, options),
+    title: scrubText(verdict.title, options).slice(0, 200),
     kind: event.kind,
     severity: event.severity,
     processType: event.processType,
