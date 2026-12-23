@@ -13,8 +13,10 @@ import type { Creator, Item, ItemDraft, ItemType } from "./types.js";
 
 const specials: Record<string, string> = {
   "\\": "\\textbackslash{}",
-  "{": "\\{",
-  "}": "\\}",
+  // Not \{ and \}: BibTeX counts those braces too, so a lone one (in a shortened
+  // abstract, say) would swallow the entries after it.
+  "{": "\\textbraceleft{}",
+  "}": "\\textbraceright{}",
   "&": "\\&",
   "%": "\\%",
   $: "\\$",
@@ -32,10 +34,8 @@ export function escapeLatex(value: string): string {
 export function protectCase(title: string): string {
   return escapeLatex(title)
     .split(/(\s+)/)
-    .map((word, index) =>
-      index > 0 &&
-      /[A-Z]/.test(word.slice(1).replace(/\\[a-z]+\{\}/g, "")) &&
-      !/^\\/.test(word)
+    .map((word) =>
+      /[A-Z]/.test(word.slice(1).replace(/\\[a-z]+\{\}/g, "")) && !/^\\/.test(word)
         ? `{${word}}`
         : word,
     )
@@ -210,9 +210,12 @@ const symbols: Record<string, string> = {
   i: "ı",
   textendash: "–",
   textemdash: "—",
-  textasciitilde: "~",
   textbackslash: "\\",
   textasciicircum: "^",
+  // Placeholders until grouping braces and "~" (a space) are gone.
+  textasciitilde: "\ue002",
+  textbraceleft: "\ue000",
+  textbraceright: "\ue001",
 };
 
 /** LaTeX markup in a field → plain Unicode text. */
@@ -229,10 +232,12 @@ export function latexToText(value: string): string {
       (_m, a1, l1, a2, l2) => ((l1 ?? l2) + accents[a1 ?? a2]).normalize("NFC"),
     )
     .replace(
-      /\\(ss|ae|AE|oe|OE|aa|AA|o|O|l|L|i|textendash|textemdash|textasciitilde|textbackslash|textasciicircum)\b(?:\{\})?\s?/g,
+      /\\(ss|ae|AE|oe|OE|aa|AA|o|O|l|L|i|textendash|textemdash|textasciitilde|textbackslash|textasciicircum|textbraceleft|textbraceright)\b(?:\{\}|\s)?/g,
       (_m, name: string) => symbols[name],
     )
-    .replace(/\\([&%$#_{}])/g, "$1")
+    .replace(/\\\{/g, symbols.textbraceleft)
+    .replace(/\\\}/g, symbols.textbraceright)
+    .replace(/\\([&%$#_])/g, "$1")
     .replace(/\\(?:url|href)\{([^}]*)\}/g, "$1")
     .replace(
       /\\(?:emph|textit|textbf|textsc|textrm|textsf|texttt|mkbibquote|enquote|mathrm|text)\{/g,
@@ -246,7 +251,12 @@ export function latexToText(value: string): string {
     previous = text;
     text = text.replace(/\{([^{}]*)\}/g, "$1");
   }
-  return text.replace(/\s+/g, " ").trim();
+  return text
+    .replaceAll(symbols.textbraceleft, "{")
+    .replaceAll(symbols.textbraceright, "}")
+    .replaceAll(symbols.textasciitilde, "~")
+    .replace(/\s+/g, " ")
+    .trim();
 }
 
 export interface BibEntry {

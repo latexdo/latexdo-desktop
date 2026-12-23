@@ -18,6 +18,12 @@
 //                 Downloads, which Windows rejects across drives (EXDEV).
 //                 LATEXDO_EXPECT_CROSS_VOLUME=fails asserts that known failure;
 //                 "succeeds" asserts a full update once baselines carry the fix.
+//                 Both need a baseline whose app can start its update helper;
+//                 LatexDo 1 cannot (see electron/windowsUpdateLauncher.ts), so CI
+//                 runs them only once LatexDo 2 is the baseline.
+//   signed-feed   latexdo.org publishes this build in the signed feed. LatexDo 1 must
+//                 find no Windows installer it would try to run by itself, and must
+//                 send the user to the downloads page, as in "manual".
 //   manual        The one-time rollout: latexdo.org keeps the previous signed
 //                 feed and only the downloads manifest lists the new build. The
 //                 app must send the user to the downloads page, and running the
@@ -58,7 +64,7 @@ delete process.env.PSModulePath;
 const exec = promisify(execFile);
 const repository = process.cwd();
 const scenario = process.env.LATEXDO_SELF_UPDATE_SCENARIO;
-if (!["same-volume", "cross-volume", "manual"].includes(scenario)) {
+if (!["same-volume", "cross-volume", "signed-feed", "manual"].includes(scenario)) {
   throw new Error(`Unknown LATEXDO_SELF_UPDATE_SCENARIO: ${scenario}`);
 }
 const expectCrossVolume = process.env.LATEXDO_EXPECT_CROSS_VOLUME ?? "fails";
@@ -677,7 +683,7 @@ try {
     receipt.confirmedKnownFailure = true;
     note("Confirmed: this released build cannot update itself across drives");
   } else {
-    // manual: the app must hand the user to the downloads page instead.
+    // signed-feed and manual: the app must hand the user to the downloads page instead.
     if (result.error || !result.manualDownload || !result.opened) {
       throw new Error(`Expected the downloads page to open: ${JSON.stringify(result)}`);
     }

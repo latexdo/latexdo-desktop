@@ -70,6 +70,18 @@ describe("BibTeX export", () => {
     expect(protectCase("Deep learning for DNA and iPhone")).toBe(
       "Deep learning for {DNA} and {iPhone}",
     );
+    // Styles only keep the first letter: "DNA repair" was printed "Dna repair".
+    expect(protectCase("DNA repair")).toBe("{DNA} repair");
+  });
+
+  it("writes a lone brace without unbalancing the file, and reads it back", () => {
+    const written = escapeLatex("the set { x of things");
+    expect(written).not.toMatch(/\\[{}]/);
+    expect(written.split("{").length).toBe(written.split("}").length);
+    expect(latexToText(written)).toBe("the set { x of things");
+    expect(latexToText(escapeLatex("all {a, b} pairs"))).toBe("all {a, b} pairs");
+    expect(latexToText(escapeLatex("about ~5% of æ x"))).toBe("about ~5% of æ x");
+    expect(latexToText("{Grouped} \\{kept\\}")).toBe("Grouped {kept}");
   });
 
   it("writes a complete @article", () => {

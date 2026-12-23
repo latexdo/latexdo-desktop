@@ -355,6 +355,14 @@ async function fileHash(file: string, size: number): Promise<string> {
   return hash.digest("hex");
 }
 
+/** Throws on anything that is not a saved library, valid JSON or not. */
+function readLibrary(raw: string): Record<string, unknown> {
+  const parsed = JSON.parse(raw) as Record<string, unknown> | null;
+  if (!Array.isArray(parsed?.items) && typeof parsed?.schemaVersion !== "number")
+    throw new Error("Not a library file.");
+  return parsed!;
+}
+
 export interface StoreOptions {
   /** Where library.json and storage/ live. */
   directory: string;
@@ -399,9 +407,10 @@ export class LibraryStore {
       raw = null;
     }
     let parsed: Record<string, unknown> | null = null;
+    let recovered = false;
     if (raw !== null) {
       try {
-        parsed = JSON.parse(raw) as Record<string, unknown>;
+        parsed = readLibrary(raw);
       } catch {
         // A damaged file: fall back to the backup, and keep the damaged one.
         await copyFile(
@@ -409,9 +418,8 @@ export class LibraryStore {
           `${this.libraryPath}.damaged-${Date.now()}`,
         ).catch(() => undefined);
         try {
-          parsed = JSON.parse(
-            await readFile(`${this.libraryPath}.bak`, "utf8"),
-          ) as Record<string, unknown>;
+          parsed = readLibrary(await readFile(`${this.libraryPath}.bak`, "utf8"));
+          recovered = true;
         } catch {
           throw new Error(
             `The library file ${this.libraryPath} is damaged and has no usable backup. It was kept as is.`,
@@ -487,7 +495,11 @@ export class LibraryStore {
         changed = true;
       }
     }
-    if (changed) await this.persist();
+    if (recovered) {
+      // Put the good content back now, and leave the backup alone: the next change
+      // would copy the damaged file over the only good one.
+      await this.persist(false);
+    } else if (changed) await this.persist();
   }
 
   private pattern() {
@@ -514,7 +526,7 @@ export class LibraryStore {
   }
 
   /** Writes the library; changes queue up so the file is never half-written. */
-  private persist(): Promise<void> {
+  private persist(backUp = true): Promise<void> {
     const content = `${JSON.stringify(
       {
         schemaVersion,
@@ -527,9 +539,10 @@ export class LibraryStore {
     )}\n`;
     const write = this.writing.then(async () => {
       await mkdir(this.options.directory, { recursive: true });
-      await copyFile(this.libraryPath, `${this.libraryPath}.bak`).catch(
-        () => undefined,
-      );
+      if (backUp)
+        await copyFile(this.libraryPath, `${this.libraryPath}.bak`).catch(
+          () => undefined,
+        );
       const temporary = `${this.libraryPath}.${process.pid}.${Date.now()}.tmp`;
       await writeFile(temporary, content, { encoding: "utf8", mode: 0o600 });
       await replaceFile(temporary, this.libraryPath);

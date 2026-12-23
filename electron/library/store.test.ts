@@ -219,6 +219,36 @@ describe("LibraryStore", () => {
     expect(files.some((file) => file.startsWith("library.json.damaged-"))).toBe(true);
   });
 
+  it.each(["", "null", "[]", "{}"])(
+    "uses the backup when the library file holds %j instead of a library",
+    async (content) => {
+      const store = await open();
+      await store.add({ title: "Kept" });
+      await store.add({ title: "Also kept" });
+      await writeFile(path.join(directory, "library.json"), content);
+      expect((await open()).snapshot().items.map((item) => item.title)).toEqual([
+        "Kept",
+      ]);
+    },
+  );
+
+  it("never copies a damaged library over the good backup it was read from", async () => {
+    const store = await open();
+    await store.add({ title: "Kept" });
+    await store.add({ title: "Also kept" });
+    await writeFile(path.join(directory, "library.json"), "{ not json");
+    const titles = async (file: string) =>
+      JSON.parse(await readFile(path.join(directory, file), "utf8")).items.map(
+        (item: { title: string }) => item.title,
+      );
+    const reopened = await open();
+    // Whole again at once, so opening it a second time finds no damage.
+    expect(await titles("library.json")).toEqual(["Kept"]);
+    expect(await titles("library.json.bak")).toEqual(["Kept"]);
+    await reopened.add({ title: "New" });
+    expect(await titles("library.json.bak")).toEqual(["Kept"]);
+  });
+
   it("refuses to start over when the file and its backup are both unreadable", async () => {
     await mkdir(directory, { recursive: true });
     await writeFile(path.join(directory, "library.json"), "garbage");

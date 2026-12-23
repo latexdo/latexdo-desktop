@@ -1,5 +1,5 @@
 // Destructive installer integration test: run only on a disposable Windows CI VM.
-// Start from a released app and exercise its shipped helper as well as the new one.
+// Start from a released app and update it with the helper and launcher of this build.
 import { execFile, spawn } from "node:child_process";
 import { promisify } from "node:util";
 import { createHash } from "node:crypto";
@@ -107,7 +107,7 @@ async function recordProcesses() {
     path.join(evidence, "processes.json"),
     JSON.stringify({ processes, windows }, null, 2),
   );
-  const related = new Set(helperProcess ? [helperProcess.child.pid] : []);
+  const related = new Set(helperPid ? [helperPid] : []);
   for (let grew = true; grew; ) {
     grew = false;
     for (const { ProcessId, ParentProcessId } of processes) {
@@ -199,8 +199,15 @@ async function quitThroughElectron() {
     );
   });
 }
-let helperProcess;
-let helperSettled = false;
+let helperPid;
+function processAlive(pid) {
+  try {
+    process.kill(pid, 0);
+    return true;
+  } catch {
+    return false;
+  }
+}
 try {
   await powershell(`
     $ErrorActionPreference = 'Stop'
@@ -212,12 +219,6 @@ try {
   const oldBuild = installedJson("dist-electron/build-info.json");
   if (baseline !== candidate && oldBuild.commit === expectedBuild.commit) {
     throw new Error("Baseline must differ from the candidate build.");
-  }
-  let helperSource = windowsUpdateHelper;
-  if (process.env.LATEXDO_TEST_HELPER === "released") {
-    const modulePath = path.join(root, "released-helper.mjs");
-    await writeFile(modulePath, extractFile(archive, "dist-electron/updateHelpers.js"));
-    helperSource = (await import(pathToFileURL(modulePath).href)).windowsUpdateHelper;
   }
   const oldPackage = installedJson("package.json");
   const profile = path.join(
@@ -257,31 +258,30 @@ try {
   const helperDirectory = path.join(root, "helper");
   await mkdir(helperDirectory);
   const helper = path.join(helperDirectory, "run.ps1");
-  await writeFile(helper, helperSource);
-  helperProcess = exec(
-    "powershell.exe",
-    ["-NoProfile", "-NonInteractive", "-ExecutionPolicy", "Bypass", "-File", helper],
-    {
-      env,
-      cwd: root,
-      // Backstop only: the watchdog below fires first and records the process table.
-      timeout: 420_000,
-    },
-  );
-  // Attach immediately so an early PowerShell failure is not an unhandled rejection.
-  helperProcess.then(
-    () => {
-      helperSettled = true;
-    },
-    () => {
-      helperSettled = true;
-    },
+  await writeFile(helper, windowsUpdateHelper);
+  // Start the helper with the app's own launcher, from a process that exits right after,
+  // as LatexDo does. A helper started any other way hid that it never ran in the app.
+  const launcher = pathToFileURL(
+    path.resolve("dist-electron/windowsUpdateLauncher.js"),
+  ).href;
+  await exec(
+    process.execPath,
+    [
+      "--input-type=module",
+      "--eval",
+      `const { startWindowsUpdateHelper } = await import(${JSON.stringify(launcher)});
+      await startWindowsUpdateHelper(${JSON.stringify(helper)}, { cwd: ${JSON.stringify(root)}, env: process.env });
+      process.exit(0);`,
+    ],
+    { env, cwd: root, timeout: 90_000 },
   );
   await until(
     async () =>
       (await readFile(log, "utf8").catch(() => "")).includes("Waiting for PID"),
     "helper startup",
   );
+  helperPid = Number(/CurrentProcess=(\d+)/.exec(await readFile(log, "utf8"))[1]);
+  console.log(`Update helper PID ${helperPid} outlived the process that started it`);
   console.log(`Requesting normal close of old application PID ${oldApp.pid}`);
   await quitThroughElectron();
   await until(
@@ -289,8 +289,7 @@ try {
     "old application normal close",
   );
   console.log("Old application exited; waiting for installer and verification");
-  await until(async () => helperSettled, "updater helper to finish", 300_000);
-  await helperProcess;
+  await until(() => !processAlive(helperPid), "updater helper to finish", 300_000);
   const contents = await readFile(log, "utf8");
   if (!contents.includes("Verification=PASS") || !contents.includes("RelaunchedPid=")) {
     throw new Error("Updater did not verify and relaunch the installed app.");
@@ -307,7 +306,6 @@ try {
   const receipt = {
     baseline: oldBuild.commit,
     installed: newBuild.commit,
-    helper: process.env.LATEXDO_TEST_HELPER || "candidate",
     confirmed: JSON.parse(await readFile(pendingPath, "utf8")),
     userDataPreserved: true,
   };
@@ -321,14 +319,10 @@ try {
   await writeFile(path.join(evidence, "failure.txt"), String(error));
   throw error;
 } finally {
-  if (helperProcess && !helperSettled) {
-    await exec("taskkill.exe", [
-      "/PID",
-      String(helperProcess.child.pid),
-      "/T",
-      "/F",
-    ]).catch(console.error);
-    await helperProcess.catch(() => {});
+  if (helperPid && processAlive(helperPid)) {
+    await exec("taskkill.exe", ["/PID", String(helperPid), "/T", "/F"]).catch(
+      console.error,
+    );
   }
   const contents = await readFile(log, "utf8").catch(
     () => "No updater log was created.",

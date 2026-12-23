@@ -208,6 +208,14 @@ describe("Windows update helper", () => {
     expect(windowsUpdateHelper).toContain("$null -ne $probeExitCode");
   });
 
+  it("reports that it runs, and stops if LatexDo gave up on it, before touching anything", () => {
+    const started = indexOf("(Join-Path $helperRoot 'started')");
+    const cancelled = indexOf("(Join-Path $helperRoot 'cancelled')");
+    expect(started).toBeGreaterThan(-1);
+    expect(cancelled).toBeGreaterThan(started);
+    expect(cancelled).toBeLessThan(indexOf("if (-not (Wait-ForProcessExit -ProcessId"));
+  });
+
   it("runs the NSIS installer as an update with the install directory last", () => {
     expect(windowsUpdateHelper).toContain('"--updated /S /D=$Directory"');
   });

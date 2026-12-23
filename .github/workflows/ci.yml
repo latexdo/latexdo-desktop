@@ -721,10 +721,11 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        # The first three let the released app check, download and install the
-        # update by itself. "next-updater" runs the updater of this build, which
-        # the update after this one will use.
-        scenario: [same-volume, cross-volume, manual, next-updater]
+        # In the first two the released app checks for the update and must open the
+        # downloads page: LatexDo 1 cannot start its own update helper on Windows.
+        # "next-updater" runs the updater of this build, which the update after this
+        # one will use. Add same-volume and cross-volume once the baseline is LatexDo 2.
+        scenario: [signed-feed, manual, next-updater]
     runs-on: windows-2025
     timeout-minutes: 35
 
@@ -772,13 +773,10 @@ jobs:
         run: node scripts/test-windows-self-update.mjs
         env:
           LATEXDO_SELF_UPDATE_SCENARIO: ${{ matrix.scenario }}
-          LATEXDO_EXPECT_CROSS_VOLUME: succeeds
 
       - name: Update with the updater of this build
         if: ${{ matrix.scenario == 'next-updater' }}
         run: node scripts/test-windows-updater.mjs
-        env:
-          LATEXDO_TEST_HELPER: candidate
 
       - name: Keep the evidence
         if: ${{ always() }}

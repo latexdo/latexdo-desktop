@@ -216,6 +216,7 @@ import {
   linuxUpdateHelper,
   windowsUpdateHelper,
 } from "./updateHelpers.js";
+import { startWindowsUpdateHelper } from "./windowsUpdateLauncher.js";
 import { downloadResumably } from "./resumableDownload.js";
 import { runUpdateVersionProbe } from "./updateVersionProbe.js";
 import { readBuildInfo } from "./buildInfo.js";
@@ -4255,7 +4256,10 @@ function updateFilesFromPayload(value: unknown): WebsiteUpdateFile[] {
 
 function currentUpdatePlatform(): string {
   if (process.platform === "darwin") return "macos";
-  if (process.platform === "win32") return "windows";
+  // LatexDo 1 looks for "windows", but cannot start its update helper there. The signed
+  // feed uses another name so that LatexDo 1 opens the downloads page instead.
+  // Keep in step with scripts/update-feed-files.mjs.
+  if (process.platform === "win32") return "windows-v2";
   return process.platform;
 }
 
@@ -5166,26 +5170,21 @@ async function launchWindowsNsisUpdater(
     windowsUpdateHelper,
   );
 
-  await spawnDetachedUpdater(
-    "powershell.exe",
-    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", helperPath],
-    {
-      // Shortcuts start LatexDo inside its install folder; a helper inheriting that
-      // working directory keeps the folder busy while the installer replaces it.
-      cwd: app.getPath("temp"),
-      windowsHide: true,
-      env: {
-        ...windowsPowerShellEnvironment(process.env),
-        LATEXDO_UPDATE_APP_PID: String(process.pid),
-        LATEXDO_UPDATE_INSTALLER: installerPath,
-        LATEXDO_UPDATE_LOG: path.join(logsDirectory, "updater.log"),
-        LATEXDO_UPDATE_TARGET_EXE: targetExePath,
-        LATEXDO_UPDATE_TARGET_CANONICAL_EXE: canonicalTargetExePath,
-        LATEXDO_UPDATE_EXPECTED_VERSION: expectedVersion,
-        LATEXDO_UPDATE_FAILURE_FILE: failurePath,
-      },
+  await startWindowsUpdateHelper(helperPath, {
+    // Shortcuts start LatexDo inside its install folder; a helper inheriting that
+    // working directory keeps the folder busy while the installer replaces it.
+    cwd: app.getPath("temp"),
+    env: {
+      ...windowsPowerShellEnvironment(process.env),
+      LATEXDO_UPDATE_APP_PID: String(process.pid),
+      LATEXDO_UPDATE_INSTALLER: installerPath,
+      LATEXDO_UPDATE_LOG: path.join(logsDirectory, "updater.log"),
+      LATEXDO_UPDATE_TARGET_EXE: targetExePath,
+      LATEXDO_UPDATE_TARGET_CANONICAL_EXE: canonicalTargetExePath,
+      LATEXDO_UPDATE_EXPECTED_VERSION: expectedVersion,
+      LATEXDO_UPDATE_FAILURE_FILE: failurePath,
     },
-  );
+  });
 }
 
 async function launchDownloadedUpdateInstaller(

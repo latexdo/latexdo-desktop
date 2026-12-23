@@ -1,6 +1,7 @@
 import { createHash, createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { updateFeedFiles } from "./update-feed-files.mjs";
 
 const root = process.cwd();
 const artifactsDir = path.resolve(root, process.argv[2] ?? "artifacts");
@@ -259,7 +260,7 @@ if (updateFeedEnabled) {
     downloadsPage: manifest.downloadsPage,
     manifestUrl: `${manifest.downloadsPage}manifest.json`,
     releaseNotesUrl: `${baseUrlRoot}/updates/release-notes/${releaseVersion}.json`,
-    files,
+    files: updateFeedFiles(files),
   };
   const signedUpdateFeed = await signUpdateFeed(updateFeed);
 

@@ -138,8 +138,11 @@ export function ReferenceLibrary({
   /** Per library: what is in it, in its trash, and there twice. */
   const totals = useMemo(() => {
     const byLibrary = new Map<string, Item[]>();
-    for (const item of snapshot?.items ?? [])
-      byLibrary.set(item.libraryId, [...(byLibrary.get(item.libraryId) ?? []), item]);
+    for (const item of snapshot?.items ?? []) {
+      const own = byLibrary.get(item.libraryId);
+      if (own) own.push(item);
+      else byLibrary.set(item.libraryId, [item]);
+    }
     return new Map(
       [...byLibrary].map(([id, own]) => {
         const live = own.filter((item) => !item.deleted);

@@ -4,6 +4,7 @@
 // booted repeatedly under different platforms, arguments and environments.
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { mkdir, readFile, writeFile, readdir } from "node:fs/promises";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { bootMain, fakeChild, H, teardownMain } from "./__tests__/mainHarness.js";
 
@@ -112,6 +113,7 @@ async function bootUpdater(
     checksum?: string;
     spawnFailure?: boolean;
     extension?: string;
+    feedPlatform?: string;
   } = {},
 ) {
   const ext =
@@ -121,7 +123,12 @@ async function bootUpdater(
     id: "installer",
     label: "Installer",
     platform:
-      platform === "darwin" ? "macos" : platform === "win32" ? "windows" : platform,
+      options.feedPlatform ??
+      (platform === "darwin"
+        ? "macos"
+        : platform === "win32"
+          ? "windows-v2"
+          : platform),
     arch: "arm64",
     filename: `LatexDo.${ext}`,
     url: `https://latexdo.org/downloads/v0.4.0/LatexDo.${ext}`,
@@ -152,9 +159,12 @@ async function bootUpdater(
       ),
     },
   };
-  const spawn = vi.fn(() =>
-    fakeChild(options.spawnFailure ? { error: new Error("spawn denied") } : {}),
-  );
+  const spawn = vi.fn((_command: string, _args: string[], spawnOptions?: any) => {
+    // The Windows helper reports that it runs through a file beside its script.
+    const helper = spawnOptions?.env?.LATEXDO_UPDATE_HELPER;
+    if (helper) writeFileSync(path.join(path.dirname(helper), "started"), "");
+    return fakeChild(options.spawnFailure ? { error: new Error("spawn denied") } : {});
+  });
   const boot = await bootMain({
     platform,
     arch: "arm64",
@@ -233,10 +243,11 @@ describe("verified automatic update installation", () => {
         string[],
         any,
       ];
-      expect(command).toBe(platform === "win32" ? "powershell.exe" : "/bin/sh");
+      if (platform === "win32") expect(command).toMatch(/\\cmd\.exe$/);
+      else expect(command).toBe("/bin/sh");
       expect(options.env.LATEXDO_UPDATE_EXPECTED_VERSION).toBe("0.4.0");
       if (platform === "win32") expect(options.cwd).toBe(H.paths.temp);
-      const helper = args.at(-1)!;
+      const helper = options.env.LATEXDO_UPDATE_HELPER ?? args.at(-1)!;
       expect(await readFile(helper, "utf8")).toContain("LATEXDO_UPDATE");
       const progress = boot.window.webContents.send.mock.calls
         .filter(([channel]: any[]) => channel === "app:update-progress")
@@ -260,6 +271,14 @@ describe("verified automatic update installation", () => {
       "psmodulepath",
     );
     expect(options.env.LATEXDO_UPDATE_APP_PID).toBe(String(process.pid));
+  });
+  it("opens the downloads page when the feed has no Windows installer for this version", async () => {
+    const { boot, spawn } = await bootUpdater("win32", { feedPlatform: "windows" });
+    expect(await boot.call("app:update-now")).toMatchObject({
+      manualDownload: true,
+      opened: true,
+    });
+    expect(spawn).not.toHaveBeenCalled();
   });
   it("gives the Windows helper the canonical install path for process matching", async () => {
     const { boot, spawn } = await bootUpdater("win32");
