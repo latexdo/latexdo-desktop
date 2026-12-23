@@ -370,6 +370,18 @@ function openAlexVenue(work: Record<string, unknown>): string | undefined {
   );
 }
 
+/** OpenAlex gives an abstract as each word with the places it stands at. */
+function openAlexAbstract(index: unknown): string {
+  if (!isRecord(index)) return "";
+  const words: string[] = [];
+  for (const [word, places] of Object.entries(index)) {
+    if (!Array.isArray(places)) continue;
+    for (const place of places)
+      if (typeof place === "number" && place >= 0 && place < 5000) words[place] = word;
+  }
+  return cleanText(words.filter(Boolean).join(" "));
+}
+
 export function paperFromOpenAlex(work: unknown): ScholarlyPaper | null {
   if (!isRecord(work)) return null;
   if (work.is_paratext === true) return null;
@@ -391,6 +403,7 @@ export function paperFromOpenAlex(work: unknown): ScholarlyPaper | null {
     readString(work.id);
   const authors = openAlexAuthors(work);
   const pdfUrl = readString(primaryLocation?.pdf_url) ?? readString(bestOa?.pdf_url);
+  const abstract = openAlexAbstract(work.abstract_inverted_index);
 
   return {
     provider: "OpenAlex",
@@ -405,6 +418,7 @@ export function paperFromOpenAlex(work: unknown): ScholarlyPaper | null {
     doi: doi || undefined,
     url: landingUrl,
     pdfUrl,
+    ...(abstract ? { abstract } : {}),
     citationCount: readNumber(work.cited_by_count),
     providerScore: readNumber(work.relevance_score),
   };
@@ -524,6 +538,9 @@ export function paperFromCrossref(item: unknown): ScholarlyPaper | null {
   const doi = normalizeDoi(readString(item.DOI));
   const type = readString(item.type);
   const venue = cleanText(firstString(item["container-title"]) ?? "");
+  const abstract = cleanText(
+    (readString(item.abstract) ?? "").replace(/<[^>]*>/g, " "),
+  );
   return {
     provider: "Crossref",
     sourceId: doi || readString(item.URL),
@@ -535,6 +552,7 @@ export function paperFromCrossref(item: unknown): ScholarlyPaper | null {
     venue: venue || undefined,
     doi: doi || undefined,
     url: doiToUrl(doi) ?? readString(item.URL),
+    ...(abstract ? { abstract } : {}),
     citationCount: readNumber(item["is-referenced-by-count"]),
     providerScore: readNumber(item.score),
     sourceType: type,

@@ -812,6 +812,14 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
       throw browserUnavailable("Git");
     },
 
+    async listPaperVersions() {
+      return [];
+    },
+
+    async exportPaperVersion() {
+      throw browserUnavailable("Paper versions");
+    },
+
     async getGitGraph() {
       return { scope: "repo" as const, target: null, commits: [], hasMore: false };
     },
@@ -1179,6 +1187,34 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
     },
 
     onReproductionProgress: () => () => {},
+
+    async fetchPaperText() {
+      return null;
+    },
+
+    async fetchWebText() {
+      throw browserUnavailable("Reading a web page");
+    },
+
+    async checkArtifactLinks() {
+      throw browserUnavailable("Checking links");
+    },
+
+    async hasHotcrpToken() {
+      return false;
+    },
+
+    async saveHotcrpToken() {
+      throw browserUnavailable("Uploading to HotCRP");
+    },
+
+    async checkHotcrpUpload() {
+      throw browserUnavailable("Uploading to HotCRP");
+    },
+
+    async uploadToHotcrp() {
+      throw browserUnavailable("Uploading to HotCRP");
+    },
 
     async openExperimentPaper() {
       throw new Error("Running an experiment needs the desktop app.");

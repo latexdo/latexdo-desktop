@@ -219,6 +219,20 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
     ],
   );
 
+  /** Adds a paper to the bibliography without citing it; its key, or null. */
+  const addReference = useCallback(
+    async (paper: ScholarlyPaper): Promise<string | null> => {
+      const currentProject = projectIdRef.current;
+      if (!currentProject) return null;
+      const { key, bibtex } = bibtexForPaper(
+        paper,
+        citationAnalysis.entries.map((entry) => entry.key),
+      );
+      return (await addToBibliography(currentProject, bibtex)) ? key : null;
+    },
+    [addToBibliography, citationAnalysis.entries, projectIdRef],
+  );
+
   const libraryQueueRef = useRef<Promise<unknown>>(Promise.resolve());
 
   /**
@@ -527,6 +541,7 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
     pickCitation,
     searchCitationsOnline,
     addOnlineCitation,
+    addReference,
     addLibraryItemsToProject,
     citeLibraryItems,
     lookUpAndCite,

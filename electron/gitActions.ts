@@ -63,6 +63,9 @@ export type GitAction =
   | { kind: "stash-pop" }
   | { kind: "branch-at"; branch: string; commit: string }
   | { kind: "tag"; tag: string; commit: string }
+  /** Commits every change, then names the result with an annotated tag. */
+  | { kind: "create-version"; tag: string; title: string; notes?: string }
+  | { kind: "push-version"; tag: string }
   | { kind: "cherry-pick"; commit: string }
   | { kind: "revert"; commit: string }
   | { kind: "checkout-commit"; commit: string };
@@ -360,6 +363,55 @@ export async function runGitAction(
       await runGitText(root, ["tag", tag, assertCommit(action.commit)]);
       return { message: `Tagged ${action.commit.slice(0, 7)} as ${tag}.` };
     }
+    case "create-version": {
+      const tag = assertBranchName(action.tag);
+      const title = action.title.replace(/\s+/g, " ").trim();
+      if (!title) throw new Error("Give the version a name.");
+      // Before committing, so a name in use leaves everything as it was.
+      if ((await runGitText(root, ["tag", "--list", tag])).trim()) {
+        throw new Error(`There is already a version called ${tag}.`);
+      }
+      if (await operationInProgress(projectPath)) {
+        throw new Error("Complete or abort the merge in progress first.");
+      }
+      const context = await getGitRepositoryContext(projectPath);
+      const scope = ["--", context.projectPrefix || "."];
+      await runGitText(root, ["add", "--all", ...scope]);
+      const changed = await runGitText(root, [
+        "diff",
+        "--cached",
+        "--name-only",
+        ...scope,
+      ]);
+      // Only the paper's folder: other staged work in the repository stays out.
+      if (changed.trim()) {
+        await runGitText(root, ["commit", "-m", title, ...scope]);
+      }
+      await runGitText(root, [
+        "tag",
+        "--annotate",
+        // Lines that start with "#" are the author's, not comments.
+        "--cleanup=whitespace",
+        "-m",
+        title,
+        ...(action.notes?.trim() ? ["-m", action.notes.trim()] : []),
+        tag,
+        "HEAD",
+      ]);
+      return { message: `Saved the version "${title}".` };
+    }
+    case "push-version": {
+      const tag = assertBranchName(action.tag);
+      const list = await remotes(root);
+      const remote = list.includes("origin") ? "origin" : list[0];
+      if (!remote) {
+        throw new Error("Publish the project to a remote repository first.");
+      }
+      await runGitText(root, ["push", remote, `refs/tags/${tag}`], {
+        timeoutMs: networkTimeoutMs,
+      });
+      return { message: `Shared ${tag} on ${remote}.` };
+    }
     case "cherry-pick":
       await runGitText(root, ["cherry-pick", assertCommit(action.commit)]);
       return { message: `Applied ${action.commit.slice(0, 7)} on this branch.` };
@@ -486,6 +538,15 @@ export function parseGitAction(value: unknown): GitAction {
         tag: assertBranchName(text("tag", 250) ?? ""),
         commit: assertCommit(text("commit", 64) ?? ""),
       };
+    case "create-version":
+      return {
+        kind: "create-version",
+        tag: assertBranchName(text("tag", 250) ?? ""),
+        title: text("title", 200) ?? "",
+        notes: text("notes", 20_000),
+      };
+    case "push-version":
+      return { kind: "push-version", tag: assertBranchName(text("tag", 250) ?? "") };
     case "cherry-pick":
     case "revert":
     case "checkout-commit":

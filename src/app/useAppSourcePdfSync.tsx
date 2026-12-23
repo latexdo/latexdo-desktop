@@ -207,6 +207,7 @@ export function useAppSourcePdfSync(ctx: AppCtx04) {
     activeDocument?.path,
     // Changes with every compile, even when its output is the same.
     checkPaper,
+    readPaperFile,
     linkedResultsVersion,
     rootFile,
     settings,
@@ -1016,6 +1017,7 @@ export function useAppSourcePdfSync(ctx: AppCtx04) {
   return {
     recheckLinkedResults,
     checkPaper,
+    readPaperFile,
     structureDiagnostics,
     moveEntry,
     copyEntry,

@@ -9,6 +9,7 @@ export interface ScholarlyPaper {
   doi?: string;
   url?: string;
   pdfUrl?: string;
+  abstract?: string;
   citationCount?: number;
   providerScore?: number;
   sourceId?: string;

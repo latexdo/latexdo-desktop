@@ -72,6 +72,16 @@ import type {
   ExperimentProgress,
   ExperimentRun,
 } from "./paperExperiment.js" with { "resolution-mode": "import" };
+import type { LinkReport, WebText } from "./paperTools.js" with {
+  "resolution-mode": "import",
+};
+import type { HotcrpCheck, HotcrpUpload } from "./paperToolsIpc.js" with {
+  "resolution-mode": "import",
+};
+import type { HotcrpField } from "./hotcrp.js" with { "resolution-mode": "import" };
+import type { PaperVersion } from "./paperVersions.js" with {
+  "resolution-mode": "import",
+};
 import type { ReproductionOutcome } from "./linkedResultsReproduce.js" with {
   "resolution-mode": "import",
 };
@@ -2058,6 +2068,20 @@ const api = {
     isCloudProject(projectId)
       ? Promise.reject(new Error(gitInSharedCopyMessage))
       : ipcRenderer.invoke("git:action", projectId, action),
+  /** Named versions of the paper (Git tags), the newest first. */
+  listPaperVersions: (projectId: string): Promise<PaperVersion[]> =>
+    isCloudProject(projectId)
+      ? Promise.reject(new Error(gitInSharedCopyMessage))
+      : ipcRenderer.invoke("git:versions", projectId),
+  /** Saves a version's files as a .zip; null when the person cancels. */
+  exportPaperVersion: (
+    projectId: string,
+    commit: string,
+    name: string,
+  ): Promise<string | null> =>
+    isCloudProject(projectId)
+      ? Promise.reject(new Error(gitInSharedCopyMessage))
+      : ipcRenderer.invoke("git:export-version", projectId, commit, name),
   getGitPatch: (
     projectId: string,
     relativePath: string,
@@ -2559,6 +2583,34 @@ const api = {
       ipcRenderer.removeListener("results:reproduce-progress", listener);
     };
   },
+  /** The text of the first address that serves a readable PDF. */
+  fetchPaperText: (urls: string[]): Promise<WebText | null> =>
+    ipcRenderer.invoke("paper-tools:paper-text", urls),
+  /** A web page or PDF as plain text, such as a call for papers. */
+  fetchWebText: (url: string): Promise<WebText> =>
+    ipcRenderer.invoke("paper-tools:web-text", url),
+  checkArtifactLinks: (urls: string[]): Promise<LinkReport[]> =>
+    ipcRenderer.invoke("paper-tools:check-links", urls),
+  hasHotcrpToken: (site: string): Promise<boolean> =>
+    ipcRenderer.invoke("hotcrp:has-token", site),
+  /** Kept in the system's keychain; null forgets it. */
+  saveHotcrpToken: (site: string, token: string | null): Promise<void> =>
+    ipcRenderer.invoke("hotcrp:save-token", site, token),
+  /** Tries the upload without changing anything on the site. */
+  checkHotcrpUpload: (
+    site: string,
+    pid: string,
+    field: HotcrpField,
+    pdf: Uint8Array,
+  ): Promise<HotcrpCheck> => ipcRenderer.invoke("hotcrp:check", site, pid, field, pdf),
+  /** Asks first, then replaces the PDF on the site. */
+  uploadToHotcrp: (
+    site: string,
+    pid: string,
+    field: HotcrpField,
+    pdf: Uint8Array,
+  ): Promise<HotcrpUpload> =>
+    ipcRenderer.invoke("hotcrp:upload", site, pid, field, pdf),
   /** From an arXiv link, or a PDF the person picks; null when they cancel. */
   openExperimentPaper: (arxivLink: string | null): Promise<ExperimentPaper | null> =>
     ipcRenderer.invoke("experiment:open-paper", arxivLink),

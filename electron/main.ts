@@ -97,6 +97,8 @@ import {
   cancelAllPaperExperiments,
   registerPaperExperimentIpc,
 } from "./paperExperimentIpc.js";
+import { registerPaperToolsIpc } from "./paperToolsIpc.js";
+import { exportPaperVersion, listPaperVersions } from "./paperVersions.js";
 import { importPdfIntoProject } from "./pdfImport/index.js";
 import { backwardSyncTex, forwardSyncTex } from "./synctex.js";
 import { MAX_BIBLIOGRAPHY_FILE_BYTES, readSafeTextFile } from "./textFile.js";
@@ -3867,6 +3869,13 @@ function buildApplicationMenu(): void {
         menuCommand("Review Paper with AI", "tools.reviewPaper", "CmdOrCtrl+Alt+R"),
         menuCommand("Review a PDF in Reader Mode...", "tools.reviewPdf"),
         { type: "separator" },
+        menuCommand("Check What Citations Claim...", "tools.checkClaims"),
+        menuCommand("Suggest New References...", "tools.suggestReferences"),
+        menuCommand("Check Submission Rules...", "tools.checkSubmission"),
+        menuCommand("Check Data and Code Links...", "tools.checkArtifacts"),
+        menuCommand("Paper Versions...", "tools.paperVersions"),
+        menuCommand("Upload to HotCRP...", "tools.uploadHotcrp"),
+        { type: "separator" },
         menuCommand("Update Linked Results...", "tools.updateResults"),
         menuCommand("Record Linked Results...", "tools.recordResults"),
         menuCommand("Reuse or Check a Paper's PDF...", "tools.inspectPdfResults"),
@@ -7175,6 +7184,7 @@ async function startApp(): Promise<void> {
     workspaceRoot: () => userDataFilePath("experiments"),
     appVersion: app.getVersion(),
   });
+  registerPaperToolsIpc({ ipcMain, appVersion: app.getVersion() });
   registerLibraryIpc({
     directory: path.join(app.getPath("userData"), "library"),
     appVersion: app.getVersion(),
@@ -8277,6 +8287,37 @@ async function startApp(): Promise<void> {
     );
     if (action.kind === "init") await ensureGitWatchers(projectId, projectPath);
     return result;
+  });
+  ipcMain.handle("git:versions", async (_event, ...rawArgs: unknown[]) => {
+    const channel = "git:versions";
+    const [rawProjectId] = expectIpcArgs(channel, rawArgs, 1);
+    const projectId = parseProjectId(channel, rawProjectId);
+    if (isResearchSpaceProject(getOpenProject(projectId))) {
+      throwResearchSpaceGitUnavailable();
+    }
+    return listPaperVersions(getProjectRoot(projectId));
+  });
+  ipcMain.handle("git:export-version", async (event, ...rawArgs: unknown[]) => {
+    const channel = "git:export-version";
+    const [rawProjectId, rawCommit, rawName] = expectIpcArgs(channel, rawArgs, 3);
+    const projectId = parseProjectId(channel, rawProjectId);
+    if (isResearchSpaceProject(getOpenProject(projectId))) {
+      throwResearchSpaceGitUnavailable();
+    }
+    const commit = parseString(channel, rawCommit, { maxLength: 64 });
+    const name = parseString(channel, rawName, { maxLength: 250 });
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const options: Electron.SaveDialogOptions = {
+      title: "Save This Version's Files",
+      defaultPath: `${name.replace(/[^\p{L}\p{N}._-]+/gu, "-")}.zip`,
+      filters: [{ name: "ZIP archives", extensions: ["zip"] }],
+    };
+    const { canceled, filePath } = window
+      ? await dialog.showSaveDialog(window, options)
+      : await dialog.showSaveDialog(options);
+    if (canceled || !filePath) return null;
+    await exportPaperVersion(getProjectRoot(projectId), commit, filePath);
+    return filePath;
   });
   ipcMain.handle("git:patch", async (_event, ...rawArgs: unknown[]) => {
     const channel = "git:patch";

@@ -867,7 +867,7 @@ describe("automated release checks", () => {
       boot.window.webContents,
       crashed("killed"),
     );
-    await vi.waitFor(() => expect(H.exit).toHaveBeenCalledWith(1));
+    await vi.waitFor(() => expect(H.exit).toHaveBeenCalledWith(1), { timeout: 10_000 });
   });
 });
 

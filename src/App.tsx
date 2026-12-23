@@ -63,12 +63,14 @@ import { useAppMenuCommands } from "./app/useAppMenuCommands";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { useFeatureTips } from "./features/onboarding/tips/useFeatureTips";
 import { FeatureTipCard } from "./features/onboarding/tips/FeatureTipCard";
+import { useAppPaperAgents } from "./app/useAppPaperAgents";
 import { useAppDiscussion } from "./app/useAppDiscussion";
 import { DiscussionNotices, DiscussionPanel } from "./components/DiscussionPanel";
 import { SettingsShell } from "./components/SettingsShell";
 import { PdfResultsDialog } from "./components/PdfResultsDialog";
 import { LinkedResultsDialog } from "./components/LinkedResultsDialog";
 import { PaperExperimentPanel } from "./features/paperExperiment/PaperExperimentPanel";
+import { PaperAgentsPanel } from "./features/paperAgents/PaperAgentsPanel";
 import { KeyboardShortcutsDialog } from "./components/KeyboardShortcutsDialog";
 import {
   renderActivityBar,
@@ -139,7 +141,8 @@ export default function App() {
   const s20 = { ...s19, ...useAppViewLayout(s19) };
   const s21 = { ...s20, ...useAppMenuCommands(s20) };
   const s22 = { ...s21, ...useAppDiscussion(s21) };
-  const ctx = s22;
+  const s23 = { ...s22, ...useAppPaperAgents(s22) };
+  const ctx = s23;
   const folderDrop = useFolderDrop(ctx);
   // "Did you know?" tips for features not used yet, at a quiet moment.
   const featureTips = useFeatureTips({
@@ -520,6 +523,7 @@ export default function App() {
                               letterExists={projectHasFile(rebuttalLetterPath)}
                               onOpenLetter={() => void openRebuttalLetter()}
                               onInsertItemIntoTex={handleInsertRebuttalItemIntoTex}
+                              feedbackTools={ctx.rebuttalFeedback}
                             />
                           )}
                           {/* Reviewing still needs the project files at hand. */}
@@ -1029,6 +1033,15 @@ export default function App() {
           aiConfig={ctx.aiConfig}
           onOpenAiSettings={ctx.openAiSettings}
           onClose={() => ctx.setExperimentOpen(false)}
+        />
+      ) : null}
+      {ctx.paperAgentTab && ctx.paperAgentsHost ? (
+        <PaperAgentsPanel
+          key={ctx.paperAgentsHost.projectId}
+          tab={ctx.paperAgentTab}
+          onTab={ctx.setPaperAgentTab}
+          host={ctx.paperAgentsHost}
+          onClose={() => ctx.setPaperAgentTab(null)}
         />
       ) : null}
       {ctx.linkedResultsUpdate ? (

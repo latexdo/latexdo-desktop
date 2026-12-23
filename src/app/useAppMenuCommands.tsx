@@ -16,6 +16,7 @@ import type { LayoutPreset } from "../features/ai/aiConfig";
 import type { LatexToolbarCommand, PanelKind, SidebarView } from "./appShared";
 import { isTextDocument } from "./appShared";
 import type { AppCtx20 } from "./appContext";
+import type { PaperAgentTab } from "../features/paperAgents/PaperAgentsPanel";
 import type { ViewLayoutMode } from "./useAppViewLayout";
 
 const editorCommandPrefix = "editor:";
@@ -45,6 +46,15 @@ const viewModeCommands: Record<string, ViewLayoutMode> = {
   "view.mode.split": "split",
   "view.mode.editor": "editor",
   "view.mode.pdf": "pdf",
+};
+
+const paperAgentCommands: Record<string, PaperAgentTab> = {
+  "tools.checkClaims": "claims",
+  "tools.suggestReferences": "references",
+  "tools.checkSubmission": "submission",
+  "tools.checkArtifacts": "artifacts",
+  "tools.paperVersions": "versions",
+  "tools.uploadHotcrp": "hotcrp",
 };
 
 const insertCommands: Record<string, LatexToolbarCommand> = {
@@ -78,6 +88,7 @@ export function useAppMenuCommands(ctx: AppCtx20) {
     (PdfResultsReport & { fileName: string; inspectionId: string }) | null
   >(null);
   const [experimentOpen, setExperimentOpen] = useState(false);
+  const [paperAgentTab, setPaperAgentTab] = useState<PaperAgentTab | null>(null);
   const runMenuCommandRef = useRef<(command: string) => void>(() => undefined);
   // The listener is registered once; commands always see the latest state.
   const latest = useRef(ctx);
@@ -322,6 +333,14 @@ export function useAppMenuCommands(ctx: AppCtx20) {
       if (command in insertCommands) {
         c.editorRef.current?.focus();
         c.applyLatexToolbarCommand(insertCommands[command]);
+        return;
+      }
+      if (command in paperAgentCommands) {
+        if (!c.projectId || c.hideProjectEntries) {
+          c.setStatusMessage("Open a project first.");
+          return;
+        }
+        setPaperAgentTab(paperAgentCommands[command]);
         return;
       }
       if (command.startsWith("view.tool.")) {
@@ -595,5 +614,7 @@ export function useAppMenuCommands(ctx: AppCtx20) {
     openedPaperFromPdf,
     experimentOpen,
     setExperimentOpen,
+    paperAgentTab,
+    setPaperAgentTab,
   };
 }

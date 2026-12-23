@@ -196,7 +196,7 @@ function authorBlock(view: PaperView): string {
 }
 
 /** The paper hides its authors: by class option, package option or by name. */
-function isAnonymous(view: PaperView): boolean {
+export function isAnonymous(view: PaperView): boolean {
   return (
     Boolean(view.documentClass?.options.some((option) => /^anon/.test(option))) ||
     /\b(?:anonym\w*|omitted|hidden|double[- ]blind)\b/i.test(authorBlock(view)) ||
@@ -241,9 +241,8 @@ function checkAuthors(view: PaperView, venue: Venue | null): Diagnostic[] {
   ];
 }
 
-function checkAnonymousReview(view: PaperView): Diagnostic[] {
-  // A paper that shows its authors is not under blind review.
-  if (!isAnonymous(view)) return [];
+/** What reveals the authors of a paper that has to hide them. */
+export function findAuthorTraces(view: PaperView): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
   const hidesAuthors = view.documentClass?.name === "acmart";
   if (!hidesAuthors) {
@@ -388,7 +387,9 @@ export function runConferenceChecks(
   if (settings.checkBibliographyStyle)
     diagnostics.push(...checkBibliographyStyle(view, venue));
   if (settings.checkAuthorInfo) diagnostics.push(...checkAuthors(view, venue));
-  if (settings.checkAnonymousReview) diagnostics.push(...checkAnonymousReview(view));
+  // A paper that shows its authors is not under blind review.
+  if (settings.checkAnonymousReview)
+    diagnostics.push(...(isAnonymous(view) ? findAuthorTraces(view) : []));
   if (settings.checkCompiler) diagnostics.push(...checkCompiler(view, venue));
   // The page count is read from the compiled PDF by the submission checks, and
   // embedded fonts from its log; guessing either from the source was wrong.

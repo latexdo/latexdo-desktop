@@ -1,0 +1,39 @@
+.rebuttal-feedback {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  margin: 8px 10px 10px;
+  padding: 9px 10px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 7px;
+  background: var(--bg-surface);
+  font-size: 12px;
+  line-height: 1.5;
+}
+.rebuttal-feedback p,
+.rebuttal-feedback ul {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.rebuttal-feedback ul {
+  padding-left: 17px;
+}
+.rebuttal-feedback q {
+  color: var(--text-muted);
+}
+.rebuttal-feedback strong:is([data-level="yes"], [data-level="high"]) {
+  color: var(--success);
+}
+.rebuttal-feedback strong:is([data-level="partly"], [data-level="medium"]) {
+  color: var(--warning);
+}
+.rebuttal-feedback strong:is([data-level="no"], [data-level="low"]) {
+  color: var(--danger);
+}
+.rebuttal-feedback summary {
+  cursor: pointer;
+}
+.rebuttal-feedback-answer {
+  padding: 6px 0;
+  white-space: pre-wrap;
+}

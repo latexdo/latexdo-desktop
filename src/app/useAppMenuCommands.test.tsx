@@ -687,4 +687,16 @@ describe("useAppMenuCommands", () => {
       ),
     );
   });
+
+  it("opens the paper checks on the chosen tab, for an open project only", async () => {
+    const open = mount(makeCtx().ctx);
+    await send("tools.paperVersions");
+    expect(open.result.current.paperAgentTab).toBe("versions");
+    open.unmount();
+    const { ctx } = makeCtx({ projectId: null });
+    const closed = mount(ctx);
+    await send("tools.checkClaims");
+    expect(closed.result.current.paperAgentTab).toBeNull();
+    expect(ctx.setStatusMessage).toHaveBeenCalledWith("Open a project first.");
+  });
 });
