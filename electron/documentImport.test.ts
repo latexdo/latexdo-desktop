@@ -165,6 +165,43 @@ describe("DOCX import through real files", () => {
       latex.match(/\\end{enumerate}/g)?.length,
     );
   });
+  it("keeps special characters as they were typed", async () => {
+    const { latex } = await docx(
+      paragraph(run("C:\\temp {a}")) +
+        paragraph(run("Write &amp;quot; or &amp;#60; or &amp;lt;")) +
+        paragraph(run("&#x41;&#66; &lt;b&gt; &#x110000;")),
+    );
+    expect(latex).toContain("C:\\textbackslash{}temp \\{a\\}");
+    expect(latex).toContain("Write \\&quot; or \\&\\#60; or \\&lt;");
+    expect(latex).toContain("AB <b> \\&\\#x110000;");
+  });
+  it("drops only the formatting of a heading", async () => {
+    const { latex } = await docx(
+      paragraph(
+        run("C:\\temp {a} ", "<w:b/><w:i/><w:u/>") + run("plain"),
+        '<w:pStyle w:val="Heading1"/>',
+      ),
+    );
+    expect(latex).toContain("\\section{C:\\textbackslash{}temp \\{a\\} plain}");
+  });
+  it("escapes table cells once and keeps each row on one line", async () => {
+    const cell = (content: string) => `<w:tc>${paragraph(content)}</w:tc>`;
+    const image = '<w:r><w:drawing><a:blip r:embed="image"/></w:drawing></w:r>';
+    const { latex } = await docx(
+      `<w:tbl><w:tr>${cell(run("50% &amp; a_b"))}${cell(run("best", "<w:b/>"))}</w:tr><w:tr>${cell("<w:r><w:t>up</w:t><w:br/></w:r>" + run("down"))}${cell(image)}</w:tr></w:tbl>`,
+      {
+        "word/_rels/document.xml.rels":
+          '<Relationships><Relationship Id="image" Target="media/plot.png"/></Relationships>',
+        "word/media/plot.png": "image-data",
+      },
+    );
+    expect(latex).toContain("50\\% \\& a\\_b & \\textbf{best} \\\\\n");
+    expect(latex).toMatch(
+      /\nup down & \\includegraphics\[[^\]]*\]\{[^}]*plot\.png\} \\\\\n/,
+    );
+    // A figure cannot float inside a table.
+    expect(latex).not.toContain("\\begin{figure}");
+  });
   it("extracts media once, preserves links, and warns about lossy equations", async () => {
     const image = '<w:r><w:drawing><a:blip r:embed="image"/></w:drawing></w:r>';
     const { result, latex } = await docx(

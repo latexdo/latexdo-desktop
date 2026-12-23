@@ -362,6 +362,21 @@ function safeHref(value: string | null): string | null {
   return value && /^(https?:|mailto:)/i.test(value.trim()) ? value.trim() : null;
 }
 
+/** A token shows text or a formula's picture. Any web page can imitate one. */
+function tokenContent(token: HTMLElement): string {
+  const image = token.querySelector("img");
+  const source = image?.getAttribute("src") ?? "";
+  if (image && /^data:image\//i.test(source)) {
+    return `<img alt="${escapeHtml(image.alt)}" src="${escapeHtml(source)}" draggable="false">`;
+  }
+  return escapeHtml(
+    Array.from(token.childNodes)
+      .filter((child) => !droppedElements.has(child.nodeName.toUpperCase()))
+      .map((child) => child.textContent ?? "")
+      .join(""),
+  );
+}
+
 function sanitizeInline(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return escapeHtml(node.textContent ?? "");
   if (!(node instanceof HTMLElement)) return "";
@@ -373,9 +388,12 @@ function sanitizeInline(node: Node): string {
   }
   if (node.classList.contains("vl-token") && node.dataset.latex !== undefined) {
     // A token copied from this editor keeps its LaTeX.
-    return `<span class="${escapeHtml(node.className)}" data-latex="${escapeHtml(
+    const classes = Array.from(node.classList).filter((name) =>
+      /^(?:vl-token(?:-[a-z]+)?|is-display)$/.test(name),
+    );
+    return `<span class="${classes.join(" ")}" data-latex="${escapeHtml(
       node.dataset.latex,
-    )}" contenteditable="false" title="${escapeHtml(node.title)}">${node.innerHTML}</span>`;
+    )}" contenteditable="false" title="${escapeHtml(node.title)}">${tokenContent(node)}</span>`;
   }
   const inner = Array.from(node.childNodes).map(sanitizeInline).join("");
   if (allowedInline.has(node.tagName)) {

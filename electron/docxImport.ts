@@ -370,7 +370,7 @@ function convertParagraph(
     return {
       kind: "heading",
       headingLevel,
-      text: stripLatexCommands(text).trim(),
+      text: stripFormatting(text).trim(),
     };
   }
 
@@ -510,17 +510,27 @@ function convertDrawing(runXml: string, context: FallbackContext): string {
   return `\n\\begin{figure}[ht]\n\\centering\n\\includegraphics[width=0.8\\linewidth]{${escapeLatexPath(relativePath)}}\n\\end{figure}\n`;
 }
 
+/** A line break would end the table's row, and a figure cannot float in a cell. */
+function cellContent(latex: string): string {
+  return latex
+    .replace(
+      /\\begin\{figure\}\[ht\]\n\\centering\n(\\includegraphics.*)\n\\end\{figure\}/g,
+      "$1",
+    )
+    .replace(/\\\\\n/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function convertTable(xml: string, context: FallbackContext): string {
   const rows: string[][] = [];
   for (const rowMatch of xml.matchAll(/<w:tr\b[\s\S]*?<\/w:tr>/g)) {
     const cells: string[] = [];
     for (const cellMatch of rowMatch[0].matchAll(/<w:tc\b[\s\S]*?<\/w:tc>/g)) {
       const paragraphs = [...cellMatch[0].matchAll(/<w:p\b[\s\S]*?<\/w:p>/g)]
-        .map((match) =>
-          stripLatexCommands(convertInlineContent(match[0], context)).trim(),
-        )
+        .map((match) => cellContent(convertInlineContent(match[0], context)))
         .filter(Boolean);
-      cells.push(escapeLatex(paragraphs.join(" / ")));
+      cells.push(paragraphs.join(" / "));
     }
     if (cells.length) {
       rows.push(cells);
@@ -915,23 +925,35 @@ function collapseLatexWhitespace(value: string): string {
     .trim();
 }
 
-function stripLatexCommands(value: string): string {
-  return value
-    .replace(
-      /\\(?:textbf|emph|underline|sout|hl|textsuperscript|textsubscript)\{([^{}]*)\}/g,
-      "$1",
-    )
-    .replace(/[{}]/g, "");
+const formatting =
+  /\\(?:textbf|emph|underline|sout|hl|textsuperscript|textsubscript)\{((?:\\.|[^\\{}]|\{(?:\\.|[^\\{}])*\})*)\}/g;
+
+/** Headings have a style of their own. Braces that are not formatting stay. */
+function stripFormatting(latex: string): string {
+  let text = latex;
+  for (let before = ""; before !== text; ) {
+    before = text;
+    text = text.replace(formatting, "$1");
+  }
+  return text;
 }
 
+const latexCharacters: Record<string, string> = {
+  "\\": "\\textbackslash{}",
+  "^": "\\textasciicircum{}",
+  "~": "\\textasciitilde{}",
+  "“": "''",
+  "”": "''",
+  "‘": "'",
+  "’": "'",
+};
+
+/** In one pass, so the braces of \textbackslash{} are not escaped as well. */
 function escapeLatex(value: string): string {
-  return value
-    .replace(/\\/g, "\\textbackslash{}")
-    .replace(/([#$%&_{}])/g, "\\$1")
-    .replace(/\^/g, "\\textasciicircum{}")
-    .replace(/~/g, "\\textasciitilde{}")
-    .replace(/[“”]/g, "''")
-    .replace(/[‘’]/g, "'");
+  return value.replace(
+    /[\\^~“”‘’#$%&_{}]/g,
+    (character) => latexCharacters[character] ?? `\\${character}`,
+  );
 }
 
 function escapeLatexPath(value: string): string {
@@ -942,19 +964,24 @@ function escapeLatexUrl(value: string): string {
   return value.replace(/[{}]/g, "");
 }
 
+const xmlEntities: Record<string, string> = {
+  lt: "<",
+  gt: ">",
+  amp: "&",
+  quot: '"',
+  apos: "'",
+};
+
+/** In one pass: "&amp;quot;" is the text "&quot;", not a quotation mark. */
 function decodeXml(value: string): string {
-  return value
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#x([0-9a-fA-F]+);/g, (_match, hex: string) =>
-      String.fromCodePoint(Number.parseInt(hex, 16)),
-    )
-    .replace(/&#([0-9]+);/g, (_match, code: string) =>
-      String.fromCodePoint(Number.parseInt(code, 10)),
-    );
+  return value.replace(
+    /&(?:(lt|gt|amp|quot|apos)|#x([0-9a-fA-F]+)|#([0-9]+));/g,
+    (entity, name?: string, hex?: string, decimal?: string) => {
+      if (name) return xmlEntities[name]!;
+      const code = hex ? Number.parseInt(hex, 16) : Number.parseInt(decimal!, 10);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+    },
+  );
 }
 
 function escapeRegExp(value: string): string {

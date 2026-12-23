@@ -201,6 +201,33 @@ describe("paste", () => {
     expect(plan.html).toContain('data-source="\\[x\\]"');
   });
 
+  it("lets no HTML in through something that only looks like a chip", () => {
+    const { html } = planPaste(
+      '<p>a <span class="vl-token vl-token-math evil" data-latex="$x$"><img src="https://x.org/a.png" onerror="alert(1)"><style>p{}</style><b onclick="x()">x</b></span></p>',
+      "",
+      {},
+    );
+    const holder = document.createElement("div");
+    holder.innerHTML = html;
+    const chip = holder.querySelector(".vl-token")!;
+    expect(chip.className).toBe("vl-token vl-token-math");
+    expect(chip.getAttribute("data-latex")).toBe("$x$");
+    expect(chip.children).toHaveLength(0);
+    expect(chip.textContent).toBe("x");
+  });
+
+  it("keeps the picture of a copied formula", () => {
+    const source = "data:image/svg+xml;base64,AAAA";
+    const { html } = planPaste(
+      `<p>a <span class="vl-token vl-token-math is-display" data-latex="$x$"><img alt="x" src="${source}" onload="alert(1)"></span></p>`,
+      "",
+      {},
+    );
+    expect(html).toContain('class="vl-token vl-token-math is-display"');
+    expect(html).toContain(`<img alt="x" src="${source}" draggable="false">`);
+    expect(html).not.toContain("onload");
+  });
+
   it("renders pasted LaTeX instead of escaping it", () => {
     expect(planPaste("", "Some $x$ and \\emph{y}", {})).toMatchObject({ inline: true });
     expect(planPaste("", "Some $x$ and \\emph{y}", {}).html).toContain(
