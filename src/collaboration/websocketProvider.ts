@@ -167,6 +167,7 @@ export class LatexDoWebsocketProvider {
     this.onDiscussionChanged = options.onDiscussionChanged;
     this.doc.on("update", this.handleDocUpdate);
     this.awareness.on("update", this.handleAwarenessUpdate);
+    window.addEventListener("online", this.reconnectNow);
     this.connect();
   }
 
@@ -201,20 +202,43 @@ export class LatexDoWebsocketProvider {
     for (const finish of this.flushWaiters.splice(0)) finish(new Error("closed"));
   }
 
+  /**
+   * The network came back: a connection from before may look open for minutes
+   * though nothing arrives any more, and waiting to try again has no point.
+   */
+  private readonly reconnectNow = (): void => {
+    const stale = this.socket;
+    // Neither connected nor waiting: an attempt has just begun.
+    if (!this.shouldConnect || (!stale && this.reconnectTimer === null)) return;
+    this.stopReconnectTimer();
+    this.reconnectAttempt = 0;
+    this.socket = null;
+    this.synced = false;
+    this.clearOutboundQueue();
+    this.failFlushes();
+    stale?.close(1000, "Reconnecting");
+    this.connect();
+  };
+
+  private stopReconnectTimer(): void {
+    if (this.reconnectTimer === null) return;
+    window.clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+  }
+
   destroy(): void {
+    window.removeEventListener("online", this.reconnectNow);
     this.shouldConnect = false;
     this.synced = false;
     this.failFlushes();
-    if (this.reconnectTimer !== null) {
-      window.clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
+    this.stopReconnectTimer();
     this.clearOutboundQueue();
     this.awareness.off("update", this.handleAwarenessUpdate);
     this.doc.off("update", this.handleDocUpdate);
     this.sendAwarenessUpdate([this.doc.clientID]);
-    this.socket?.close(1000, "Collaboration closed");
+    const socket = this.socket;
     this.socket = null;
+    socket?.close(1000, "Collaboration closed");
   }
 
   private connect(): void {
@@ -270,21 +294,24 @@ export class LatexDoWebsocketProvider {
     }
     socket.binaryType = "arraybuffer";
     this.socket = socket;
+    // A replaced connection still reports its end, which says nothing about
+    // the current one.
+    const current = () => this.socket === socket;
 
     socket.addEventListener("open", () => {
+      if (!current()) return;
       this.reportStatus("connected");
       this.sendSyncStep1();
       this.sendAwarenessUpdate([this.doc.clientID]);
     });
 
     socket.addEventListener("message", (event) => {
-      void this.handleMessage(event.data);
+      if (current()) void this.handleMessage(event.data);
     });
 
     socket.addEventListener("close", (event) => {
-      if (this.socket === socket) {
-        this.socket = null;
-      }
+      if (!current()) return;
+      this.socket = null;
       this.clearOutboundQueue();
       this.synced = false;
       this.failFlushes();
@@ -302,7 +329,7 @@ export class LatexDoWebsocketProvider {
     });
 
     socket.addEventListener("error", () => {
-      this.reportStatus("error");
+      if (current()) this.reportStatus("error");
     });
   }
 

@@ -18,7 +18,10 @@ import {
   findDocker,
   isolatedGitArguments,
   locateDocker,
+  newImageTag,
   removeContainer,
+  removeImage,
+  removeLeftoverImages,
   repositoryUrl,
   toolEnv,
 } from "./linkedResultsReproduce.js";
@@ -36,6 +39,7 @@ const maxCommandLength = 2000;
 export const maxCorrections = 3;
 const staleMs = 7 * 24 * 60 * 60 * 1000;
 const dockerStartMs = 3 * 60_000;
+const imageRepository = "latexdo-experiment";
 const dockerfileName = "Dockerfile.latexdo";
 
 export interface ExperimentPaper {
@@ -466,7 +470,7 @@ export class PaperExperiment {
     if (!this.code) throw new Error("Download the code first.");
     return await this.exclusive(async (signal) => {
       const id = randomUUID();
-      const tag = `latexdo-experiment:${id}`;
+      const tag = newImageTag(imageRepository);
       const container = `latexdo-experiment-${id}`;
       let docker: string | null = null;
       let context: string | null = null;
@@ -509,6 +513,7 @@ export class PaperExperiment {
             error instanceof Error ? error.message : String(error),
           );
         }
+        await removeLeftoverImages(docker, imageRepository);
         context = await this.buildContext(plan.dockerfile, signal);
         await exec(
           "build",
@@ -542,11 +547,7 @@ export class PaperExperiment {
         if (docker) {
           const env = toolEnv(docker);
           await removeContainer(docker, container, env);
-          await runProcess(docker, ["image", "rm", "-f", tag], {
-            cwd: os.tmpdir(),
-            env,
-            signal: AbortSignal.timeout(60_000),
-          }).catch(() => undefined);
+          await removeImage(docker, tag);
         }
       }
     });

@@ -321,6 +321,100 @@ describe("AI conversation lifecycle", () => {
     expect(result.current.messages).toEqual([]);
     expect(localStorage.getItem("chat")).toBeNull();
   });
+  /** A provider that answers when told to. */
+  const answers = () => {
+    const pending: Array<(text: string) => void> = [];
+    vi.mocked(generateStep).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          pending.push((content) => resolve({ type: "text", content }));
+        }),
+    );
+    return pending;
+  };
+
+  it("does not bring the old chat back into a new one", async () => {
+    const pending = answers();
+    const { result } = setup();
+    let first!: Promise<void>;
+    act(() => {
+      first = result.current.send("My secret question");
+    });
+    await waitFor(() => expect(pending).toHaveLength(1));
+    act(() => result.current.reset());
+    await act(async () => {
+      pending[0]("Late answer");
+      await first;
+    });
+    expect(result.current.messages).toEqual([]);
+    let second!: Promise<void>;
+    act(() => {
+      second = result.current.send("Hello");
+    });
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(JSON.stringify(vi.mocked(generateStep).mock.lastCall![0])).not.toContain(
+      "secret",
+    );
+    await act(async () => {
+      pending[1]("Hi");
+      await second;
+    });
+    expect(result.current.messages.at(-1)?.text).toBe("Hi");
+  });
+
+  it("lets a stopped turn end without disturbing the next one", async () => {
+    const pending = answers();
+    const { result } = setup();
+    let first!: Promise<void>;
+    let second!: Promise<void>;
+    act(() => {
+      first = result.current.send("One");
+    });
+    await waitFor(() => expect(pending).toHaveLength(1));
+    act(() => result.current.abort());
+    act(() => {
+      second = result.current.send("Two");
+    });
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () => {
+      pending[0]("Late answer");
+      await first;
+    });
+    expect(result.current.isRunning).toBe(true);
+    await act(async () => {
+      pending[1]("Second answer");
+      await second;
+    });
+    expect(result.current.isRunning).toBe(false);
+    expect(result.current.messages.some((message) => message.pending)).toBe(false);
+    expect(result.current.messages.at(-1)?.text).toBe("Second answer");
+  });
+
+  it("writes nothing after Stop, even with approval turned off", async () => {
+    vi.mocked(generateStep).mockResolvedValue({
+      type: "tool_calls",
+      content: "",
+      toolCalls: [
+        { id: "w", name: "write_file", args: { path: "main.tex", content: "new" } },
+      ],
+    });
+    let read!: (text: string) => void;
+    const readFile = vi.fn(() => new Promise<string>((resolve) => (read = resolve)));
+    const { result, ctx } = setup({ autoApproveEdits: true }, "chat", { readFile });
+    let sending!: Promise<void>;
+    act(() => {
+      sending = result.current.send("Write");
+    });
+    await waitFor(() => expect(readFile).toHaveBeenCalled());
+    await act(async () => {
+      result.current.abort();
+      readFile.mockResolvedValue("old");
+      read("old");
+      await sending;
+    });
+    expect(ctx.writeFile).not.toHaveBeenCalled();
+  });
+
   it("streams output and reports provider failures without a stuck pending state", async () => {
     vi.mocked(generateStep).mockImplementationOnce(async (_request, onToken) => {
       onToken("partial");

@@ -468,6 +468,9 @@ export class CloudE2ee {
           "GET",
           sealedHeaders,
         );
+        // Only a missing file is new. Writing the whole text without the history
+        // the server could not send now would repeat it in the document.
+        if (log.status !== 200 && log.status !== 404) return log;
         const doc =
           log.status === 200
             ? await this.docFromEntries(
@@ -867,6 +870,7 @@ export class CloudE2ee {
           ? decoding.readVarString(decoder)
           : "editor";
         canEdit = role === "editor" || role === "admin";
+        let unreadable = 0;
         for (const sealed of sealedUpdates) {
           try {
             Y.applyUpdate(
@@ -876,8 +880,12 @@ export class CloudE2ee {
             );
           } catch {
             // Ignore anything this key did not seal.
+            unreadable += 1;
           }
         }
+        // The connection may have ended meanwhile. Its document is over: kept as
+        // open, it would answer for the file and swallow every later save.
+        if (closed) return;
         // The editor connects now, seeing the whole document at once.
         ready = true;
         this.sessions.add(session);
@@ -889,7 +897,9 @@ export class CloudE2ee {
           encoding.writeVarUint(encoder, messageSync);
           syncProtocol.writeSyncStep1(encoder, doc);
           handlers.onMessage(encoding.toUint8Array(encoder));
-          if (count > compactAfterEntries) void compact(seq);
+          // A snapshot replaces the entries for everyone, so never one that
+          // leaves out what this computer could not read.
+          if (count > compactAfterEntries && !unreadable) void compact(seq);
         }
         return;
       }

@@ -1550,3 +1550,58 @@ describe("discussion", () => {
     );
   });
 });
+
+describe("bad connections", () => {
+  const put = (e2ee: CloudE2ee, content: string) =>
+    e2ee.request(
+      `${base}/files/content?path=main.tex`,
+      "PUT",
+      {},
+      JSON.stringify({ content }),
+      1,
+    );
+
+  it("never writes a file whose history the server could not send", async () => {
+    // It would be added to the text already there, repeating the document.
+    const key = newProjectKey();
+    let status = 503;
+    const { e2ee, request } = setup(
+      (_path, method) =>
+        method === "GET" ? ok({ error: "busy" }, status) : ok({ seq: 1 }),
+      memoryKeys({ [projectId]: key }),
+    );
+    expect((await put(e2ee, "whole text")).status).toBe(503);
+    expect(request).toHaveBeenCalledTimes(1);
+    status = 404;
+    expect((await put(e2ee, "whole text")).status).toBe(204);
+  });
+
+  it("does not keep a document whose connection ended while it was read", async () => {
+    const live = await openLive("editor", [textUpdate("doc")]);
+    live.server.handlers.onMessage(logFrame(1, live.sealed, "editor"));
+    live.server.handlers.onClose(1006, "");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(live.handlers.onOpen).not.toHaveBeenCalled();
+    // The save goes to the server, not into the document that is over.
+    live.request.mockImplementation(async (_path, method) =>
+      method === "GET" ? ok({ entries: [] }) : ok({ seq: 2 }),
+    );
+    expect((await put(live.e2ee, "saved")).status).toBe(204);
+    expect(live.request.mock.calls.map((call) => call[1])).toEqual(["GET", "POST"]);
+  });
+
+  it("never replaces entries it could not read with a snapshot", async () => {
+    const entries = Array.from({ length: 41 }, (_, i) => textUpdate(`${i}`));
+    const live = await openLive("editor", entries);
+    const foreign = await encryptBytes(
+      newProjectKey(),
+      projectId,
+      "text",
+      textUpdate("x"),
+    );
+    live.server.handlers.onMessage(logFrame(42, [...live.sealed, foreign], "editor"));
+    await opened(live);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(live.request).not.toHaveBeenCalled();
+  });
+});

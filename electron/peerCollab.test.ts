@@ -982,3 +982,42 @@ describe("hosted projects", () => {
     );
   });
 });
+
+describe("sockets on a lost network", () => {
+  const open = async () => {
+    const sockets: FakeWebSocket[] = [];
+    vi.stubGlobal("WebSocket", fakeWebSocketClass(sockets));
+    const { service } = make();
+    const events = handlers();
+    const socket = await service.openSocket(
+      localHostOrigin,
+      "/api/projects/p/files/collaborate?path=a",
+      events,
+    );
+    return { service, events, socket, raw: sockets[0] };
+  };
+
+  it("stops waiting for a close the other side never confirms", async () => {
+    const { service, events, socket, raw } = await open();
+    vi.useFakeTimers();
+    socket.close(1000, "done");
+    expect(events.onClose).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(events.onClose).toHaveBeenCalledExactlyOnceWith(1006, "");
+    expect(service.socketsClosed()).toBeNull();
+    // Whatever still arrives belongs to nobody.
+    raw.emit("message", { data: new Uint8Array([1]).buffer });
+    raw.emit("close", { code: 1000, reason: "" });
+    expect(events.onMessage).not.toHaveBeenCalled();
+    expect(events.onClose).toHaveBeenCalledOnce();
+  });
+
+  it("ends every connection at once after sleep", async () => {
+    const { service, events, raw } = await open();
+    service.reconnectSockets();
+    expect(raw.close).toHaveBeenCalled();
+    expect(events.onClose).toHaveBeenCalledExactlyOnceWith(1006, "");
+    service.reconnectSockets();
+    expect(events.onClose).toHaveBeenCalledOnce();
+  });
+});

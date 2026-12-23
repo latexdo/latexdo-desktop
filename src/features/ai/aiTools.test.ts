@@ -181,3 +181,16 @@ describe("files that change while an edit waits for approval", () => {
     expect((await write("new.tex")).ok).toBe(true);
   });
 });
+
+it("replaces a passage in a file with Windows line ends", async () => {
+  const ctx = context();
+  ctx.readFile.mockResolvedValue("one\r\ntwo\r\nthree\r\n");
+  const result = await executeTool(
+    "replace_in_file",
+    { path: "main.tex", old_text: "one\ntwo", new_text: "1\n2" },
+    ctx,
+    { autoApprove: true },
+  );
+  expect(result.ok).toBe(true);
+  expect(ctx.writeFile).toHaveBeenCalledWith("main.tex", "1\r\n2\r\nthree\r\n");
+});

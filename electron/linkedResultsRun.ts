@@ -60,7 +60,10 @@ interface PendingValue {
   recorded?: LinkedResultRecord;
 }
 
-const activeRuns = new Map<string, AbortController>();
+const activeRuns = new Map<
+  string,
+  { controller: AbortController; finished: Promise<void> }
+>();
 const pendingRuns = new Map<string, { runId: string; values: PendingValue[] }>();
 
 export function isRunningLinkedResults(projectPath: string): boolean {
@@ -75,12 +78,19 @@ function assertNotRunning(projectPath: string): void {
 
 export function cancelLinkedResultsRun(projectPath: string): boolean {
   const run = activeRuns.get(projectPath);
-  run?.abort();
+  run?.controller.abort();
   return Boolean(run);
 }
 
-export function cancelAllLinkedResultsRuns(): void {
-  for (const run of activeRuns.values()) run.abort();
+/**
+ * Stops every script. Null when none was running; otherwise resolves once the
+ * papers' own files are back, which quitting must wait for.
+ */
+export function cancelAllLinkedResultsRuns(): Promise<void> | null {
+  if (!activeRuns.size) return null;
+  const runs = [...activeRuns.values()];
+  for (const run of runs) run.controller.abort();
+  return Promise.all(runs.map((run) => run.finished)).then(() => undefined);
 }
 
 /** The person's own shell, set up as in their terminal (conda, PATH, ...). */
@@ -162,7 +172,11 @@ export async function runLinkedResults(
   assertNotRunning(projectPath);
   const unlock = lockFolder(projectPath);
   const controller = new AbortController();
-  activeRuns.set(projectPath, controller);
+  let finish = () => {};
+  const finished = new Promise<void>((resolve) => {
+    finish = resolve;
+  });
+  activeRuns.set(projectPath, { controller, finished });
   pendingRuns.delete(projectPath);
   const { signal } = controller;
 
@@ -288,6 +302,7 @@ export async function runLinkedResults(
   } finally {
     activeRuns.delete(projectPath);
     unlock();
+    finish();
   }
 }
 

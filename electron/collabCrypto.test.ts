@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { mkdtemp, readFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterAll, describe, expect, it } from "vitest";
@@ -127,5 +127,52 @@ describe("key store", () => {
       /^[A-Za-z0-9_-]{43}$/,
     );
     expect(await broken.get(otherProject)).toBeNull();
+  });
+
+  it("keeps keys the keychain refuses to open", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "latexdo-keys-"));
+    roots.push(root);
+    const file = path.join(root, "keys.json");
+    let locked = false;
+    const protection = {
+      available: () => true,
+      encrypt: (value: string) => Buffer.from(`sealed:${value}`),
+      decrypt: (value: Buffer) => {
+        if (locked) throw new Error("denied");
+        return value.toString().replace(/^sealed:/, "");
+      },
+    };
+    const [first, second] = [newProjectKey(), newProjectKey()];
+    await new ProjectKeyStore(file, protection).set(projectId, first);
+    locked = true;
+    const store = new ProjectKeyStore(file, protection);
+    expect(await store.get(projectId)).toBeNull();
+    await store.set(otherProject, second);
+    locked = false;
+    const later = new ProjectKeyStore(file, protection);
+    expect(await later.get(projectId)).toBe(first);
+    expect(await later.get(otherProject)).toBe(second);
+  });
+
+  it("keeps a damaged file aside, and saves again after a failed write", async () => {
+    const root = await mkdtemp(path.join(os.tmpdir(), "latexdo-keys-"));
+    roots.push(root);
+    const file = path.join(root, "keys.json");
+    await writeFile(file, '{"version":1,"keys":{"proj');
+    let full = true;
+    const store = new ProjectKeyStore(file, {
+      available: () => true,
+      encrypt: (value) => {
+        if (full) throw new Error("no space");
+        return Buffer.from(value);
+      },
+      decrypt: (value) => value.toString(),
+    });
+    await expect(store.set(projectId, newProjectKey())).rejects.toThrow("no space");
+    expect(await readFile(`${file}.damaged`, "utf8")).toContain('"proj');
+    full = false;
+    const key = newProjectKey();
+    await store.set(otherProject, key);
+    expect(await readFile(file, "utf8")).toContain(otherProject);
   });
 });

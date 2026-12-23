@@ -37,6 +37,7 @@ if (args[0] === "build") {
   console.log("Step 1");
   process.exit(fs.existsSync(__dirname + "/no-build") ? 1 : 0);
 }
+if (args[1] === "ls") console.log("latexdo-experiment:left-behind\\nsomeone-elses:image");
 if (args[0] !== "run") process.exit(0);
 const run = spawnSync("/bin/sh", ["-c", args.at(-1)], { cwd: __dirname, stdio: "inherit" });
 process.exit(run.status ?? 1);
@@ -132,7 +133,9 @@ it("builds from the whole repository and runs it isolated", async () => {
   const command = calls.find(([name]) => name === "run")!;
   expect(command.join(" ")).toContain("--network none --cap-drop ALL");
   expect(command).not.toContain("--volume");
-  expect(calls.at(-1)!.slice(0, 3)).toEqual(["image", "rm", "-f"]);
+  const removed = calls.filter((args) => args[1] === "rm").map((args) => args[3]);
+  // One that quitting during a run left behind, then this run's own.
+  expect(removed).toEqual(["latexdo-experiment:left-behind", command.at(-3)]);
   await experiment.dispose();
 });
 

@@ -19,6 +19,10 @@ vi.mock("electron", async () =>
 vi.mock("./terminal.js", async () =>
   (await import("./__tests__/mainMocks.js")).terminalMock(),
 );
+vi.mock("./linkedResultsRun.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./linkedResultsRun.js")>()),
+  cancelAllLinkedResultsRuns: vi.fn(() => null),
+}));
 vi.mock("./peerCollabIpc.js", async () =>
   (await import("./__tests__/mainMocks.js")).peerCollabMock(),
 );
@@ -625,6 +629,22 @@ describe("renderer windows", () => {
     boot.appEvent("will-quit", event);
     expect(event.preventDefault).toHaveBeenCalledOnce();
     expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  it("waits until a stopped script's values are out of the paper", async () => {
+    const boot = await bootMain();
+    const { cancelAllLinkedResultsRuns } = await import("./linkedResultsRun.js");
+    let restored!: () => void;
+    vi.mocked(cancelAllLinkedResultsRuns).mockReturnValueOnce(
+      new Promise<void>((resolve) => (restored = resolve)),
+    );
+    const event = { preventDefault: vi.fn() };
+    H.quit.mockClear();
+    boot.appEvent("will-quit", event);
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(H.quit).not.toHaveBeenCalled();
+    restored();
+    await vi.waitFor(() => expect(H.quit).toHaveBeenCalledOnce());
   });
 
   it("keeps working when the spell checker cannot be initialized", async () => {

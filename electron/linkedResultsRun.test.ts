@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { readLinkedResults } from "./linkedResults.js";
 import {
   acceptLinkedResults,
+  cancelAllLinkedResultsRuns,
   cancelLinkedResultsRun,
   isRunningLinkedResults,
   planLinkedResultsRun,
@@ -137,6 +138,22 @@ describe.skipIf(process.platform === "win32")("running linked results", () => {
     expect(await outcome).toEqual({ status: "cancelled" });
     expect(await json()).toBe(before);
     await vi.waitFor(() => expect(() => process.kill(pid, 0)).toThrow());
+  }, 20_000);
+
+  it("lets quitting wait until the paper's own file is back", async () => {
+    expect(cancelAllLinkedResultsRuns()).toBeNull();
+    await writeFile(
+      at("eval.js"),
+      `${writes({ acc: 5 })} require("fs").writeFileSync("ran", ""); setInterval(() => {}, 1000);`,
+    );
+    const before = await json();
+    const outcome = run("acc");
+    await vi.waitFor(() => readFile(at("ran")), { timeout: 10_000 });
+    expect(await json()).not.toBe(before);
+    await cancelAllLinkedResultsRuns();
+    expect(await json()).toBe(before);
+    expect(isRunningLinkedResults(root)).toBe(false);
+    expect(await outcome).toEqual({ status: "cancelled" });
   }, 20_000);
 
   it("refuses results that cannot be computed or traced", async () => {

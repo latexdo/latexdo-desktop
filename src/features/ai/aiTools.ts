@@ -605,8 +605,8 @@ export async function executeTool(
       }
       case "replace_in_file": {
         const path = argStr(args, "path");
-        const oldText = argStr(args, "old_text");
-        const newText = argStr(args, "new_text");
+        let oldText = argStr(args, "old_text");
+        let newText = argStr(args, "new_text");
         if (!path) return fail("Missing 'path'.");
         if (!oldText) return fail("Missing 'old_text'.");
         if (oldText === newText) return fail("old_text and new_text are identical.");
@@ -615,6 +615,11 @@ export async function executeTool(
           current = await ctx.readFile(path);
         } catch {
           return fail(`${path} does not exist. Use write_file to create it.`);
+        }
+        // Models write plain line ends, also for a file with Windows ones.
+        if (!current.includes(oldText) && current.includes("\r\n")) {
+          oldText = oldText.replace(/\r?\n/g, "\r\n");
+          newText = newText.replace(/\r?\n/g, "\r\n");
         }
         const first = current.indexOf(oldText);
         if (first === -1) {

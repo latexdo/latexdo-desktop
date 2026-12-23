@@ -18,6 +18,7 @@ const mocks = vi.hoisted(() => ({
   writeExportedProject: vi.fn(),
   fork: vi.fn(),
   netFetch: vi.fn(),
+  powerMonitor: { on: vi.fn() },
   safeStorage: {
     isEncryptionAvailable: vi.fn(() => true),
     encryptString: vi.fn((value: string) => Buffer.from(`enc:${value}`)),
@@ -49,6 +50,7 @@ vi.mock("electron", () => ({
   net: { fetch: mocks.netFetch },
   safeStorage: mocks.safeStorage,
   utilityProcess: { fork: mocks.fork },
+  powerMonitor: mocks.powerMonitor,
 }));
 
 vi.mock("./peerCollab.js", () => ({
@@ -67,6 +69,7 @@ vi.mock("./peerCollab.js", () => ({
     saveFilesToHostedFolder = vi.fn(async () => ({ folder: "/home/p", written: 2 }));
     saveHostedProject = vi.fn(async () => ({ folder: "/home/p", written: 3 }));
     dispose = vi.fn();
+    reconnectSockets = vi.fn();
     socketsClosed = vi.fn((): Promise<void> | null => null);
     constructor(options: unknown) {
       mocks.serviceOptions = options;
@@ -384,6 +387,51 @@ describe("peerCollabIpc", () => {
       expect(socket.close).toHaveBeenCalledWith(1001, "Window closed");
       mocks.listeners.get("peer:socket-send")!({ sender }, 3, new Uint8Array([1]));
       expect(socket.send).not.toHaveBeenCalled();
+    });
+
+    it("connects again after sleep", () => {
+      // Listened to once, though the service may be set up again.
+      const [event, listener] = mocks.powerMonitor.on.mock.calls[0];
+      expect(mocks.powerMonitor.on).toHaveBeenCalledOnce();
+      expect(event).toBe("resume");
+      listener();
+      expect(mocks.service.reconnectSockets).toHaveBeenCalledOnce();
+    });
+
+    it.each(["did-navigate", "render-process-gone"])(
+      "closes a page's sockets on %s and lets the next page reuse their ids",
+      async (event) => {
+        const sender = makeSender();
+        const socket = makeSocket();
+        let old: any;
+        mocks.service.openSocket.mockImplementation(async (...args: any[]) => {
+          old = args[2];
+          return socket;
+        });
+        await invokeFrom(sender, "peer:socket-open", 1, "o", "/");
+        sender.emit(event);
+        expect(socket.close).toHaveBeenCalledWith(1001, "Window closed");
+        await invokeFrom(sender, "peer:socket-open", 1, "o", "/");
+        const late = old;
+        sender.emit(event);
+        sender.send.mockClear();
+        late.onClose(1000, "");
+        expect(sender.send).not.toHaveBeenCalled();
+      },
+    );
+
+    it("does not add listeners to the window with every reconnection", async () => {
+      const sender = makeSender();
+      for (let id = 0; id < 20; id += 1) {
+        let events: any;
+        mocks.service.openSocket.mockImplementation(async (...args: any[]) => {
+          events = args[2];
+          return makeSocket();
+        });
+        await invokeFrom(sender, "peer:socket-open", id, "o", "/");
+        events.onClose(1006, "");
+      }
+      expect(sender.listenerCount("destroyed")).toBe(1);
     });
 
     it("rejects duplicate ids, bad args and more than 8 sockets per window", async () => {

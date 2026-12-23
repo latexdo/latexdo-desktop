@@ -1437,6 +1437,25 @@ describe("live documents never repeat or lose text", () => {
     await open.close();
   });
 
+  it("has the last words in the file as soon as sharing has stopped", async () => {
+    const project = await shared();
+    await request(contentRoute(project.id), owner, "PUT", { content: "Start" });
+    const open = await editor(project);
+    open.text.insert(5, " and end");
+    // It has reached the server, which has not necessarily saved it yet.
+    await vi.waitFor(
+      async () =>
+        expect(await (await request(contentRoute(project.id))).json()).toEqual({
+          content: "Start and end",
+        }),
+      { interval: 1 },
+    );
+    await request(`/api/projects/${project.id}/share`, owner, "DELETE");
+    const file = path.join(directory, "projects", project.id, "files", "main.tex");
+    expect(await readFile(file, "utf8")).toBe("Start and end");
+    await open.close();
+  });
+
   it("does not bring deleted text back when a file is created again", async () => {
     const project = await shared();
     await request(contentRoute(project.id), owner, "PUT", { content: "Old" });

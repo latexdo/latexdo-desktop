@@ -274,6 +274,47 @@ describe("LatexDoWebsocketProvider", () => {
     doc.destroy();
   });
 
+  it("connects again as soon as the network is back", () => {
+    vi.useFakeTimers();
+    const doc = new Y.Doc();
+    const awareness = new Awareness(doc);
+    const statuses: CollaborationConnectionStatus[] = [];
+    const provider = new LatexDoWebsocketProvider({
+      url: "wss://collab.example.org/socket",
+      doc,
+      awareness,
+      onStatusChange: (status) => statuses.push(status),
+    });
+    // Looks open, though the network behind it is gone.
+    const [stale] = FakeWebSocket.instances;
+    stale.open();
+    window.dispatchEvent(new Event("online"));
+    expect(stale.closeCode).toBe(1000);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    const second = FakeWebSocket.instances[1];
+    second.open();
+    // The replaced connection's end says nothing about the new one.
+    stale.dispatchEvent(new CloseEvent("close", { code: 1008 }));
+    stale.dispatchEvent(new Event("error"));
+    expect(statuses.at(-1)).toBe("connected");
+
+    // Waiting to try again: now instead of later, and only once.
+    second.close(1006);
+    window.dispatchEvent(new Event("online"));
+    expect(FakeWebSocket.instances).toHaveLength(3);
+    FakeWebSocket.instances[2].open();
+    vi.advanceTimersByTime(60_000);
+    expect(FakeWebSocket.instances).toHaveLength(3);
+
+    provider.destroy();
+    window.dispatchEvent(new Event("online"));
+    expect(FakeWebSocket.instances).toHaveLength(3);
+    expect(statuses.at(-1)).toBe("connected");
+    awareness.destroy();
+    doc.destroy();
+    vi.useRealTimers();
+  });
+
   it("adds jitter before reconnecting a disconnected client", () => {
     vi.useFakeTimers();
     vi.spyOn(Math, "random").mockReturnValue(0);

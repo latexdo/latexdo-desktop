@@ -30,6 +30,7 @@ import { compareValues } from "./resultValues.js";
 import { runProcess, type ProcessResult } from "./runProcess.js";
 
 const maxCommands = 20;
+const imageRepository = "latexdo-reproduce";
 const maxFolderCandidates = 50;
 const staleWorkspaceMs = 24 * 60 * 60 * 1000;
 const imagePattern = /^[a-z0-9][A-Za-z0-9._/:@-]{0,254}$/;
@@ -224,6 +225,47 @@ export function removeContainer(
   });
 }
 
+/** Images of runs in progress, with their repository and tag. */
+const imagesInUse = new Set<string>();
+
+/** A name for a new image, protected until `removeImage`. */
+export function newImageTag(repository: string): string {
+  const tag = `${repository}:${randomUUID()}`;
+  imagesInUse.add(tag);
+  return tag;
+}
+
+export async function removeImage(docker: string, tag: string): Promise<void> {
+  await runProcess(docker, ["image", "rm", "-f", tag], {
+    cwd: os.tmpdir(),
+    env: toolEnv(docker),
+    signal: AbortSignal.timeout(60_000),
+  }).catch(() => undefined);
+  imagesInUse.delete(tag);
+}
+
+/** Images take gigabytes, and quitting during a run leaves its image behind. */
+export async function removeLeftoverImages(
+  docker: string,
+  repository: string,
+): Promise<void> {
+  const listed = await runProcess(
+    docker,
+    [
+      ...["image", "ls", "--filter", `reference=${repository}`],
+      ...["--format", "{{.Repository}}:{{.Tag}}"],
+    ],
+    { cwd: os.tmpdir(), env: toolEnv(docker), signal: AbortSignal.timeout(20_000) },
+  ).catch(() => null);
+  if (listed?.code !== 0) return;
+  for (const line of listed.output.split("\n")) {
+    const tag = line.trim();
+    if (tag.startsWith(`${repository}:`) && !imagesInUse.has(tag)) {
+      await removeImage(docker, tag);
+    }
+  }
+}
+
 let active: AbortController | null = null;
 
 export function cancelReproduction(): boolean {
@@ -401,7 +443,7 @@ class Reproduction {
   }
 
   private async build(context: string, args: string[]): Promise<string> {
-    const tag = `latexdo-reproduce:${randomUUID()}`;
+    const tag = newImageTag(imageRepository);
     this.images.add(tag);
     this.options.onProgress?.(
       "Building the authors' environment. This can take a while.",
@@ -673,11 +715,7 @@ class Reproduction {
 
   async cleanUp(): Promise<void> {
     for (const image of this.images) {
-      await runProcess(this.options.docker, ["image", "rm", "-f", image], {
-        cwd: os.tmpdir(),
-        env: this.env,
-        signal: AbortSignal.timeout(60_000),
-      }).catch(() => undefined);
+      await removeImage(this.options.docker, image);
     }
     await rm(this.root, { recursive: true, force: true }).catch(() => undefined);
   }
@@ -695,6 +733,7 @@ export async function reproduceResults(
   const reproduction = new Reproduction(plan, options, root, controller.signal);
   try {
     await removeStaleWorkspaces(options.workspaceRoot);
+    await removeLeftoverImages(options.docker, imageRepository);
     await mkdir(root, { recursive: true });
     return await reproduction.run();
   } catch (error) {

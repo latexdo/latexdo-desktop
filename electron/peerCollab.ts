@@ -97,6 +97,8 @@ export interface FolderFile {
 
 type ServerBind = "loopback" | "lan";
 
+/** A lost network never confirms a close, so it is only waited for this long. */
+const socketCloseTimeoutMs = 3_000;
 /** How long to wait for the hosted server process to exit when stopping it. */
 const serverExitTimeoutMs = 3_000;
 
@@ -202,6 +204,8 @@ export class PeerCollabService {
   private hostedProjects: Record<string, HostedProject> | null = null;
   private disposed = false;
   private readonly openSockets = new Set<WebSocket>();
+  /** Ends each connection at once, without waiting for the other side. */
+  private readonly socketEnders = new Set<() => void>();
 
   constructor(private readonly deps: PeerCollabDeps) {}
 
@@ -736,18 +740,34 @@ export class PeerCollabService {
     this.openSockets.add(socket);
     socket.addEventListener("open", () => handlers.onOpen());
     socket.addEventListener("message", (event) => {
+      if (closed) return;
       const data: unknown = event.data;
       if (data instanceof ArrayBuffer && data.byteLength <= maxPeerSocketFrameBytes) {
         handlers.onMessage(new Uint8Array(data));
       }
     });
-    socket.addEventListener("error", () => handlers.onError());
-    socket.addEventListener("close", (event) => {
+    socket.addEventListener("error", () => {
+      if (!closed) handlers.onError();
+    });
+    let closeTimer: NodeJS.Timeout | undefined;
+    const ended = (code: number, reason: string) => {
+      clearTimeout(closeTimer);
       this.openSockets.delete(socket);
+      this.socketEnders.delete(end);
       if (closed) return;
       closed = true;
-      handlers.onClose(event.code, event.reason);
-    });
+      handlers.onClose(code, reason);
+    };
+    const end = () => {
+      try {
+        socket.close();
+      } catch {
+        // It never opened.
+      }
+      ended(1006, "");
+    };
+    this.socketEnders.add(end);
+    socket.addEventListener("close", (event) => ended(event.code, event.reason));
     return {
       send: (data) => {
         if (
@@ -759,6 +779,7 @@ export class PeerCollabService {
       },
       close: (code, reason) => {
         if (socket.readyState === WebSocket.CLOSED) return;
+        closeTimer ??= setTimeout(() => ended(1006, ""), socketCloseTimeoutMs);
         try {
           socket.close(code, reason);
         } catch {
@@ -766,6 +787,14 @@ export class PeerCollabService {
         }
       },
     };
+  }
+
+  /**
+   * Ends every connection so that the editors connect again. After sleep a
+   * connection can look open for many minutes though nothing arrives.
+   */
+  reconnectSockets(): void {
+    for (const end of [...this.socketEnders]) end();
   }
 
   /**

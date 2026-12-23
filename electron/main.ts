@@ -9366,17 +9366,21 @@ app.on("will-quit", (event) => {
   }
   quitCleanedUp = true;
   for (const projectId of gitWatchStates.keys()) closeGitWatchers(projectId);
-  cancelAllLinkedResultsRuns();
+  const scripts = cancelAllLinkedResultsRuns();
   cancelReproduction();
   cancelAllPaperExperiments();
   stopBundledSpeechServer();
   projectGarbageCollector.dispose();
   const sharing = disposePeerCollab();
-  if (!sharing) {
+  if (!sharing && !scripts) {
     sessionWatch?.end();
     return;
   }
-  // The last words typed in a shared project are still on their way.
+  // The last words typed in a shared project are still on their way, or a
+  // stopped script's values are still being taken out of the paper.
   event.preventDefault();
-  void sharing.finally(() => app.quit());
+  void Promise.race([
+    Promise.allSettled([sharing, scripts]),
+    new Promise((resolve) => setTimeout(resolve, 6_000)),
+  ]).finally(() => app.quit());
 });

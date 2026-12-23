@@ -718,6 +718,11 @@ async function stopShare(meta) {
         conn.close(1008, "Sharing stopped");
       }
     }
+    // The owner's app copies the files home next: the last words typed must be
+    // in them, not still waiting to be saved.
+    if (room.persistTimer && room.text.length <= maxCollabDocChars) {
+      await persistRoom(room);
+    }
   }
 }
 
