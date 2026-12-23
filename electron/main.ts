@@ -8629,6 +8629,14 @@ async function startApp(): Promise<void> {
     }
     app.setBadgeCount(Math.min(rawCount, 9999));
   });
+  // Without this, closing any window later would finish the abandoned quit, or
+  // turn into the abandoned reload.
+  ipcMain.handle("app:close-cancelled", async (event, ...rawArgs: unknown[]) => {
+    expectIpcArgs("app:close-cancelled", rawArgs, 0);
+    appIsQuitting = false;
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (window) pendingReloads.delete(window);
+  });
   ipcMain.handle("app:check-updates", async (_event, ...rawArgs: unknown[]) => {
     const channel = "app:check-updates";
     expectIpcArgs(channel, rawArgs, 0);

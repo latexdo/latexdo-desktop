@@ -2372,6 +2372,8 @@ const api = {
   /** Shows the number of unread discussion messages on the app icon. */
   setUnreadBadge: (count: number): Promise<void> =>
     ipcRenderer.invoke("app:set-unread-badge", count),
+  /** A save failed, so the window stays open: the quit it was part of is off. */
+  closeCancelled: (): Promise<void> => ipcRenderer.invoke("app:close-cancelled"),
   checkForUpdates: (): Promise<UpdateCheckResult> =>
     ipcRenderer.invoke("app:check-updates"),
   updateNow: (): Promise<UpdateInstallResult> => ipcRenderer.invoke("app:update-now"),

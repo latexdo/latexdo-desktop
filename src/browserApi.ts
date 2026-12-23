@@ -1238,6 +1238,8 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
 
     async closeExperiment() {},
 
+    async closeCancelled() {},
+
     onExperimentProgress: () => () => {},
 
     async cancelLinkedResultsRun() {

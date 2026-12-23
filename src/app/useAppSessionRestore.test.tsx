@@ -51,7 +51,10 @@ const unload = () => {
 };
 beforeEach(() => {
   localStorage.clear();
-  window.latexdo = { runtime: "desktop" } as typeof window.latexdo;
+  window.latexdo = {
+    runtime: "desktop",
+    closeCancelled: vi.fn(async () => undefined),
+  } as unknown as typeof window.latexdo;
   vi.spyOn(window, "close").mockImplementation(() => {});
 });
 afterEach(() => {
@@ -149,6 +152,7 @@ describe("saving before close", () => {
       "b.tex",
     ]);
     expect(window.close).toHaveBeenCalledTimes(1);
+    expect(window.latexdo.closeCancelled).not.toHaveBeenCalled();
   });
   it.each([new Error("disk full"), "offline"])(
     "stays open on save failure and allows retry",
@@ -159,6 +163,7 @@ describe("saving before close", () => {
       unload();
       await act(async () => {});
       expect(window.close).not.toHaveBeenCalled();
+      expect(window.latexdo.closeCancelled).toHaveBeenCalledOnce();
       expect(ctx.setStatusMessage).toHaveBeenCalledWith(
         expect.stringContaining(
           error instanceof Error ? "disk full" : "could not be saved",

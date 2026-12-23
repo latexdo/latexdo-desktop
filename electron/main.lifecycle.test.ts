@@ -576,6 +576,36 @@ describe("renderer windows", () => {
     expect(window.destroy).toHaveBeenCalledOnce();
   });
 
+  it("forgets a quit or reload whose save failed", async () => {
+    const boot = await bootMain();
+    const { window } = boot;
+    Object.assign(window.webContents, { reload: vi.fn() });
+    H.quit.mockClear();
+    boot.appEvent("before-quit");
+    window.emit("close");
+    window.webContents.emit("will-prevent-unload");
+    await boot.call("app:close-cancelled");
+    // Closing a window later is only that.
+    window.emit("closed");
+    expect(H.quit).not.toHaveBeenCalled();
+    boot.appEvent("before-quit");
+    window.emit("closed");
+    expect(H.quit).toHaveBeenCalledOnce();
+
+    const items = (list: any[]): any[] =>
+      list.flatMap((item) => [
+        item,
+        ...(Array.isArray(item.submenu) ? items(item.submenu) : []),
+      ]);
+    items(H.menu.mock.lastCall![0] as any[])
+      .find((entry) => entry.label === "Reload Window")
+      .click();
+    await boot.call("app:close-cancelled");
+    const preventDefault = vi.fn();
+    window.emit("close", { preventDefault });
+    expect(preventDefault).not.toHaveBeenCalled();
+  });
+
   it("ends sharing after the windows closed, and waits for the last edits", async () => {
     const boot = await bootMain();
     const { disposePeerCollab } = await import("./peerCollabIpc.js");

@@ -219,6 +219,7 @@ describe("browser capabilities are explicit", () => {
       ["hasHotcrpToken", false],
       ["cancelExperiment", false],
       ["closeExperiment", undefined],
+      ["closeCancelled", undefined],
       ["cancelLinkedResultsRun", false],
       ["takeJoinRequest", null],
       ["setUnreadBadge", undefined],
