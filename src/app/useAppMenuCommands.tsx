@@ -77,6 +77,7 @@ export function useAppMenuCommands(ctx: AppCtx20) {
   const [pdfResults, setPdfResults] = useState<
     (PdfResultsReport & { fileName: string; inspectionId: string }) | null
   >(null);
+  const [experimentOpen, setExperimentOpen] = useState(false);
   const runMenuCommandRef = useRef<(command: string) => void>(() => undefined);
   // The listener is registered once; commands always see the latest state.
   const latest = useRef(ctx);
@@ -462,6 +463,9 @@ export function useAppMenuCommands(ctx: AppCtx20) {
           if (report) setPdfResults(report);
           return;
         }
+        case "tools.runExperiment":
+          setExperimentOpen(true);
+          return;
         case "tools.recordResults":
           await recordResults();
           return;
@@ -589,5 +593,7 @@ export function useAppMenuCommands(ctx: AppCtx20) {
     setPdfResults,
     savePdfBaselines,
     openedPaperFromPdf,
+    experimentOpen,
+    setExperimentOpen,
   };
 }

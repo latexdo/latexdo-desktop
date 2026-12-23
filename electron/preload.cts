@@ -64,6 +64,14 @@ import type {
   CrashReportSendResult,
   CrashReportSettings,
 } from "./crashReports.js" with { "resolution-mode": "import" };
+import type {
+  ExperimentCode,
+  ExperimentCommand,
+  ExperimentFile,
+  ExperimentPaper,
+  ExperimentProgress,
+  ExperimentRun,
+} from "./paperExperiment.js" with { "resolution-mode": "import" };
 import type { ReproductionOutcome } from "./linkedResultsReproduce.js" with {
   "resolution-mode": "import",
 };
@@ -2549,6 +2557,30 @@ const api = {
     ipcRenderer.on("results:reproduce-progress", listener);
     return () => {
       ipcRenderer.removeListener("results:reproduce-progress", listener);
+    };
+  },
+  /** From an arXiv link, or a PDF the person picks; null when they cancel. */
+  openExperimentPaper: (arxivLink: string | null): Promise<ExperimentPaper | null> =>
+    ipcRenderer.invoke("experiment:open-paper", arxivLink),
+  fetchExperimentCode: (paperId: string, repository: string): Promise<ExperimentCode> =>
+    ipcRenderer.invoke("experiment:fetch-code", paperId, repository),
+  readExperimentFiles: (paperId: string, paths: string[]): Promise<ExperimentFile[]> =>
+    ipcRenderer.invoke("experiment:read-files", paperId, paths),
+  /** Asks first, then builds and runs the plan in Docker. */
+  runExperiment: (
+    paperId: string,
+    plan: ExperimentCommand,
+    correction: boolean,
+  ): Promise<ExperimentRun> =>
+    ipcRenderer.invoke("experiment:run", paperId, plan, correction),
+  cancelExperiment: (): Promise<boolean> => ipcRenderer.invoke("experiment:cancel"),
+  closeExperiment: (): Promise<void> => ipcRenderer.invoke("experiment:close"),
+  onExperimentProgress: (callback: (progress: ExperimentProgress) => void) => {
+    const listener = (_event: unknown, progress: ExperimentProgress) =>
+      callback(progress);
+    ipcRenderer.on("experiment:progress", listener);
+    return () => {
+      ipcRenderer.removeListener("experiment:progress", listener);
     };
   },
   cancelLinkedResultsRun: (projectId: string, rootFile: string): Promise<boolean> =>

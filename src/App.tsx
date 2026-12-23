@@ -68,6 +68,7 @@ import { DiscussionNotices, DiscussionPanel } from "./components/DiscussionPanel
 import { SettingsShell } from "./components/SettingsShell";
 import { PdfResultsDialog } from "./components/PdfResultsDialog";
 import { LinkedResultsDialog } from "./components/LinkedResultsDialog";
+import { PaperExperimentPanel } from "./features/paperExperiment/PaperExperimentPanel";
 import { KeyboardShortcutsDialog } from "./components/KeyboardShortcutsDialog";
 import {
   renderActivityBar,
@@ -1021,6 +1022,13 @@ export default function App() {
           onClose={() => ctx.setPdfResults(null)}
           onUseBaselines={ctx.savePdfBaselines}
           onOpenPaper={ctx.openedPaperFromPdf}
+        />
+      ) : null}
+      {ctx.experimentOpen ? (
+        <PaperExperimentPanel
+          aiConfig={ctx.aiConfig}
+          onOpenAiSettings={ctx.openAiSettings}
+          onClose={() => ctx.setExperimentOpen(false)}
         />
       ) : null}
       {ctx.linkedResultsUpdate ? (

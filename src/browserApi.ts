@@ -1180,6 +1180,30 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
 
     onReproductionProgress: () => () => {},
 
+    async openExperimentPaper() {
+      throw new Error("Running an experiment needs the desktop app.");
+    },
+
+    async fetchExperimentCode() {
+      throw new Error("Running an experiment needs the desktop app.");
+    },
+
+    async readExperimentFiles() {
+      throw new Error("Running an experiment needs the desktop app.");
+    },
+
+    async runExperiment() {
+      throw new Error("Running an experiment needs the desktop app.");
+    },
+
+    async cancelExperiment() {
+      return false;
+    },
+
+    async closeExperiment() {},
+
+    onExperimentProgress: () => () => {},
+
     async cancelLinkedResultsRun() {
       return false;
     },

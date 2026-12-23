@@ -13,9 +13,9 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { recordLinkedResults } from "./linkedResults.js";
+import { compareValues } from "./resultValues.js";
 import {
   cancelReproduction,
-  compareValues,
   findDocker,
   planReproduction,
   repositoryUrl,

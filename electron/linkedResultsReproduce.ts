@@ -26,14 +26,12 @@ import {
   readIfPresent,
   type ParsedResult,
 } from "./linkedResults.js";
-import { parseValue } from "./resultValues.js";
+import { compareValues } from "./resultValues.js";
 import { runProcess, type ProcessResult } from "./runProcess.js";
 
 const maxCommands = 20;
 const maxFolderCandidates = 50;
 const staleWorkspaceMs = 24 * 60 * 60 * 1000;
-/** Relative difference still reported as "close". */
-const closeTolerance = 0.01;
 const imagePattern = /^[a-z0-9][A-Za-z0-9._/:@-]{0,254}$/;
 const commitPattern = /^(?:[0-9a-f]{40}|[0-9a-f]{64})$/;
 
@@ -123,20 +121,7 @@ export function planReproduction(manifest: string): ReproductionPlan {
   return { repository, image, commands, document, results };
 }
 
-export function compareValues(
-  reported: string,
-  reproduced: string,
-): "same" | "close" | "different" {
-  if (reported.trim() === reproduced.trim()) return "same";
-  const a = parseValue(reported);
-  const b = parseValue(reproduced);
-  if (!a || !b || a.unit !== b.unit) return "different";
-  const difference = Math.abs(a.number - b.number);
-  if (difference === 0) return "same";
-  return difference <= Math.abs(a.number) * closeTolerance ? "close" : "different";
-}
-
-function toolEnv(docker: string): NodeJS.ProcessEnv {
+export function toolEnv(docker: string): NodeJS.ProcessEnv {
   const env: NodeJS.ProcessEnv = {
     ...process.env,
     // Docker's credential helpers sit beside it; apps opened from the Finder
@@ -158,7 +143,8 @@ function toolEnv(docker: string): NodeJS.ProcessEnv {
   return env;
 }
 
-export async function findDocker(): Promise<string> {
+/** Where Docker is installed, running or not. */
+export async function locateDocker(): Promise<string> {
   const docker = await resolveExecutable([
     "docker",
     "/usr/local/bin/docker",
@@ -171,6 +157,11 @@ export async function findDocker(): Promise<string> {
       "Reproducing a paper needs Docker, which keeps its code away from your files. Install Docker Desktop, start it and try again.",
     );
   }
+  return docker;
+}
+
+export async function findDocker(): Promise<string> {
+  const docker = await locateDocker();
   const { code, output } = await runProcess(
     docker,
     ["version", "--format", "{{.Server.Os}}"],
@@ -181,6 +172,56 @@ export async function findDocker(): Promise<string> {
     throw new Error("Switch Docker to Linux containers and try again.");
   }
   return docker;
+}
+
+/** Git arguments for a bare directory that trust neither the repository nor its server. */
+export function isolatedGitArguments(
+  gitDirectory: string,
+  args: readonly string[],
+  protocol: "https" | "file" = "https",
+): string[] {
+  return [
+    "protocol.allow=never",
+    `protocol.${protocol}.allow=always`,
+    `core.hooksPath=${os.devNull}`,
+    "credential.helper=",
+    "core.autocrlf=false",
+    "core.fsmonitor=false",
+  ]
+    .flatMap((setting) => ["-c", setting])
+    .concat(`--git-dir=${gitDirectory}`, args);
+}
+
+/** What keeps a container's code away from this computer and the network. */
+export function containerIsolation(name: string): string[] {
+  return [
+    "--rm",
+    "--init",
+    ...["--name", name],
+    ...["--network", "none"],
+    ...["--cap-drop", "ALL"],
+    ...["--security-opt", "no-new-privileges"],
+    ...["--pids-limit", "1024"],
+    ...["--memory", String(Math.floor(os.totalmem() / 2))],
+    ...["--cpu-shares", "512"],
+  ];
+}
+
+export function removeContainer(
+  docker: string,
+  name: string,
+  env: NodeJS.ProcessEnv,
+): Promise<unknown> {
+  // Detached: it must finish even when the app is quitting.
+  return new Promise((resolve) => {
+    const child = spawn(docker, ["rm", "-f", name], {
+      env,
+      detached: true,
+      windowsHide: true,
+      stdio: "ignore",
+    });
+    child.on("error", resolve).on("close", resolve);
+  });
 }
 
 let active: AbortController | null = null;
@@ -248,18 +289,7 @@ class Reproduction {
   ): Promise<ProcessResult> {
     return this.exec(
       "git",
-      [
-        ...[
-          "protocol.allow=never",
-          `protocol.${this.options.gitProtocol ?? "https"}.allow=always`,
-        ],
-        `core.hooksPath=${os.devNull}`,
-        "credential.helper=",
-        "core.autocrlf=false",
-        "core.fsmonitor=false",
-      ]
-        .flatMap((setting) => ["-c", setting])
-        .concat(`--git-dir=${gitDirectory}`, args),
+      isolatedGitArguments(gitDirectory, args, this.options.gitProtocol),
       failure,
       { cwd },
     );
@@ -450,19 +480,6 @@ class Reproduction {
     return image;
   }
 
-  private removeContainer(name: string): Promise<unknown> {
-    // Detached: it must finish even when the app is quitting.
-    return new Promise((resolve) => {
-      const child = spawn(this.options.docker, ["rm", "-f", name], {
-        env: this.env,
-        detached: true,
-        windowsHide: true,
-        stdio: "ignore",
-      });
-      child.on("error", resolve).on("close", resolve);
-    });
-  }
-
   private async runInContainer(
     image: string,
     { work }: Checkout,
@@ -474,22 +491,14 @@ class Reproduction {
       process.getuid && process.getgid
         ? ["--user", `${process.getuid()}:${process.getgid()}`]
         : [];
-    const remove = () => void this.removeContainer(name);
+    const remove = () => void removeContainer(this.options.docker, name, this.env);
     this.signal.addEventListener("abort", remove, { once: true });
     try {
       return await this.exec(
         this.options.docker,
         [
           "run",
-          "--rm",
-          "--init",
-          ...["--name", name],
-          ...["--network", "none"],
-          ...["--cap-drop", "ALL"],
-          ...["--security-opt", "no-new-privileges"],
-          ...["--pids-limit", "1024"],
-          ...["--memory", String(Math.floor(os.totalmem() / 2))],
-          ...["--cpu-shares", "512"],
+          ...containerIsolation(name),
           ...user,
           ...["--env", "HOME=/tmp"],
           ...["--volume", `${work}:/work`],
@@ -504,7 +513,7 @@ class Reproduction {
     } finally {
       this.signal.removeEventListener("abort", remove);
       // Before anything reads the folder it could still be changing.
-      await this.removeContainer(name);
+      await removeContainer(this.options.docker, name, this.env);
     }
   }
 

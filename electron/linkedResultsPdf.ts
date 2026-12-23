@@ -68,7 +68,7 @@ export async function readPdfResults(data: Uint8Array): Promise<string> {
     )?.content;
     if (!content) {
       throw new Error(
-        `This PDF carries no linked results. Its authors can add them with "embed": true in ${linkedResultsFile}.`,
+        `This PDF carries no linked results. Its authors can add them with "embed": true in ${linkedResultsFile}. To run its code anyway, choose Tools > Run a Paper's Experiment with AI.`,
       );
     }
     if (content.byteLength > maxAttachmentBytes) {

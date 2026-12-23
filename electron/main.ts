@@ -93,6 +93,10 @@ import {
   runLinkedResults,
 } from "./linkedResultsRun.js";
 import { importMarkdown } from "./markdownImport.js";
+import {
+  cancelAllPaperExperiments,
+  registerPaperExperimentIpc,
+} from "./paperExperimentIpc.js";
 import { importPdfIntoProject } from "./pdfImport/index.js";
 import { backwardSyncTex, forwardSyncTex } from "./synctex.js";
 import { MAX_BIBLIOGRAPHY_FILE_BYTES, readSafeTextFile } from "./textFile.js";
@@ -3866,6 +3870,7 @@ function buildApplicationMenu(): void {
         menuCommand("Update Linked Results...", "tools.updateResults"),
         menuCommand("Record Linked Results...", "tools.recordResults"),
         menuCommand("Reuse or Check a Paper's PDF...", "tools.inspectPdfResults"),
+        menuCommand("Run a Paper's Experiment with AI...", "tools.runExperiment"),
         {
           label: "Connect Claude Code or Codex...",
           click: () => void showMcpSetup(),
@@ -7165,6 +7170,11 @@ async function startApp(): Promise<void> {
   registerAiIpc();
   registerCloudSpeechIpc();
   registerCrashReportIpc(crashReports);
+  registerPaperExperimentIpc({
+    ipcMain,
+    workspaceRoot: () => userDataFilePath("experiments"),
+    appVersion: app.getVersion(),
+  });
   registerLibraryIpc({
     directory: path.join(app.getPath("userData"), "library"),
     appVersion: app.getVersion(),
@@ -9310,6 +9320,7 @@ app.on("will-quit", (event) => {
   for (const projectId of gitWatchStates.keys()) closeGitWatchers(projectId);
   cancelAllLinkedResultsRuns();
   cancelReproduction();
+  cancelAllPaperExperiments();
   stopBundledSpeechServer();
   projectGarbageCollector.dispose();
   const sharing = disposePeerCollab();

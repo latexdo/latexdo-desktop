@@ -36,9 +36,14 @@ export function runProcess(
     env?: NodeJS.ProcessEnv;
     /** A file to send to its standard input. */
     inputFile?: string;
+    /** Called with what it prints, as it prints it. */
+    onOutput?: (chunk: string) => void;
+    /** How much of the end of the output to keep. */
+    maxOutputLength?: number;
   },
 ): Promise<ProcessResult> {
   const { signal } = options;
+  const keep = options.maxOutputLength ?? maxOutputLength;
   return new Promise((resolve, reject) => {
     const child = spawn(file, [...args], {
       cwd: options.cwd,
@@ -50,7 +55,8 @@ export function runProcess(
     let output = "";
     let forceKill: NodeJS.Timeout | undefined;
     const collect = (chunk: string) => {
-      output = (output + chunk).slice(-maxOutputLength);
+      output = (output + chunk).slice(-keep);
+      options.onOutput?.(chunk);
     };
     child.stdout!.setEncoding("utf8").on("data", collect);
     child.stderr!.setEncoding("utf8").on("data", collect);

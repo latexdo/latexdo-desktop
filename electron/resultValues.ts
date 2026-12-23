@@ -33,3 +33,18 @@ export function valueDifference(value: string, baseline: string): string | undef
   if (Number(text) === 0) return text.replace("-", "");
   return difference > 0 ? `+${text}` : text;
 }
+
+export type ValueComparison = "same" | "close" | "different";
+
+/** Relative difference still reported as "close". */
+const closeTolerance = 0.01;
+
+export function compareValues(reported: string, reproduced: string): ValueComparison {
+  if (reported.trim() === reproduced.trim()) return "same";
+  const a = parseValue(reported);
+  const b = parseValue(reproduced);
+  if (!a || !b || a.unit !== b.unit) return "different";
+  const difference = Math.abs(a.number - b.number);
+  if (difference === 0) return "same";
+  return difference <= Math.abs(a.number) * closeTolerance ? "close" : "different";
+}
