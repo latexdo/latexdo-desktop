@@ -33,6 +33,7 @@ import {
   mkdtemp,
   readFile,
   readdir,
+  realpath,
   rm,
   stat,
   writeFile,
@@ -43,6 +44,7 @@ import path from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { promisify } from "node:util";
 import { extractFile, uncache } from "@electron/asar";
+import { checkInstallerPaths } from "./windows-path-limit.mjs";
 
 if (process.platform !== "win32" || process.env.CI !== "true") {
   throw new Error("This test requires a disposable Windows CI runner.");
@@ -82,7 +84,8 @@ const candidateInstaller = path.join(installerDirectory, installers[0]);
 
 const evidence = path.resolve("test-results/windows-self-update");
 await mkdir(evidence, { recursive: true });
-const root = await mkdtemp(path.join(os.tmpdir(), "latexdo-self-update-"));
+// Keep the folder name short: see windows-path-limit.mjs.
+const root = await mkdtemp(path.join(os.tmpdir(), "lds-"));
 const inspectorPort = 9231;
 const hostsPath = path.join(
   process.env.SystemRoot ?? "C:\\Windows",
@@ -525,9 +528,11 @@ try {
   const pfxPath = path.join(root, "latexdo-test.pfx");
   const caPath = path.join(root, "latexdo-test.pem");
   const passphrase = randomBytes(18).toString("base64url");
+  // Electron's TLS library trusts a self-signed certificate only when it is also marked
+  // as an authority allowed to sign certificates; Windows leaves both marks out.
   certificateThumbprint = await powershell(
     `$ErrorActionPreference = 'Stop'
-    $cert = New-SelfSignedCertificate -DnsName 'latexdo.org','www.latexdo.org' -CertStoreLocation 'Cert:\\LocalMachine\\My' -KeyExportPolicy Exportable -KeyAlgorithm RSA -KeyLength 2048 -NotAfter (Get-Date).AddDays(2) -FriendlyName 'LatexDo updater test'
+    $cert = New-SelfSignedCertificate -DnsName 'latexdo.org','www.latexdo.org' -CertStoreLocation 'Cert:\\LocalMachine\\My' -KeyExportPolicy Exportable -KeyAlgorithm RSA -KeyLength 2048 -KeyUsage DigitalSignature,KeyEncipherment,CertSign -TextExtension '2.5.29.19={critical}{text}ca=1&pathlength=0' -NotAfter (Get-Date).AddDays(2) -FriendlyName 'LatexDo updater test'
     $password = ConvertTo-SecureString -String $env:LATEXDO_TEST_PFX_PASSWORD -Force -AsPlainText
     Export-PfxCertificate -Cert $cert -FilePath $env:LATEXDO_TEST_PFX -Password $password -CryptoAlgorithmOption AES256_SHA256 | Out-Null
     $pem = "-----BEGIN CERTIFICATE-----\`n" + [Convert]::ToBase64String($cert.RawData, 'InsertLineBreaks') + "\`n-----END CERTIFICATE-----\`n"
@@ -569,8 +574,9 @@ try {
           process.env.RUNNER_TEMP ?? "D:\\a\\_temp",
           `latexdo-temp-${process.pid}`,
         )
-      : path.join(root, "temp");
+      : path.join(root, "t");
   await mkdir(temp, { recursive: true });
+  await checkInstallerPaths(installDirectory, await realpath(temp));
   const appEnv = Object.fromEntries(
     Object.entries(process.env).filter(([key]) => !key.startsWith("LATEXDO_")),
   );

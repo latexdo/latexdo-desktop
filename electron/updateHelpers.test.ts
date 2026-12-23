@@ -191,6 +191,13 @@ describe.skipIf(process.platform !== "darwin")("macOS bundle replacement", () =>
 // helper's behaviour that broke real updates.
 describe("Windows update helper", () => {
   const lines = windowsUpdateHelper.split("\r\n");
+
+  it("starts programs without treating brackets in their folder as wildcards", () => {
+    expect(windowsUpdateHelper).toContain(
+      "[System.Diagnostics.Process]::Start($startInfo)",
+    );
+    expect(windowsUpdateHelper).not.toContain("Start-Process -FilePath");
+  });
   const indexOf = (needle: string) => lines.findIndex((line) => line.includes(needle));
 
   it("reads the probe handle before waiting so Windows PowerShell 5.1 reports its exit code", () => {
@@ -220,7 +227,7 @@ describe("Windows update helper", () => {
       .slice(start, end)
       .filter((line) => !line.trim().startsWith("#"))
       .join("\n");
-    expect(body).toContain("Start-Process -FilePath $Installer");
+    expect(body).toContain("Start-LiteralProcess -FilePath $Installer");
     expect(body).not.toMatch(/Start-Process[^\n]*-Wait/);
     expect(body.indexOf("$process.Handle")).toBeGreaterThan(-1);
     expect(body.indexOf("$process.Handle")).toBeLessThan(
@@ -253,7 +260,7 @@ describe("Windows update helper", () => {
   it("reopens LatexDo after a failure once the old process has exited", () => {
     const catchBlock = lines.slice(lines.lastIndexOf("} catch {")).join("\n");
     expect(catchBlock).toContain("Wait-ForProcessExit -ProcessId $appPid");
-    expect(catchBlock).toContain("Start-Process -FilePath $targetExe");
+    expect(catchBlock).toContain("Start-LiteralProcess -FilePath $targetExe");
   });
 });
 

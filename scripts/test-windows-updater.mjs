@@ -17,6 +17,7 @@ import { pathToFileURL } from "node:url";
 import os from "node:os";
 import path from "node:path";
 import { extractFile, uncache } from "@electron/asar";
+import { checkInstallerPaths } from "./windows-path-limit.mjs";
 import { windowsUpdateHelper } from "../dist-electron/updateHelpers.js";
 import { beginPendingUpdate } from "../dist-electron/updatePending.js";
 
@@ -32,9 +33,8 @@ const exec = promisify(execFile);
 // os.tmpdir() is C:\Users\RUNNER~1\... on the runner, but Windows reports running
 // processes by their long path, so neither the helper nor the installer could match
 // the old app's leftover processes to this folder. Installed apps use long paths.
-const root = await realpath(
-  await mkdtemp(path.join(os.tmpdir(), "latexdo-update-test-")),
-);
+// Keep the folder name short: see windows-path-limit.mjs.
+const root = await realpath(await mkdtemp(path.join(os.tmpdir(), "ldu-")));
 const target = path.join(root, "Installed LatexDo é [test]", "LatexDo.exe");
 const archive = path.join(path.dirname(target), "resources/app.asar");
 const log = path.join(root, "updater.log");
@@ -208,6 +208,7 @@ try {
     $p = Start-Process -FilePath $env:LATEXDO_TEST_BASELINE -ArgumentList "/S /D=$directory" -Wait -PassThru
     if ($p.ExitCode -ne 0) { throw "Initial installation failed: $($p.ExitCode)" }
   `);
+  await checkInstallerPaths(path.dirname(target), await realpath(os.tmpdir()));
   const oldBuild = installedJson("dist-electron/build-info.json");
   if (baseline !== candidate && oldBuild.commit === expectedBuild.commit) {
     throw new Error("Baseline must differ from the candidate build.");
@@ -348,7 +349,7 @@ try {
     } | ForEach-Object { Stop-Process -Id $_.ProcessId -Force -ErrorAction SilentlyContinue }
     $uninstaller = Join-Path $directory 'Uninstall LatexDo.exe'
     if (Test-Path -LiteralPath $uninstaller) {
-      Start-Process -FilePath $uninstaller -ArgumentList '/S' -Wait
+      [Diagnostics.Process]::Start($uninstaller, '/S').WaitForExit()
     }
   `).catch((error) => console.error("Test cleanup:", error));
   await rm(root, {
