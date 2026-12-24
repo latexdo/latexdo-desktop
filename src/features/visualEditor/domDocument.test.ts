@@ -192,6 +192,44 @@ describe("paste", () => {
     expect((holder.firstElementChild as HTMLElement).dataset.source).toBe("\\foo");
   });
 
+  it("keeps the LaTeX of a copied object that has arrows and tags in it", () => {
+    const source = "\\draw[->] (a) --> (b); % </style> <b>";
+    const pasted = createIsland("figure", source);
+    const holder = document.createElement("div");
+    holder.innerHTML = planPaste(pasted.outerHTML, "", {}).html;
+    expect((holder.firstElementChild as HTMLElement).dataset.source).toBe(source);
+  });
+
+  it("keeps the paragraphs and lists Word puts on the clipboard", () => {
+    const { html } = planPaste(
+      `<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><style><!-- p.MsoNormal {margin:0} --></style><title>Doc</title></head><body lang=EN-GB><!--StartFragment--><p class=MsoNormal><b style='mso-bidi-font-weight:normal'>Bold</b> and <span style='font-weight:700;color:red'>red</span><o:p></o:p></p><p class=MsoNormal>5 &lt; 6 &amp; 7<o:p>&nbsp;</o:p></p><!--EndFragment--></body></html>`,
+      "",
+      {},
+    );
+    expect(html).toContain("<p><b>Bold</b> and <b>red</b></p>");
+    expect(html).toMatch(/<p>5 &lt; 6 &amp; 7\s*<\/p>/);
+    expect(html).not.toMatch(/Mso|Fragment|Doc/);
+  });
+
+  it.each([
+    '<img src=x onerror="alert(1)">',
+    "<svg><g onload=alert(1)></g><script>alert(1)</script></svg>",
+    '<math><mtext><table><mglyph><style><!--</style><img title="--&gt;&lt;img src=1 onerror=alert(1)&gt;">',
+    '<a href="java&#115;cript:alert(1)">x</a>',
+    '<iframe srcdoc="<script>alert(1)</script>"></iframe>',
+    '<div class="vl-island" data-kind="a&quot; onclick=&quot;x" data-source="y"></div>',
+  ])("leaves nothing that could run from %s", (attack) => {
+    const holder = document.createElement("div");
+    holder.innerHTML = planPaste(`<p>a</p>${attack}`, "", {}).html;
+    expect(holder.querySelector("script, iframe, svg, style, img")).toBeNull();
+    for (const element of holder.querySelectorAll("*")) {
+      for (const { name, value } of Array.from(element.attributes)) {
+        expect(name).not.toMatch(/^on|^srcdoc$/);
+        expect(value).not.toMatch(/^\s*javascript:/i);
+      }
+    }
+  });
+
   it("turns Word or web HTML into paragraphs, headings, lists and tables", () => {
     const plan = planPaste(
       "<h1>Title</h1><p>One <i>it</i> <u>u</u> <span style='font-style:italic'>s</span></p><ul><li>a<ol><li>b</li></ol></li></ul><table><tr><td>A</td><td><b>B</b></td></tr><tr><td>1</td></tr></table><div><p>nested</p></div><p></p>",

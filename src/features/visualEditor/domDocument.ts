@@ -1,3 +1,4 @@
+import DOMPurify from "dompurify";
 import {
   abstractSource,
   headingCommands,
@@ -548,6 +549,20 @@ export function looksLikeLatex(text: string): boolean {
 }
 
 /**
+ * The clipboard can hold any web page. DOMPurify takes out what could run or load,
+ * and `sanitizeBlocks` then rebuilds only the formatting the editor knows.
+ */
+function cleanPastedHtml(html: string): Node[] {
+  const body = DOMPurify.sanitize(html, {
+    RETURN_DOM: true,
+    // For HTML that is written out as XML, which never happens here. It would drop
+    // the LaTeX of a copied object when that has "]>" or "-->" in it, as TikZ does.
+    SAFE_FOR_XML: false,
+  });
+  return Array.from(body?.childNodes ?? []);
+}
+
+/**
  * What to insert for a paste: formatting, paragraphs, headings, lists and
  * tables from Word or the web are kept; LaTeX source is shown as it renders.
  */
@@ -557,9 +572,8 @@ export function planPaste(
   options: InlineRenderOptions,
 ): PastePlan {
   if (html.trim()) {
-    const parsed = new DOMParser().parseFromString(html, "text/html");
     const out: string[] = [];
-    sanitizeBlocks(Array.from(parsed.body.childNodes), out);
+    sanitizeBlocks(cleanPastedHtml(html), out);
     if (out.length === 1 && out[0].startsWith("<p>")) {
       return { html: out[0].slice(3, -4), inline: true };
     }
