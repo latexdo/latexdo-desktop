@@ -53,6 +53,8 @@ const toastLifetimeMs = 8_000;
 /** Long enough to read it and decide. */
 const actionToastLifetimeMs = 20_000;
 const maxToasts = 3;
+/** How soon to look again whether a popup held on the screen may go. */
+const heldToastMs = 2_000;
 
 const severityLabel: Record<NotificationSeverity, string> = {
   error: "Error",
@@ -115,7 +117,9 @@ export function NotificationCenter() {
   const [open, setOpen] = React.useState(false);
   const [toastIds, setToastIds] = React.useState<number[]>([]);
   const seen = React.useRef(new Set<number>());
-  const timers = React.useRef<number[]>([]);
+  const timers = React.useRef(new Set<number>());
+  /** The pointer or the keyboard is on the popups: being read, or used. */
+  const holding = React.useRef(false);
 
   // Uncaught problems in the window are part of "what went wrong".
   // In the desktop app a real bug gets its own notification, in plain words and
@@ -145,17 +149,30 @@ export function NotificationCenter() {
     );
     for (const entry of notifications) seen.current.add(entry.id);
     if (!fresh.length || open) return;
-    setToastIds((current) =>
-      [...fresh.map((entry) => entry.id), ...current].slice(0, maxToasts),
-    );
-    for (const entry of fresh) {
-      timers.current.push(
-        window.setTimeout(
-          () => setToastIds((current) => current.filter((id) => id !== entry.id)),
-          entry.action ? actionToastLifetimeMs : toastLifetimeMs,
-        ),
-      );
-    }
+    setToastIds((current) => {
+      // The same thing going wrong again replaces its popup, not stacks on it.
+      const said = new Set<string>();
+      return [...fresh.map((entry) => entry.id), ...current]
+        .filter((id) => {
+          const message = notifications.find((entry) => entry.id === id)?.message;
+          if (message === undefined || said.has(message)) return false;
+          said.add(message);
+          return true;
+        })
+        .slice(0, maxToasts);
+    });
+    const removeLater = (id: number, wait: number) => {
+      const timer = window.setTimeout(() => {
+        timers.current.delete(timer);
+        // Nobody can read it while the window is hidden.
+        if (holding.current || document.visibilityState === "hidden")
+          removeLater(id, heldToastMs);
+        else setToastIds((current) => current.filter((entry) => entry !== id));
+      }, wait);
+      timers.current.add(timer);
+    };
+    for (const entry of fresh)
+      removeLater(entry.id, entry.action ? actionToastLifetimeMs : toastLifetimeMs);
   }, [notifications, open, mode]);
 
   React.useEffect(
@@ -184,6 +201,11 @@ export function NotificationCenter() {
       ? 0
       : notifications.filter((entry) => !entry.read && entry.severity !== "info")
           .length;
+  // Popups that vanish under the pointer never say that it left.
+  React.useEffect(() => {
+    if (open || !toastIds.length) holding.current = false;
+  }, [open, toastIds]);
+
   const toasts = toastIds
     .map((id) => notifications.find((entry) => entry.id === id))
     .filter(
@@ -292,7 +314,14 @@ export function NotificationCenter() {
       ) : null}
 
       {!open && toasts.length ? (
-        <div className="notification-toasts" aria-live="polite">
+        <div
+          className="notification-toasts"
+          aria-live="polite"
+          onPointerEnter={() => (holding.current = true)}
+          onPointerLeave={() => (holding.current = false)}
+          onFocus={() => (holding.current = true)}
+          onBlur={() => (holding.current = false)}
+        >
           {toasts.map((entry) => (
             <div
               key={entry.id}

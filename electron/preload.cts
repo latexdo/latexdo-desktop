@@ -112,6 +112,7 @@ import type {
   Reading,
   SourceKind,
   SourceListing,
+  AuthorSearch,
 } from "./library/types.js" with { "resolution-mode": "import" };
 import type { LinkedResultsReport } from "./linkedResults.js" with {
   "resolution-mode": "import",
@@ -2206,6 +2207,9 @@ const api = {
       libraryId?: string,
     ): Promise<AddOutcome[]> =>
       ipcRenderer.invoke("library:add", text, collectionId, libraryId),
+    /** The people an author's name can stand for. */
+    findAuthors: (name: string): Promise<AuthorSearch> =>
+      ipcRenderer.invoke("library:authors-find", name),
     /**
      * The papers of an ORCID record, an arXiv author, topic or category, a HAL
      * author, a public Zotero group, or a .bib file on the web.

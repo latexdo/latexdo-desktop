@@ -405,10 +405,21 @@ function renderDownloadsPage({
     ? `
       <section class="downloads-meta" id="windows-update" role="status" hidden>
         <h2>LatexDo ${htmlEscape(releaseVersion)} is downloading</h2>
+        <ol>
+          <li>Save your work and close LatexDo.</li>
+          <li>
+            Open <strong>${htmlEscape(windowsFile.filename)}</strong> from your browser's
+            downloads. If the browser says it is not commonly downloaded, choose
+            <strong>Keep</strong>.
+          </li>
+          <li>
+            If Windows shows a blue warning, click <strong>More info</strong>, then
+            <strong>Run anyway</strong>. The installer can take a minute to appear.
+          </li>
+        </ol>
         <p>
-          When it is done, open <strong>${htmlEscape(windowsFile.filename)}</strong> from your
-          browser's downloads. It replaces the LatexDo you have and keeps your projects and
-          settings. Nothing happening?
+          It replaces the LatexDo you have and keeps your projects and settings. Nothing
+          happening?
           <a href="${htmlEscape(windowsFile.url)}" download>Download it here</a>.
         </p>
       </section>`

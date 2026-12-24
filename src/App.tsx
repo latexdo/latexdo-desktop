@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import { uiLocale } from "./uiLocale";
 import { WordCountDialog } from "./components/WordCountDialog";
 import { useFolderDrop } from "./app/useFolderDrop";
@@ -34,6 +35,10 @@ import { TourOverlay } from "./features/onboarding/presentation/TourOverlay";
 import { editorActivationTour } from "./features/onboarding/tours/editorActivation";
 import { StatusBarCursor, formatRam, statusbarEngineNames } from "./app/appShared";
 import { LibrarySettings } from "./features/library/LibrarySettings";
+import {
+  offerAuthorPapers,
+  requestAuthorPapers,
+} from "./features/library/authorRequest";
 import "./features/editor/nextEdit/nextEdit.css";
 import { useAppWorkspaceState } from "./app/useAppWorkspaceState";
 import { useAppPanelAndGitState } from "./app/useAppPanelAndGitState";
@@ -285,6 +290,16 @@ export default function App() {
     allProjectEntries.some(
       (entry) => entry.type === "file" && entry.relativePath === relativePath,
     );
+  // The offer after setup can be taken up much later than it was made.
+  const openToolTabRef = useRef(ctx.openToolTab);
+  openToolTabRef.current = ctx.openToolTab;
+  /** The library is a file on this computer: the browser has none to fill. */
+  const findAuthorPapers = aiIsDesktop
+    ? (author: string) => {
+        requestAuthorPapers(author);
+        openToolTabRef.current(toolTabIds.referenceLibrary);
+      }
+    : undefined;
   const chat = useMovableChat();
   const chatInPanel = sidebarVisible && activeSidebar === "ai" && !aiSidebarExpanded;
 
@@ -338,7 +353,11 @@ export default function App() {
           }
           colorTheme={settings.colorTheme}
           appearance={resolvedAppearance}
-          onComplete={completeAiSetup}
+          onComplete={(config) => {
+            completeAiSetup(config);
+            if (findAuthorPapers)
+              offerAuthorPapers(config.profile.displayName, findAuthorPapers);
+          }}
           systemCapabilities={aiSystemCapabilities}
           systemCapabilitiesState={aiSystemCapabilitiesState}
           onRefreshSystemCapabilities={refreshAiSystemCapabilities}
@@ -376,6 +395,13 @@ export default function App() {
           onClose={() => setProfileOpen(false)}
           onOpenExternal={openExternalLink}
           onImportOverleafProject={importOverleafProject}
+          onFindPapers={
+            findAuthorPapers &&
+            ((author) => {
+              setProfileOpen(false);
+              findAuthorPapers(author);
+            })
+          }
         />
       )}
       {renderTitlebar(ctx)}

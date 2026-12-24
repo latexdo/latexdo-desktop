@@ -251,4 +251,25 @@ describe("ProfileDialog", () => {
       );
     });
   });
+
+  it("finds the person's papers from their name, or better, their ORCID iD", () => {
+    const onFindPapers = vi.fn();
+    const show = (value: ResearcherProfile) => (
+      <ProfileDialog
+        profile={value}
+        onChange={vi.fn()}
+        onClose={vi.fn()}
+        onFindPapers={onFindPapers}
+      />
+    );
+    const { rerender } = render(show(profile()));
+    const find = () => screen.getByRole("button", { name: "Find my papers" });
+    expect(find()).toBeDisabled();
+    rerender(show(profile({ displayName: " Ada Doe " })));
+    fireEvent.click(find());
+    expect(onFindPapers).toHaveBeenLastCalledWith("Ada Doe");
+    rerender(show(profile({ displayName: "Ada", orcidId: "0000-0002-1825-0097" })));
+    fireEvent.click(find());
+    expect(onFindPapers).toHaveBeenLastCalledWith("0000-0002-1825-0097");
+  });
 });

@@ -2,6 +2,7 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sanitizeItem } from "../../../electron/library/store";
 import type { Item, LibrarySnapshot } from "../../../electron/library/types";
+import { requestAuthorPapers } from "./authorRequest";
 import { ReferenceLibrary } from "./ReferenceLibrary";
 
 const item = (id: string, title: string): Item =>
@@ -18,6 +19,10 @@ const library = {
   add: vi.fn(),
   importText: vi.fn(),
   trash: vi.fn(),
+  findAuthors: vi.fn(),
+  listSource: vi.fn(),
+  createCollection: vi.fn(),
+  addFromSource: vi.fn(),
 };
 
 beforeEach(() => {
@@ -106,5 +111,109 @@ describe("ReferenceLibrary", () => {
     await waitFor(() =>
       expect(screen.getByRole("alert")).toHaveTextContent("Damaged."),
     );
+  });
+});
+
+describe("from a name to a knowledge graph", () => {
+  const paper = (id: string, title: string, authors: string[], folder?: string) =>
+    sanitizeItem({
+      id,
+      title,
+      citationKey: title.toLowerCase(),
+      date: "2020",
+      creators: authors.map((family) => ({ role: "author", family, given: "Ada" })),
+      collections: folder ? [folder] : [],
+    })!;
+  const click = async (name: string | RegExp) => {
+    fireEvent.click(screen.getByRole("button", { name }));
+    await act(async () => undefined);
+  };
+  const nodes = () =>
+    [...document.querySelectorAll(".kg-node")].map((node) =>
+      node.getAttribute("aria-label"),
+    );
+
+  it("finds the author's papers, saves them and draws how they connect", async () => {
+    library.findAuthors.mockResolvedValue({
+      matches: [
+        {
+          id: "A1111",
+          orcid: "",
+          name: "Ada Doe",
+          institution: "",
+          topics: [],
+          papers: 2,
+        },
+      ],
+      more: false,
+      partial: false,
+    });
+    library.listSource.mockResolvedValue({
+      id: "LLLL2222",
+      name: "Ada Doe",
+      service: "OpenAlex",
+      total: 2,
+      entries: ["Gamma", "Delta"].map((title) => ({
+        title,
+        authors: "Doe",
+        year: "2020",
+        venue: "",
+        itemId: null,
+      })),
+    });
+    library.createCollection.mockResolvedValue({ id: "FFFF2222" });
+    library.addFromSource.mockImplementation(async () => {
+      snapshot = {
+        ...snapshot,
+        collections: [
+          { id: "FFFF2222", name: "Ada Doe", libraryId: "MAIN2222", parentId: null },
+        ],
+        items: [
+          ...snapshot.items,
+          paper("CCCC4444", "Gamma", ["Doe", "Roe"], "FFFF2222"),
+          paper("DDDD5555", "Delta", ["Doe", "Roe"], "FFFF2222"),
+        ],
+      };
+      changed();
+      return { added: 2, duplicates: 0, failed: 0 };
+    });
+
+    // Asked for in the account window, before the library was ever opened.
+    requestAuthorPapers("Ada Doe");
+    render(<ReferenceLibrary active ownName="Ada Doe" />);
+    await screen.findByText("Gamma");
+    expect(library.findAuthors).toHaveBeenCalledExactlyOnceWith("Ada Doe");
+    await click("Add 2 papers");
+
+    expect(
+      await screen.findByRole("heading", { name: "Knowledge graph · Ada Doe" }),
+    ).toBeVisible();
+    await waitFor(() => expect(nodes()).toHaveLength(2));
+    expect(nodes()).toEqual(expect.arrayContaining(["Gamma", "Delta"]));
+    expect(document.querySelectorAll(".kg-edge")).toHaveLength(1);
+
+    await click("Show whole library");
+    await waitFor(() => expect(nodes()).toHaveLength(4));
+
+    // The graph follows the library by itself.
+    snapshot = { ...snapshot, items: snapshot.items.slice(1) };
+    act(() => changed());
+    await waitFor(() => expect(nodes()).toHaveLength(3));
+  });
+
+  it("cites from the graph and offers the search when there is nothing", async () => {
+    const onCite = vi.fn().mockResolvedValue(undefined);
+    render(<ReferenceLibrary active onCite={onCite} />);
+    await screen.findByText("Alpha");
+    fireEvent.click(screen.getAllByRole("button", { name: "Knowledge graph" })[0]);
+    fireEvent.pointerDown(await screen.findByRole("button", { name: "Alpha" }));
+    await click(/Insert citation/);
+    expect(onCite).toHaveBeenCalledWith([snapshot.items[0]]);
+
+    snapshot = { ...snapshot, items: [] };
+    act(() => changed());
+    await screen.findByText("No papers here yet");
+    await click("Find my papers");
+    expect(screen.getByLabelText("Author's name")).toBeVisible();
   });
 });

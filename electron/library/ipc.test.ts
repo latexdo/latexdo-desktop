@@ -74,6 +74,10 @@ describe("reference library IPC", () => {
     await expect(call("library:source-list", "x", "dblp")).rejects.toThrow(
       "Invalid IPC",
     );
+    await expect(call("library:authors-find", 5)).rejects.toThrow("Invalid IPC");
+    await expect(call("library:authors-find", "a".repeat(201))).rejects.toThrow(
+      "Invalid IPC",
+    );
     await expect(call("library:source-list", 5, "link")).rejects.toThrow("Invalid IPC");
     await expect(call("library:source-add", "AAAA2222", [-1], null)).rejects.toThrow(
       "Invalid IPC",

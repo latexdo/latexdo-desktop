@@ -157,9 +157,10 @@ describe("papers from a source", () => {
     );
     expect(screen.getByRole("heading", { name: "Thesis" })).toBeInTheDocument();
     await click(/Get from ORCID/);
-    expect(screen.getByLabelText(/ORCID iD or link/)).toHaveValue("");
+    // A name is what everyone has, so that is what it asks for first.
+    expect(screen.getByLabelText("Author's name")).toHaveValue("");
     await click(/Get from ORCID/);
-    expect(screen.queryByLabelText(/ORCID iD or link/)).toBeNull();
+    expect(screen.queryByLabelText("Author's name")).toBeNull();
   });
 });
 

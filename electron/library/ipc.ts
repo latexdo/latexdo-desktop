@@ -212,6 +212,9 @@ export function registerLibraryIpc(deps: LibraryIpcDeps): void {
       libraryOf("library:add", target),
     ),
   );
+  handle("library:authors-find", (name) =>
+    library.sources.authors(shortText("library:authors-find", name, 200)),
+  );
   handle("library:source-list", (text, kind, target) => {
     const channel = "library:source-list";
     if (!sourceKinds.includes(kind as SourceKind)) invalid(channel);

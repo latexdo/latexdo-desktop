@@ -32,6 +32,7 @@ import {
   isTextDocument,
   monaco,
 } from "./appShared";
+import { loadNotificationMode } from "../features/notifications/notifications";
 import type { AppCtx08 } from "./appContext";
 
 // The backstop for join requests when no live connection is open to push them
@@ -927,9 +928,21 @@ export function useAppCollaboration(ctx: AppCtx08) {
       const message = `${names} ${fresh.length === 1 ? "wants" : "want"} to join your project.`;
       setShareDialogOpen(true);
       setStatusMessage(message);
-      if (!globalThis.document.hasFocus() && typeof Notification !== "undefined") {
+      const mode = loadNotificationMode();
+      if (
+        mode !== "do-not-disturb" &&
+        mode !== "reading" &&
+        !globalThis.document.hasFocus() &&
+        typeof Notification !== "undefined"
+      ) {
         try {
-          new Notification("LatexDo", { body: `${message} Open LatexDo to allow it.` });
+          const notification = new Notification("LatexDo", {
+            body: `${message} Open LatexDo to allow it.`,
+          });
+          notification.onclick = () => {
+            window.focus();
+            notification.close();
+          };
         } catch {
           // Notifications may be turned off; the Share window still shows it.
         }

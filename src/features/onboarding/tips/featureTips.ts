@@ -92,7 +92,7 @@ export const featureTips: readonly FeatureTip[] = [
     featureId: "tool.referenceLibrary",
     emoji: "🗂️",
     title: "Your own library, in every project",
-    body: "Paste a DOI or a link into the Reference Library and the paper's details are filled in. Cite it from any project; LatexDo adds the .bib entry for you.",
+    body: "Give the Reference Library your name and it finds the papers you published and draws how they connect. Or paste a DOI or a link. Cite them from any project; LatexDo adds the .bib entry for you.",
     action: { command: "view.tool.referenceLibrary", label: "Open my library" },
   },
   {

@@ -6,6 +6,7 @@ import {
   Copy,
   ExternalLink,
   FolderDown,
+  LibraryBig,
   Loader2,
   RefreshCw,
   X,
@@ -25,6 +26,8 @@ interface ProfileDialogProps {
   onClose: () => void;
   onOpenExternal?: (url: string) => void;
   onImportOverleafProject?: (url: string) => Promise<void>;
+  /** Looks the author up and brings their papers into the reference library. */
+  onFindPapers?: (author: string) => void;
 }
 
 const academicTitleOptions: AcademicTitle[] = ["", "Dr", "Prof", "Prof. Dr", "Mx"];
@@ -50,6 +53,7 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({
   onClose,
   onOpenExternal,
   onImportOverleafProject,
+  onFindPapers,
 }) => {
   const orcidLinked = profile.mode === "orcid" && Boolean(profile.orcidId);
   const [orcidOpen, setOrcidOpen] = React.useState(false);
@@ -224,6 +228,30 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({
         </div>
 
         <div className="profile-rows">
+          {onFindPapers ? (
+            <div className="profile-row">
+              <span className="profile-row-icon" aria-hidden="true">
+                <LibraryBig size={15} />
+              </span>
+              <div className="profile-row-text">
+                <strong>My papers</strong>
+                <span>
+                  Your name is enough: LatexDo looks you up on OpenAlex and ORCID,
+                  brings your papers into your library and draws how they connect.
+                </span>
+              </div>
+              <button
+                type="button"
+                className="ai-wizard-primary"
+                disabled={!profile.displayName.trim() && !profile.orcidId}
+                onClick={() =>
+                  onFindPapers(profile.orcidId || profile.displayName.trim())
+                }
+              >
+                Find my papers
+              </button>
+            </div>
+          ) : null}
           <div className="profile-row">
             <span className="profile-row-icon orcid" aria-hidden="true">
               iD

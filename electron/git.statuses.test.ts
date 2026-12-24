@@ -1,5 +1,6 @@
 // @vitest-environment node
 import { mkdir, mkdtemp, rm, symlink, unlink, writeFile } from "node:fs/promises";
+import { createServer, type AddressInfo, type Socket } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
@@ -88,9 +89,23 @@ describe("limits", () => {
   });
 
   it("stops a command that takes too long and says what to check", async () => {
-    await expect(
-      runGitBuffer(root, ["cat-file", "--batch"], { input: undefined, timeoutMs: 1 }),
-    ).rejects.toThrow(/took too long and was stopped/);
+    // Accepts the connection and never answers, so Git cannot finish first.
+    const sockets: Socket[] = [];
+    const silent = createServer((socket) => {
+      sockets.push(socket.on("error", () => undefined));
+    });
+    await new Promise<void>((resolve) => silent.listen(0, "127.0.0.1", resolve));
+    const { port } = silent.address() as AddressInfo;
+    try {
+      await expect(
+        runGitBuffer(root, ["ls-remote", `git://127.0.0.1:${port}/paper`], {
+          timeoutMs: 200,
+        }),
+      ).rejects.toThrow(/took too long and was stopped/);
+    } finally {
+      sockets.forEach((socket) => socket.destroy());
+      silent.close();
+    }
   });
 
   it("never reaches files outside the open project", async () => {

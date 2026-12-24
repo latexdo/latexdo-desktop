@@ -24,7 +24,9 @@ import {
 /** Part of one library; the main one unless another is named. */
 export type View =
   | { kind: "all" | "unfiled" | "duplicates" | "trash"; library?: string }
-  | { kind: "collection"; id: string };
+  | { kind: "collection"; id: string }
+  /** How the papers of a library, or of one collection in it, relate. */
+  | { kind: "graph"; library?: string; collection?: string };
 
 export function viewLibrary(view: View, collections: Collection[]): string {
   return (

@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearNotifications,
   getNotifications,
@@ -149,5 +149,52 @@ describe("NotificationCenter", () => {
     fireEvent.click(screen.getByRole("button", { name: /Notifications/ }));
     expect(screen.getByText("Renderer exploded")).toBeVisible();
     expect(screen.getByText(/Error · System/)).toBeVisible();
+  });
+});
+
+describe("popups on the screen", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+  it("stay while they are being read, and leave afterwards", () => {
+    render(<NotificationCenter />);
+    act(() => void notify("Compile failed"));
+    const popups = screen.getByRole("alert").parentElement!;
+    fireEvent.pointerEnter(popups);
+    wait(30_000);
+    expect(screen.getByRole("alert")).toBeVisible();
+    fireEvent.pointerLeave(popups);
+    wait(3_000);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // The next one leaves on its own again.
+    act(() => void notify("Another failed"));
+    wait(9_000);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("wait for the window to be looked at", () => {
+    const visible = vi
+      .spyOn(document, "visibilityState", "get")
+      .mockReturnValue("hidden");
+    render(<NotificationCenter />);
+    act(() => void notify("Compile failed"));
+    wait(60_000);
+    expect(screen.getByRole("alert")).toBeVisible();
+    visible.mockReturnValue("visible");
+    wait(3_000);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("do not pile up when the same thing fails again", () => {
+    render(<NotificationCenter />);
+    act(() => void notify("Compile failed"));
+    wait(3_000);
+    act(() => void notify("Compile failed"));
+    expect(getNotifications()).toHaveLength(2);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 });

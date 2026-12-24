@@ -57,7 +57,13 @@ function emit(): void {
   for (const listener of listeners) listener();
 }
 
-const noProblems = /\b(no|0|zero) (errors?|problems?|warnings?)\b/i;
+/** "0 warnings" is good news, but says nothing about the rest of the line. */
+const noProblems = /\b(?:no|0|zero) (?:errors?|problems?|warnings?)\b/gi;
+/** A file can be called "error-analysis.tex" without anything being wrong. */
+const fileNames = /[^\s"“”'‘’]*[^\s"“”'‘’.]\.[a-z][a-z0-9]{1,7}\b(?::\d+)*/gi;
+/** What was done, and to what: only what follows can be a problem. */
+const doneWork =
+  /^(?:applied (?:fix|suggestion): .*|(?:added|copied|created|deleted|downloaded|inserted|moved|opened|removed|renamed|revealed|saved|staged|unstaged|went to|using) [^.,;:(—]*)/i;
 const errorPattern =
   /\b(fail(ed|s|ure)?|errors?|could ?n[o’']t|cannot|can[’']t|unable|denied|refused|crash(ed)?|timed out|invalid|corrupt(ed)?)\b/i;
 const warningPattern =
@@ -74,10 +80,14 @@ const blockedPattern =
 
 /** Best-effort severity for a free-text status message. */
 export function classifyMessage(message: string): NotificationSeverity {
-  if (noProblems.test(message)) return "info";
-  if (errorPattern.test(message)) return "error";
-  if (warningPattern.test(message)) return "warning";
-  if (hintPattern.test(message) || blockedPattern.test(message)) return "warning";
+  const text = message
+    .replace(fileNames, "file")
+    .replace(noProblems, "")
+    .replace(doneWork, "")
+    .trim();
+  if (errorPattern.test(text)) return "error";
+  if (warningPattern.test(text)) return "warning";
+  if (hintPattern.test(text) || blockedPattern.test(text)) return "warning";
   return "info";
 }
 

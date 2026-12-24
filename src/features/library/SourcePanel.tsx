@@ -1,6 +1,8 @@
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import {
   mainLibraryId,
+  type AuthorMatch,
+  type AuthorSearch,
   type Collection,
   type ImportResult,
   type SourceKind,
@@ -16,6 +18,13 @@ const sources: Array<{
   placeholder: string;
   hint: string;
 }> = [
+  {
+    kind: "author",
+    label: "Author",
+    field: "Author's name",
+    placeholder: "Ada Lovelace",
+    hint: "Everything they published, whatever the publisher. The name is looked up on OpenAlex and ORCID.",
+  },
   {
     kind: "orcid",
     label: "ORCID",
@@ -72,6 +81,7 @@ export function SourcePanel({
   collectionId,
   libraryId,
   ownOrcid,
+  ownName,
   initial,
   onAdded,
   onClose,
@@ -83,13 +93,17 @@ export function SourcePanel({
   libraryId?: string;
   /** The ORCID iD of the person's profile, if they connected one. */
   ownOrcid?: string;
-  initial?: { text: string; kind: SourceKind };
-  onAdded: (result: ImportResult, folder: string | null) => void;
+  /** The name in the person's profile. */
+  ownName?: string;
+  /** `search` looks it up at once. */
+  initial?: { text: string; kind: SourceKind; search?: boolean };
+  onAdded: (result: ImportResult, folder: string | null, kind: SourceKind) => void;
   onClose: () => void;
 }) {
   const [kind, setKind] = useState<SourceKind>(initial?.kind ?? "orcid");
   const [text, setText] = useState(initial?.text ?? "");
   const [listing, setListing] = useState<SourceListing | null>(null);
+  const [people, setPeople] = useState<AuthorSearch | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
   const [filter, setFilter] = useState("");
   const [target, setTarget] = useState(collectionId ?? newFolder);
@@ -118,6 +132,34 @@ export function SourcePanel({
         new Set(found.entries.flatMap((entry, index) => (entry.itemId ? [] : [index]))),
       );
     });
+  const lookFor = (person: AuthorMatch) =>
+    look([person.id, person.orcid].filter(Boolean).join(" "), "author");
+  const search = async (query: string, from: SourceKind) => {
+    setPeople(null);
+    if (from !== "author" || sourceOf(query) === "orcid") return look(query, from);
+    let only: AuthorMatch | undefined;
+    await work("Looking…", async () => {
+      setListing(null);
+      const found = await window.latexdo.library.findAuthors(query);
+      if (!found.matches.length)
+        throw new Error(
+          found.partial
+            ? "OpenAlex did not answer, and ORCID knows nobody by that name. Try again later, or paste an ORCID iD."
+            : `Nobody called ${query} was found. Check the spelling, or paste an ORCID iD.`,
+        );
+      // Never a guess between two people: someone else's papers are worse
+      // than one more click.
+      if (found.matches.length === 1) only = found.matches[0];
+      else setPeople(found);
+    });
+    if (only) await lookFor(only);
+  };
+  const started = useRef(false);
+  useEffect(() => {
+    if (started.current || !initial?.search || !initial.text.trim()) return;
+    started.current = true;
+    void search(initial.text.trim(), initial.kind);
+  });
   const add = () =>
     work("Adding…", async () => {
       if (!listing) return;
@@ -140,7 +182,7 @@ export function SourcePanel({
         folder,
         libraryId,
       );
-      onAdded(result, folder);
+      onAdded(result, folder, kind);
     });
 
   const shown = useMemo(() => {
@@ -181,6 +223,7 @@ export function SourcePanel({
             onClick={() => {
               setKind(entry.kind);
               setListing(null);
+              setPeople(null);
               setProblem("");
             }}
           >
@@ -192,7 +235,7 @@ export function SourcePanel({
         className="reflib-source-form"
         onSubmit={(event) => {
           event.preventDefault();
-          if (text.trim() && !busy) void look(text.trim(), kind);
+          if (text.trim() && !busy) void search(text.trim(), kind);
         }}
       >
         <label htmlFor="reflib-source-text">{source.field}</label>
@@ -213,6 +256,19 @@ export function SourcePanel({
           >
             {busy === "Looking…" ? busy : "Show papers"}
           </button>
+          {kind === "author" && ownName && text.trim() !== ownName ? (
+            <button
+              type="button"
+              className="reflib-button"
+              disabled={Boolean(busy)}
+              onClick={() => {
+                setText(ownName);
+                void search(ownName, "author");
+              }}
+            >
+              My own papers
+            </button>
+          ) : null}
           {kind === "orcid" && ownOrcid ? (
             <button
               type="button"
@@ -239,8 +295,64 @@ export function SourcePanel({
         </Notice>
       ) : null}
 
+      {people && !listing ? (
+        <>
+          <p className="reflib-source-summary">
+            <strong>
+              {people.matches.length}
+              {people.more ? " or more" : ""} people have this name.
+            </strong>{" "}
+            Choose the right one.
+          </p>
+          <ul className="reflib-source-list" aria-label="People with this name">
+            {people.matches.map((person) => (
+              <li key={person.id || person.orcid}>
+                <button
+                  type="button"
+                  className="reflib-source-person"
+                  disabled={Boolean(busy)}
+                  onClick={() => void lookFor(person)}
+                >
+                  <span className="reflib-source-title">{person.name}</span>
+                  <span className="reflib-muted">
+                    {[
+                      person.institution,
+                      person.papers === null
+                        ? ""
+                        : `${person.papers} ${person.papers === 1 ? "paper" : "papers"}`,
+                      person.orcid && `ORCID ${person.orcid}`,
+                    ]
+                      .filter(Boolean)
+                      .join(" · ")}
+                  </span>
+                  {person.topics.length ? (
+                    <span className="reflib-muted">{person.topics.join(", ")}</span>
+                  ) : null}
+                </button>
+              </li>
+            ))}
+          </ul>
+          <p className="reflib-muted">
+            {people.partial
+              ? "OpenAlex did not answer, so this list is from ORCID alone. "
+              : ""}
+            Not in the list? Paste an ORCID iD instead of the name.
+          </p>
+        </>
+      ) : null}
+
       {listing ? (
         <>
+          {people ? (
+            <button
+              type="button"
+              className="reflib-link-button reflib-source-back"
+              disabled={Boolean(busy)}
+              onClick={() => setListing(null)}
+            >
+              Someone else with this name
+            </button>
+          ) : null}
           <p className="reflib-source-summary">
             <strong>{listing.name}</strong> · {listing.service} ·{" "}
             {listing.entries.length}
@@ -248,6 +360,11 @@ export function SourcePanel({
             {listing.entries.length === 1 ? "paper" : "papers"}
             {known ? ` · ${known} already in your library` : ""}
           </p>
+          {kind === "author" && listing.total > listing.entries.length ? (
+            <p className="reflib-muted">
+              The list is not complete. Add these, then look again later for the rest.
+            </p>
+          ) : null}
           <div className="reflib-add-actions">
             <label className="reflib-source-all">
               <input

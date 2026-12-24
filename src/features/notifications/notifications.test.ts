@@ -27,6 +27,17 @@ describe("classifyMessage", () => {
     ["Compiling main.tex in the background...", "info"],
     ["Choose a PDF file to review in Reader Mode...", "info"],
     ["No visual change", "info"],
+    // A name is not a problem, and one zero does not hide the other count.
+    ["Saved error-analysis.tex", "info"],
+    ["Opened chapters/missing-data.tex:12:3", "info"],
+    ["Renamed invalid.tex to ok.tex", "info"],
+    ["Created folder failures", "info"],
+    ["Applied fix: Missing $ inserted. Recompiling...", "info"],
+    ["Could not save error-analysis.tex", "error"],
+    ["Saved main.tex, but the upload failed", "error"],
+    ["Build finished with 3 errors, 0 warnings", "error"],
+    ["No errors, 2 warnings", "warning"],
+    ["Compiled with 0 errors and 0 warnings", "info"],
   ] as const)("%s → %s", (message, severity) => {
     expect(classifyMessage(message)).toBe(severity);
   });

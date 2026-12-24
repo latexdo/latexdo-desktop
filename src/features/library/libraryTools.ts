@@ -123,17 +123,17 @@ export const libraryToolSchemas: ToolSchema[] = [
   {
     name: "import_papers_from_source",
     description:
-      "List all papers of an ORCID record, an arXiv author, topic or category, a HAL author page, a public Zotero group or a .bib link, and save them in the user's library. First call it without numbers to see the numbered list, then again with the numbers to save.",
+      "List all papers of an author (by name), an ORCID record, an arXiv author, topic or category, a HAL author page, a public Zotero group or a .bib link, and save them in the user's library. First call it without numbers to see the numbered list, then again with the numbers to save.",
     params: {
       source: {
         type: "string",
         description:
-          "ORCID iD, author name, topic words, arXiv query such as cat:cs.SE, or web address.",
+          "Author name (kind author; when several people have that name the answer lists them with a code to use instead), ORCID iD, topic words, arXiv query such as cat:cs.SE, or web address.",
       },
       kind: {
         type: "string",
         description: "What source is.",
-        enum: ["orcid", "arxiv-author", "arxiv-topic", "link"],
+        enum: [...sourceKinds],
       },
       numbers: {
         type: "string",

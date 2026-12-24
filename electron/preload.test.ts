@@ -329,6 +329,7 @@ describe("the reference library's bridge", () => {
   it.each([
     ["snapshot", "library:snapshot", []],
     ["add", "library:add", ["10.1234/x", null, "WWWW2222"]],
+    ["findAuthors", "library:authors-find", ["Ada Doe"]],
     ["listSource", "library:source-list", ["0000-0002-1825-0097", "orcid", "WWWW2222"]],
     ["addFromSource", "library:source-add", ["AAAA2222", [0, 2], null, "WWWW2222"]],
     ["create", "library:create", [null, "WWWW2222"]],

@@ -160,13 +160,14 @@ export function useLibraryDrag({
     }
     if (types.includes(itemsDragType)) {
       const same = viewLibrary(target, collections) === here;
-      if (target.kind === "duplicates") return false;
+      if (target.kind === "duplicates" || target.kind === "graph") return false;
       if (target.kind === "all") return view.kind === "trash" || !same;
       return target.kind !== "trash" || (view.kind !== "trash" && same);
     }
     return (
       target.kind !== "trash" &&
       target.kind !== "duplicates" &&
+      target.kind !== "graph" &&
       (types.includes("Files") ||
         types.includes("text/uri-list") ||
         types.includes("text/plain"))

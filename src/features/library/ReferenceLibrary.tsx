@@ -14,6 +14,7 @@ import {
   Pencil,
   Plus,
   Trash2,
+  Waypoints,
 } from "lucide-react";
 import {
   mainLibraryId,
@@ -33,12 +34,19 @@ import {
   itemsDragType,
   readableAttachment,
   viewLibrary,
+  visibleItems,
   type View,
 } from "./view";
 import { PaperReader } from "./PaperReader";
 import { usePaperChecks } from "./usePaperChecks";
 import { useLibraryDrag, type Undo } from "./useLibraryDrag";
 import { LibraryPage } from "./LibraryPage";
+import { LibraryGraph } from "./LibraryGraph";
+import { onAuthorRequest, takeAuthorRequest } from "./authorRequest";
+import {
+  defaultKnowledgeGraphParams,
+  type KnowledgeGraphParams,
+} from "../graph/knowledgeGraph";
 import { LibraryMenu, menuAt, type OpenMenu, type ShowMenu } from "./LibraryMenu";
 import { AddPapersDialog, NewCollectionDialog } from "./CollectionDialogs";
 import "./referenceLibrary.css";
@@ -74,6 +82,9 @@ export function ReferenceLibrary({
   onAskAi,
   projectBibliography,
   ownOrcid,
+  ownName,
+  graphParams = defaultKnowledgeGraphParams,
+  onGraphParamsChange = () => undefined,
   pdfTheme = "original",
   onPdfThemeChange,
 }: {
@@ -87,6 +98,11 @@ export function ReferenceLibrary({
   projectBibliography?: string;
   /** The ORCID iD of the person's profile, to fetch their own papers. */
   ownOrcid?: string;
+  /** The name in the person's profile, for the same. */
+  ownName?: string;
+  /** What links papers in the graph, shared with the project's graph. */
+  graphParams?: KnowledgeGraphParams;
+  onGraphParamsChange?: (params: KnowledgeGraphParams) => void;
   /** The background PDFs are read on, shared with the paper's preview. */
   pdfTheme?: PdfReadingTheme;
   onPdfThemeChange?: (theme: PdfReadingTheme) => void;
@@ -129,6 +145,26 @@ export function ReferenceLibrary({
     setReading(null);
     setView(next);
   };
+
+  // "Find my papers", asked for elsewhere in LatexDo.
+  const [authorSearch, setAuthorSearch] = useState<{ name: string; id: number }>();
+  const searchAuthor = useCallback((name: string) => {
+    setReading(null);
+    setView((current) =>
+      current.kind === "all" || current.kind === "graph"
+        ? { kind: "all", library: current.library }
+        : { kind: "all" },
+    );
+    setAuthorSearch((last) => ({ name, id: (last?.id ?? 0) + 1 }));
+  }, []);
+  useEffect(() => {
+    const take = () => {
+      const name = takeAuthorRequest();
+      if (name) searchAuthor(name);
+    };
+    take();
+    return onAuthorRequest(take);
+  }, [searchAuthor]);
 
   const collections = useMemo(() => snapshot?.collections ?? [], [snapshot]);
   const libraries: LibraryInfo[] = snapshot?.libraries ?? [
@@ -393,6 +429,27 @@ export function ReferenceLibrary({
             },
           ]),
     ]);
+  // A deleted collection's graph is the whole library's.
+  const graphCollection =
+    view.kind === "graph"
+      ? collections.find((entry) => entry.id === view.collection)
+      : undefined;
+  const graphItems = useMemo(
+    () =>
+      view.kind !== "graph"
+        ? []
+        : visibleItems(
+            snapshot?.items ?? [],
+            collections,
+            graphCollection
+              ? { kind: "collection", id: graphCollection.id }
+              : { kind: "all", library: view.library },
+            "",
+            null,
+            "added",
+          ),
+    [collections, graphCollection, snapshot, view],
+  );
   const fillingCollection = collections.find((entry) => entry.id === filling);
 
   return (
@@ -594,6 +651,11 @@ export function ReferenceLibrary({
                       onNew={(ids) => startFolder(null, entry.id, ids)}
                     />
                     {navButton(
+                      { kind: "graph", library: entry.id },
+                      "Knowledge graph",
+                      Waypoints,
+                    )}
+                    {navButton(
                       { kind: "unfiled", library: entry.id },
                       "Unfiled",
                       Inbox,
@@ -631,6 +693,26 @@ export function ReferenceLibrary({
             onClose={() => setReading(null)}
             onToast={report}
           />
+        ) : view.kind === "graph" && snapshot && !problem ? (
+          <LibraryGraph
+            key={graphCollection?.id ?? library}
+            items={graphItems}
+            name={
+              graphCollection?.name ??
+              libraries.find((entry) => entry.id === library)?.name ??
+              "My library"
+            }
+            libraryId={library}
+            params={graphParams}
+            onParamsChange={onGraphParamsChange}
+            onCite={onCite}
+            onShowAll={
+              graphCollection ? () => open({ kind: "graph", library }) : undefined
+            }
+            onFindPapers={() => searchAuthor(ownName ?? "")}
+            onProblem={setProblem}
+            onToast={report}
+          />
         ) : (
           <LibraryPage
             snapshot={snapshot}
@@ -654,6 +736,8 @@ export function ReferenceLibrary({
             onToast={report}
             projectBibliography={projectBibliography}
             ownOrcid={ownOrcid}
+            ownName={ownName}
+            authorSearch={authorSearch}
           />
         )}
       </div>

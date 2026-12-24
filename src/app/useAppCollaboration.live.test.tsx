@@ -256,6 +256,23 @@ describe("people who want to join", () => {
     });
   });
 
+  it.each(["do-not-disturb", "reading"])(
+    "sends no system popup in %s",
+    async (mode) => {
+      const shown = vi.fn();
+      vi.stubGlobal("Notification", function () {
+        shown();
+      });
+      localStorage.setItem("latexdo.notificationMode", mode);
+      vi.spyOn(document, "hasFocus").mockReturnValue(false);
+      const { binding, state } = await connected();
+      act(() => binding.options.onJoinRequests(ask));
+      localStorage.removeItem("latexdo.notificationMode");
+      expect(shown).not.toHaveBeenCalled();
+      expect(state.shareDialogOpen).toBe(true);
+    },
+  );
+
   it("still shows them when notifications are turned off", async () => {
     vi.stubGlobal("Notification", function () {
       throw new Error("blocked");

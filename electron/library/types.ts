@@ -269,8 +269,35 @@ export interface PaperMatch {
 export type ExportFormat = "bibtex" | "biblatex" | "csl-json" | "ris";
 
 /** Where a list of papers comes from; "link" is any web address. */
-export const sourceKinds = ["orcid", "arxiv-author", "arxiv-topic", "link"] as const;
+export const sourceKinds = [
+  "author",
+  "orcid",
+  "arxiv-author",
+  "arxiv-topic",
+  "link",
+] as const;
 export type SourceKind = (typeof sourceKinds)[number];
+
+/** One of the people a name can stand for. */
+export interface AuthorMatch {
+  /** OpenAlex's id ("A5103024730"), or "" for someone only ORCID knows. */
+  id: string;
+  orcid: string;
+  name: string;
+  institution: string;
+  /** What they mostly write about. */
+  topics: string[];
+  /** How many papers are known, when the service says. */
+  papers: number | null;
+}
+
+export interface AuthorSearch {
+  matches: AuthorMatch[];
+  /** More people have this name than are listed. */
+  more: boolean;
+  /** One of the services did not answer. */
+  partial: boolean;
+}
 
 export interface SourceEntry {
   title: string;

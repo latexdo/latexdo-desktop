@@ -37,6 +37,14 @@ import {
 } from "../features/graph/graphWorkspace";
 
 interface KnowledgeGraphViewProps {
+  /** Shows papers of the reference library instead of the project's .bib files. */
+  library?: {
+    title: string;
+    /** Shown in place of the graph when there are no papers. */
+    empty: React.ReactNode;
+    /** Leaves a collection's graph for the whole library's. */
+    onShowAll?: () => void;
+  };
   filter?: GraphViewFilter;
   viewState?: GraphViewState;
   onViewStateChange?: (state: GraphViewState) => void;
@@ -91,7 +99,12 @@ function seededPosition(index: number, total: number): { x: number; y: number } 
   };
 }
 
+/** "Müller" and "muller" find each other. */
+const searchable = (text: string) =>
+  text.normalize("NFKD").replace(/\p{M}/gu, "").toLowerCase();
+
 export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
+  library,
   graph,
   filter,
   viewState,
@@ -440,19 +453,20 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     [zoomBy, toViewport],
   );
 
-  const highlight = query.trim().toLowerCase();
+  const highlight = searchable(query.trim());
   const matches = useCallback(
     (key: string): boolean => {
       if (!highlight) return false;
       const node = rendered.nodes.find((n) => n.key === key);
       if (!node) return false;
       return (
-        node.key.toLowerCase().includes(highlight) ||
-        (node.title?.toLowerCase().includes(highlight) ?? false) ||
+        searchable(node.key).includes(highlight) ||
+        searchable(node.title ?? "").includes(highlight) ||
+        searchable(entriesByKey.get(key)?.author ?? "").includes(highlight) ||
         node.authors.some((a) => a.includes(highlight))
       );
     },
-    [highlight, rendered.nodes],
+    [entriesByKey, highlight, rendered.nodes],
   );
 
   const selectedNeighbors = selectedKey ? neighborsOf(graph, selectedKey) : [];
@@ -512,7 +526,12 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   return (
     <div className="kg-view">
       <header className="kg-header">
-        <h2>Research library</h2>
+        <h2>{library?.title ?? "Research library"}</h2>
+        {library?.onShowAll ? (
+          <button type="button" className="kg-btn" onClick={library.onShowAll}>
+            Show whole library
+          </button>
+        ) : null}
         {!onlineDiscovery ? (
           <div className="kg-toolbar">
             <div className="kg-search">
@@ -535,18 +554,20 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                 </button>
               ) : null}
             </div>
-            <label
-              className={`kg-pill ${citedOnly ? "on" : ""}`}
-              title="Show only papers cited in your text"
-            >
-              <input
-                type="checkbox"
-                aria-label="Cited only"
-                checked={citedOnly}
-                onChange={(event) => setCitedOnly(event.target.checked)}
-              />
-              Cited
-            </label>
+            {library ? null : (
+              <label
+                className={`kg-pill ${citedOnly ? "on" : ""}`}
+                title="Show only papers cited in your text"
+              >
+                <input
+                  type="checkbox"
+                  aria-label="Cited only"
+                  checked={citedOnly}
+                  onChange={(event) => setCitedOnly(event.target.checked)}
+                />
+                Cited
+              </label>
+            )}
             <button
               type="button"
               className={`kg-btn ${showControls ? "active" : ""}`}
@@ -625,7 +646,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                   <select
                     value={targetBibFile}
                     onChange={(event) => setTargetBibFile(event.target.value)}
-                    aria-label="Target BibTeX file"
+                    aria-label={library ? "Target library" : "Target BibTeX file"}
                   >
                     {bibFiles.map((file) => (
                       <option key={file} value={file}>
@@ -664,7 +685,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             <details className="kg-search-details">
               <summary>About this search</summary>
               <p>
-                Related papers from OpenAlex and Crossref, based on your bibliography.
+                Related papers from OpenAlex and Crossref, based on your{" "}
+                {library ? "library" : "bibliography"}.
               </p>
               {aiPlanState === "used" && aiPlan ? (
                 <span className="kg-online-ai">
@@ -767,7 +789,9 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                             ? "Added"
                             : addingId === paper.id
                               ? "Adding…"
-                              : "Add to bibliography"}
+                              : library
+                                ? "Add to library"
+                                : "Add to bibliography"}
                         </button>
                       </div>
                     </article>
@@ -806,6 +830,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                       Reset filters
                     </button>
                   </>
+                ) : library ? (
+                  library.empty
                 ) : (
                   <>
                     No bibliography entries yet. Add a <code>.bib</code> file (or
@@ -857,7 +883,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                       <g
                         key={node.key}
                         transform={`translate(${p.x} ${p.y})`}
-                        className={`kg-node ${node.cited ? "cited" : "uncited"} ${
+                        className={`kg-node ${node.cited || library ? "cited" : "uncited"} ${
                           isSelected ? "selected" : ""
                         } ${dim ? "dim" : ""} ${isMatch ? "match" : ""}`}
                         role="button"
@@ -1031,8 +1057,12 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                   <dd>
                     <code>{selectedNode.key}</code>
                   </dd>
-                  <dt>Status</dt>
-                  <dd>{selectedNode.cited ? "Cited in text" : "Not cited yet"}</dd>
+                  {library ? null : (
+                    <>
+                      <dt>Status</dt>
+                      <dd>{selectedNode.cited ? "Cited in text" : "Not cited yet"}</dd>
+                    </>
+                  )}
                 </dl>
                 <button
                   type="button"
@@ -1086,7 +1116,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         <footer className="kg-footer">
           <span>
             {rendered.nodes.length} of {graph.stats.nodeCount} papers ·{" "}
-            {graph.stats.edgeCount} links · {graph.stats.citedCount} cited
+            {graph.stats.edgeCount} links
+            {library ? "" : ` · ${graph.stats.citedCount} cited`}
           </span>
           <span>Drag to move · Scroll to zoom</span>
         </footer>

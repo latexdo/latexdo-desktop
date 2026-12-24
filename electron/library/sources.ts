@@ -4,6 +4,12 @@
  * BibTeX or CSL-JSON file on the web. It works in two steps: list what is
  * there, then save what the person picked.
  */
+import {
+  findAuthors,
+  openAlexAuthorId,
+  openAlexAuthorOf,
+  openAlexWorks,
+} from "./authors.js";
 import type { Fetchers } from "./fetchers.js";
 import { draftFromArxivAtom } from "./fetchers.js";
 import { draftFromCsl } from "./csl.js";
@@ -11,9 +17,10 @@ import { DuplicateIndex } from "./duplicates.js";
 import { HttpError, webUrl, type Http } from "./http.js";
 import { cleanArxiv, cleanDoi, cleanIsbn } from "./identifiers.js";
 import { newId, type LibraryStore } from "./store.js";
-import { normalizeDate, oneLine, parseName, yearOf } from "./text.js";
+import { normalizeDate, normalizedTitle, oneLine, parseName, yearOf } from "./text.js";
 import {
   mainLibraryId,
+  type AuthorSearch,
   type ImportResult,
   type ItemDraft,
   type ItemType,
@@ -24,7 +31,8 @@ import {
 /** One listing holds at most this many papers. */
 const maxEntries = 2000;
 const arxivPage = 200;
-const crossrefBatch = 20;
+// Crossref answers one request at a time, as fast for a hundred papers as for ten.
+const crossrefBatch = 100;
 
 interface Found {
   name: string;
@@ -34,6 +42,7 @@ interface Found {
   total: number;
   /** ORCID: the record, to ask for authors no registry knows. */
   orcid?: string;
+  /** Which of the drafts come from that record, and their numbers there. */
   putCodes?: Map<ItemDraft, number>;
 }
 
@@ -68,6 +77,11 @@ export class LibrarySources {
 
   constructor(private readonly deps: SourcesDeps) {}
 
+  /** The people a name can stand for. */
+  authors(name: string): Promise<AuthorSearch> {
+    return findAuthors(this.deps.http, name);
+  }
+
   async list(
     text: string,
     kind: SourceKind,
@@ -77,14 +91,16 @@ export class LibrarySources {
     if (!query) throw new Error("Say where to look first.");
     const found = await this.find(query, kind);
     const seen = new Set<string>();
-    found.drafts = found.drafts
-      .filter((draft) => {
-        const key = (draft.doi || draft.arxiv || "").toLowerCase();
-        if (!draft.title || (key && seen.has(key))) return false;
-        if (key) seen.add(key);
-        return true;
-      })
-      .slice(0, maxEntries);
+    const listed = found.drafts.length;
+    const papers = found.drafts.filter((draft) => {
+      const key = (draft.doi || draft.arxiv || "").toLowerCase();
+      if (!draft.title || (key && seen.has(key))) return false;
+      if (key) seen.add(key);
+      return true;
+    });
+    // A paper listed twice is not one that is missing.
+    const total = found.total - (listed - papers.length);
+    found.drafts = papers.slice(0, maxEntries);
     if (!found.drafts.length)
       throw new Error(`${found.service} lists no papers for ${found.name || query}.`);
     const id = newId();
@@ -96,7 +112,7 @@ export class LibrarySources {
       id,
       name: found.name,
       service: found.service,
-      total: Math.max(found.total, found.drafts.length),
+      total: Math.max(total, papers.length),
       entries: found.drafts.map((draft) => ({
         title: draft.title,
         authors: (draft.creators ?? [])
@@ -123,8 +139,8 @@ export class LibrarySources {
     if (!chosen.length) throw new Error("Choose at least one paper.");
     const known = this.known(this.deps.store.place(collectionId, libraryId).libraryId);
     const fresh = chosen.filter((draft) => !known.find(draft));
-    const complete = found.orcid
-      ? await this.completeOrcid(fresh, found.orcid, found.putCodes!)
+    const complete = found.putCodes
+      ? await this.complete(fresh, found.orcid ?? "", found.putCodes)
       : new Map<ItemDraft, ItemDraft>();
     const result = await this.deps.store.addAll(
       chosen.map((draft) => this.withPdfLink(complete.get(draft) ?? draft)),
@@ -158,6 +174,7 @@ export class LibrarySources {
   }
 
   private async find(query: string, kind: SourceKind): Promise<Found> {
+    if (kind === "author") return this.author(query);
     // What was pasted says more than the choice next to it.
     if (orcidPattern.test(query)) {
       const id = orcidId(query);
@@ -323,6 +340,70 @@ export class LibrarySources {
     };
   }
 
+  // --- An author ---------------------------------------------------------------
+
+  /** `query` is a name, or who was chosen: an OpenAlex id, an ORCID iD or both. */
+  private async author(query: string): Promise<Found> {
+    let id = openAlexAuthorId(query);
+    let orcid = orcidId(query);
+    if (!id && !orcid) {
+      if (orcidPattern.test(query))
+        throw new Error(`${query} is not a valid ORCID iD. Check its digits.`);
+      const { matches } = await this.authors(query);
+      if (!matches.length)
+        throw new Error(
+          `No papers were found for an author called ${query}. Check the spelling, or use their ORCID iD.`,
+        );
+      if (matches.length > 1)
+        throw new Error(
+          `${matches.length} people are called ${query}. Say which one, by the code in brackets: ${matches
+            .slice(0, 10)
+            .map(
+              (person) =>
+                `${[person.name, person.institution, person.topics[0], person.papers === null ? "" : `${person.papers} papers`].filter(Boolean).join(", ")} [${person.id || person.orcid}]`,
+            )
+            .join("; ")}.`,
+        );
+      id = matches[0].id || null;
+      orcid = matches[0].orcid || null;
+    }
+    id ??= await openAlexAuthorOf(this.deps.http, orcid!);
+    if (!id) return this.orcid(orcid!);
+    const [works, record] = await Promise.allSettled([
+      openAlexWorks(this.deps.http, id, maxEntries),
+      orcid ? this.orcid(orcid) : Promise.reject(new Error("No ORCID iD.")),
+    ]);
+    const own = record.status === "fulfilled" ? record.value : null;
+    if (works.status === "rejected") {
+      if (own?.drafts.length) return own;
+      throw works.reason;
+    }
+    const drafts = withoutCopies(works.value.drafts);
+    const total = works.value.total - (works.value.drafts.length - drafts.length);
+    // What the person put on their own record and OpenAlex does not have. The
+    // same title is the same paper here: one author, two copies of it.
+    const keys = (draft: ItemDraft) => {
+      const title = normalizedTitle(draft.title);
+      return [draft.doi, draft.arxiv, title.length >= 12 ? title : ""].flatMap((key) =>
+        key ? [key.toLowerCase()] : [],
+      );
+    };
+    const seen = new Set(drafts.flatMap(keys));
+    const missing = (own?.drafts ?? []).filter(
+      (draft) => !keys(draft).some((key) => seen.has(key)),
+    );
+    return {
+      name: own?.name || works.value.name || id,
+      service: missing.length ? "OpenAlex and ORCID" : "OpenAlex",
+      drafts: [...drafts, ...missing].sort((a, b) =>
+        (b.date ?? "").localeCompare(a.date ?? ""),
+      ),
+      total: total + missing.length,
+      orcid: orcid ?? undefined,
+      putCodes: own?.putCodes ?? new Map(),
+    };
+  }
+
   // --- ORCID -------------------------------------------------------------------
 
   private async orcid(id: string): Promise<Found> {
@@ -365,17 +446,24 @@ export class LibrarySources {
   }
 
   /**
-   * ORCID lists titles, not full records. The registries give the rest, many
-   * papers per request; what they do not know keeps what ORCID says.
+   * ORCID lists titles, not full records, and OpenAlex is loose with venues and
+   * the parts of names. The registries give the rest, many papers per request;
+   * what they do not know keeps what the list said.
    */
-  private async completeOrcid(
+  private async complete(
     drafts: ItemDraft[],
     id: string,
     putCodes: Map<ItemDraft, number>,
   ): Promise<Map<ItemDraft, ItemDraft>> {
     const complete = new Map<ItemDraft, ItemDraft>();
-    const onArxiv = drafts.filter((draft) => draft.arxiv);
-    const withDoi = drafts.filter((draft) => draft.doi && !draft.arxiv);
+    const fromOrcid = drafts.filter((draft) => putCodes.has(draft));
+    const onArxiv = fromOrcid.filter((draft) => draft.arxiv);
+    const withDoi = drafts.filter((draft) =>
+      // A listed conference beats arXiv's word that it is a preprint.
+      putCodes.has(draft)
+        ? draft.doi && !draft.arxiv
+        : draft.doi && !/^10\.48550\//.test(draft.doi),
+    );
     const arxiv = async () => {
       for (const [index, batch] of inBatches(onArxiv, 100).entries()) {
         if (index) await sleep(this.deps.arxivPause ?? 3000);
@@ -421,6 +509,12 @@ export class LibrarySources {
             complete.set(draft, {
               ...full,
               doi: full.doi || draft.doi,
+              arxiv: full.arxiv || draft.arxiv,
+              abstract: full.abstract || draft.abstract,
+              containerTitle: full.containerTitle || draft.containerTitle,
+              creators: full.creators?.length ? full.creators : draft.creators,
+              // The free copy OpenAlex knows opens for anyone.
+              pdfUrls: [...(draft.pdfUrls ?? []), ...(full.pdfUrls ?? [])],
               source: "Crossref",
             });
         }
@@ -429,7 +523,9 @@ export class LibrarySources {
     await Promise.all([arxiv(), crossref()]);
 
     // DOIs of other registries (DataCite, mEDRA…), a few at a time.
-    const left = withDoi.filter((draft) => !complete.has(draft)).slice(0, 200);
+    const left = withDoi
+      .filter((draft) => putCodes.has(draft) && !complete.has(draft))
+      .slice(0, 200);
     await Promise.all(
       Array.from({ length: 3 }, async () => {
         for (let draft = left.shift(); draft; draft = left.shift()) {
@@ -440,7 +536,7 @@ export class LibrarySources {
     );
 
     // The rest: at least the authors, as the ORCID record has them.
-    const unknown = drafts.filter((draft) => !complete.has(draft));
+    const unknown = fromOrcid.filter((draft) => !complete.has(draft));
     for (const batch of inBatches(unknown, 50)) {
       const codes = batch.map((draft) => putCodes.get(draft)).join(",");
       const answer = await this.deps.http
@@ -458,6 +554,28 @@ export class LibrarySources {
     }
     return complete;
   }
+}
+
+/**
+ * OpenAlex can list one work several times, such as each version of a dataset.
+ * A copy has the same title, authors, year and type; a preprint and its journal
+ * version are two entries, as everywhere in the library.
+ */
+function withoutCopies(drafts: ItemDraft[]): ItemDraft[] {
+  const kept = new Map<string, ItemDraft>();
+  drafts.forEach((draft, index) => {
+    const title = normalizedTitle(draft.title);
+    const authors = (draft.creators ?? []).map((one) => one.family || one.literal);
+    // "Editorial" by the same person twice is two texts.
+    const sure = title.length >= 12 ? authors.length > 0 : title && authors.length > 2;
+    const key = sure
+      ? JSON.stringify([title, authors, yearOf(draft.date ?? ""), draft.type])
+      : String(index);
+    const first = kept.get(key);
+    // The one that says where it was published is the better record.
+    if (!first || (!first.containerTitle && draft.containerTitle)) kept.set(key, draft);
+  });
+  return [...kept.values()];
 }
 
 const sleep = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms));

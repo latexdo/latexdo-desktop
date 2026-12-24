@@ -907,6 +907,9 @@ export function renderToolTabs(ctx: AppCtx) {
         <ReferenceLibrary
           active={activePath === toolTabIds.referenceLibrary}
           ownOrcid={ctx.aiConfig.profile.orcidId || undefined}
+          ownName={ctx.aiConfig.profile.displayName.trim() || undefined}
+          graphParams={ctx.knowledgeGraphParams}
+          onGraphParamsChange={ctx.setKnowledgeGraphParams}
           pdfTheme={ctx.settings.pdfReadingTheme}
           onPdfThemeChange={(pdfReadingTheme) =>
             ctx.setSettings((current) => ({ ...current, pdfReadingTheme }))

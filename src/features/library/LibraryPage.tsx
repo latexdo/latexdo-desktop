@@ -25,6 +25,7 @@ import {
   Sparkles,
   SquarePen,
   Trash2,
+  Waypoints,
 } from "lucide-react";
 import type {
   AddOutcome,
@@ -101,7 +102,12 @@ function viewTitle(snapshot: LibrarySnapshot | null, view: View): string {
       snapshot?.libraries.find((entry) => entry.id === viewLibrary(view, []))?.name ??
       "My library"
     );
-  return { unfiled: "Unfiled", duplicates: "Duplicates", trash: "Trash" }[view.kind];
+  return {
+    unfiled: "Unfiled",
+    duplicates: "Duplicates",
+    trash: "Trash",
+    graph: "Knowledge graph",
+  }[view.kind];
 }
 
 export function LibraryPage({
@@ -120,6 +126,8 @@ export function LibraryPage({
   onToast,
   projectBibliography = "",
   ownOrcid,
+  ownName,
+  authorSearch,
   onRead,
   onImportPdfs,
   checks,
@@ -143,6 +151,10 @@ export function LibraryPage({
   onToast: Report;
   projectBibliography?: string;
   ownOrcid?: string;
+  /** The name in the person's profile. */
+  ownName?: string;
+  /** Look up this author's papers now; a new `id` for each request. */
+  authorSearch?: { name: string; id: number };
   /** Opens an item's PDF in the reader. */
   onRead: (item: Item, attachmentId?: string) => void;
   onImportPdfs: () => void;
@@ -163,7 +175,17 @@ export function LibraryPage({
   const [busy, setBusy] = useState("");
   const [exportOpen, setExportOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(pageSize);
-  const [source, setSource] = useState<{ text: string; kind: SourceKind } | null>(null);
+  const [source, setSource] = useState<{
+    text: string;
+    kind: SourceKind;
+    search?: boolean;
+  } | null>(null);
+  const searchedFor = useRef(0);
+  useEffect(() => {
+    if (!authorSearch || searchedFor.current === authorSearch.id) return;
+    searchedFor.current = authorSearch.id;
+    setSource({ text: authorSearch.name, kind: "author", search: true });
+  }, [authorSearch]);
   const addRef = useRef<HTMLTextAreaElement>(null);
 
   const items = useMemo(() => snapshot?.items ?? [], [snapshot]);
@@ -503,10 +525,12 @@ export function LibraryPage({
                 <IconButton
                   icon={CloudDownload}
                   label="Get from ORCID, arXiv…"
-                  hint="All the papers of a person, a topic, a Zotero group or a .bib link"
+                  hint="All the papers of an author by name, a topic, a Zotero group or a .bib link"
                   aria-expanded={Boolean(source)}
                   onClick={() =>
-                    setSource((open) => (open ? null : { text: "", kind: "orcid" }))
+                    setSource((open) =>
+                      open ? null : { text: ownName ?? "", kind: "author" },
+                    )
                   }
                 />
                 <IconButton
@@ -562,6 +586,18 @@ export function LibraryPage({
                   label="New collection"
                   hint="A folder for papers that belong together"
                   onClick={() => onNewFolder([])}
+                />
+                <IconButton
+                  icon={Waypoints}
+                  label="Knowledge graph"
+                  hint="How these papers are connected"
+                  onClick={() =>
+                    onOpen({
+                      kind: "graph",
+                      library: libraryId,
+                      collection: collectionId ?? undefined,
+                    })
+                  }
                 />
                 {onAskAi ? (
                   <IconButton
@@ -703,16 +739,24 @@ export function LibraryPage({
 
       {source && !trash ? (
         <SourcePanel
-          key={`${source.kind}:${source.text}`}
+          key={`${source.kind}:${source.text}:${searchedFor.current}`}
           collections={collections}
           collectionId={collectionId}
           libraryId={libraryId}
           ownOrcid={ownOrcid}
+          ownName={ownName}
           initial={source}
           onClose={() => setSource(null)}
-          onAdded={(result, folder) => {
+          onAdded={(result, folder, kind) => {
             setSource(null);
-            if (folder) onOpen({ kind: "collection", id: folder });
+            // Someone's papers are best seen together: their graph is ready.
+            if (kind === "author")
+              onOpen({
+                kind: "graph",
+                library: libraryId,
+                collection: folder ?? undefined,
+              });
+            else if (folder) onOpen({ kind: "collection", id: folder });
             onToast(importSummary("Added", result));
           }}
         />
@@ -1087,6 +1131,13 @@ export function LibraryPage({
                     : undefined
                 }
                 onImportPdfs={onImportPdfs}
+                onFindAuthor={() =>
+                  setSource({
+                    text: ownName ?? "",
+                    kind: "author",
+                    search: Boolean(ownName),
+                  })
+                }
                 onAdd={() => {
                   setAdding(true);
                   setTimeout(() => addRef.current?.focus(), 0);
@@ -1292,6 +1343,7 @@ function EmptyState({
   name,
   onAdd,
   onFill,
+  onFindAuthor,
   onImportPdfs,
 }: {
   view: View;
@@ -1300,6 +1352,8 @@ function EmptyState({
   onAdd: () => void;
   /** Absent when the library has no papers to choose from. */
   onFill?: () => void;
+  /** Fetches all the papers of an author, the person themselves to begin with. */
+  onFindAuthor: () => void;
   onImportPdfs: () => void;
 }) {
   if (filtered)
@@ -1319,7 +1373,7 @@ function EmptyState({
       <p className="reflib-muted">
         {onFill
           ? "Choose some you already have, or add new ones. You can also drag papers onto the collection."
-          : "Paste a DOI, an arXiv ID, an ISBN, a PubMed ID or a link to an article anywhere on this page, or drop PDFs on it. Its details are fetched, with a free PDF when there is one, and you can cite it in any project."}
+          : "Your name is enough to bring in everything you published. Or paste a DOI, an arXiv ID, an ISBN, a PubMed ID or a link to an article anywhere on this page, or drop PDFs on it. Its details are fetched, with a free PDF when there is one, and you can cite it in any project."}
       </p>
       <div className="reflib-empty-actions">
         {onFill ? (
@@ -1330,12 +1384,16 @@ function EmptyState({
           >
             Choose from your library
           </button>
-        ) : null}
-        <button
-          type="button"
-          className={`reflib-button ${onFill ? "" : "reflib-primary"}`.trim()}
-          onClick={onAdd}
-        >
+        ) : (
+          <button
+            type="button"
+            className="reflib-button reflib-primary"
+            onClick={onFindAuthor}
+          >
+            Find my papers
+          </button>
+        )}
+        <button type="button" className="reflib-button" onClick={onAdd}>
           Paste a DOI or link
         </button>
         <button type="button" className="reflib-button" onClick={onImportPdfs}>

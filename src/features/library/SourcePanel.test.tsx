@@ -18,6 +18,7 @@ const listing: SourceListing = {
   entries: [entry("On graphs"), entry("Here already", "AAAA2222"), entry("On trees")],
 };
 const library = {
+  findAuthors: vi.fn(),
   listSource: vi.fn(),
   addFromSource: vi.fn(),
   createCollection: vi.fn(),
@@ -78,7 +79,7 @@ describe("getting papers from a source", () => {
       "NNNN2222",
       "MAIN2222",
     );
-    expect(onAdded).toHaveBeenCalledWith(result, "NNNN2222");
+    expect(onAdded).toHaveBeenCalledWith(result, "NNNN2222", "orcid");
   });
 
   it("ticks only what the filter shows", async () => {
@@ -150,6 +151,83 @@ describe("getting papers from a source", () => {
     );
     await click("Close");
     expect(onClose).toHaveBeenCalled();
+  });
+});
+
+describe("an author by name", () => {
+  const ada = {
+    id: "A1111",
+    orcid: "0000-0002-1825-0097",
+    name: "Ada Doe",
+    institution: "Test University",
+    topics: ["Graph Theory"],
+    papers: 40,
+  };
+  const other = { ...ada, id: "A2222", orcid: "", institution: "Elsewhere", papers: 1 };
+  const found = (...matches: unknown[]) => ({ matches, more: false, partial: false });
+  const start = async (text = "Ada Doe") => {
+    open({ initial: { text, kind: "author", search: true } });
+    await act(async () => undefined);
+  };
+
+  it("goes straight to the papers when one person has that name", async () => {
+    library.findAuthors.mockResolvedValue(found(ada));
+    await start();
+    expect(library.listSource).toHaveBeenCalledExactlyOnceWith(
+      "A1111 0000-0002-1825-0097",
+      "author",
+      "MAIN2222",
+    );
+    await click("Add 2 papers");
+    expect(onAdded).toHaveBeenCalledWith(result, "NNNN2222", "author");
+  });
+
+  it("asks which one, never guesses, and lets the person go back", async () => {
+    library.findAuthors.mockResolvedValue(found(ada, other));
+    await start();
+    expect(library.listSource).not.toHaveBeenCalled();
+    expect(screen.getByText(/2 people have this name/)).toBeVisible();
+    await click(/Elsewhere · 1 paper/);
+    expect(library.listSource).toHaveBeenLastCalledWith("A2222", "author", "MAIN2222");
+    await click("Someone else with this name");
+    await click(/Test University · 40 papers/);
+    expect(library.listSource).toHaveBeenCalledTimes(2);
+  });
+
+  it("takes an ORCID iD without asking for a name", async () => {
+    await start("0000-0002-1825-0097");
+    expect(library.findAuthors).not.toHaveBeenCalled();
+    expect(library.listSource).toHaveBeenCalledOnce();
+  });
+
+  it("says when nobody is found, or a service did not answer", async () => {
+    library.findAuthors.mockResolvedValue(found());
+    await start();
+    expect(screen.getByText(/Nobody called Ada Doe/)).toBeVisible();
+    library.findAuthors.mockResolvedValue({ ...found(), partial: true });
+    await click("Show papers");
+    expect(screen.getByText(/OpenAlex did not answer/)).toBeVisible();
+  });
+
+  it("says when the list is not complete", async () => {
+    library.findAuthors.mockResolvedValue(found(ada));
+    await start();
+    const listing = await library.listSource.mock.results[0].value;
+    const show = async (total: number) => {
+      library.listSource.mockResolvedValueOnce({ ...listing, total });
+      await click("Show papers");
+    };
+    await show(listing.entries.length);
+    expect(screen.queryByText(/not complete/)).toBeNull();
+    await show(900);
+    expect(screen.getByText(/not complete/)).toBeVisible();
+  });
+
+  it("offers the name of the profile", async () => {
+    library.findAuthors.mockResolvedValue(found(ada));
+    open({ ownName: "Ada Doe", initial: { text: "", kind: "author" } });
+    await click("My own papers");
+    expect(library.findAuthors).toHaveBeenCalledWith("Ada Doe");
   });
 });
 
