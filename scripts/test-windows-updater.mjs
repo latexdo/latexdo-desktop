@@ -313,6 +313,10 @@ try {
   console.log(JSON.stringify(receipt, null, 2));
 } catch (error) {
   console.error("Upgrade test failure:", error);
+  const reported = await readFile(env.LATEXDO_UPDATE_FAILURE_FILE, "utf8").catch(
+    () => "nothing",
+  );
+  console.error("The helper reported:", reported);
   await recordProcesses().catch((snapshotError) =>
     console.error("Process snapshot:", snapshotError),
   );

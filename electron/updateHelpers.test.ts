@@ -246,8 +246,18 @@ describe("Windows update helper", () => {
 
   it("writes the log as UTF-8 so non-ASCII install paths stay readable", () => {
     expect(windowsUpdateHelper).toContain(
-      "Add-Content -LiteralPath $logFile -Encoding UTF8",
+      "[System.Text.Encoding]::UTF8.GetBytes($line)",
     );
+  });
+
+  it("goes on with the update when the log is in use", () => {
+    // Add-Content failed while a virus scanner read the log, which ended the update.
+    expect(windowsUpdateHelper).not.toMatch(/^\s*Add-Content/m);
+    const start = indexOf("function Write-Log");
+    const body = lines.slice(start, lines.indexOf("}", start)).join("\n");
+    expect(body).toContain("[System.IO.FileShare]::ReadWrite");
+    expect(body).toContain("} catch {");
+    expect(body).not.toContain("throw");
   });
 
   it("never stops processes for a drive root or empty install directory", () => {
