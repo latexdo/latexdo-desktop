@@ -15,7 +15,7 @@ const ai = vi.hoisted(() => ({
   subscribeDownload: vi.fn(),
   generateStepCloud: vi.fn(),
   loadCloudCredential: vi.fn(),
-  migrateLegacyCloudApiKey: vi.fn(),
+  cleanLegacyAiConfig: vi.fn(),
   removeCloudCredential: vi.fn(),
   saveCloudCredential: vi.fn(),
 }));
@@ -34,7 +34,7 @@ vi.mock("../features/ai/aiClient", () => ({
 vi.mock("../features/ai/aiCloud", () => ({ generateStepCloud: ai.generateStepCloud }));
 vi.mock("../features/ai/cloudCredentials", () => ({
   loadCloudCredential: ai.loadCloudCredential,
-  migrateLegacyCloudApiKey: ai.migrateLegacyCloudApiKey,
+  cleanLegacyAiConfig: ai.cleanLegacyAiConfig,
   removeCloudCredential: ai.removeCloudCredential,
   saveCloudCredential: ai.saveCloudCredential,
 }));
@@ -61,7 +61,7 @@ beforeEach(() => {
   progressListener = null;
   ai.getSystemCapabilities.mockResolvedValue(capable);
   ai.listModels.mockResolvedValue([]);
-  ai.migrateLegacyCloudApiKey.mockResolvedValue(null);
+  ai.cleanLegacyAiConfig.mockResolvedValue(null);
   ai.subscribeDownload.mockImplementation((cb: (p: DownloadProgress) => void) => {
     progressListener = cb;
     return () => {
@@ -107,16 +107,16 @@ describe("workspace basics", () => {
 
   it("migrates a legacy key and tolerates a failing migration", async () => {
     localStorage.setItem(aiConfigStorageKey, '{"legacy":true}');
-    ai.migrateLegacyCloudApiKey.mockResolvedValueOnce('{"migrated":true}');
+    ai.cleanLegacyAiConfig.mockResolvedValueOnce('{"migrated":true}');
     const setItem = vi.spyOn(Storage.prototype, "setItem");
     const first = await renderState();
     await waitFor(() =>
       expect(setItem).toHaveBeenCalledWith(aiConfigStorageKey, '{"migrated":true}'),
     );
     first.unmount();
-    ai.migrateLegacyCloudApiKey.mockRejectedValueOnce(new Error("vault"));
+    ai.cleanLegacyAiConfig.mockRejectedValueOnce(new Error("vault"));
     await renderState();
-    expect(ai.migrateLegacyCloudApiKey).toHaveBeenCalledTimes(2);
+    expect(ai.cleanLegacyAiConfig).toHaveBeenCalledTimes(2);
   });
 
   it("toggles AI access flags and opens AI settings", async () => {

@@ -12,7 +12,7 @@
 
 import { isMathFont } from "./fonts.js";
 import type { Glyph, RuleSegment } from "./model.js";
-import { median } from "./model.js";
+import { median, wordGap } from "./model.js";
 import { reconstructMath, isSafeMath, type MathContext } from "./math.js";
 import type { TextLine } from "./layout.js";
 import { escapeText } from "./symbols.js";
@@ -66,6 +66,7 @@ function isMathSeed(glyph: Glyph): boolean {
   return (
     (code >= 0x0370 && code <= 0x03ff) ||
     (code >= 0x2100 && code <= 0x214f) ||
+    (code >= 0x1d400 && code <= 0x1d7ff) ||
     (code >= 0x2190 && code <= 0x22ff) ||
     (code >= 0x27e6 && code <= 0x27ff) ||
     (code >= 0x2a00 && code <= 0x2aff)
@@ -325,7 +326,7 @@ function renderTextSpan(
       }
       if (previous && !previous.space) {
         const gap = glyph.x - (previous.x + previous.width);
-        if (gap > Math.max(previous.size, glyph.size) * 0.2 && !raw.endsWith(" ")) {
+        if (gap > Math.max(previous.size, glyph.size) * wordGap && !raw.endsWith(" ")) {
           raw += " ";
         }
       }
@@ -405,7 +406,7 @@ export function renderInline(lines: TextLine[], context: InlineContext): InlineR
       const firstVisible = span.glyphs.find((glyph) => !glyph.space && glyph.text);
       if (previousGlyph && firstVisible && latex && !/\s$/.test(latex)) {
         const gap = firstVisible.x - (previousGlyph.x + previousGlyph.width);
-        if (gap > Math.max(previousGlyph.size, firstVisible.size) * 0.2) {
+        if (gap > Math.max(previousGlyph.size, firstVisible.size) * wordGap) {
           latex += " ";
           text += " ";
         }

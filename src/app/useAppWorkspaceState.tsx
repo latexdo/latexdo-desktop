@@ -28,7 +28,7 @@ import {
 import { generateStepCloud } from "../features/ai/aiCloud";
 import {
   loadCloudCredential,
-  migrateLegacyCloudApiKey,
+  cleanLegacyAiConfig,
   removeCloudCredential,
   saveCloudCredential,
 } from "../features/ai/cloudCredentials";
@@ -300,7 +300,7 @@ export function useAppWorkspaceState() {
     void (async () => {
       try {
         const raw = window.localStorage.getItem(aiConfigStorageKey);
-        const migrated = await migrateLegacyCloudApiKey(raw);
+        const migrated = await cleanLegacyAiConfig(raw);
         if (migrated) {
           window.localStorage.setItem(aiConfigStorageKey, migrated);
         }

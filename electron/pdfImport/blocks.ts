@@ -16,7 +16,7 @@ import { lineText } from "./layout.js";
 import { isMathFont } from "./fonts.js";
 import { reconstructMath, isSafeMath } from "./math.js";
 import type { Glyph, GraphicRegion, PageContent, RuleSegment } from "./model.js";
-import { median } from "./model.js";
+import { median, wordGap } from "./model.js";
 import { reconstructTable, tableLikelihood } from "./tables.js";
 
 export interface FigureRegion {
@@ -39,6 +39,7 @@ export type Block =
       label: string | null;
       starred: boolean;
     }
+  | { kind: "appendix" }
   | { kind: "paragraph"; latex: string }
   | {
       kind: "equation";
@@ -477,6 +478,22 @@ interface HeadingCandidate {
   bold: boolean;
   numbering: string | null;
   text: string;
+  /** Set for "II. METHODS" and "A. Setup", whose numbers LaTeX prints itself. */
+  ieee: { level: number; title: string; number?: string } | null;
+}
+
+function romanHeading(
+  text: string,
+): { level: number; title: string; number: string } | null {
+  const match = /^([IVX]{1,5})\.\s+(\S.*)$/.exec(text);
+  return match ? { level: 1, title: match[2], number: romanToArabic(match[1]) } : null;
+}
+
+function italicShare(line: TextLine): number {
+  const glyphs = line.glyphs.filter((glyph) => !glyph.space && glyph.text);
+  return glyphs.length
+    ? glyphs.filter((glyph) => glyph.font.italic).length / glyphs.length
+    : 0;
 }
 
 function headingCandidate(
@@ -504,6 +521,10 @@ function headingCandidate(
   const bold = boldShare(group[0]) > 0.6;
   const larger = size > stats.bodySize * 1.06;
   const numbered = sectionNumberPattern.exec(text);
+  const roman = romanHeading(text);
+  // IEEE sets "A. Setup" in italics under a heading with a Roman number.
+  const lettered =
+    /^[A-Z]\.\s+[A-Z]/.test(text) && text.length < 80 && italicShare(group[0]) > 0.6;
   const known = unnumberedHeadings.has(text.toLowerCase().replace(/[.:]$/, ""));
   const allCaps = /^[^a-z]{3,}$/.test(text) && /[A-Z]{2,}/.test(text);
   const column = columnOf(layout, group[0]);
@@ -512,11 +533,15 @@ function headingCandidate(
     group.length === 1;
   const endsLikeSentence = /[.;,]$/.test(text) && !numbered;
 
+  // "1. First" set in from the margin in plain type is a list item.
+  const indented = group[0].left > column.left + stats.bodySize * 0.5;
   if (mathShare(group[0]) > 0.5) {
     return null;
   }
   const looksLikeHeading =
-    (numbered && (bold || larger || shortLine)) ||
+    (roman && allCaps && shortLine) ||
+    (lettered && shortLine) ||
+    (numbered && (bold || larger || (shortLine && !indented))) ||
     known ||
     (larger && shortLine && !endsLikeSentence) ||
     (bold && shortLine && !endsLikeSentence && text.length < 80) ||
@@ -532,7 +557,48 @@ function headingCandidate(
     bold,
     numbering: numbered ? numbered[1] : null,
     text: numbered ? numbered[2] : text,
+    ieee:
+      roman && allCaps ? roman : lettered ? { level: 2, title: text.slice(3) } : null,
   };
+}
+
+/** Footnotes sit at the foot of a column in a smaller size than their text. */
+function isFootnoteGroup(
+  lines: TextLine[],
+  layout: PageLayout,
+  textSize: number,
+): boolean {
+  return (
+    median(lines.map((line) => line.size)) < textSize * 0.92 &&
+    lines[0].baseline > layout.height * 0.72 &&
+    /^[\d*†‡§¶]/.test(lines.map(lineText).join(" ").trim())
+  );
+}
+
+/**
+ * Tells a heading that follows the reference list from an entry in it: it is set
+ * like the heading of the list, and that differs from the entries themselves.
+ */
+function startsNewPart(
+  lines: TextLine[],
+  heading: TextLine,
+  entries: TextLine[],
+): boolean {
+  const text = lines.map(lineText).join(" ").trim();
+  if (/^(?:\[|\d{1,3}\.\s)/.test(text)) {
+    return false;
+  }
+  const capitals = (value: string): boolean => /^[^a-z]*[A-Z][^a-z]*$/.test(value);
+  const entrySize = median(entries.map((line) => line.size));
+  const bold = boldShare(heading) > 0.6;
+  const distinct =
+    bold || heading.size > entrySize * 1.06 || capitals(lineText(heading));
+  return (
+    distinct &&
+    Math.abs(lines[0].size - heading.size) < heading.size * 0.06 &&
+    boldShare(lines[0]) > 0.6 === bold &&
+    (!capitals(lineText(heading)) || capitals(text))
+  );
 }
 
 /** Detects a display equation tag such as `(3)` at the outer edge of the column. */
@@ -840,6 +906,9 @@ export function analyzeStructure(
   const headingSizes = new Set<number>();
   const emittedFloats = new Set<Float>();
   let referencesFrom: TextLine[] | null = null;
+  let referencesHeading: TextLine | null = null;
+  let afterReferences = false;
+  let appendixCount = 0;
   const pendingFootnotes: Block[] = [];
 
   interface PreparedGroup {
@@ -956,6 +1025,17 @@ export function analyzeStructure(
     });
   };
 
+  const footnoteBlock = (lines: TextLine[]): Block => {
+    const text = lines.map(lineText).join(" ").trim();
+    const marker = /^[\d*†‡§¶]+/.exec(text)?.[0] ?? "";
+    const stripped = lines.map((line, lineIndex) =>
+      lineIndex === 0
+        ? { ...line, glyphs: dropLeadingCharacters(line, marker.length) }
+        : line,
+    );
+    return { kind: "footnote", marker, latex: renderGroup(stripped).latex.trim() };
+  };
+
   let seenAbstract = false;
   let seenBody = false;
   /** Set while the paragraphs after a standalone "Abstract" heading belong to it. */
@@ -965,11 +1045,6 @@ export function analyzeStructure(
     const { layout, lines, heading } = prepared[index];
     const first = lines[0];
 
-    if (referencesFrom) {
-      referencesFrom.push(...lines);
-      continue;
-    }
-
     const float = floatByFirstLine.get(first);
     if (float) {
       emitFloat(float);
@@ -977,6 +1052,25 @@ export function analyzeStructure(
     }
     if (lines.every((line) => claimed.has(line))) {
       continue;
+    }
+
+    if (referencesFrom) {
+      if (isFootnoteGroup(lines, layout, referencesFrom[0]?.size ?? stats.bodySize)) {
+        pendingFootnotes.push(footnoteBlock(lines));
+        continue;
+      }
+      if (
+        !heading ||
+        !referencesFrom.length ||
+        !referencesHeading ||
+        !startsNewPart(lines, referencesHeading, referencesFrom)
+      ) {
+        referencesFrom.push(...lines);
+        continue;
+      }
+      // An appendix or acknowledgement after the list is part of the paper again.
+      referencesFrom = null;
+      afterReferences = true;
     }
 
     const text = lines.map(lineText).join(" ").trim();
@@ -1036,6 +1130,7 @@ export function analyzeStructure(
       const normalized = heading.text.toLowerCase().replace(/[.:]$/, "");
       if (normalized === "references" || normalized === "bibliography") {
         referencesFrom = [];
+        referencesHeading = first;
         blocks.push({ kind: "references", lines: referencesFrom });
         continue;
       }
@@ -1067,6 +1162,68 @@ export function analyzeStructure(
       abstractBlock = null;
 
       seenBody = true;
+      // "A Proof", "B.2 Data": LaTeX numbers these itself after \appendix.
+      const lettered = /^(?:appendix\s+)?([A-Z])((?:\.\d+)*)[.:]?\s+(\S.*)$/i.exec(
+        text,
+      );
+      const letterIndex = lettered ? lettered[1].charCodeAt(0) - 64 : 0;
+      if (
+        lettered &&
+        /^[A-Z]$/.test(lettered[1]) &&
+        (afterReferences || appendixCount > 0 || /^appendix/i.test(text)) &&
+        (lettered[2]
+          ? letterIndex === appendixCount
+          : letterIndex === appendixCount + 1)
+      ) {
+        if (!appendixCount) {
+          blocks.push({ kind: "appendix" });
+        }
+        appendixCount = letterIndex;
+        const numbering = `${lettered[1]}${lettered[2]}`;
+        const label = `sec:${sanitizeLabel(numbering)}`;
+        labels.sections.set(numbering, label);
+        const titled = lines.map((line, lineIndex) =>
+          lineIndex === 0
+            ? {
+                ...line,
+                glyphs: dropLeadingCharacters(line, text.length - lettered[3].length),
+              }
+            : line,
+        );
+        blocks.push({
+          kind: "section",
+          level: Math.min(3, numbering.split(".").length),
+          latex: stripOuterStyle(renderGroup(titled).latex.replace(/\n/g, " ")),
+          numbering,
+          label,
+          starred: false,
+        });
+        continue;
+      }
+      if (heading.ieee) {
+        const { level, title: name, number } = heading.ieee;
+        const label = number ? `sec:${number}` : null;
+        if (number && label) {
+          labels.sections.set(number, label);
+        }
+        const titled = lines.map((line, lineIndex) =>
+          lineIndex === 0
+            ? {
+                ...line,
+                glyphs: dropLeadingCharacters(line, text.length - name.length),
+              }
+            : line,
+        );
+        blocks.push({
+          kind: "section",
+          level,
+          latex: stripOuterStyle(renderGroup(titled).latex.replace(/\n/g, " ")),
+          numbering: number ?? null,
+          label,
+          starred: false,
+        });
+        continue;
+      }
       const level = heading.numbering
         ? Math.min(3, heading.numbering.split(".").length)
         : levelForSize(heading.size);
@@ -1163,22 +1320,8 @@ export function analyzeStructure(
     }
 
     // Footnotes sit at the foot of a column in a smaller size.
-    const isFootnote =
-      median(lines.map((line) => line.size)) < stats.bodySize * 0.92 &&
-      first.baseline > layout.height * 0.72 &&
-      /^[\d*†‡§¶]/.test(text);
-    if (isFootnote) {
-      const marker = /^[\d*†‡§¶]+/.exec(text)?.[0] ?? "";
-      const stripped = lines.map((line, lineIndex) =>
-        lineIndex === 0
-          ? { ...line, glyphs: dropLeadingCharacters(line, marker.length) }
-          : line,
-      );
-      pendingFootnotes.push({
-        kind: "footnote",
-        marker,
-        latex: renderGroup(stripped).latex.trim(),
-      });
+    if (isFootnoteGroup(lines, layout, stats.bodySize)) {
+      pendingFootnotes.push(footnoteBlock(lines));
       continue;
     }
 
@@ -1279,7 +1422,7 @@ function dropLeadingCharacters(line: TextLine, count: number): Glyph[] {
       const gap = glyph.x - (previous.x + previous.width);
       // The inferred space is consumed before the glyph that implied it, so a
       // prefix ending at that space must not take the glyph with it.
-      if (gap > Math.max(previous.size, glyph.size) * 0.2) {
+      if (gap > Math.max(previous.size, glyph.size) * wordGap) {
         consumed += 1;
         if (consumed >= count) {
           break;

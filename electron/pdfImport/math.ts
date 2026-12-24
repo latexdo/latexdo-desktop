@@ -15,10 +15,12 @@ import { isExtensionFont, mathAlphabetCommand } from "./fonts.js";
 import type { Glyph, RuleSegment } from "./model.js";
 import { median } from "./model.js";
 import {
+  escapeText,
   mathAccents,
   mathOperatorNames,
   mathSymbolFor,
   mathTextIdentifiers,
+  plainMathLetter,
   type MathClass,
 } from "./symbols.js";
 
@@ -56,6 +58,8 @@ interface Unit {
   stretchy?: boolean;
   /** Marks units that already carry their own scripts. */
   closed?: boolean;
+  sup?: boolean;
+  sub?: boolean;
   penalty: number;
 }
 
@@ -130,12 +134,13 @@ function unitFromGlyph(glyph: Glyph, context: MathContext): Unit | null {
   if (glyph.space) {
     return null;
   }
-  const character = glyph.text;
+  const styled = plainMathLetter(glyph.text);
+  const character = styled?.letter ?? glyph.text;
   if (!character) {
     return null;
   }
 
-  const alphabet = mathAlphabetCommand(glyph.font);
+  const alphabet = styled ? styled.alphabet : mathAlphabetCommand(glyph.font);
   const height = glyphHeight(glyph);
   const base: Omit<Unit, "latex" | "mathClass"> = {
     left: glyph.x,
@@ -149,7 +154,7 @@ function unitFromGlyph(glyph: Glyph, context: MathContext): Unit | null {
 
   // A letter: the maths alphabet of the font decides how it must be written.
   if (/^[A-Za-z]$/.test(character)) {
-    const upright = !glyph.font.italic;
+    const upright = !(styled?.italic ?? glyph.font.italic);
     let latex = character;
     if (alphabet && alphabet !== "mathrm") {
       latex = `\\${alphabet}{${character}}`;
@@ -162,6 +167,11 @@ function unitFromGlyph(glyph: Glyph, context: MathContext): Unit | null {
       upright: upright && (!alphabet || alphabet === "mathrm"),
       closed: Boolean(alphabet && alphabet !== "mathrm"),
     };
+  }
+
+  // TeX prints "not equal" as a slash with no width, followed by the relation.
+  if (character === "\u0338") {
+    return { ...base, latex: "\\not", mathClass: "accent" };
   }
 
   const accent = mathAccents.get(character.codePointAt(0) ?? 0);
@@ -177,7 +187,14 @@ function unitFromGlyph(glyph: Glyph, context: MathContext): Unit | null {
         .toUpperCase()
         .padStart(4, "0")}) in a formula.`,
     );
-    return { ...base, latex: `\\text{${character}}`, mathClass: "ord", penalty: 1 };
+    // A combining mark cannot stand alone, and TeX has no way to print it.
+    const readable = /^\p{M}+$/u.test(character) ? "" : escapeText(character);
+    return {
+      ...base,
+      latex: readable ? `\\text{${readable}}` : "{}",
+      mathClass: "ord",
+      penalty: 1,
+    };
   }
   const requires = symbol.requires;
   if (requires && requires !== "amsmath") {
@@ -223,35 +240,53 @@ function extractComposites(
   }
 
   const available = glyphs.filter((glyph) => !glyph.space && glyph.text);
-  const usedRules = new Set<RuleSegment>();
 
   const radicalGlyphs = available.filter((glyph) => glyph.text === "√");
   const bars = rules
     .filter(isHorizontalRule)
     .sort((a, b) => b.x2 - b.x1 - (a.x2 - a.x1));
 
-  // Radicals first: their overbar would otherwise look like a fraction bar.
+  // The overbar of a radical starts where its sign ends, and would otherwise look
+  // like a fraction bar.
+  const overbars = new Map<RuleSegment, Glyph>();
   for (const radical of radicalGlyphs) {
-    if (consumed.has(radical)) {
-      continue;
+    const signEnd = radical.x + radical.width;
+    const [bar] = bars
+      .filter(
+        (candidate) =>
+          !overbars.has(candidate) &&
+          candidate.x1 >= radical.x - radical.size * 0.2 &&
+          candidate.x1 <= signEnd + radical.size * 0.6 &&
+          candidate.y1 < radical.y - radical.size * 0.2,
+      )
+      .sort((a, b) => Math.abs(a.x1 - signEnd) - Math.abs(b.x1 - signEnd));
+    if (bar) {
+      overbars.set(bar, radical);
     }
-    const bar = bars.find(
-      (candidate) =>
-        !usedRules.has(candidate) &&
-        candidate.x1 >= radical.x - radical.size * 0.2 &&
-        candidate.x1 <= radical.x + radical.width + radical.size * 0.6 &&
-        candidate.y1 < radical.y - radical.size * 0.2,
-    );
-    if (!bar) {
-      continue;
+  }
+
+  // Widest first, so a fraction keeps the radical inside it and the reverse.
+  for (const bar of bars) {
+    const radical = overbars.get(bar);
+    if (radical) {
+      if (!consumed.has(radical)) {
+        extractRadical(radical, bar);
+      }
+    } else {
+      extractFraction(bar);
     }
+  }
+
+  function extractRadical(radical: Glyph, bar: RuleSegment): void {
+    const innerRules = rules.filter((rule) => rule !== bar);
     const inside = available.filter(
       (glyph) =>
         !consumed.has(glyph) &&
         glyph !== radical &&
         glyph.x + glyph.width * 0.5 > bar.x1 - 0.5 &&
         glyph.x + glyph.width * 0.5 < bar.x2 + 0.5 &&
-        glyph.y > bar.y1,
+        glyph.y > bar.y1 &&
+        glyph.y < radical.y + radical.size * 1.6,
     );
     // An index sits above and to the left of the sign, as in a cube root.
     const index = available.filter(
@@ -259,20 +294,21 @@ function extractComposites(
         !consumed.has(glyph) &&
         glyph !== radical &&
         glyph.x + glyph.width <= radical.x + radical.width * 0.7 &&
-        glyph.x + glyph.width > radical.x - radical.size &&
+        glyph.x + glyph.width > radical.x - radical.size * 0.1 &&
+        glyph.size < radical.size * 0.86 &&
         glyph.y < radical.y - radical.size * 0.35,
     );
     if (!inside.length) {
-      continue;
+      return;
     }
-    usedRules.add(bar);
     consumed.add(radical);
     for (const glyph of [...inside, ...index]) {
       consumed.add(glyph);
     }
-    const body = parseUnits(inside, rules, context, depth + 1);
-    const degree = index.length ? parseUnits(index, rules, context, depth + 1) : null;
-    const baseline = Math.max(...inside.map((glyph) => glyph.y));
+    const body = parseUnits(inside, innerRules, context, depth + 1);
+    const degree = index.length
+      ? parseUnits(index, innerRules, context, depth + 1)
+      : null;
     units.push({
       latex: degree
         ? `\\sqrt[${degree.latex}]${brace(body.latex)}`
@@ -282,17 +318,14 @@ function extractComposites(
       right: bar.x2,
       top: bar.y1,
       bottom: Math.max(...inside.map((glyph) => glyph.y + glyph.size * 0.25)),
-      baseline,
-      size: median(inside.map((glyph) => glyph.size)) || radical.size,
+      baseline: radical.y,
+      size: radical.size,
       closed: false,
       penalty: body.penalty,
     });
   }
 
-  for (const bar of bars) {
-    if (usedRules.has(bar)) {
-      continue;
-    }
+  function extractFraction(bar: RuleSegment): void {
     const width = bar.x2 - bar.x1;
     const span = (glyph: Glyph) => {
       const centre = glyph.x + glyph.width * 0.5;
@@ -305,7 +338,7 @@ function extractComposites(
       (glyph) => !consumed.has(glyph) && span(glyph) && glyph.y > bar.y1,
     );
     if (!above.length || !below.length) {
-      continue;
+      return;
     }
     // A fraction bar is only as wide as its widest part; a rule that extends well
     // past its content is a table rule or an underline.
@@ -314,7 +347,7 @@ function extractComposites(
       ...[...above, ...below].map((glyph) => glyph.x + glyph.width),
     );
     if (contentRight - contentLeft < width * 0.55) {
-      continue;
+      return;
     }
     const nearest = Math.min(
       ...[...above, ...below].map((glyph) => Math.abs(glyph.y - bar.y1)),
@@ -322,10 +355,9 @@ function extractComposites(
     const scale =
       median([...above, ...below].map((glyph) => glyph.size)) || context.baseSize;
     if (nearest > scale * 1.6) {
-      continue;
+      return;
     }
 
-    usedRules.add(bar);
     for (const glyph of [...above, ...below]) {
       consumed.add(glyph);
     }
@@ -389,7 +421,11 @@ function structure(units: Unit[], context: MathContext, depth: number): ParsedUn
     return { latex: units.map((unit) => unit.latex).join(""), penalty: 1 };
   }
 
-  const sorted = [...units].sort((a, b) => a.left - b.left);
+  const sorted = attachLimits(
+    attachAccents([...units].sort((a, b) => a.left - b.left)),
+    context,
+    depth,
+  );
   const sizes = sorted.map((unit) => unit.size);
   const mainSize = Math.max(...sizes);
   const fullSize = sorted.filter((unit) => unit.size >= mainSize * 0.82);
@@ -487,23 +523,26 @@ function structure(units: Unit[], context: MathContext, depth: number): ParsedUn
 
     const inner = structure(group.units, context, depth + 1);
     penalty += inner.penalty;
-    const isPrime = /^(?:'|''|''')$/.test(inner.latex.trim());
-    const scriptMarker = group.relation === "sup" ? "^" : "_";
+    const isPrime = /^'+$/.test(inner.latex.trim());
     const target = pieces[pieces.length - 1];
 
-    if (isPrime && group.relation === "sup") {
-      target.latex += inner.latex.trim();
-    } else if (
-      target.latex.includes(scriptMarker) &&
-      !target.latex.endsWith("}") &&
-      target.closed !== true
-    ) {
+    if (!inner.latex.trim()) {
+      continue;
+    }
+    if (target[group.relation === "sup" ? "sup" : "sub"]) {
       // Two scripts of the same kind on one atom cannot be expressed; keep both
       // but brace them so the output still compiles.
-      target.latex = `{${target.latex}}${scriptMarker}${brace(inner.latex)}`;
+      target.latex = brace(target.latex);
+      target.sup = false;
+      target.sub = false;
       penalty += 1;
+    }
+    if (group.relation === "sup") {
+      target.latex += isPrime ? inner.latex.trim() : `^${brace(inner.latex)}`;
+      target.sup = true;
     } else {
-      target.latex += `${scriptMarker}${brace(inner.latex)}`;
+      target.latex += `_${brace(inner.latex)}`;
+      target.sub = true;
     }
     target.closed = true;
     target.right = Math.max(target.right, ...group.units.map((item) => item.right));
@@ -512,8 +551,7 @@ function structure(units: Unit[], context: MathContext, depth: number): ParsedUn
   }
 
   const merged = mergeWords(pieces, context);
-  const withAccents = applyAccents(merged);
-  const withDelimiters = pairDelimiters(withAccents, context);
+  const withDelimiters = pairDelimiters(merged, context);
   return {
     latex: joinUnits(withDelimiters, referenceSize),
     penalty: penalty + withDelimiters.reduce((total, unit) => total + unit.penalty, 0),
@@ -576,30 +614,120 @@ function mergeWords(units: Unit[], context: MathContext): Unit[] {
   return result;
 }
 
-/** Folds accent units onto the atom they sit above. */
-function applyAccents(units: Unit[]): Unit[] {
-  const result: Unit[] = [];
-  for (const unit of units) {
-    if (unit.mathClass !== "accent") {
-      result.push(unit);
-      continue;
-    }
-    // The accent is emitted after its base when the base was wider, and before it
-    // when the PDF drew the accent first.
-    const previous = result[result.length - 1];
-    if (
-      previous &&
-      previous.mathClass !== "accent" &&
-      unit.left < previous.right &&
-      unit.right > previous.left
-    ) {
-      previous.latex = `${unit.latex}${brace(previous.latex)}`;
-      previous.closed = true;
-      continue;
-    }
-    result.push({ ...unit, latex: `${unit.latex}{}`, penalty: unit.penalty + 0.5 });
+/**
+ * Folds accents onto the atom they are drawn over. The PDF may hold the accent
+ * before or after its letter, and over a capital it is raised like a script, so this
+ * runs before anything is read as a script.
+ */
+function attachAccents(units: Unit[]): Unit[] {
+  const accents = units.filter((unit) => unit.mathClass === "accent");
+  if (!accents.length) {
+    return units;
   }
-  return result;
+  let result = units.filter((unit) => unit.mathClass !== "accent");
+  for (const accent of accents) {
+    const near = (unit: Unit): boolean =>
+      Math.abs(unit.baseline - accent.baseline) < accent.size * 0.6;
+    if (accent.latex === "\\not") {
+      const relation = result.find(
+        (unit) => near(unit) && unit.left >= accent.left - accent.size * 0.2,
+      );
+      if (relation) {
+        relation.latex = `\\not${relation.latex.startsWith("\\") ? "" : " "}${relation.latex}`;
+        relation.left = Math.min(relation.left, accent.left);
+      }
+      continue;
+    }
+    const overlap = (unit: Unit): number =>
+      Math.min(unit.right, accent.right) - Math.max(unit.left, accent.left);
+    const [base] = result
+      .filter((unit) => near(unit) && overlap(unit) > 0)
+      .sort((a, b) => overlap(b) - overlap(a));
+    if (base) {
+      base.latex = `${accent.latex}${brace(base.latex)}`;
+      base.letter = undefined;
+      base.closed = true;
+      continue;
+    }
+    result = [
+      ...result,
+      {
+        ...accent,
+        latex: `${accent.latex}{}`,
+        mathClass: "ord",
+        penalty: accent.penalty + 0.5,
+      },
+    ];
+  }
+  return result.sort((a, b) => a.left - b.left);
+}
+
+/**
+ * Attaches limits set above and below an operator. They are centred on it and often
+ * wider, so the first letter of a limit can start left of the operator itself and
+ * would otherwise be taken for a script of whatever comes before.
+ */
+function attachLimits(units: Unit[], context: MathContext, depth: number): Unit[] {
+  const size = Math.max(...units.map((unit) => unit.size));
+  const small = units.filter((unit) => unit.size < size * 0.86);
+  if (!small.length) {
+    return units;
+  }
+  // "lim" and "max" are separate letters, with their limit in between by position.
+  let result = mergeWords(
+    units.filter((unit) => !small.includes(unit)),
+    context,
+  );
+  let scripts = small;
+  const operators = result.filter((unit) => bigOperators.has(unit.latex));
+  const centreOf = (unit: Unit): number => (unit.left + unit.right) / 2;
+  // Limits of neighbouring operators nearly touch: each belongs to the closest one.
+  const closest = (unit: Unit): Unit =>
+    operators.reduce((best, item) =>
+      Math.abs(centreOf(item) - centreOf(unit)) <
+      Math.abs(centreOf(best) - centreOf(unit))
+        ? item
+        : best,
+    );
+  const owner = new Map(
+    operators.length ? small.map((unit) => [unit, closest(unit)]) : [],
+  );
+  for (const operator of operators) {
+    for (const side of ["sub", "sup"] as const) {
+      const row = scripts.filter((unit) => {
+        const offset = unit.baseline - operator.baseline;
+        if (owner.get(unit) !== operator) return false;
+        return side === "sub" ? offset > size * 0.4 : offset < -size * 0.5;
+      });
+      const runs: Unit[][] = [];
+      for (const unit of row) {
+        const run = runs[runs.length - 1];
+        if (run && unit.left - Math.max(...run.map((u) => u.right)) < size * 0.4) {
+          run.push(unit);
+        } else {
+          runs.push([unit]);
+        }
+      }
+      const centre = centreOf(operator);
+      const limit = runs.find((run) => {
+        const left = Math.min(...run.map((unit) => unit.left));
+        const right = Math.max(...run.map((unit) => unit.right));
+        return Math.abs((left + right) / 2 - centre) < size * 0.3;
+      });
+      if (!limit) {
+        continue;
+      }
+      scripts = scripts.filter((unit) => !limit.includes(unit));
+      const inner = structure(limit, context, depth + 1);
+      operator.latex += `${side === "sub" ? "_" : "^"}${brace(inner.latex)}`;
+      operator.penalty += inner.penalty;
+      operator[side] = true;
+      operator.closed = true;
+      operator.mathClass = "bigop";
+    }
+  }
+  result = [...result, ...scripts];
+  return result.sort((a, b) => a.left - b.left);
 }
 
 /** Turns oversized delimiter pairs into `\left` and `\right`. */
@@ -766,43 +894,103 @@ export function reconstructMath(
 }
 
 const relationPattern =
-  /(\\leq|\\geq|\\neq|\\equiv|\\approx|\\simeq|\\sim|\\subseteq|\\supseteq|\\subset|\\supset|\\in|\\to|\\rightarrow|\\Rightarrow|\\leftarrow|\\le|\\ge|=|<|>)/;
+  /^(?:\\(?:leq|geq|neq|equiv|approx|simeq|sim|subseteq|supseteq|subset|supset|in|to|rightarrow|Rightarrow|leftarrow|le|ge)(?![A-Za-z])|[=<>])/;
 
+/** Puts the alignment mark at the first relation outside any group. */
 function alignOnRelation(latex: string): string {
-  if (latex.includes("&")) {
-    return latex;
-  }
-  const match = relationPattern.exec(latex);
-  if (!match || match.index === 0) {
-    return `& ${latex}`;
-  }
-  const before = latex.slice(0, match.index).trimEnd();
-  const rest = latex.slice(match.index);
-  return `${before} &${rest}`;
-}
-
-/** Verifies a snippet is brace balanced and free of constructs that break builds. */
-export function isSafeMath(latex: string): boolean {
   let depth = 0;
   for (let index = 0; index < latex.length; index += 1) {
-    const character = latex[index];
-    if (character === "\\") {
-      index += 1;
-      continue;
+    const rest = latex.slice(index);
+    if (depth === 0 && index > 0 && relationPattern.test(rest)) {
+      return `${latex.slice(0, index).trimEnd()} &${rest}`;
     }
-    if (character === "{") {
-      depth += 1;
-    } else if (character === "}") {
-      depth -= 1;
-      if (depth < 0) {
-        return false;
+    const command = /^\\(?:[A-Za-z]+|[^A-Za-z])/.exec(rest)?.[0];
+    if (command) {
+      depth += command === "\\left" ? 1 : command === "\\right" ? -1 : 0;
+      // A negated relation is one symbol: the mark goes in front of all of it.
+      if (command === "\\not" && depth === 0 && index > 0) {
+        return `${latex.slice(0, index).trimEnd()} &${rest}`;
       }
+      index += command.length - 1;
+    } else if (latex[index] === "{") {
+      depth += 1;
+    } else if (latex[index] === "}") {
+      depth -= 1;
     }
   }
-  if (depth !== 0) {
+  return `& ${latex}`;
+}
+
+/**
+ * Verifies a snippet is brace balanced and free of constructs that break builds:
+ * two scripts of one kind on an atom, a script without a body, an alignment mark
+ * inside a group, and stretched delimiters that do not pair up.
+ */
+export function isSafeMath(latex: string): boolean {
+  const tokens = latex.match(/\\(?:[A-Za-z]+|[^A-Za-z])|\s+|[^\\\s]/g) ?? [];
+  if (/\\$/.test(latex.replace(/\\\\/g, "")) || latex.includes("$")) {
     return false;
   }
-  const leftCount = (latex.match(/\\left/g) ?? []).length;
-  const rightCount = (latex.match(/\\right/g) ?? []).length;
-  return leftCount === rightCount && !latex.includes("$");
+  interface Group {
+    sup: boolean;
+    sub: boolean;
+    delimiters: number;
+  }
+  const open = (): Group => ({ sup: false, sub: false, delimiters: 0 });
+  const stack: Group[] = [open()];
+  let expectsBody = false;
+  let previous = "";
+  for (const token of tokens) {
+    if (/^\s/.test(token)) {
+      continue;
+    }
+    const group = stack[stack.length - 1];
+    if (expectsBody && /^[\^_}&']$|^\\\\$/.test(token)) {
+      return false;
+    }
+    const script = expectsBody;
+    expectsBody = false;
+    if (token === "{") {
+      if (!script) {
+        group.sup = false;
+        group.sub = false;
+      }
+      stack.push(open());
+    } else if (token === "}") {
+      if (stack.length < 2 || group.delimiters !== 0) {
+        return false;
+      }
+      stack.pop();
+    } else if (token === "^" || token === "'") {
+      if (group.sup && !(token === "'" && previous === "'")) {
+        // A prime may be followed by one more superscript, but not the reverse.
+        if (!(token === "^" && previous === "'")) return false;
+      }
+      group.sup = true;
+      expectsBody = token === "^";
+    } else if (token === "_") {
+      if (group.sub) return false;
+      group.sub = true;
+      expectsBody = true;
+    } else if (token === "&") {
+      if (stack.length > 1 || group.delimiters !== 0) return false;
+      group.sup = false;
+      group.sub = false;
+    } else {
+      if (token === "\\left") group.delimiters += 1;
+      if (token === "\\right") {
+        group.delimiters -= 1;
+        if (group.delimiters < 0) return false;
+      }
+      if (token === "\\\\" && (stack.length > 1 || group.delimiters !== 0)) {
+        return false;
+      }
+      if (!script) {
+        group.sup = false;
+        group.sub = false;
+      }
+    }
+    previous = token;
+  }
+  return stack.length === 1 && stack[0].delimiters === 0 && !expectsBody;
 }

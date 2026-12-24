@@ -61,7 +61,13 @@ export function readMessages(value: unknown): HotcrpResult["messages"] {
     if (typeof message !== "string") return [];
     const format = /^<(\d)>/.exec(message)?.[1];
     let text = message.replace(/^<\d>/, "");
-    if (format === "5") text = text.replace(/<[^>]*>/g, "");
+    if (format === "5") {
+      // Removing one tag can join the halves of another.
+      for (let before = ""; before !== text; ) {
+        before = text;
+        text = text.replace(/<[^>]*>/g, "");
+      }
+    }
     text = text.trim().slice(0, 600);
     if (!text) return [];
     const level =

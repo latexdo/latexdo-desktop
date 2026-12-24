@@ -136,10 +136,8 @@ const plain = (value: string) =>
 function hasNumber(text: string, value: string): boolean {
   const number = parseValue(value.replace(/[\u2212\u2013]/g, "-"));
   if (!number) return plain(text).includes(plain(value));
-  const digits = /[\d.]+(?:e[+-]?\d+)?/i.exec(value)![0].replace(/\./g, "\\.");
-  return new RegExp(`(?<![\\d.])${digits.replace(/\+/g, "\\+")}(?!\\.?\\d)`, "i").test(
-    text,
-  );
+  const digits = /[\d.]+(?:e[+-]?\d+)?/i.exec(value)![0].replace(/[\\.+]/g, "\\$&");
+  return new RegExp(`(?<![\\d.])${digits}(?!\\.?\\d)`, "i").test(text);
 }
 
 function text(value: unknown, maxLength: number): string {

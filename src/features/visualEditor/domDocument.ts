@@ -78,7 +78,7 @@ export function createIsland(kind: string, source: string): HTMLElement {
 }
 
 export function islandHtml(kind: string, source: string): string {
-  return `<div class="vl-island vl-island-${kind}" data-kind="${kind}" data-source="${escapeHtml(
+  return `<div class="vl-island vl-island-${escapeHtml(kind)}" data-kind="${escapeHtml(kind)}" data-source="${escapeHtml(
     source,
   )}" contenteditable="false"></div>`;
 }
@@ -468,7 +468,9 @@ function sanitizeBlocks(nodes: readonly Node[], out: string[]): void {
     if (droppedElements.has(node.tagName)) continue;
     if (node.classList.contains("vl-island") && node.dataset.source !== undefined) {
       flush();
-      out.push(islandHtml(node.dataset.kind ?? "code", node.dataset.source));
+      // The clipboard can hold any page's HTML, not only what this editor copied.
+      const kind = /^[a-z]+$/.exec(node.dataset.kind ?? "")?.[0] ?? "code";
+      out.push(islandHtml(kind, node.dataset.source));
       continue;
     }
     if (node.tagName === "TABLE") {

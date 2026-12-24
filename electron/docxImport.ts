@@ -3,6 +3,7 @@ import { access, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promi
 import path from "node:path";
 import { promisify } from "node:util";
 import { inflateRawSync } from "node:zlib";
+import { textEncoding } from "./textEncoding.js";
 import type { DocxImportResult } from "./types.js";
 
 const execFileAsync = promisify(execFile);
@@ -306,6 +307,7 @@ async function builtInImport(targets: ImportTargets): Promise<DocxImportResult> 
     coreTitle || titleFromStem(targets.sourceStem),
     blocks,
     context.mediaFiles.length > 0,
+    context.warnings,
   );
 
   await Promise.all(context.mediaWrites);
@@ -556,12 +558,15 @@ function renderLatexDocument(
   title: string,
   blocks: ConvertedBlock[],
   hasImages: boolean,
+  warnings: string[],
 ): string {
+  const body = renderBlocks(blocks);
+  const encoding = textEncoding(`${title}\n${body}`);
+  warnings.push(...encoding.warnings);
   const lines = [
     "\\documentclass[11pt]{article}",
     "\\usepackage[margin=1in]{geometry}",
-    "\\usepackage[T1]{fontenc}",
-    "\\usepackage[utf8]{inputenc}",
+    ...encoding.preamble,
     "\\usepackage{hyperref}",
     "\\usepackage{amsmath}",
     "\\usepackage{booktabs}",
@@ -578,10 +583,12 @@ function renderLatexDocument(
     "\\date{\\today}",
     "",
     "\\begin{document}",
+    ...encoding.bodyStart,
     "\\maketitle",
     "",
-    renderBlocks(blocks),
+    body,
     "",
+    ...encoding.bodyEnd,
     "\\end{document}",
     "",
   );

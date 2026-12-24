@@ -260,7 +260,7 @@ function readFloats(body: string): PaperFloat[] {
   const floats: PaperFloat[] = [];
   for (const match of body.matchAll(floatEnvironment)) {
     const name = match[1]!;
-    const close = new RegExp(`\\\\end\\s*\\{${name.replace(/\*/g, "\\*")}\\}`).exec(
+    const close = new RegExp(`\\\\end\\s*\\{${name.replace(/[\\*]/g, "\\$&")}\\}`).exec(
       body.slice(match.index),
     );
     // No \end yet: the float is still being typed.

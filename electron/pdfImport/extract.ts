@@ -19,7 +19,7 @@ import type {
   PageContent,
   RuleSegment,
 } from "./model.js";
-import { repairGlyphText } from "./symbols.js";
+import { hangingBaselineShift, repairGlyphText } from "./symbols.js";
 
 type Matrix = [number, number, number, number, number, number];
 
@@ -402,7 +402,7 @@ export async function extractPage(
               text: isSpace ? " " : text,
               x: render[4],
               // Already in y-down page space, with any text rise folded in.
-              y: render[5],
+              y: render[5] + hangingBaselineShift(font, glyph.originalCharCode) * size,
               width: Math.abs(advanceText * scaleX),
               size,
               font,

@@ -31,6 +31,14 @@ const familyRules: FamilyRule[] = [
   { pattern: /^LMMATHITALIC/, role: "variable", italic: true },
   { pattern: /^LMMATHSYMBOLS/, role: "symbol" },
   { pattern: /^LMMATHEXTENSION/, role: "extension" },
+  // newtx, newpx and Libertine maths, used by the ACM and many journal classes.
+  { pattern: /^(TX|PX|NEWTX|NEWPX)EX/, role: "extension" },
+  {
+    pattern: /^(LIBERTINEMATHMI|NEWTXMI|NEWPXMI|TXMI|PXMI|ZPLMI)/,
+    role: "variable",
+    italic: true,
+  },
+  { pattern: /^(TXSY|PXSY|NEWTXSY|NEWPXSY|ZPLSY)/, role: "symbol" },
   // AMS symbol fonts. MSBM holds the blackboard bold alphabet.
   { pattern: /^MSBM/, role: "blackboard" },
   { pattern: /^MSAM/, role: "symbol" },

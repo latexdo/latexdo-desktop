@@ -19,7 +19,7 @@ import type { InlineContext } from "./inline.js";
 import { layoutPages, type DocumentStats, type PageLayout } from "./layout.js";
 import type { MathContext } from "./math.js";
 import { rewriteReferences, type RewriteStats } from "./references.js";
-import { renderDocument, type PageGeometry } from "./render.js";
+import { documentEncoding, renderDocument, type PageGeometry } from "./render.js";
 
 const maxPdfSize = 200 * 1024 * 1024;
 
@@ -125,6 +125,7 @@ export async function importPdfIntoProject(
   }
 
   warnings.push(...summariseWarnings(mathContext.warnings));
+  warnings.push(...documentEncoding(structure, references).warnings);
   warnings.push(
     "LatexDo rebuilt this source from the printed page, so wording is exact but structure is inferred. Compare it against the PDF before you submit.",
   );

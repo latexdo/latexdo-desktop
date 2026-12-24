@@ -265,7 +265,8 @@ const addressLead = /\b(?:at|from|see|on|in|via|visit|to|here)[:\s]*$/i;
 function dropAddresses(text: string): string {
   return text
     .replace(/\{[^{}]*\}@[\w-]+(?:\.[\w-]+)+/g, "")
-    .replace(/<?\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+>?/g, "")
+    .replace(/\b[\w.+-]+@[\w-]+(?:\.[\w-]+)+/g, "")
+    .replace(/<>/g, "")
     .replace(
       /(?:\bhttps?:\s?\/\/\s?|\bwww\.)[^\s)\]>]+|\b(?:github|gitlab|huggingface|zenodo|doi)\.(?:com|co|org)\/[^\s)\]>]+/gi,
       (address, at: number, whole: string) => {

@@ -177,6 +177,21 @@ describe("paste", () => {
     });
   });
 
+  it("does not let a pasted page add its own HTML through an object's kind", () => {
+    const kind = 'x"><img src="https://example.org/a.png" onerror="alert(1)">';
+    const pasted = document.createElement("div");
+    pasted.className = "vl-island";
+    pasted.dataset.kind = kind;
+    pasted.dataset.source = "\\foo";
+    const plan = planPaste(pasted.outerHTML, "", {});
+    const holder = document.createElement("div");
+    holder.innerHTML = plan.html;
+    expect(holder.querySelector("img")).toBeNull();
+    expect(holder.children).toHaveLength(1);
+    expect((holder.firstElementChild as HTMLElement).dataset.kind).toBe("code");
+    expect((holder.firstElementChild as HTMLElement).dataset.source).toBe("\\foo");
+  });
+
   it("turns Word or web HTML into paragraphs, headings, lists and tables", () => {
     const plan = planPaste(
       "<h1>Title</h1><p>One <i>it</i> <u>u</u> <span style='font-style:italic'>s</span></p><ul><li>a<ol><li>b</li></ol></li></ul><table><tr><td>A</td><td><b>B</b></td></tr><tr><td>1</td></tr></table><div><p>nested</p></div><p></p>",

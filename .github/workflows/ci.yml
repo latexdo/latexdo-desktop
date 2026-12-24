@@ -98,7 +98,8 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ needs.pipeline.outputs.target_sha }}
+          # No ref: the default is the triggering commit, the same as target_sha, and
+          # leaving it out keeps the npm cache safe from poisoning.
           # Builds bundle their recent changes for What's New.
           fetch-depth: 200
 
@@ -191,7 +192,6 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ needs.pipeline.outputs.target_sha }}
           # Builds bundle their recent changes for What's New.
           fetch-depth: 200
 
@@ -383,7 +383,6 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ needs.pipeline.outputs.target_sha }}
           # Builds bundle their recent changes for What's New.
           fetch-depth: 200
 
@@ -525,7 +524,6 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ needs.pipeline.outputs.target_sha }}
           # Builds bundle their recent changes for What's New.
           fetch-depth: 200
 
@@ -681,7 +679,6 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ needs.pipeline.outputs.target_sha }}
           persist-credentials: false
 
       - name: Set up Node.js
@@ -733,7 +730,6 @@ jobs:
       - name: Check out repository
         uses: actions/checkout@v6
         with:
-          ref: ${{ needs.pipeline.outputs.target_sha }}
           fetch-depth: 200
           persist-credentials: false
 
