@@ -2347,7 +2347,7 @@ describe("App critical UI controls", () => {
     expect(within(details).getByText("LatexDo")).toBeVisible();
     expect(within(details).getByText("latexdo.plots")).toBeVisible();
     expect(
-      within(details).getByText("lineplot", { selector: "li code" }),
+      within(details).getByText("\\lineplot", { selector: "li code" }),
     ).toBeVisible();
   });
 

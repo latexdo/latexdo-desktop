@@ -3517,6 +3517,7 @@ function recordMenuShortcut(contents: WebContents): Promise<MenuShortcutRecordin
 
 function buildApplicationMenu(): void {
   app.setAboutPanelOptions({
+    applicationName: productName,
     copyright: "Copyright © 2026 LatexDo Association",
     credits:
       "Developed, maintained, and owned by the LatexDo Association.\nFree and open-source software released under the MIT License.\nSee Settings → About for the full licence and ownership notice.",
@@ -3526,19 +3527,19 @@ function buildApplicationMenu(): void {
 
   if (isMac) {
     template.push({
-      label: app.name,
+      label: productName,
       submenu: [
-        { role: "about", label: `About ${app.name}` },
+        { role: "about", label: `About ${productName}` },
         { type: "separator" },
         settingsItem,
         { type: "separator" },
         { role: "services" },
         { type: "separator" },
-        { role: "hide", label: `Hide ${app.name}` },
+        { role: "hide", label: `Hide ${productName}` },
         { role: "hideOthers", label: "Hide Others" },
         { role: "unhide" },
         { type: "separator" },
-        { role: "quit", label: `Quit ${app.name}` },
+        { role: "quit", label: `Quit ${productName}` },
       ],
     });
   }

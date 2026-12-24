@@ -896,7 +896,10 @@ export function parseTikzCodeWithReport(
   canvasHeight: number,
 ): TikzParseReport {
   const unsupported: TikzParseReport["unsupported"] = [];
-  code.split("\n").forEach((raw, index) => {
+  // The document around the picture is ours, not something the canvas must draw.
+  const picture = asTikzOnly(code);
+  const skipped = picture === code ? 0 : documentStart.split("\n").length - 1;
+  picture.split("\n").forEach((raw, index) => {
     const text = raw.trim();
     if (!text || text.startsWith("%")) return;
     if (/^\\(?:begin|end)\{tikzpicture\}/.test(text)) return;
@@ -905,7 +908,7 @@ export function parseTikzCodeWithReport(
       : text.startsWith("\\draw") || text.startsWith("\\fill")
         ? parseTikzDraw(text, canvasHeight)
         : null;
-    if (!parsed) unsupported.push({ line: index + 1, text });
+    if (!parsed) unsupported.push({ line: skipped + index + 1, text });
   });
   return { shapes: parseTikzCode(code, canvasWidth, canvasHeight), unsupported };
 }

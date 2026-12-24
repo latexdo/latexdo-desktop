@@ -230,9 +230,10 @@ function SnippetPreview({
         <div className="xp-trigger">
           <code
             className="xp-typed"
-            style={{ "--xp-chars": snippet.label.length } as React.CSSProperties}
+            style={{ "--xp-chars": snippet.label.length + 1 } as React.CSSProperties}
           >
-            {snippet.label}
+            {/* The editor offers shortcuts after a backslash. */}
+            {`\\${snippet.label}`}
           </code>
           <kbd>Tab</kbd>
         </div>

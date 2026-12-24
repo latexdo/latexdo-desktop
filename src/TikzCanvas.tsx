@@ -817,8 +817,6 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
     if (canvasCanShow) {
       manualEditRef.current = false;
       commitShape(report.shapes);
-    } else {
-      manualEditRef.current = true;
     }
 
     if (typeof window.latexdo?.compileTikz !== "function") {

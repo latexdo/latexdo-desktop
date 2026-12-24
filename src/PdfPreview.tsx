@@ -242,11 +242,46 @@ function distanceToRect(x: number, y: number, rect: HighlightRect): number {
  * The exact occurrence of the source word on this page: same word, same
  * neighbours, closest to the lines SyncTeX named.
  */
+/** Where a rectangle of the upright page is on the page as it is turned. */
+function turnRect(
+  rect: HighlightRect,
+  rotation: number,
+  page: { width: number; height: number },
+): HighlightRect {
+  const { left, top, width, height } = rect;
+  switch (((rotation % 360) + 360) % 360) {
+    case 90:
+      return {
+        left: page.height - top - height,
+        top: left,
+        width: height,
+        height: width,
+      };
+    case 180:
+      return {
+        left: page.width - left - width,
+        top: page.height - top - height,
+        width,
+        height,
+      };
+    case 270:
+      return {
+        left: top,
+        top: page.width - left - width,
+        width: height,
+        height: width,
+      };
+    default:
+      return rect;
+  }
+}
+
 function findWordHighlight(
   textLayer: HTMLElement,
   pageElement: HTMLElement,
   target: SyncTexPdfLocation,
   cssScale: number,
+  turn: (rect: HighlightRect) => HighlightRect,
 ): HighlightRect | null {
   if (!target.word) return null;
   const wanted = normalizeWord(target.word);
@@ -260,8 +295,11 @@ function findWordHighlight(
     target.boxes?.length
       ? target.boxes
       : [{ h: target.h, v: target.v, width: target.width, height: target.height }]
-  ).map((box) => boxRect(box, cssScale));
-  const lineHeight = Math.max(8, ...boxes.map((box) => box.height));
+  ).map((box) => turn(boxRect(box, cssScale)));
+  const lineHeight = Math.max(
+    8,
+    ...boxes.map((box) => Math.min(box.width, box.height)),
+  );
   const words = pageWords(textLayer);
   let best: { score: number; rect: HighlightRect } | null = null;
   words.forEach((word, index) => {
@@ -397,19 +435,25 @@ function PdfPage({
 
     const targetX = target.x * cssScale;
     const targetY = target.y * cssScale;
+    const turn = (rect: HighlightRect) =>
+      turnRect(rect, rotation, {
+        width: pageSize.width * cssScale,
+        height: pageSize.height * cssScale,
+      });
     const exactHighlight = textLayerRef.current
-      ? findWordHighlight(textLayerRef.current, pageRef.current, target, cssScale)
+      ? findWordHighlight(textLayerRef.current, pageRef.current, target, cssScale, turn)
       : null;
     setHighlight(
-      exactHighlight ?? {
-        left: Math.max(0, targetX - 4),
-        top: Math.max(0, targetY - Math.max(10, target.height * cssScale)),
-        width: Math.max(8, Math.min(120, target.width * cssScale)),
-        height: Math.max(12, target.height * cssScale),
-      },
+      exactHighlight ??
+        turn({
+          left: Math.max(0, targetX - 4),
+          top: Math.max(0, targetY - Math.max(10, target.height * cssScale)),
+          width: Math.max(8, Math.min(120, target.width * cssScale)),
+          height: Math.max(12, target.height * cssScale),
+        }),
     );
     pageRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [cssScale, pageNumber, rendered, target]);
+  }, [cssScale, pageNumber, pageSize, rendered, rotation, target]);
 
   const mouseDownRef = useRef<{ x: number; y: number } | null>(null);
   const handleClick = (event: React.MouseEvent<HTMLDivElement>) => {

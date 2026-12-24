@@ -388,8 +388,7 @@ export function ShareProjectDialog({
                 </div>
                 <p className="share-hint">
                   Online copies are deleted 365 days after creation, even while active.
-                  Keep your invite safe. Reopen your copy from File → My Online
-                  Projects.
+                  Keep your invite safe. Reopen your copy from File → My Projects.
                 </p>
                 {state.hosted && (onReturnToFolder || onSaveToFolder) ? (
                   <div className="share-links">

@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PdfPreview from "./PdfPreview";
@@ -401,5 +402,44 @@ describe("PdfPreview", () => {
     await waitFor(() =>
       expect(page.getViewport).toHaveBeenCalledWith({ scale: 1.25, rotation: 90 }),
     );
+  });
+
+  // The page is 100 x 200; the marker is 40 x 12 with its corner at 10, 20.
+  it.each([
+    [0, { left: "10px", top: "20px", width: "40px", height: "12px" }],
+    [90, { left: "168px", top: "10px", width: "12px", height: "40px" }],
+    [180, { left: "50px", top: "168px", width: "40px", height: "12px" }],
+    [270, { left: "20px", top: "50px", width: "12px", height: "40px" }],
+  ])(
+    "turns the cursor marker with a page rotated by %i degrees",
+    async (turn, place) => {
+      Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+        configurable: true,
+        value: vi.fn(),
+      });
+      const target = { page: 1, x: 14, y: 32, h: 14, v: 32, width: 40, height: 12 };
+      const { container } = render(
+        <PdfPreview
+          data={new Uint8Array([1])}
+          scale={100}
+          rotation={turn}
+          target={target}
+        />,
+      );
+      pdfjsMock.tasks[0].resolve(pdfjsMock.createDocument("turned"));
+      await waitFor(() =>
+        expect(container.querySelector(".pdf-sync-highlight")).toHaveStyle(place),
+      );
+    },
+  );
+
+  it("turns the selectable text with the page", () => {
+    const css = readFileSync("src/styles.css", "utf8");
+    for (const turn of [90, 180, 270])
+      expect(css).toMatch(
+        new RegExp(
+          `\\.textLayer\\[data-main-rotation="${turn}"\\] \\{\\s*transform: rotate\\(${turn}deg\\)`,
+        ),
+      );
   });
 });

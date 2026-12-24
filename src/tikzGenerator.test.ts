@@ -4,6 +4,7 @@ import {
   generateTikzCode,
   parseTikzCode,
   parseTikzCodeWithReport,
+  asFullDocument,
   type DrawShape,
   type ShapeKind,
 } from "./tikzGenerator";
@@ -321,6 +322,16 @@ describe("parseTikzCodeWithReport", () => {
     expect(report.unsupported.map((entry) => entry.line)).toContain(4);
     expect(report.unsupported.map((entry) => entry.line)).toContain(6);
     expect(report.unsupported.map((entry) => entry.line)).not.toContain(3);
+  });
+
+  it("ignores the document around the picture, but not its other lines", () => {
+    const document = asFullDocument(
+      "\\begin{tikzpicture}\n\\draw (1,1) rectangle (2,2);\n\\foreach \\i in {1} {}\n\\end{tikzpicture}",
+    );
+    const report = parseTikzCodeWithReport(document, 1200, 800);
+    expect(report.shapes).toHaveLength(1);
+    expect(report.unsupported).toEqual([{ line: 7, text: "\\foreach \\i in {1} {}" }]);
+    expect(document.split("\n")[6]).toContain("\\foreach");
   });
 
   it("reports nothing for code the canvas fully understands", () => {

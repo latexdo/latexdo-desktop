@@ -3322,6 +3322,19 @@ button {
   text-size-adjust: none;
 }
 
+/* PDF.js lays the text out upright and leaves turning it with the page to us. */
+.pdf-page .textLayer[data-main-rotation="90"] {
+  transform: rotate(90deg) translateY(-100%);
+}
+
+.pdf-page .textLayer[data-main-rotation="180"] {
+  transform: rotate(180deg) translate(-100%, -100%);
+}
+
+.pdf-page .textLayer[data-main-rotation="270"] {
+  transform: rotate(270deg) translateX(-100%);
+}
+
 .pdf-page .textLayer :is(span, br) {
   position: absolute;
   color: transparent;
@@ -29416,7 +29429,7 @@ body.pane-resizing .preview-pane > * {
 .table-col-head.focused,
 .table-row-head.focused {
   background: var(--accent-bg) !important;
-  color: var(--accent) !important;
+  color: var(--text-on-accent) !important;
 }
 
 .table-col-name {
@@ -30165,6 +30178,7 @@ body.pane-resizing .preview-pane > * {
 .notation-manager-tabs button.active,
 .notation-manager-filter.active,
 .table-segmented button.active,
+.table-add-col:hover:not(:disabled),
 .table-add-row:hover:not(:disabled),
 .notation-manager-symbol-btn:hover {
   background: var(--accent-soft);
@@ -31694,11 +31708,12 @@ button.collaborator-avatar.collaborator-emoji:disabled {
 .tree-row[data-tree-entry]:focus-visible {
   outline: 1px solid var(--accent);
   outline-offset: -1px;
-  background: var(--accent-bg);
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
 }
 
+/* A tint: the file name and icon keep their own colours and must stay readable. */
 .tree-row.selected {
-  background: var(--accent-bg);
+  background: color-mix(in srgb, var(--accent) 24%, transparent);
   color: var(--text-primary);
 }
 

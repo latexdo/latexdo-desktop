@@ -194,6 +194,26 @@ describe("TikZ Run renders with LaTeX", () => {
     expect(screen.getByText("LaTeX could not be started.")).toBeVisible();
   });
 
+  it("still follows the canvas after an empty picture was run", async () => {
+    compileTikz.mockResolvedValue({
+      ok: true,
+      pdf: new Uint8Array([1]),
+      errors: [],
+      output: "",
+      source: "",
+      durationMs: 1,
+    });
+    const { container } = render(<TikzCanvas />);
+    await run();
+    fireEvent.click(screen.getByRole("button", { name: "Back to the canvas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rectangle" }));
+    const canvas = container.querySelector("svg.tikz-svg")!;
+    fireEvent.mouseDown(canvas, { clientX: 100, clientY: 100, button: 0 });
+    fireEvent.mouseMove(canvas, { clientX: 220, clientY: 200 });
+    fireEvent.mouseUp(canvas, { clientX: 220, clientY: 200 });
+    expect(container.querySelector("textarea")!.value).toContain("\\draw");
+  });
+
   it("asks for code when the box is empty", async () => {
     const { container } = render(<TikzCanvas />);
     typeCode(container, "   ");

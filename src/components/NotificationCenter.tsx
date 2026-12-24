@@ -170,10 +170,13 @@ export function NotificationCenter() {
     markAllNotificationsRead();
     setToastIds([]);
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      // Claimed first, or the same key also closes the assistant beside it.
+      event.preventDefault();
+      setOpen(false);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
   }, [open, notifications]);
 
   const unread =
