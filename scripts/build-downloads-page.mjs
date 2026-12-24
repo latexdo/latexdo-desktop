@@ -396,6 +396,40 @@ function renderDownloadsPage({
         </p>`
       : "";
 
+  // LatexDo 1 for Windows cannot install an update itself: its Update button opens the
+  // page of the exact release. Start the download there, so only the file has to be
+  // opened. A page opened by an app has no referrer; one reached by a link does.
+  const windowsFile = files.find((file) => file.platform === "windows");
+  const startsDownload = Boolean(latestHref && windowsFile);
+  const windowsUpdateNote = startsDownload
+    ? `
+      <section class="downloads-meta" id="windows-update" role="status" hidden>
+        <h2>LatexDo ${htmlEscape(releaseVersion)} is downloading</h2>
+        <p>
+          When it is done, open <strong>${htmlEscape(windowsFile.filename)}</strong> from your
+          browser's downloads. It replaces the LatexDo you have and keeps your projects and
+          settings. Nothing happening?
+          <a href="${htmlEscape(windowsFile.url)}" download>Download it here</a>.
+        </p>
+      </section>`
+    : "";
+  const windowsUpdateScript = startsDownload
+    ? `
+    <script>
+      (function () {
+        if (!/Windows/.test(navigator.userAgent) || document.referrer) return;
+        var note = document.getElementById("windows-update");
+        note.hidden = false;
+        // Not again when the page is reloaded.
+        try {
+          if (sessionStorage.getItem("latexdo-download") === location.pathname) return;
+          sessionStorage.setItem("latexdo-download", location.pathname);
+        } catch (error) {}
+        note.querySelector("a").click();
+      })();
+    </script>`
+    : "";
+
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -425,7 +459,7 @@ function renderDownloadsPage({
         <p class="eyebrow">Desktop app</p>
         <h1>Download LatexDo</h1>
         ${releaseLink}${upgradeNote}
-      </section>
+      </section>${windowsUpdateNote}
 
       <input class="dev-mode-input" type="checkbox" id="dev-mode-toggle" />
       <label class="dev-mode-toggle" for="dev-mode-toggle">
@@ -497,7 +531,7 @@ ${cards}
     </main>
 
     <div data-footer-src="/partials/footer.html"></div>
-    <script type="module" src="/assets/site.js"></script>
+    <script type="module" src="/assets/site.js"></script>${windowsUpdateScript}
   </body>
 </html>
 `;

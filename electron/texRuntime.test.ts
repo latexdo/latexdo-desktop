@@ -105,6 +105,8 @@ beforeEach(async () => {
   runtime.extract = "ok";
   runtime.spawnCalls = [];
   setPlatform("linux", "x64");
+  await writeFile(path.join(runtime.root, "xz"), "");
+  vi.stubEnv("PATH", runtime.root);
 });
 
 afterEach(async () => {
@@ -213,6 +215,16 @@ describe("installing the TeX runtime", () => {
     });
     expect(Number.isNaN(Date.parse(record.installedAt))).toBe(false);
     expect(await readdir(root)).not.toContain(".install");
+  });
+
+  it("asks for xz before downloading when Linux does not have it", async () => {
+    vi.stubEnv("PATH", path.join(runtime.root, "missing"));
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    await expect(installTexRuntime({ onProgress: vi.fn() })).rejects.toThrow(
+      "needs xz to be unpacked",
+    );
+    expect(fetcher).not.toHaveBeenCalled();
   });
 
   it("uses the system tar on macOS", async () => {

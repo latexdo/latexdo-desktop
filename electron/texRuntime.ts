@@ -117,6 +117,20 @@ export function findBundledTexBinDirectory(): Promise<string | null> {
   return findTexBinDirectory(installedTexRoot());
 }
 
+/**
+ * On Linux the archive is unpacked with the system's xz, which minimal installs
+ * lack. Say so before a large download rather than after it.
+ */
+async function assertCanUnpack(): Promise<void> {
+  if (process.platform !== "linux") return;
+  for (const directory of (process.env.PATH ?? "").split(path.delimiter)) {
+    if (directory && (await exists(path.join(directory, "xz")))) return;
+  }
+  throw new Error(
+    "The PDF builder needs xz to be unpacked. Install it with your package manager (xz-utils on Debian and Ubuntu, xz elsewhere), then try again.",
+  );
+}
+
 function extractArchive(
   archive: string,
   outputDirectory: string,
@@ -176,6 +190,7 @@ export async function installTexRuntime(events: {
     return;
   }
 
+  await assertCanUnpack();
   const root = installedTexRoot();
   const tmp = path.join(root, ".install");
   const archive = path.join(tmp, path.basename(asset.url));

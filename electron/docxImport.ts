@@ -655,27 +655,21 @@ function renderBlocks(blocks: ConvertedBlock[]): string {
 
 function extractTopLevelBlocks(bodyXml: string): string[] {
   const blocks: string[] = [];
-  let index = 0;
-  while (index < bodyXml.length) {
-    const paragraphIndex = bodyXml.indexOf("<w:p", index);
-    const tableIndex = bodyXml.indexOf("<w:tbl", index);
-    const candidates = [paragraphIndex, tableIndex].filter((value) => value >= 0);
-    if (!candidates.length) {
-      break;
-    }
-
-    const nextIndex = Math.min(...candidates);
-    if (nextIndex === paragraphIndex) {
-      const end = bodyXml.indexOf("</w:p>", nextIndex);
-      if (end < 0) break;
-      blocks.push(bodyXml.slice(nextIndex, end + "</w:p>".length));
-      index = end + "</w:p>".length;
-    } else {
-      const end = findMatchingEnd(bodyXml, nextIndex, "w:tbl");
-      if (end < 0) break;
-      blocks.push(bodyXml.slice(nextIndex, end));
-      index = end;
-    }
+  // Only real paragraphs and tables: Word also writes <w:proofErr/> and the like,
+  // and an empty paragraph as <w:p/>, which has no closing tag to look for.
+  const opening = /<w:(p|tbl)(?=[\s/>])[^>]*>/g;
+  for (let match = opening.exec(bodyXml); match; match = opening.exec(bodyXml)) {
+    if (match[0].endsWith("/>")) continue;
+    const close = bodyXml.indexOf("</w:p>", match.index);
+    const end =
+      match[1] === "tbl"
+        ? findMatchingEnd(bodyXml, match.index, "w:tbl")
+        : close < 0
+          ? -1
+          : close + "</w:p>".length;
+    if (end < 0) break;
+    blocks.push(bodyXml.slice(match.index, end));
+    opening.lastIndex = end;
   }
   return blocks;
 }
@@ -848,7 +842,7 @@ function hasEnabledProperty(xml: string, tag: string): boolean {
     return false;
   }
   const value = parseAttributes(match[1]).get("w:val");
-  return value !== "0" && value !== "false";
+  return value !== "0" && value !== "false" && value !== "none";
 }
 
 function normalizeWordTarget(target: string): string {

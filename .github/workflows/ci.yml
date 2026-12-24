@@ -756,7 +756,10 @@ jobs:
           xvfb-run -a node scripts/test-unix-update.mjs
           baseline/LatexDo-linux-x64.AppImage candidate/LatexDo-linux-x64.AppImage
 
+      # The released LatexDo 1 needs glibc 2.42 for its terminal and does not open on
+      # Ubuntu 24.04, so there is no installed app to start from there.
       - name: Let the released app update itself to this build
+        if: ${{ matrix.runner != 'ubuntu-24.04' }}
         shell: bash
         run: |
           # latexdo.org becomes the test's own server on this disposable machine.

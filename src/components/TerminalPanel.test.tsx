@@ -72,7 +72,11 @@ describe("TerminalPanel", () => {
     | null;
   let nextTerminalId: number;
 
+  const setPlatform = (value: string) =>
+    Object.defineProperty(navigator, "platform", { configurable: true, value });
+
   beforeEach(() => {
+    setPlatform("MacIntel");
     terminalDataCallback = null;
     terminalExitCallback = null;
     nextTerminalId = 7;
@@ -118,6 +122,16 @@ describe("TerminalPanel", () => {
         return vi.fn();
       }),
     };
+  });
+
+  it.each([
+    ["MacIntel", "zsh"],
+    ["Win32", "PowerShell"],
+    ["Linux x86_64", "Terminal"],
+  ])("names the first terminal on %s", async (platform, name) => {
+    setPlatform(platform);
+    render(<TerminalPanel projectId="project-1" workspacePath="/paper" active />);
+    expect(await screen.findByRole("tab")).toHaveTextContent(name);
   });
 
   it("edits and submits fallback-shell input, including local commands and cancellation", async () => {

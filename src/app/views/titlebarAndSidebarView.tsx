@@ -1,4 +1,5 @@
 import { AiIcon } from "../../components/AiIcon";
+import "./activityBar.css";
 import {
   BookOpenCheck,
   BookOpenText,

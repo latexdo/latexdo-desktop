@@ -473,10 +473,11 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
     const next = `${before}${insertion}${input.slice(end)}`;
     const caret = before.length + insertion.length;
     setInput(next);
-    updateSuggestions(next, caret);
     requestAnimationFrame(() => {
       ta?.focus();
       ta?.setSelectionRange(caret, caret);
+      // After focusing: files that arrive while it is elsewhere are not offered.
+      updateSuggestions(next, caret);
     });
   };
 

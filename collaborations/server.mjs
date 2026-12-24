@@ -74,6 +74,7 @@ const maxWebSocketFrameBytes = numberEnv(
   "LATEXDO_COLLAB_MAX_WS_FRAME_BYTES",
   512 * 1024,
 );
+const maxWebSocketFragments = 1024;
 const presenceTtlMs = numberEnv("LATEXDO_COLLAB_PRESENCE_TTL_MS", 45_000);
 const roomPersistDelayMs = numberEnv("LATEXDO_COLLAB_ROOM_PERSIST_DELAY_MS", 250);
 
@@ -2279,6 +2280,8 @@ class CollaborationConnection {
     this.identity = identity;
     this.role = role;
     this.buffer = Buffer.alloc(0);
+    // The parts so far of a message that arrives in several frames.
+    this.fragments = null;
     this.controlledAwarenessIds = new Set();
     this.closed = false;
     this.pendingBytes = 0;
@@ -2286,6 +2289,11 @@ class CollaborationConnection {
     this.lastActivityAt = now();
 
     socket.on("data", (chunk) => this.receive(chunk));
+    // Node leaves these sockets half open: without this, someone who dropped off
+    // stays in the document until the next ping. Their last edits come first.
+    socket.on("end", () => {
+      void withLock(`project:${room.projectId}`, async () => socket.end());
+    });
     socket.on("close", () => void this.destroy());
     socket.on("error", () => void this.destroy());
   }
@@ -2298,13 +2306,15 @@ class CollaborationConnection {
     while (this.buffer.length) {
       let frame;
       try {
-        frame = parseWebSocketFrame(this.buffer);
+        const part = parseWebSocketFrame(this.buffer);
+        if (!part) return;
+        this.buffer = this.buffer.subarray(part.bytesRead);
+        frame = this.joinFragments(part);
       } catch (error) {
         this.close(error.status === 1009 ? 1009 : 1003, error.message);
         return;
       }
-      if (!frame) return;
-      this.buffer = this.buffer.subarray(frame.bytesRead);
+      if (!frame) continue;
       this.pendingBytes += frame.payload.length;
       this.pendingFrames += 1;
       if (this.pendingBytes > maxWebSocketFrameBytes * 4 || this.pendingFrames > 256) {
@@ -2318,6 +2328,29 @@ class CollaborationConnection {
           this.pendingFrames -= 1;
         });
     }
+  }
+
+  // Chromium, and so the desktop app, splits messages over about 128 KB.
+  // Returns the whole message once its last part is here.
+  joinFragments(part) {
+    if (part.opcode >= 8) return part;
+    if ((part.opcode === 0) !== Boolean(this.fragments)) {
+      throw new HttpError(1002, "Unexpected WebSocket fragment.");
+    }
+    if (part.fin && !this.fragments) return part;
+    this.fragments ??= { opcode: part.opcode, payloads: [], length: 0 };
+    this.fragments.payloads.push(part.payload);
+    this.fragments.length += part.payload.length;
+    if (
+      this.fragments.length > maxWebSocketFrameBytes ||
+      this.fragments.payloads.length > maxWebSocketFragments
+    ) {
+      throw new HttpError(1009, "Message is too large.");
+    }
+    if (!part.fin) return null;
+    const { opcode, payloads } = this.fragments;
+    this.fragments = null;
+    return { opcode, payload: Buffer.concat(payloads) };
   }
 
   async handleFrame(frame) {
@@ -2523,8 +2556,12 @@ function parseWebSocketFrame(buffer) {
   const masked = (second & 0x80) !== 0;
   let length = second & 0x7f;
   let offset = 2;
-  if (!fin) throw new HttpError(1003, "Fragmented frames are not supported.");
-  if (!masked || (first & 0x70) !== 0 || ![2, 8, 9, 10].includes(opcode)) {
+  if (
+    !masked ||
+    (first & 0x70) !== 0 ||
+    ![0, 2, 8, 9, 10].includes(opcode) ||
+    (!fin && opcode >= 8)
+  ) {
     throw new HttpError(1002, "Invalid WebSocket frame.");
   }
   if (length === 126) {
@@ -2556,7 +2593,7 @@ function parseWebSocketFrame(buffer) {
       payload[index] ^= mask[index % 4];
     }
   }
-  return { opcode, payload, bytesRead: offset + length };
+  return { fin, opcode, payload, bytesRead: offset + length };
 }
 
 function encodeWebSocketFrame(opcode, payload) {

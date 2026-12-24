@@ -54,6 +54,7 @@ import {
 import { TikzRenderedPreview } from "./components/TikzRenderedPreview";
 import React from "react";
 import type { ReactElement } from "react";
+import "./canvasTools.css";
 
 const isMac = typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
 

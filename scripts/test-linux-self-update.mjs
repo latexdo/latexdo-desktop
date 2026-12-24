@@ -44,7 +44,10 @@ if (!released || !candidate) {
 
 const appImageName = "LatexDo-linux-x64.AppImage";
 const inspectorPort = 9231;
-const root = await mkdtemp(path.join(os.tmpdir(), "latexdo-self-update-"));
+// Several copies of a large AppImage: /tmp can be a small disk in memory.
+const root = await mkdtemp(
+  path.join(process.env.RUNNER_TEMP ?? os.tmpdir(), "latexdo-self-update-"),
+);
 // Accents and spaces, as in people's real folders.
 const home = path.join(root, "Zoé B");
 const requests = [];
@@ -293,6 +296,12 @@ try {
   const downloads = path.join(home, "Downloads");
   const target = path.join(downloads, appImageName);
   await mkdir(downloads, { recursive: true });
+  // Every Linux desktop writes this; without it Downloads is the home folder itself.
+  await mkdir(path.join(home, ".config"));
+  await writeFile(
+    path.join(home, ".config/user-dirs.dirs"),
+    'XDG_DOWNLOAD_DIR="$HOME/Downloads"\n',
+  );
   await copyFile(released, target);
   await chmod(target, 0o755);
 

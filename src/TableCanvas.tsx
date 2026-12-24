@@ -1,6 +1,7 @@
 import { NumberField } from "./components/NumberField";
 import { useState, useMemo, useRef, useEffect } from "react";
 import type { ClipboardEvent, KeyboardEvent, MouseEvent } from "react";
+import "./canvasTools.css";
 import {
   AlignCenter,
   AlignLeft,

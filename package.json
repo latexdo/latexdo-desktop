@@ -165,7 +165,8 @@
       "collaborations/history.mjs",
       "collaborations/liveText.mjs",
       "build/icon.png",
-      "package.json"
+      "package.json",
+      "!**/node_modules/@node-llama-cpp/linux-{arm64,armv7l,x64-cuda,x64-cuda-ext}/**"
     ],
     "extraResources": [
       {

@@ -1,5 +1,6 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
+import "./WorkspaceTabs.css";
 
 export interface WorkspaceTab {
   id: string;
@@ -16,6 +17,11 @@ export function WorkspaceTabs({ tabs }: { tabs: WorkspaceTab[] }) {
   const [order, setOrder] = useState<string[]>([]);
   const dragged = useRef<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const activeTab = useRef<HTMLDivElement>(null);
+  const activeId = tabs.find((tab) => tab.active)?.id;
+  useEffect(() => {
+    activeTab.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [activeId]);
   const ids = [
     ...order.filter((id) => tabs.some((tab) => tab.id === id)),
     ...tabs.map((tab) => tab.id).filter((id) => !order.includes(id)),
@@ -33,6 +39,7 @@ export function WorkspaceTabs({ tabs }: { tabs: WorkspaceTab[] }) {
         return (
           <div
             key={id}
+            ref={tab.active ? activeTab : undefined}
             className={`workspace-tab-shell ${dropTarget === id ? "drop-target" : ""}`}
             draggable
             onDragStart={(event) => {

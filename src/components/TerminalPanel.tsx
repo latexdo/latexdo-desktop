@@ -114,7 +114,12 @@ function compactTerminalPath(path?: string): string {
 
 function defaultTerminalLabel(index: number): string {
   const platform = navigator.platform.toLowerCase();
-  const base = platform.includes("win") ? "PowerShell" : "zsh";
+  // Linux has no usual shell: it is whichever one the person chose.
+  const base = platform.startsWith("win")
+    ? "PowerShell"
+    : platform.includes("linux")
+      ? "Terminal"
+      : "zsh";
   return index === 1 ? base : `${base} ${index}`;
 }
 
