@@ -54,11 +54,17 @@ const anthropicDefaultBaseUrl = "https://api.anthropic.com";
 
 // Models that may decline under safety classifiers and accept server-side
 // fallback routing on the first-party API.
-const fallbackModels = /^claude-(fable-5-1|opus-5-5|opus-5|sonnet-5-5)$/;
+const fallbackModels =
+  /^claude-(?:(?:fable|mythos)-5(?:-[12])?|opus-5(?:-[56])?|sonnet-5-[56])$/;
 
 function isThinkingBlock(block: unknown): boolean {
   const type = (block as { type?: string } | null)?.type;
   return type === "thinking" || type === "redacted_thinking";
+}
+
+/** Marks where another model took over; only fallback requests may send it. */
+function isFallbackBlock(block: unknown): boolean {
+  return (block as { type?: string } | null)?.type === "fallback";
 }
 
 /** Index of the message that started the current turn: the last user message. */
@@ -72,13 +78,16 @@ function currentTurnStart(messages: ChatMessage[]): number {
 function assistantBlocks(
   message: ChatMessage,
   keepThinking: boolean,
+  keepFallback: boolean,
 ): BetaContentBlockParam[] {
   if (Array.isArray(message.providerContent)) {
     // Replayed verbatim so Claude keeps the reasoning behind its tool calls.
     // Earlier turns drop their thinking: removing a leading run of thinking
     // blocks keeps the rest of the conversation valid.
     return (message.providerContent as BetaContentBlockParam[]).filter(
-      (block) => keepThinking || !isThinkingBlock(block),
+      (block) =>
+        (keepThinking || !isThinkingBlock(block)) &&
+        (keepFallback || !isFallbackBlock(block)),
     );
   }
   const blocks: BetaContentBlockParam[] = [];
@@ -94,7 +103,10 @@ function assistantBlocks(
  * message (split results teach the model to stop calling tools in parallel),
  * and the history always starts with a user turn.
  */
-export function toAnthropicMessages(messages: ChatMessage[]): BetaMessageParam[] {
+export function toAnthropicMessages(
+  messages: ChatMessage[],
+  keepFallback = false,
+): BetaMessageParam[] {
   const conversation = messages.filter((message) => message.role !== "system");
   const turnStart = currentTurnStart(conversation);
   const result: BetaMessageParam[] = [];
@@ -118,7 +130,7 @@ export function toAnthropicMessages(messages: ChatMessage[]): BetaMessageParam[]
       return;
     }
     if (message.role === "assistant") {
-      const blocks = assistantBlocks(message, index > turnStart);
+      const blocks = assistantBlocks(message, index > turnStart, keepFallback);
       if (blocks.length === 0) return;
       result.push({ role: "assistant", content: blocks });
       return;
@@ -186,7 +198,8 @@ async function generateAnthropic(
     .filter((message) => message.role === "system")
     .map((message) => message.content)
     .join("\n\n");
-  const messages = toAnthropicMessages(req.messages);
+  const canFallBack = baseURL === anthropicDefaultBaseUrl && fallbackModels.test(model);
+  const messages = toAnthropicMessages(req.messages, canFallBack);
   const tools: BetaToolUnion[] = req.tools.map((tool) => ({
     name: tool.name,
     description: tool.description,
@@ -228,7 +241,7 @@ async function generateAnthropic(
     body.context_management = { edits: [{ type: "clear_tool_uses_20250919" }] };
     betas.push("context-management-2025-06-27");
   }
-  if (baseURL === anthropicDefaultBaseUrl && fallbackModels.test(model)) {
+  if (canFallBack) {
     body.fallbacks = "default";
     betas.push("server-side-fallback-2026-07-01");
   }
@@ -282,7 +295,14 @@ function anthropicStep(
     )
     .map((block) => block.text)
     .join("");
-  const toolCalls: ToolCall[] = content
+  // After a refusal partway, the model that took over never saw the tool calls
+  // and the thinking before it: they are neither run nor sent back.
+  const takeover = content.map((block) => isFallbackBlock(block)).lastIndexOf(true);
+  const kept = content.filter(
+    (block, index) =>
+      index > takeover || block.type === "text" || isFallbackBlock(block),
+  );
+  const toolCalls: ToolCall[] = kept
     .filter(
       (block): block is Extract<BetaContentBlock, { type: "tool_use" }> =>
         block.type === "tool_use",
@@ -293,8 +313,9 @@ function anthropicStep(
       args: (block.input ?? {}) as Record<string, unknown>,
     }));
   // Only what Claude needs replayed: thinking, text and tool calls.
-  const providerContent = content.filter(
+  const providerContent = kept.filter(
     (block) =>
+      isFallbackBlock(block) ||
       block.type === "thinking" ||
       block.type === "redacted_thinking" ||
       block.type === "text" ||
@@ -365,6 +386,18 @@ function safeParse(json: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
+}
+
+/** Some providers answer 200 and report the failure inside the answer. */
+interface OpenAiAnswer {
+  choices?: OpenAiChoice[];
+  error?: { message?: unknown } | string | null;
+}
+
+function throwReportedError({ error }: OpenAiAnswer): void {
+  if (!error) return;
+  const message = typeof error === "string" ? error : error.message;
+  throw new Error(typeof message === "string" && message ? message : "unknown error");
 }
 
 interface OpenAiChoice {
@@ -466,7 +499,8 @@ async function generateOpenAi(
     const contentType = res.headers.get("content-type") ?? "";
     if (!contentType.includes("event-stream") || !res.body) {
       // A provider that ignored `stream: true` answers with one JSON body.
-      const data = (await res.json()) as { choices?: OpenAiChoice[] };
+      const data = (await res.json()) as OpenAiAnswer;
+      throwReportedError(data);
       absorb(data.choices?.[0]);
     } else {
       const reader = res.body.getReader();
@@ -474,21 +508,25 @@ async function generateOpenAi(
       let buffer = "";
       for (;;) {
         const { done, value } = await reader.read();
-        if (done) break;
-        buffer += decoder.decode(value, { stream: true });
+        // The last line may come without a line break.
+        buffer += done
+          ? `${decoder.decode()}\n`
+          : decoder.decode(value, { stream: true });
         const lines = buffer.split("\n");
         buffer = lines.pop() ?? "";
         for (const line of lines) {
           const data = line.trim().replace(/^data:\s*/, "");
           if (!line.trim().startsWith("data:") || data === "[DONE]") continue;
-          let chunk: { choices?: OpenAiChoice[] };
+          let chunk: OpenAiAnswer;
           try {
-            chunk = JSON.parse(data) as { choices?: OpenAiChoice[] };
+            chunk = JSON.parse(data) as OpenAiAnswer;
           } catch {
             continue; // keep-alive or a provider's non-JSON comment line
           }
+          throwReportedError(chunk);
           absorb(chunk.choices?.[0]);
         }
+        if (done) break;
       }
     }
   } catch (error) {

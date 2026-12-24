@@ -176,7 +176,9 @@ describe("quick tunnel process", () => {
       "data",
       Buffer.from("https://calm-green-river.trycloudflare.com"),
     );
-    child.stderr.emit("data", Buffer.from("INF Registered tunnel connection"));
+    // Output arrives in pieces that can end in the middle of a line.
+    child.stderr.emit("data", Buffer.from("\nINF Registered tun"));
+    child.stderr.emit("data", Buffer.from("nel connection"));
     const tunnel = await starting;
     expect(tunnel.url).toBe("https://calm-green-river.trycloudflare.com");
     child.emit("exit", 1);

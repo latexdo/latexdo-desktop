@@ -173,6 +173,9 @@ function runGitOnce(
     });
 
     if (child.stdin) {
+      // Git can end before it has read everything. How it ended says why; an
+      // error nobody listens for would close the app.
+      child.stdin.on("error", () => undefined);
       child.stdin.end(options.input);
     }
   });

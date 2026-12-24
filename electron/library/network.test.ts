@@ -565,3 +565,73 @@ describe("services with a request limit", () => {
     expect([calls, most]).toEqual([4, 1]);
   });
 });
+
+describe("pages as they really are", () => {
+  it("reads a page in the character set it names", async () => {
+    const page = (head: string) =>
+      Buffer.from(
+        `<html><head>${head}<meta name="citation_title" content="\u00c9tude"><meta name="citation_author" content="M\u00fcller, J\u00f6rg"></head></html>`,
+        "latin1",
+      );
+    const { http } = fakeHttp({
+      "https://header.org/": new Response(page(""), {
+        headers: { "content-type": "text/html; charset=ISO-8859-1" },
+      }),
+      "https://meta.org/": new Response(page('<meta charset="windows-1252">'), {
+        headers: { "content-type": "text/html" },
+      }),
+      "https://odd.org/": new Response("<title>Plain</title>", {
+        headers: { "content-type": "text/html; charset=no-such-set" },
+      }),
+    });
+    const fetchers = new Fetchers({ http });
+    for (const address of ["https://header.org/a", "https://meta.org/a"]) {
+      expect(await fetchers.url(address)).toMatchObject({
+        title: "\u00c9tude",
+        creators: [
+          expect.objectContaining({ family: "M\u00fcller", given: "J\u00f6rg" }),
+        ],
+      });
+    }
+    expect((await fetchers.url("https://odd.org/a")).title).toBe("Plain");
+  });
+
+  it("takes a link to a large PDF, whatever its name", async () => {
+    const { http } = fakeHttp({
+      "https://example.org/": new Response(pdfBytes, {
+        headers: { "content-type": "application/pdf", "content-length": "20000000" },
+      }),
+    });
+    expect(
+      await new Fetchers({ http }).url("https://example.org/100%_done.pdf"),
+    ).toMatchObject({
+      title: "100% done",
+      pdfUrls: [{ url: "https://example.org/100%_done.pdf" }],
+    });
+  });
+
+  it("completes an address the page gives as a path", () => {
+    expect(
+      draftFromHtml(
+        '<meta property="og:url" content="/article/1"><title>A</title>',
+        "https://example.org/x",
+      ).url,
+    ).toBe("https://example.org/article/1");
+  });
+
+  it("does not say nobody knows a book when nobody answered", async () => {
+    const offline = new Http({
+      fetch: (async () => {
+        throw new TypeError("fetch failed");
+      }) as typeof fetch,
+      userAgent: "test",
+    });
+    await expect(
+      new Fetchers({ http: offline }).isbn("978-0-262-03384-8"),
+    ).rejects.toThrow(/could not be reached/);
+    const { http } = fakeHttp({});
+    await expect(new Fetchers({ http }).isbn("978-0-262-03384-8")).rejects.toThrow(
+      /No catalogue knows/,
+    );
+  });
+});

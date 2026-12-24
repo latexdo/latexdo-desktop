@@ -174,15 +174,13 @@ describe("terminal ownership and lifecycle", () => {
       { id: 1.5, data: "bad" },
       { id, data: 42 },
       { id, data: "" },
-      { id, data: "a".repeat(32769) },
+      { id, data: "a".repeat(4 * 1024 * 1024 + 1) },
     ])
       send("terminal:write", sender, payload);
     send("terminal:write", sender, { id, data: "bad" }, "extra");
     for (const [cols, rows] of [
-      [9, 24],
-      [301, 24],
-      [80, 4],
-      [80, 101],
+      [0, 24],
+      [80, -1],
       [1.5, 24],
       [80, NaN],
     ])
@@ -198,6 +196,23 @@ describe("terminal ownership and lifecycle", () => {
     sender.emit("destroyed");
     expect(terminal.kill).toHaveBeenCalledOnce();
   });
+  it("takes a long paste, and the nearest size for a very large or small panel", async () => {
+    const { id } = await create(sender);
+    const paste = "a".repeat(200_000);
+    send("terminal:write", sender, { id, data: paste });
+    expect(terminal.write).toHaveBeenCalledWith(paste);
+    send("terminal:resize", sender, { id, cols: 420, rows: 130 });
+    expect(terminal.resize).toHaveBeenLastCalledWith(420, 130);
+    send("terminal:resize", sender, { id, cols: 4, rows: 2 });
+    expect(terminal.resize).toHaveBeenLastCalledWith(10, 5);
+    // The shell ended, but its exit has not been handled yet.
+    terminal.resize.mockImplementation(() => {
+      throw new Error("ioctl(2) failed, EBADF");
+    });
+    expect(() =>
+      send("terminal:resize", sender, { id, cols: 90, rows: 30 }),
+    ).not.toThrow();
+  });
   it("falls back to pipes when PTY startup fails and forwards both output streams", async () => {
     mocks.pty.mockImplementation(() => {
       throw new Error("PTY unavailable");
@@ -205,7 +220,7 @@ describe("terminal ownership and lifecycle", () => {
     const child = Object.assign(new EventEmitter(), {
       stdout: new EventEmitter(),
       stderr: new EventEmitter(),
-      stdin: { write: vi.fn() },
+      stdin: Object.assign(new EventEmitter(), { write: vi.fn() }),
       kill: vi.fn(),
     });
     mocks.spawn.mockReturnValue(child);
@@ -216,6 +231,7 @@ describe("terminal ownership and lifecycle", () => {
     expect(sender.send).toHaveBeenCalledWith("terminal:data", { id, data: "err" });
     send("terminal:write", sender, { id, data: "pwd\n" });
     expect(child.stdin.write).toHaveBeenCalledWith("pwd\n");
+    expect(() => child.stdin.emit("error", new Error("write EPIPE"))).not.toThrow();
     send("terminal:resize", sender, { id, cols: 80, rows: 24 });
     expect(terminal.resize).not.toHaveBeenCalled();
     child.emit("exit", null);
@@ -228,7 +244,7 @@ describe("terminal ownership and lifecycle", () => {
     const child = Object.assign(new EventEmitter(), {
       stdout: new EventEmitter(),
       stderr: new EventEmitter(),
-      stdin: { write: vi.fn() },
+      stdin: Object.assign(new EventEmitter(), { write: vi.fn() }),
       kill: vi.fn(() => {
         throw new Error("already dead");
       }),
@@ -250,7 +266,7 @@ describe("terminal shell selection", () => {
     const child = Object.assign(new EventEmitter(), {
       stdout: new EventEmitter(),
       stderr: new EventEmitter(),
-      stdin: { write: vi.fn() },
+      stdin: Object.assign(new EventEmitter(), { write: vi.fn() }),
       kill: vi.fn(),
     });
     mocks.spawn.mockReturnValue(child);

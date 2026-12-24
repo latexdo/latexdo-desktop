@@ -277,11 +277,36 @@ async function atomicWriteFile(filePath, value) {
   }
 }
 
+/**
+ * What a file holds, or null when there is none. Any other failure is thrown:
+ * a file that cannot be read for a moment must not pass for an empty one, or
+ * the next save would replace everything in it.
+ */
+async function readIfPresent(filePath) {
+  try {
+    return await readFile(filePath);
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+/** A stored JSON file; a damaged one is set aside, not written over. */
+async function readStoredJson(filePath) {
+  const bytes = await readIfPresent(filePath);
+  if (!bytes) return null;
+  const parsed = safeJsonParse(bytes.toString("utf8"), undefined);
+  if (parsed !== undefined) return parsed;
+  console.error("Set a damaged file aside", { file: path.basename(filePath) });
+  await rename(filePath, `${filePath}.damaged`).catch((error) => {
+    // Another request may have done it already.
+    if (error.code !== "ENOENT") throw error;
+  });
+  return null;
+}
+
 async function readSharesIndex() {
-  const parsed = safeJsonParse(
-    await readFile(sharesIndexPath(), "utf8").catch(() => "{}"),
-    {},
-  );
+  const parsed = await readStoredJson(sharesIndexPath());
   return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
 }
 
@@ -1040,7 +1065,9 @@ async function readProjectFile(projectId, relativePath) {
   let fileStat;
   try {
     fileStat = await stat(fullPath);
-  } catch {
+  } catch (error) {
+    // Anything else is not "no such file": a live document would open empty.
+    if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
     throw new HttpError(404, "File not found.");
   }
   if (!fileStat.isFile()) throw new HttpError(400, "Path is not a file.");
@@ -1793,10 +1820,7 @@ async function handleShareRoute(request, response, url, parts) {
 async function loadDiscussion(projectId) {
   const cached = discussions.get(projectId);
   if (cached) return cached;
-  const raw = safeJsonParse(
-    await readFile(projectDiscussionPath(projectId), "utf8").catch(() => ""),
-    null,
-  );
+  const raw = await readStoredJson(projectDiscussionPath(projectId));
   const state = raw ? normalizeDiscussion(raw) : emptyDiscussion();
   discussions.set(projectId, state);
   return state;
@@ -1811,10 +1835,7 @@ async function saveDiscussion(projectId, state) {
 async function loadHistory(projectId) {
   const cached = histories.get(projectId);
   if (cached) return cached;
-  const raw = safeJsonParse(
-    await readFile(projectHistoryPath(projectId), "utf8").catch(() => ""),
-    null,
-  );
+  const raw = await readStoredJson(projectHistoryPath(projectId));
   const state = raw ? normalizeHistory(raw) : emptyHistory();
   histories.set(projectId, state);
   return state;
@@ -1974,9 +1995,7 @@ async function getRoom(projectId, relativePath) {
       throw error;
     },
   );
-  const saved = await readFile(roomStatePath(projectId, relativePath)).catch(
-    () => null,
-  );
+  const saved = await readIfPresent(roomStatePath(projectId, relativePath));
   if (saved) {
     try {
       Y.applyUpdate(doc, saved, "initial-load");
@@ -2169,6 +2188,9 @@ function closeClientConnections(projectId, clientId, code, reason) {
 }
 
 async function handleUpgrade(request, socket, head) {
+  // Someone can drop off before the checks below are done. An error nobody
+  // listens for would stop the server, and sharing for everyone with it.
+  socket.on("error", () => socket.destroy());
   try {
     const url = new URL(
       request.url || "/",
@@ -2206,6 +2228,10 @@ async function handleUpgrade(request, socket, head) {
       ) {
         throw new HttpError(503, "This document has too many active collaborators.");
       }
+      if (!socket.writable) {
+        if (room.conns.size === 0) scheduleRoomEviction(room);
+        return;
+      }
       socket.write(
         [
           "HTTP/1.1 101 Switching Protocols",
@@ -2235,6 +2261,10 @@ async function handleUpgrade(request, socket, head) {
       if (head?.byteLength) conn.receive(head);
     });
   } catch (error) {
+    if (!socket.writable) {
+      socket.destroy();
+      return;
+    }
     socket.write(
       `HTTP/1.1 ${error.status || 500} ${http.STATUS_CODES[error.status || 500] || "Error"}\r\nConnection: close\r\n\r\n`,
     );

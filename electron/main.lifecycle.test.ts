@@ -796,6 +796,7 @@ describe("automated release checks", () => {
   const e2eBoot = (options: {
     child?: () => unknown;
     recovery?: unknown;
+    steps?: () => Promise<unknown>;
     crash?: (contents: any, boot: () => any) => void;
   }) => {
     let current: any;
@@ -810,7 +811,7 @@ describe("automated release checks", () => {
         let calls = 0;
         H.executeJavaScript = async () =>
           ++calls === 1
-            ? [{ name: "list-project", status: "passed" }]
+            ? (options.steps?.() ?? [{ name: "list-project", status: "passed" }])
             : (options.recovery ?? recovered);
         H.crashRenderer =
           options.crash === undefined
@@ -908,9 +909,10 @@ describe("automated release checks", () => {
   });
 
   it("does not treat an unrequested renderer crash as part of the recovery check", async () => {
-    const { promise } = e2eBoot({ crash: () => undefined });
+    const crash = vi.fn();
+    // The first steps never end, so the check never asks for a crash.
+    const { promise } = e2eBoot({ crash, steps: () => new Promise(() => undefined) });
     const boot = await promise;
-    H.executeJavaScript = () => new Promise(() => undefined);
     boot.appEvent(
       "render-process-gone",
       {},
@@ -918,6 +920,7 @@ describe("automated release checks", () => {
       crashed("killed"),
     );
     await vi.waitFor(() => expect(H.exit).toHaveBeenCalledWith(1), { timeout: 10_000 });
+    expect(crash).not.toHaveBeenCalled();
   });
 });
 

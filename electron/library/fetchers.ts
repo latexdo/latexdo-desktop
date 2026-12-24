@@ -10,7 +10,7 @@
  */
 import { draftFromCsl } from "./csl.js";
 import { draftFromHtml, hasScholarlyMetadata } from "./html.js";
-import { Http, HttpError } from "./http.js";
+import { Http, HttpError, isUnanswered } from "./http.js";
 import { cleanArxiv, cleanDoi, cleanIsbn, identifierFromUrl } from "./identifiers.js";
 import {
   decodeEntities,
@@ -130,22 +130,38 @@ export class Fetchers {
       `https://lx2.loc.gov/sru/lcdb?version=1.1&operation=searchRetrieve&query=bath.isbn%3D${clean}&maximumRecords=1&recordSchema=mods`,
       `https://sru.k10plus.de/opac-de-627?version=1.1&operation=searchRetrieve&query=pica.isb%3D${clean}&maximumRecords=1&recordSchema=mods36`,
     ];
+    // "Nobody knows it" is only true when somebody answered.
+    let answered = false;
+    let silence: unknown;
+    const failed = (error: unknown) => {
+      if (isUnanswered(error)) silence = error;
+      else answered = true;
+    };
     for (const [index, url] of catalogues.entries()) {
       try {
         const { body } = await this.http.text(url, "application/xml,text/xml");
+        answered = true;
         const draft = draftFromMods(body, clean);
         if (draft)
           return { ...draft, source: index === 0 ? "Library of Congress" : "K10plus" };
-      } catch {
+      } catch (error) {
         // Try the next catalogue.
+        failed(error);
       }
     }
 
     const openLibrary = await this.http
-      .json<
-        Record<string, Record<string, unknown>>
-      >(`https://openlibrary.org/api/books?bibkeys=ISBN:${clean}&format=json&jscmd=data`)
-      .catch(() => ({}) as Record<string, Record<string, unknown>>);
+      .json<Record<string, Record<string, unknown>>>(
+        `https://openlibrary.org/api/books?bibkeys=ISBN:${clean}&format=json&jscmd=data`,
+      )
+      .then((found) => {
+        answered = true;
+        return found;
+      })
+      .catch((error: unknown) => {
+        failed(error);
+        return {} as Record<string, Record<string, unknown>>;
+      });
     const book = openLibrary[`ISBN:${clean}`];
     if (book) return draftFromOpenLibrary(book, clean);
 
@@ -153,8 +169,16 @@ export class Fetchers {
       .json<{
         items?: Array<{ volumeInfo?: Record<string, unknown> }>;
       }>(`https://www.googleapis.com/books/v1/volumes?q=isbn:${clean}`)
-      .catch(() => ({}) as { items?: Array<{ volumeInfo?: Record<string, unknown> }> });
+      .then((found) => {
+        answered = true;
+        return found;
+      })
+      .catch((error: unknown) => {
+        failed(error);
+        return {} as { items?: Array<{ volumeInfo?: Record<string, unknown> }> };
+      });
     const volume = google.items?.[0]?.volumeInfo;
+    if (!volume && !answered && silence) throw silence;
     if (!volume) throw new Error(`No catalogue knows the ISBN ${clean}.`);
     return draftFromGoogleBooks(volume, clean);
   }
@@ -183,9 +207,7 @@ export class Fetchers {
     }
     const page = await this.http.text(address);
     if (/application\/pdf/i.test(page.contentType) || page.body.startsWith("%PDF-")) {
-      const name = decodeURIComponent(
-        new URL(page.url).pathname.split("/").pop() ?? "",
-      );
+      const name = readableName(new URL(page.url).pathname.split("/").pop() ?? "");
       return {
         type: "other",
         title:
@@ -218,6 +240,15 @@ export class Fetchers {
     if (!fromPage.title) throw new Error("That page has no title or metadata to save.");
     if (!hasScholarlyMetadata(page.body)) fromPage.type = "webpage";
     return fromPage;
+  }
+}
+
+/** The file name in an address; as it is written when its % codes are broken. */
+function readableName(part: string): string {
+  try {
+    return decodeURIComponent(part);
+  } catch {
+    return part;
   }
 }
 

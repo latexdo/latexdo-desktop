@@ -89,6 +89,9 @@ export function isLocalRuntimeAvailable(): boolean {
   return bridge() !== null;
 }
 
+/** Cloud requests still waiting for their key, and whether they were stopped. */
+const waitingForKey = new Map<string, { stopped: boolean }>();
+
 /** Run one generation step, streaming tokens through onToken. */
 export async function generateStep(
   req: GenerateRequest,
@@ -98,10 +101,17 @@ export async function generateStep(
   if (req.provider === "cloud") {
     // The renderer never carries the secret in persisted state. Desktop builds
     // resolve it from the main-process vault for the duration of this request.
-    const apiKey =
-      req.options.cloudCredentialId && !req.options.cloudApiKey
-        ? ((await loadCloudCredential(req.options.cloudCredentialId)) ?? "")
-        : req.options.cloudApiKey;
+    let apiKey = req.options.cloudApiKey;
+    if (req.options.cloudCredentialId && !apiKey) {
+      const waiting = { stopped: false };
+      waitingForKey.set(req.requestId, waiting);
+      try {
+        apiKey = (await loadCloudCredential(req.options.cloudCredentialId)) ?? "";
+      } finally {
+        waitingForKey.delete(req.requestId);
+      }
+      if (waiting.stopped) return { type: "text", content: "" };
+    }
     if (!apiKey) {
       return {
         type: "error",
@@ -136,6 +146,11 @@ export async function generateStep(
 }
 
 export async function abortGeneration(requestId: string): Promise<void> {
+  const waiting = waitingForKey.get(requestId);
+  if (waiting) {
+    waiting.stopped = true;
+    return;
+  }
   if (abortCloudGeneration(requestId)) return;
   await bridge()?.abort(requestId);
 }

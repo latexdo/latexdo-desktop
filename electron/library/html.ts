@@ -248,7 +248,11 @@ export function draftFromHtml(html: string, pageUrl: string): ItemDraft {
     ),
     pmid: oneLine(one("citation_pmid"), 20),
     url: oneLine(
-      one("citation_abstract_html_url", "citation_public_url", "og:url") || pageUrl,
+      // Some sites give a path only.
+      absolute(
+        one("citation_abstract_html_url", "citation_public_url", "og:url") || pageUrl,
+        pageUrl,
+      ) ?? pageUrl,
       2000,
     ),
     abstract: oneLine(

@@ -251,3 +251,22 @@ describe("desktop bridge delegation", () => {
     expect(bridge.inspectLocalModel).toHaveBeenCalledWith("j");
   });
 });
+
+describe("stopping while the key is read", () => {
+  it("never sends the request", async () => {
+    let give!: (key: string) => void;
+    mocks.loadCloudCredential.mockReturnValueOnce(
+      new Promise<string>((resolve) => {
+        give = resolve;
+      }),
+    );
+    const step = client.generateStep(
+      request({ provider: "cloud", options: { cloudCredentialId: "id" } }),
+      vi.fn(),
+    );
+    await client.abortGeneration("r1");
+    give("key");
+    expect(await step).toEqual({ type: "text", content: "" });
+    expect(mocks.generateStepCloud).not.toHaveBeenCalled();
+  });
+});

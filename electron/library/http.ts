@@ -76,6 +76,20 @@ export function webUrl(value: unknown): string | null {
   }
 }
 
+/** A page in the character set it names; older publishers do not use UTF-8. */
+export function decodePage(bytes: Uint8Array, contentType: string): string {
+  const head = Buffer.from(bytes.subarray(0, 2048)).toString("latin1");
+  const named =
+    /charset\s*=\s*["']?([\w.:-]+)/i.exec(contentType)?.[1] ??
+    /<meta\b[^>]*\bcharset\s*=\s*["']?([\w.:-]+)/i.exec(head)?.[1] ??
+    /^\s*<\?xml\b[^>]*\bencoding\s*=\s*["']([\w.:-]+)/i.exec(head)?.[1];
+  try {
+    return new TextDecoder(named ?? "utf-8").decode(bytes);
+  } catch {
+    return new TextDecoder().decode(bytes);
+  }
+}
+
 export class Http {
   constructor(private readonly options: HttpOptions) {}
 
@@ -133,15 +147,23 @@ export class Http {
         response.status,
       );
     }
+    const contentType = response.headers.get("content-type") ?? "";
+    const finalUrl = response.url || url;
+    if (/application\/pdf/i.test(contentType)) {
+      // Not text, however large: the caller sees what it is.
+      void response.body?.cancel().catch(() => undefined);
+      return { body: "", url: finalUrl, contentType };
+    }
     const length = Number(response.headers.get("content-length") ?? 0);
     if (length > maxTextBytes) throw new HttpError("The page is too large.");
-    const body = await response.text();
-    if (body.length > maxTextBytes) throw new HttpError("The page is too large.");
-    return {
-      body,
-      url: response.url || url,
-      contentType: response.headers.get("content-type") ?? "",
-    };
+    let bytes: Uint8Array;
+    try {
+      bytes = new Uint8Array(await response.arrayBuffer());
+    } catch {
+      throw new HttpError(`${new URL(url).hostname} stopped answering.`);
+    }
+    if (bytes.length > maxTextBytes) throw new HttpError("The page is too large.");
+    return { body: decodePage(bytes, contentType), url: finalUrl, contentType };
   }
 
   async json<T>(url: string, accept = "application/json"): Promise<T> {

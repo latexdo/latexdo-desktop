@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import net from "node:net";
 import path from "node:path";
 import os from "node:os";
 import * as Y from "yjs";
@@ -1466,6 +1467,70 @@ describe("live documents never repeat or lose text", () => {
     const again = await editor(project, open.doc);
     expect(again.text.toString()).toBe("New");
     await again.close();
+  });
+});
+
+describe("when something goes wrong", () => {
+  it("survives people who drop off while they are connecting", async () => {
+    const project = await shared();
+    const uncaught = vi.fn();
+    process.on("uncaughtException", uncaught);
+    try {
+      const port = captured.server.address().port;
+      await Promise.all(
+        Array.from({ length: 60 }, (_, index) => {
+          const id = index % 2 ? project.id : "project_doesnotexist";
+          return new Promise((resolve) => {
+            const socket = net.connect(port, "127.0.0.1", () => {
+              socket.write(
+                [
+                  `GET /api/projects/${id}/files/collaborate?path=main.tex&session=${owner.session}&clientId=${owner.client} HTTP/1.1`,
+                  "Host: 127.0.0.1",
+                  "Upgrade: websocket",
+                  "Connection: Upgrade",
+                  "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+                  "Sec-WebSocket-Version: 13",
+                  "\r\n",
+                ].join("\r\n"),
+                () => setTimeout(() => socket.resetAndDestroy(), index % 5),
+              );
+            });
+            socket.on("error", () => undefined);
+            socket.on("close", resolve);
+          });
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    } finally {
+      process.off("uncaughtException", uncaught);
+    }
+    expect(uncaught).not.toHaveBeenCalled();
+    expect((await request("/api/health")).status).toBe(200);
+  });
+
+  it("sets a damaged history aside instead of writing over it", async () => {
+    const project = await shared();
+    const file = path.join(directory, "projects", project.id, "history.json");
+    await writeFile(file, '{"schemaVersion":1,"entries":[{"se');
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const route = `/api/projects/${project.id}/history`;
+    const sent = await request(route, owner, "POST", { entries: [{ data: "new" }] });
+    quiet.mockRestore();
+    expect(sent.status).toBe(200);
+    expect(await readFile(`${file}.damaged`, "utf8")).toContain('"entries":[{"se');
+  });
+
+  it("does not take a discussion it cannot read for an empty one", async () => {
+    const project = await shared();
+    // A folder in its place fails to read on every system, even for root.
+    const file = path.join(directory, "projects", project.id, "discussion.json");
+    await mkdir(file);
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const route = `/api/projects/${project.id}/discussion`;
+    expect((await request(route)).status).toBe(500);
+    quiet.mockRestore();
+    await rm(file, { recursive: true });
+    expect((await request(route)).status).toBe(200);
   });
 });
 

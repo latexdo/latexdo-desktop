@@ -189,6 +189,27 @@ describe("the details of a reference", () => {
     expect(screen.queryByLabelText("ISSN")).toBeNull();
   });
 
+  it("keeps what is being typed when the name beside it was just saved", () => {
+    const { item, rerender } = show();
+    const given = screen.getByLabelText("Given name");
+    given.focus();
+    fireEvent.change(given, { target: { value: "Yann A." } });
+    const [first, ...rest] = item.creators;
+    rerender(
+      <ItemPane
+        item={{ ...item, creators: [{ ...first, family: "Le Cun" }, ...rest] }}
+        collections={collections}
+        {...shared}
+        inTrash={false}
+        onProblem={onProblem}
+        onToast={onToast}
+      />,
+    );
+    expect(screen.getByLabelText("Family name")).toHaveValue("Le Cun");
+    expect(screen.getByLabelText("Given name")).toHaveValue("Yann A.");
+    expect(screen.getByLabelText("Given name")).toHaveFocus();
+  });
+
   it("edits the people behind it", async () => {
     show();
     await edit(screen.getByLabelText("Family name"), "Le Cun");

@@ -384,7 +384,8 @@ export function ItemPane({
         {item.creators.map((creator, index) => (
           <div
             className="reflib-creator-row"
-            key={`${index}-${creator.family}-${creator.given}-${creator.literal ?? ""}`}
+            // Not the name: saving it would rebuild the row being typed in.
+            key={index}
           >
             <select
               className="reflib-input reflib-creator-role"

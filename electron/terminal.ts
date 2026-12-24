@@ -33,10 +33,11 @@ type TerminalProjectRegistry = {
 const terminals = new Map<number, TerminalSession>();
 let nextTerminalId = 1;
 const minTerminalCols = 10;
-const maxTerminalCols = 300;
+// Wide enough for a small font on a very large screen.
+const maxTerminalCols = 1000;
 const minTerminalRows = 5;
-const maxTerminalRows = 100;
-const maxTerminalWriteLength = 32 * 1024;
+const maxTerminalRows = 500;
+const maxTerminalWriteLength = 4 * 1024 * 1024;
 
 async function canExecute(filePath: string | undefined): Promise<boolean> {
   if (!filePath) return false;
@@ -235,15 +236,17 @@ function parseTerminalSize(
     typeof rows !== "number" ||
     !Number.isInteger(cols) ||
     !Number.isInteger(rows) ||
-    cols < minTerminalCols ||
-    cols > maxTerminalCols ||
-    rows < minTerminalRows ||
-    rows > maxTerminalRows
+    cols < 1 ||
+    rows < 1
   ) {
     return null;
   }
 
-  return { cols, rows };
+  // The nearest size, not the old one: lines would wrap in the wrong place.
+  return {
+    cols: Math.min(maxTerminalCols, Math.max(minTerminalCols, cols)),
+    rows: Math.min(maxTerminalRows, Math.max(minTerminalRows, rows)),
+  };
 }
 
 function getOwnedTerminal(
@@ -347,6 +350,9 @@ export function registerTerminalIpc(projects: TerminalProjectRegistry) {
         });
         mode = "pipe";
 
+        // Typing into a shell that just ended is not an error of the app.
+        child.stdin.on("error", () => undefined);
+
         child.stdout.on("data", (data: Buffer) => {
           sendTerminalData(event.sender, id, data.toString("utf8"));
         });
@@ -397,7 +403,11 @@ export function registerTerminalIpc(projects: TerminalProjectRegistry) {
     const size = parseTerminalSize(payload.cols, payload.rows);
     if (!size) return;
 
-    session.process.resize(size.cols, size.rows);
+    try {
+      session.process.resize(size.cols, size.rows);
+    } catch {
+      // The shell ended a moment ago; its exit is on the way.
+    }
   });
 
   ipcMain.on("terminal:dispose", (event, payload: unknown, ...extraArgs: unknown[]) => {
