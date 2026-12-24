@@ -29,6 +29,8 @@ import {
   legalTermsUrl,
   settingsStorageKey,
 } from "./features/settings/settings";
+import { saveTipsState, tipPacing } from "./features/onboarding/tips/featureTips";
+import { tipTickMs } from "./features/onboarding/tips/useFeatureTips";
 import type { AiSystemCapabilities } from "./features/ai/aiTypes";
 import type {
   GitDiffSession,
@@ -4552,6 +4554,611 @@ describe("App critical UI controls", () => {
     });
     return { api, ...harness };
   }
+  // Each setting is changed with its own control and must change the app. The
+  // titles are checked by everySetting.test.tsx: keep "setting <key>:".
+  async function openSettingsPage(page: string) {
+    if (!screen.queryByRole("dialog", { name: /settings/i }))
+      fireEvent.click(screen.getByLabelText(/open settings/i));
+    const dialog = await screen.findByRole("dialog", { name: /settings/i });
+    fireEvent.click(within(dialog).getByRole("button", { name: page }));
+    return dialog;
+  }
+  function settingControl<T extends HTMLElement = HTMLInputElement>(
+    label: string,
+    selector = "input",
+  ): T {
+    const row = [...document.querySelectorAll(".settings-row")].find(
+      (item) => item.querySelector("strong")?.textContent === label,
+    );
+    const control = row?.querySelector<T>(selector);
+    if (!control) throw new Error(`No "${label}" in Settings`);
+    return control;
+  }
+  async function flipSetting(page: string, label: string) {
+    await openSettingsPage(page);
+    await act(async () => void fireEvent.click(settingControl(label)));
+  }
+  const mainTex = "/Users/omar/project/main.tex";
+  const editorOptions = () => editorOptionsByPath.get(mainTex) as any;
+  const compileButton = () => screen.getByRole("button", { name: "Compile" });
+
+  it.each([
+    [
+      "setting wordWrap: wraps long lines",
+      "Word wrap",
+      () => editorOptions().wordWrap === "on",
+      true,
+    ],
+    [
+      "setting minimap: shows the overview",
+      "Minimap",
+      () => editorOptions().minimap.enabled,
+      true,
+    ],
+    [
+      "setting intelligentCompletion: shows AI text in the editor",
+      "Intelligent completion",
+      () => editorOptions().inlineSuggest.enabled,
+      false,
+    ],
+  ] as const)("%s", async (_title, label, works, startsOn) => {
+    installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    await waitFor(() => expect(editorOptions()).toBeDefined());
+    expect(works()).toBe(startsOn);
+    await flipSetting("General", label);
+    expect(works()).toBe(!startsOn);
+    await flipSetting("General", label);
+    expect(works()).toBe(startsOn);
+  });
+
+  it("setting editorFontSize: resizes the text and its lines", async () => {
+    installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    await waitFor(() => expect(editorOptions()).toBeDefined());
+    expect(editorOptions()).toMatchObject({ fontSize: 13.5, lineHeight: 22 });
+    await openSettingsPage("General");
+    fireEvent.change(settingControl("Editor font size"), { target: { value: "20" } });
+    expect(editorOptions()).toMatchObject({ fontSize: 20, lineHeight: 33 });
+  });
+
+  it("setting livePreview: compiles after typing, only when on", async () => {
+    const api = installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    const type = async (text: string) => {
+      await act(async () => editorChangeHandlers.get(mainTex)!(text));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
+    };
+    await type("one");
+    expect(api.compile).not.toHaveBeenCalled();
+    await flipSetting("General", "Live preview");
+    await type("two");
+    await waitFor(() => expect(api.compile).toHaveBeenCalled());
+    await flipSetting("General", "Live preview");
+    api.compile.mockClear();
+    await type("three");
+    expect(api.compile).not.toHaveBeenCalled();
+  });
+
+  it("setting defaultEngine: compiles with the chosen program", async () => {
+    const api = installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    for (const engine of ["xelatex", "lualatex", "pdflatex"]) {
+      await openSettingsPage("General");
+      fireEvent.change(settingControl("Default compiler", "select"), {
+        target: { value: engine },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+      api.compile.mockClear();
+      await act(async () => void fireEvent.click(compileButton()));
+      await waitFor(() => expect(api.compile).toHaveBeenCalled());
+      expect(JSON.stringify(api.compile.mock.lastCall)).toContain(engine);
+    }
+  });
+
+  it.each([
+    "setting colorTheme: recolors the app",
+    "setting appearanceMode: switches between light and dark",
+  ])("%s", async () => {
+    installLatexDoMock();
+    render(<App />);
+    await openSettingsPage("General");
+    const shell = document.querySelector<HTMLElement>("[data-theme]")!;
+    for (const [look, theme, appearance] of [
+      ["Midnight Dark", "midnight", "dark"],
+      ["Forest Light", "forest", "light"],
+      ["Sepia Dark", "sepia", "dark"],
+      ["Graphite Light", "graphite", "light"],
+    ]) {
+      fireEvent.click(screen.getByRole("radio", { name: look }));
+      expect(shell.dataset).toMatchObject({ theme, appearance });
+    }
+  });
+
+  it("setting pdfReadingTheme: recolors PDF pages", async () => {
+    installLatexDoMock();
+    render(<App />);
+    await openSettingsPage("General");
+    const themes = screen.getByRole("radiogroup", { name: "PDF reading theme" });
+    const seen = within(themes)
+      .getAllByRole("radio")
+      .map((choice) => {
+        fireEvent.click(choice);
+        return document.querySelector<HTMLElement>("[data-pdf-theme]")!.dataset
+          .pdfTheme;
+      });
+    expect(seen).toEqual(["original", "sepia", "dark", "midnight", "system"]);
+  });
+
+  it.each([
+    [
+      "setting projectTreeMaxDepth: limits the tree's depth",
+      "Max depth",
+      "maxDepth",
+      3,
+    ],
+    [
+      "setting projectTreeMaxEntries: limits the tree's size",
+      "Max entries",
+      "maxEntries",
+      700,
+    ],
+    [
+      "setting projectTreeIgnoredNames: leaves files out of the tree",
+      "Ignored project tree names",
+      "ignoredNames",
+      "drafts\nold",
+    ],
+  ] as const)("%s", async (_title, label, option, value) => {
+    const api = installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    await openSettingsPage("General");
+    api.listProject.mockClear();
+    await act(
+      async () =>
+        void fireEvent.change(screen.getByLabelText(label), {
+          target: { value: String(value) },
+        }),
+    );
+    await waitFor(() =>
+      expect(api.listProject).toHaveBeenLastCalledWith(
+        project.id,
+        expect.objectContaining({
+          [option]: typeof value === "string" ? value.split("\n") : value,
+        }),
+      ),
+    );
+  });
+
+  it("setting tikzConverterEnabled: shows its button", async () => {
+    installLatexDoMock();
+    window.localStorage.setItem(
+      installedExtensionsStorageKey,
+      JSON.stringify(["latexdo.figure-to-tikz"]),
+    );
+    render(<App />);
+    await openProjectFromWelcome();
+    const button = () => screen.queryByTitle(/^Figure → TikZ Converter/);
+    expect(button()).toBeInTheDocument();
+    await flipSetting("TikZ Converter", "Enable TikZ converter");
+    expect(button()).toBeNull();
+    await flipSetting("TikZ Converter", "Enable TikZ converter");
+    expect(button()).toBeInTheDocument();
+  });
+
+  it("shows the Notation Manager button only while it is enabled", async () => {
+    installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    const button = () => screen.queryByTitle(/^Notation Manager/);
+    expect(button()).toBeInTheDocument();
+    await flipSetting("Notation", "Enable notation manager");
+    expect(button()).toBeNull();
+    await flipSetting("Notation", "Enable notation manager");
+    expect(button()).toBeInTheDocument();
+  });
+
+  it.each([true, false])(
+    "setting tableGeneratorEnabled: shows its button (%s)",
+    async (tableGeneratorEnabled) => {
+      installLatexDoMock();
+      storeAcceptedSettings({ tableGeneratorEnabled });
+      render(<App />);
+      await openProjectFromWelcome();
+      expect(screen.queryAllByTitle(/^Table Generator/)).toHaveLength(
+        tableGeneratorEnabled ? 1 : 0,
+      );
+    },
+  );
+
+  it("setting wordCompletion: suggests words", async () => {
+    const h = await mountEditorIntegration("The gardener waters. The garde");
+    const suggested = async () => {
+      const position = { lineNumber: 1, column: h.model.getValue().length + 1 };
+      const lists = await Promise.all(
+        h.providers
+          .get("latex:CompletionItem")!
+          .map((provider) =>
+            provider.provideCompletionItems(
+              h.model,
+              position,
+              { triggerKind: 0 },
+              { isCancellationRequested: false },
+            ),
+          ),
+      );
+      return lists
+        .flatMap((list: any) => list?.suggestions ?? [])
+        .some((item: any) => (item.label.label ?? item.label) === "gardener");
+    };
+    expect(await suggested()).toBe(true);
+    await flipSetting("General", "Word completion");
+    expect(await suggested()).toBe(false);
+    await flipSetting("General", "Word completion");
+    expect(await suggested()).toBe(true);
+  });
+
+  it("setting showRawLatex: fades commands when off", async () => {
+    const h = await mountEditorIntegration("Text \\section{Title}");
+    const faded = () =>
+      (h.editor.deltaDecorations.mock.calls as any[][]).some((call) =>
+        call[1].some(
+          (item: any) => item.options.inlineClassName === "latex-command-hidden",
+        ),
+      );
+    expect(faded()).toBe(false);
+    await flipSetting("General", "Show raw LaTeX source");
+    expect(faded()).toBe(true);
+    h.editor.deltaDecorations.mockClear();
+    await flipSetting("General", "Show raw LaTeX source");
+    // Turned back on: the fading is taken away and not drawn again.
+    expect(h.editor.deltaDecorations).toHaveBeenCalled();
+    expect(faded()).toBe(false);
+  });
+
+  it("setting inlineBlame: names who changed the line", async () => {
+    const h = await mountEditorIntegration("One line");
+    const drawn = () => JSON.stringify(h.editor.deltaDecorations.mock.calls);
+    h.api.getGitBlame.mockResolvedValue([
+      {
+        line: 1,
+        hash: "a".repeat(40),
+        shortHash: "aaaaaaa",
+        author: "Ada Example",
+        authorTime: "2026-07-11T12:00:00.000Z",
+        summary: "Start",
+      },
+    ]);
+    const changed = h.api.onGitChanged.mock.calls as unknown as [
+      (event: { projectId: string; reason: string }) => void,
+    ][];
+    await act(async () => {
+      for (const [listener] of changed)
+        listener({ projectId: project.id, reason: "repository" });
+    });
+    await waitFor(() => expect(drawn()).toContain("Ada Example"));
+    h.editor.deltaDecorations.mockClear();
+    await flipSetting("General", "Inline Git blame");
+    expect(h.editor.deltaDecorations).toHaveBeenCalled();
+    expect(drawn()).not.toContain("Ada Example");
+    await flipSetting("General", "Inline Git blame");
+    expect(drawn()).toContain("Ada Example");
+  });
+
+  it("setting featureTips: offers a tip at a quiet moment, only when on", async () => {
+    installLatexDoMock();
+    storeCompleteAiConfig();
+    saveTipsState({
+      firstSeenAt: Date.now() - 30 * 24 * 60 * 60 * 1000,
+      activeMs: tipPacing.minActiveMs,
+      lastTipAt: null,
+      tips: {},
+    });
+    const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    // Only the tips tick once a minute: run those ticks by hand.
+    const ticks = new Set<() => void>();
+    const start = window.setInterval.bind(window);
+    const timers = vi.spyOn(window, "setInterval").mockImplementation(((
+      callback: () => void,
+      delay?: number,
+      ...rest: unknown[]
+    ) => {
+      const id = start(callback, delay, ...rest);
+      if (delay === tipTickMs) ticks.add(callback);
+      return id;
+    }) as typeof window.setInterval);
+    const minute = () => act(async () => [...ticks].forEach((tick) => tick()));
+    const closeSettings = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    try {
+      render(<App />);
+      await flipSetting("General", "Feature tips");
+      closeSettings();
+      // Turning it off stops the timer; ticks of the old one do not count.
+      ticks.clear();
+      await minute();
+      expect(screen.queryByText("Did you know?")).toBeNull();
+
+      await flipSetting("General", "Feature tips");
+      closeSettings();
+      expect(ticks.size).toBeGreaterThan(0);
+      await minute();
+      expect(screen.getByText("Did you know?")).toBeVisible();
+
+      await flipSetting("General", "Feature tips");
+      expect(screen.queryByText("Did you know?")).toBeNull();
+    } finally {
+      timers.mockRestore();
+      focus.mockRestore();
+    }
+  });
+
+  it.each([
+    ["Chat history", "chatHistory"],
+    ["Current editor", "currentEditor"],
+    ["Project files", "projectFiles"],
+    ["Bibliography and citations", "bibliography"],
+    ["Researcher profile", "researcherProfile"],
+  ] as const)("saves the AI access switch %s", async (label, key) => {
+    installLatexDoMock();
+    storeCompleteAiConfig();
+    render(<App />);
+    const saved = () => JSON.parse(localStorage.getItem(aiConfigStorageKey)!).access;
+    await flipSetting("AI Assistant", label);
+    await waitFor(() =>
+      expect(saved()).toEqual({ ...defaultAiConfig.access, [key]: false }),
+    );
+    await flipSetting("AI Assistant", label);
+    await waitFor(() => expect(saved()).toEqual(defaultAiConfig.access));
+  });
+
+  it("saves whether the assistant asks before it edits", async () => {
+    installLatexDoMock();
+    storeCompleteAiConfig();
+    render(<App />);
+    const saved = () =>
+      JSON.parse(localStorage.getItem(aiConfigStorageKey)!).autoApproveEdits;
+    const label = "Ask before the assistant edits files";
+    await openSettingsPage("AI Assistant");
+    expect(settingControl(label).checked).toBe(true);
+    await flipSetting("AI Assistant", label);
+    await waitFor(() => expect(saved()).toBe(true));
+    await flipSetting("AI Assistant", label);
+    await waitFor(() => expect(saved()).toBe(false));
+  });
+
+  it("applies every spelling and grammar setting", async () => {
+    const api = installLatexDoMock();
+    render(<App />);
+    await openSettingsPage("Language");
+    await waitFor(() =>
+      expect(settingControl("Check spelling while typing")).toBeEnabled(),
+    );
+    const spelling = () => api.updateSpellCheckerSettings.mock.lastCall![0];
+    for (const enabled of [false, true]) {
+      await flipSetting("Language", "Check spelling while typing");
+      expect(spelling().enabled).toBe(enabled);
+    }
+    await act(async () => void fireEvent.click(screen.getByLabelText("en-GB")));
+    expect(spelling().languages).toEqual(["en-US", "en-GB"]);
+    const word = screen.getByPlaceholderText("Add a custom word");
+    fireEvent.change(word, { target: { value: "qubit" } });
+    await act(async () => void fireEvent.submit(word.closest("form")!));
+    expect(spelling().customWords).toEqual(["qubit"]);
+    await act(
+      async () =>
+        void fireEvent.click(
+          screen.getByRole("button", { name: 'Remove "qubit" from the dictionary' }),
+        ),
+    );
+    expect(spelling().customWords).toEqual([]);
+
+    const grammar = () => api.updateProofreadingSettings.mock.lastCall![0];
+    for (const enabled of [false, true]) {
+      await flipSetting("Language", "Grammar and style checking");
+      expect(grammar().enabled).toBe(enabled);
+    }
+    fireEvent.change(
+      screen.getByPlaceholderText("https://api.languagetool.org/v2/check"),
+      { target: { value: "http://127.0.0.1:8010/v2/check" } },
+    );
+    fireEvent.change(settingControl("Proofreading service", "select"), {
+      target: { value: "de" },
+    });
+    fireEvent.change(screen.getByPlaceholderText("Optional, e.g. en"), {
+      target: { value: "fr" },
+    });
+    fireEvent.click(screen.getByLabelText(/Enable picky mode/));
+    await act(
+      async () =>
+        void fireEvent.click(
+          screen.getByRole("button", { name: "Save grammar settings" }),
+        ),
+    );
+    expect(grammar()).toEqual({
+      enabled: true,
+      serverUrl: "http://127.0.0.1:8010/v2/check",
+      language: "de",
+      motherTongue: "fr",
+      picky: true,
+    });
+  });
+
+  it("sends no text to the grammar service while it is off", async () => {
+    const api = installLatexDoMock({
+      proofreadingSettings: { ...defaultProofreadingSettings, enabled: false },
+    });
+    render(<App />);
+    await openProjectFromWelcome();
+    await act(async () => editorChangeHandlers.get(mainTex)!("Some new text here."));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 2500)));
+    expect(api.proofreadDocument).not.toHaveBeenCalled();
+  });
+
+  it("resets every page's settings but not the AI's", async () => {
+    installLatexDoMock();
+    storeAcceptedSettings({ wordWrap: false, checkMargins: false, maxPages: 20 });
+    storeCompleteAiConfig({ autoApproveEdits: true });
+    render(<App />);
+    await openSettingsPage("General");
+    fireEvent.click(screen.getByRole("button", { name: "Reset defaults" }));
+    expect(vi.mocked(window.confirm).mock.lastCall![0]).toContain("stay as they are");
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem(settingsStorageKey)!)).toEqual(
+        acceptedSettings(),
+      ),
+    );
+    expect(JSON.parse(localStorage.getItem(aiConfigStorageKey)!)).toMatchObject({
+      autoApproveEdits: true,
+    });
+  });
+
+  // A control that is added or removed must be tested or missed on purpose.
+  it("has exactly these controls in Settings", async () => {
+    installLatexDoMock();
+    storeCompleteAiConfig();
+    render(<App />);
+    const dialog = await openSettingsPage("General");
+    const pages = [...dialog.querySelectorAll(".settings-nav-item")].map((item) =>
+      item.textContent!.trim(),
+    );
+    const controls: Record<string, string[]> = {};
+    for (const page of pages) {
+      await openSettingsPage(page);
+      controls[page] = [
+        ...new Set(
+          [...dialog.querySelectorAll(".settings-row strong")].map(
+            (item) => item.textContent!,
+          ),
+        ),
+      ];
+    }
+    expect(controls).toMatchInlineSnapshot(`
+      {
+        "AI Assistant": [
+          "Choose AI",
+          "Chat history",
+          "Current editor",
+          "Project files",
+          "Bibliography and citations",
+          "Researcher profile",
+          "Intelligent completion",
+          "Clean up what I say",
+          "Server address",
+          "Model name",
+          "Ask before the assistant edits files",
+        ],
+        "About": [
+          "LatexDo updates",
+        ],
+        "Acronym Manager": [
+          "Enable acronym manager",
+          "Undefined acronyms",
+          "Duplicate definitions",
+          "Unused acronyms",
+          "Conflicting definitions",
+        ],
+        "Citation Assistant": [
+          "Enable citation assistant",
+          "Detect missing citations",
+          "Detect unused entries",
+          "Detect duplicate references",
+          "Detect broken links",
+          "No recent citations",
+        ],
+        "Conference Checker": [
+          "Enable conference checker",
+          "Select template",
+          "Margins",
+          "Font size",
+          "Abstract length",
+          "Missing keywords",
+          "Figure references",
+          "Table references",
+          "Bibliography style",
+          "Author information",
+          "Anonymous review",
+          "Figure formats",
+          "Compiler selection",
+        ],
+        "Error Doctor": [
+          "Enable Error Doctor",
+          "Explain errors",
+          "Suggest fixes",
+          "One-click fixes",
+        ],
+        "General": [
+          "Theme",
+          "Graphite",
+          "Midnight",
+          "Forest",
+          "Sepia",
+          "PDF reading theme",
+          "Workspace layout",
+          "Default compiler",
+          "Live preview",
+          "Editor font size",
+          "Word wrap",
+          "Word completion",
+          "Intelligent completion",
+          "Feature tips",
+          "Minimap",
+          "Inline Git blame",
+          "Show raw LaTeX source",
+          "Ignored folders and files",
+          "Tree limits",
+        ],
+        "Language": [
+          "Check spelling while typing",
+          "Spell checker languages",
+          "Custom words",
+          "Grammar and style checking",
+          "Proofreading service",
+        ],
+        "Notation": [
+          "Enable notation manager",
+          "Detect notation conflicts",
+          "Detect undefined notation",
+        ],
+        "PDF Compliance": [
+          "Enable PDF compliance checks",
+          "Check page count",
+          "Maximum pages",
+          "Check unreferenced figures",
+          "Check uncited citations",
+          "Check sections with no citations",
+          "Check for Type 3 fonts",
+          "Check abstract word count",
+          "Max abstract words",
+        ],
+        "Reference Library": [],
+        "Reproducibility": [
+          "Enable reproducibility checks",
+          "Code availability",
+          "Dataset availability",
+          "License information",
+          "Hyperparameters",
+          "Hardware details",
+          "Random seeds",
+          "Evaluation metrics",
+        ],
+        "Structure Assistant": [
+          "Enable structure assistant",
+          "Abstract structure",
+          "Introduction structure",
+          "Related work length",
+          "Results without evidence",
+          "Numbers match the paper",
+        ],
+      }
+    `);
+  });
+
   it.each([false, true])(
     "returns graph citations to the original editor through undoable edits (stale=%s)",
     async (stale) => {

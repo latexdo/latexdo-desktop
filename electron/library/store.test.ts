@@ -46,6 +46,21 @@ describe("LibraryStore", () => {
     ).toBe(2);
   });
 
+  it.each([
+    ["authorYear", "doe2020"],
+    ["authorYearTitle", "doe2020Gardens"],
+    ["authorTitleYear", "doeGardens2020"],
+  ] as const)("makes new keys in the chosen style: %s", async (pattern, key) => {
+    const store = new LibraryStore({ directory, citationKeyPattern: () => pattern });
+    await store.load();
+    const item = await store.add({
+      title: "Gardens of the river",
+      creators: [person("Doe")],
+      date: "2020",
+    });
+    expect(item.citationKey).toBe(key);
+  });
+
   it("keeps a typed key a key, and refuses one already used", async () => {
     const store = await open();
     const item = await store.add({

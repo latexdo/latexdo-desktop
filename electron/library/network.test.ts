@@ -436,6 +436,19 @@ describe("Library", () => {
     expect(again).toMatchObject({ status: "duplicate", itemId: item.id });
   });
 
+  it("looks for no PDF when that is turned off", async () => {
+    settings.findPdfOnAdd = false;
+    const { store, library, calls } = setup({
+      "https://export.arxiv.org/api/query": arxivAtom,
+      "https://arxiv.org/pdf/1706.03762v7": pdf(),
+    });
+    await store.load();
+    const [added] = await library.add("arXiv:1706.03762", null);
+    expect(added).toMatchObject({ status: "added", pdf: false });
+    expect(store.get(added.itemId!)!.attachments).toEqual([]);
+    expect(calls.filter((address) => address.includes("/pdf/"))).toEqual([]);
+  });
+
   it("keeps a copy in storage when set to, and explains failures", async () => {
     settings.pdfMode = "store";
     const { store, library } = setup({

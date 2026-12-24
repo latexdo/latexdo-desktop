@@ -85,6 +85,54 @@ describe("AI conversation lifecycle", () => {
     expect(sent()).not.toContain("<reference_library>");
   });
 
+  // Each switch of "Context access": what the model gets with it and without it.
+  it.each([
+    ["currentEditor", "open-now.tex", ["get_selection", "get_active_document"]],
+    ["projectFiles", "chapter-two.tex", ["read_file", "list_files", "write_file"]],
+    ["bibliography", null, ["insert_citation", "recommend_citations"]],
+    ["researcherProfile", "Example University", []],
+    ["chatHistory", "First question", []],
+  ] as const)(
+    "%s access off keeps its data and tools away",
+    async (key, data, tools) => {
+      const requestWith = async (allowed: boolean) => {
+        const hook = setup(
+          {
+            access: { ...defaultAiConfig.access, [key]: allowed },
+            profile: {
+              ...defaultAiConfig.profile,
+              includeInContext: true,
+              affiliation: "Example University",
+            },
+          },
+          `${key}-${allowed}`,
+          {
+            activeFilePath: () => "open-now.tex",
+            listFiles: vi.fn(async () => ["main.tex", "chapter-two.tex"]),
+          },
+        );
+        await act(async () => hook.result.current.send("First question"));
+        await act(async () => hook.result.current.send("Second question"));
+        const request = vi.mocked(generateStep).mock.calls.at(-1)![0];
+        return {
+          text: JSON.stringify(request.messages),
+          tools: (request.tools ?? []).map((tool) => tool.name),
+        };
+      };
+      const on = await requestWith(true);
+      const off = await requestWith(false);
+      if (data) {
+        expect(on.text).toContain(data);
+        expect(off.text).not.toContain(data);
+      }
+      for (const tool of tools) {
+        expect(on.tools).toContain(tool);
+        expect(off.tools).not.toContain(tool);
+      }
+      expect(off.text).toContain("Second question");
+    },
+  );
+
   it("sends the person's name only with researcher profile access", async () => {
     const sent = () => JSON.stringify(vi.mocked(generateStep).mock.calls.at(-1)![0]);
     const on = setup({ userName: "Ada Example" }, "profile-on");

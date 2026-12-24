@@ -712,6 +712,17 @@ describe("compilation and settings", () => {
       ),
     );
     const result = await call("proofread:check", "main.tex", "Thsi is text.");
+    // Every choice on the Language page reaches the service.
+    const [address, request] = fetchMock.mock.lastCall!;
+    expect(String(address)).toMatch(/^http:\/\/127\.0\.0\.1:8010\//);
+    const sent = () =>
+      Object.fromEntries(new URLSearchParams(String(fetchMock.mock.lastCall![1].body)));
+    expect(request.method).toBe("POST");
+    expect(sent()).toMatchObject({
+      language: "en-US",
+      level: "picky",
+      motherTongue: "fr",
+    });
     expect(result.diagnostics).toEqual(
       expect.arrayContaining([expect.objectContaining({ file: "main.tex", line: 1 })]),
     );
