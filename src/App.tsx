@@ -1,3 +1,4 @@
+import { uiLocale } from "./uiLocale";
 import { WordCountDialog } from "./components/WordCountDialog";
 import { useFolderDrop } from "./app/useFolderDrop";
 import { toolTabIds } from "./features/workspace/toolTabs";
@@ -687,11 +688,11 @@ export default function App() {
                 ctx.setWordCountOpen(true);
               }}
             >
-              {ctx.documentWordCounts.total.toLocaleString()} words
+              {ctx.documentWordCounts.total.toLocaleString(uiLocale())} words
               {ctx.documentWordCounts.sections.some(
                 (section) => section.kind === "abstract",
               )
-                ? ` · Abstract ${ctx.documentWordCounts.abstract.toLocaleString()}`
+                ? ` · Abstract ${ctx.documentWordCounts.abstract.toLocaleString(uiLocale())}`
                 : ""}
             </button>
           ) : null}

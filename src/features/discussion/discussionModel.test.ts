@@ -1,3 +1,4 @@
+import { uiLocale } from "../../uiLocale";
 import { describe, expect, it, vi } from "vitest";
 import type { DiscussionReceipt } from "../../types";
 import {
@@ -263,7 +264,7 @@ describe("timeline", () => {
   it("labels days and times", () => {
     expect(dayLabel(base, base)).toBe("Today");
     expect(dayLabel(base - 3 * 24 * 60 * minute, base)).toBe(
-      new Date(base - 3 * 24 * 60 * minute).toLocaleDateString(undefined, {
+      new Date(base - 3 * 24 * 60 * minute).toLocaleDateString(uiLocale(), {
         weekday: "long",
       }),
     );

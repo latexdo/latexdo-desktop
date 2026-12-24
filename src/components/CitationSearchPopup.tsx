@@ -1,3 +1,4 @@
+import { uiLocale } from "../uiLocale";
 import {
   BookOpen,
   Check,
@@ -529,7 +530,7 @@ export const CitationSearchPopup = forwardRef<HTMLDivElement, CitationSearchPopu
             placeholder={
               expanded && tab === "online"
                 ? "Search Crossref and OpenAlex…"
-                : `Search ${total.toLocaleString()} reference${total === 1 ? "" : "s"} by title, author, year…`
+                : `Search ${total.toLocaleString(uiLocale())} reference${total === 1 ? "" : "s"} by title, author, year…`
             }
             spellCheck={false}
             autoComplete="off"
@@ -539,7 +540,8 @@ export const CitationSearchPopup = forwardRef<HTMLDivElement, CitationSearchPopu
               <Loader2 size={13} className="spin" aria-label="Searching online" />
             ) : (
               <span className="citation-search-count">
-                {rows.length.toLocaleString()} result{rows.length === 1 ? "" : "s"}
+                {rows.length.toLocaleString(uiLocale())} result
+                {rows.length === 1 ? "" : "s"}
               </span>
             )
           ) : (
@@ -636,7 +638,7 @@ export const CitationSearchPopup = forwardRef<HTMLDivElement, CitationSearchPopu
             <div className="citation-search-footer">
               <span>
                 {rows.length > visibleRows.length
-                  ? `Showing ${visibleRows.length} of ${rows.length.toLocaleString()} — keep typing to narrow`
+                  ? `Showing ${visibleRows.length} of ${rows.length.toLocaleString(uiLocale())} — keep typing to narrow`
                   : adding
                     ? activeRow?.kind === "lookup"
                       ? "Looking it up…"
@@ -736,7 +738,7 @@ function PaperRow({
         )}
         {paper.citationCount ? (
           <span className="citation-search-badge">
-            {paper.citationCount.toLocaleString()} citations
+            {paper.citationCount.toLocaleString(uiLocale())} citations
           </span>
         ) : null}
       </div>

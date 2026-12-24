@@ -517,7 +517,9 @@ jobs:
     needs:
       - pipeline
       - quality
-    runs-on: ubuntu-latest
+    # Not ubuntu-latest: what is compiled here (the terminal) only loads on systems
+    # at least as new as this one, and people run older ones than the newest Ubuntu.
+    runs-on: ubuntu-24.04
     timeout-minutes: 30
 
     steps:
@@ -655,7 +657,6 @@ jobs:
     needs:
       - pipeline
       - package_macos
-      - package_linux
     strategy:
       fail-fast: false
       matrix:
@@ -668,10 +669,6 @@ jobs:
             runner: macos-15-intel
             artifact: latexdo-macos-x64
             file: LatexDo-macos-x64.dmg
-          - label: Linux
-            runner: ubuntu-latest
-            artifact: latexdo-linux-x64
-            file: LatexDo-linux-x64.AppImage
     runs-on: ${{ matrix.runner }}
     timeout-minutes: 20
 
@@ -705,10 +702,68 @@ jobs:
       - name: Update the released app to this build
         shell: bash
         run: |
-          display=()
-          if [ "$RUNNER_OS" = "Linux" ]; then display=(xvfb-run -a); fi
-          "${display[@]}" node scripts/test-unix-update.mjs \
+          node scripts/test-unix-update.mjs \
             "baseline/${{ matrix.file }}" "candidate/${{ matrix.file }}"
+
+  # Separate from macOS, so that a failed or cancelled Mac build cannot skip it.
+  update_linux:
+    name: verify / update from LatexDo 1 (Linux, ${{ matrix.runner }})
+    needs:
+      - pipeline
+      - package_linux
+    strategy:
+      fail-fast: false
+      matrix:
+        runner: [ubuntu-24.04, ubuntu-26.04]
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 25
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 22.22.2
+          cache: npm
+
+      - name: Install Linux runtime dependencies
+        shell: bash
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libasound2t64 libgbm1 libgtk-3-0 libnss3 libxss1 xvfb
+
+      - name: Install dependencies
+        run: npm ci --ignore-scripts
+
+      - name: Download this build
+        uses: actions/download-artifact@v8
+        with:
+          name: latexdo-linux-x64
+          path: candidate
+
+      - name: Download the released LatexDo 1
+        env:
+          GH_TOKEN: ${{ github.token }}
+          LATEXDO_BASELINE_TAG: v1.0.0-build.200.1.15105ca33c31
+        run: gh release download "$LATEXDO_BASELINE_TAG" --repo "$GITHUB_REPOSITORY" --pattern LatexDo-linux-x64.AppImage --dir baseline
+
+      - name: Update with the updater of the released app
+        run: >
+          xvfb-run -a node scripts/test-unix-update.mjs
+          baseline/LatexDo-linux-x64.AppImage candidate/LatexDo-linux-x64.AppImage
+
+      - name: Let the released app update itself to this build
+        shell: bash
+        run: |
+          # latexdo.org becomes the test's own server on this disposable machine.
+          echo "127.0.0.1 latexdo.org www.latexdo.org" | sudo tee -a /etc/hosts
+          sudo sysctl -w net.ipv4.ip_unprivileged_port_start=443
+          xvfb-run -a node scripts/test-linux-self-update.mjs \
+            baseline/LatexDo-linux-x64.AppImage candidate/LatexDo-linux-x64.AppImage
 
   update_windows:
     name: verify / update from LatexDo 1 (Windows, ${{ matrix.scenario }})
@@ -789,6 +844,7 @@ jobs:
       - package_macos
       - package_windows
       - package_linux
+      - update_linux
       - update_unix
       - update_windows
     runs-on: ubuntu-latest
@@ -1303,6 +1359,7 @@ jobs:
       - package_macos
       - package_windows
       - package_linux
+      - update_linux
       - update_unix
       - update_windows
       - installers
@@ -1325,7 +1382,8 @@ jobs:
             echo "| package / macOS | ${{ needs.package_macos.result }} |"
             echo "| package / Windows EXE | ${{ needs.package_windows.result }} |"
             echo "| package / Linux AppImage | ${{ needs.package_linux.result }} |"
-            echo "| verify / update from LatexDo 1 (macOS, Linux) | ${{ needs.update_unix.result }} |"
+            echo "| verify / update from LatexDo 1 (macOS) | ${{ needs.update_unix.result }} |"
+            echo "| verify / update from LatexDo 1 (Linux) | ${{ needs.update_linux.result }} |"
             echo "| verify / update from LatexDo 1 (Windows) | ${{ needs.update_windows.result }} |"
             echo "| verify / installers | ${{ needs.installers.result }} |"
             echo "| publish / GitHub release and latexdo.org downloads | ${{ needs.publish_release.result }} |"

@@ -419,3 +419,27 @@ it.skipIf(process.platform === "win32")(
     await rm(base, { recursive: true });
   },
 );
+
+it("lets LatexDo start, with a simpler terminal, where node-pty cannot load", async () => {
+  // As on a Linux older than the system the installer was built on.
+  vi.resetModules();
+  vi.doMock("node-pty", () => {
+    throw new Error("version `GLIBC_2.43' not found");
+  });
+  try {
+    const fresh = await import("./terminal.js");
+    fresh.registerTerminalIpc({ getProjectRoot: () => root });
+    mocks.spawn.mockReturnValue(
+      Object.assign(new EventEmitter(), {
+        stdout: new EventEmitter(),
+        stderr: new EventEmitter(),
+        stdin: Object.assign(new EventEmitter(), { write: vi.fn() }),
+        kill: vi.fn(),
+      }),
+    );
+    expect((await create(sender)).mode).toBe("pipe");
+  } finally {
+    vi.doUnmock("node-pty");
+    vi.resetModules();
+  }
+});

@@ -1,3 +1,4 @@
+import { uiLocale } from "../uiLocale";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AlertTriangle,
@@ -344,7 +345,7 @@ export function CitationManager({
               className={`citation-manager-stat ${stat.tone ?? ""}`}
               onClick={() => setActiveTab(stat.tab)}
             >
-              <strong>{stat.value.toLocaleString()}</strong> {stat.label}
+              <strong>{stat.value.toLocaleString(uiLocale())}</strong> {stat.label}
             </button>
           ))}
           {loading ? (
@@ -382,7 +383,7 @@ export function CitationManager({
               Remove unused
               {analysis.unusedKeys.length ? (
                 <span className="citation-manager-action-count">
-                  {analysis.unusedKeys.length.toLocaleString()}
+                  {analysis.unusedKeys.length.toLocaleString(uiLocale())}
                 </span>
               ) : null}
             </button>
@@ -426,7 +427,7 @@ export function CitationManager({
                     tab.id === "gaps" ? "danger" : ""
                   }`}
                 >
-                  {tabCount[tab.id]!.toLocaleString()}
+                  {tabCount[tab.id]!.toLocaleString(uiLocale())}
                 </span>
               ) : null}
             </button>
@@ -575,7 +576,8 @@ export function CitationManager({
                 className="citation-manager-more"
                 onClick={() => setVisibleCount((count) => count + pageSize * 5)}
               >
-                Show more ({(filteredEntries.length - visibleCount).toLocaleString()}{" "}
+                Show more (
+                {(filteredEntries.length - visibleCount).toLocaleString(uiLocale())}{" "}
                 more)
               </button>
             ) : null}

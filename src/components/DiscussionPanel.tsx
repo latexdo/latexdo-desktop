@@ -1011,7 +1011,8 @@ function Composer({
       <div className="discussion-composer-hint" aria-hidden={!nearLimit}>
         {nearLimit ? (
           <span className={tooLong ? "is-over" : ""}>
-            {draft.length.toLocaleString()} / {maxMessageChars.toLocaleString()}
+            {draft.length.toLocaleString(uiLocale())} /{" "}
+            {maxMessageChars.toLocaleString(uiLocale())}
           </span>
         ) : (
           <span>

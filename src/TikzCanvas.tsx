@@ -55,6 +55,8 @@ import { TikzRenderedPreview } from "./components/TikzRenderedPreview";
 import React from "react";
 import type { ReactElement } from "react";
 
+const isMac = typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
+
 // ---------- constants ----------
 
 const GRID_SIZE = 25;
@@ -1997,7 +1999,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
               onClick={undo}
               disabled={historyIndex <= 0}
               aria-label="Undo"
-              data-tip="Undo · ⌘Z"
+              data-tip={`Undo · ${isMac ? "⌘Z" : "Ctrl+Z"}`}
             >
               <Undo2 size={15} />
             </button>
@@ -2006,7 +2008,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
               onClick={redo}
               disabled={historyIndex >= history.length - 1}
               aria-label="Redo"
-              data-tip="Redo · ⇧⌘Z"
+              data-tip={`Redo · ${isMac ? "⇧⌘Z" : "Ctrl+Shift+Z"}`}
             >
               <Redo2 size={15} />
             </button>

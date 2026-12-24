@@ -5,7 +5,7 @@ import { access, chmod, constants, stat } from "node:fs/promises";
 import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import pty from "node-pty";
+import type { IPty } from "node-pty";
 
 type TerminalSessionMetadata = {
   id: number;
@@ -16,7 +16,7 @@ type TerminalSessionMetadata = {
 
 type PtySession = TerminalSessionMetadata & {
   kind: "pty";
-  process: pty.IPty;
+  process: IPty;
 };
 
 type PipeSession = TerminalSessionMetadata & {
@@ -311,6 +311,9 @@ export function registerTerminalIpc(projects: TerminalProjectRegistry) {
       let mode: "pty" | "pipe";
 
       try {
+        // Loaded here, not at startup: its compiled part cannot load on a Linux older
+        // than the build system, and that must not keep the whole app from opening.
+        const { default: pty } = await import("node-pty");
         const terminalProcess = pty.spawn(shell, shellArgs(shell, "pty"), {
           name: "xterm-256color",
           cols: 80,

@@ -1,3 +1,4 @@
+import { uiLocale } from "../uiLocale";
 import { writeProjectFile } from "../collaboration/liveDocuments";
 import type { PdfClickLocation } from "../PdfPreview";
 import { countLatexWords } from "../latex/wordCount";
@@ -335,10 +336,10 @@ export function useAppReviewActions(ctx: AppCtx13) {
           return {
             contents: [
               {
-                value: `**${section.kind === "abstract" ? "Abstract" : section.kind}: ${section.words.toLocaleString()} words**`,
+                value: `**${section.kind === "abstract" ? "Abstract" : section.kind}: ${section.words.toLocaleString(uiLocale())} words**`,
               },
               {
-                value: `Current file: **${counts.total.toLocaleString()} words**. Section counts include subheadings and their text. Right-click → Word count for the breakdown and counting rules.`,
+                value: `Current file: **${counts.total.toLocaleString(uiLocale())} words**. Section counts include subheadings and their text. Right-click → Word count for the breakdown and counting rules.`,
               },
             ],
           };

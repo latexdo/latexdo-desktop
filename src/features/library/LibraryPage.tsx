@@ -1054,7 +1054,8 @@ export function LibraryPage({
                       className="reflib-link-button"
                       onClick={() => setVisibleCount((count) => count + pageSize * 3)}
                     >
-                      Show more ({(list.length - visibleCount).toLocaleString()} more)
+                      Show more (
+                      {(list.length - visibleCount).toLocaleString(uiLocale())} more)
                     </button>
                   </li>
                 ) : null}

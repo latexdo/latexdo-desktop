@@ -252,7 +252,8 @@ export function renderWelcomePage(ctx: AppCtx) {
       <div className="welcome-tip">
         <Command size={14} />
         <span>
-          {productConfig.compileTip} <kbd>⌘</kbd> <kbd>Enter</kbd>
+          {productConfig.compileTip}{" "}
+          <kbd>{/mac/i.test(navigator.platform) ? "⌘" : "Ctrl"}</kbd> <kbd>Enter</kbd>
         </span>
       </div>
     </div>

@@ -162,8 +162,9 @@ for (const requiredReleaseControl of [
   // Installed apps refuse an expired feed, and update with their own old code.
   "node scripts/renew-update-feed.mjs latexdo-site/updates/latest.json latexdo-site/downloads",
   "node scripts/test-unix-update.mjs",
+  "node scripts/test-linux-self-update.mjs",
   "node scripts/test-windows-self-update.mjs",
-  "      - update_unix\n      - update_windows\n    runs-on",
+  "      - update_linux\n      - update_unix\n      - update_windows\n    runs-on",
 ]) {
   if (!ciWorkflow.includes(requiredReleaseControl)) {
     throw new Error(

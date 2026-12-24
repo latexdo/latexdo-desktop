@@ -97,6 +97,14 @@ describe("installed application probe", () => {
   });
 });
 
+it("gives LatexDo 5 minutes to save and quit on macOS and Linux, as on Windows", () => {
+  for (const helper of [macUpdateHelper, linuxUpdateHelper]) {
+    const wait = helper.slice(helper.indexOf("wait_for_exit() {"));
+    const [, tries, pause] = /remaining=(\d+)[\s\S]*?sleep ([\d.]+)/.exec(wait)!;
+    expect(Number(tries) * Number(pause)).toBe(300);
+  }
+});
+
 describe.skipIf(process.platform === "win32")(
   "Linux full application replacement",
   () => {

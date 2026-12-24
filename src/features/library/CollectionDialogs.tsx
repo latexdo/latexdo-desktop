@@ -1,3 +1,4 @@
+import { uiLocale } from "../../uiLocale";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { Search } from "lucide-react";
 import type { Collection, Item } from "../../../electron/library/types";
@@ -218,7 +219,8 @@ export function AddPapersDialog({
         ))}
         {list.length > shownAtOnce ? (
           <p className="reflib-muted">
-            {(list.length - shownAtOnce).toLocaleString()} more: search to find them.
+            {(list.length - shownAtOnce).toLocaleString(uiLocale())} more: search to
+            find them.
           </p>
         ) : null}
         {!list.length ? (

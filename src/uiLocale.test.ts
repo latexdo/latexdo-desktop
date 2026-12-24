@@ -11,4 +11,5 @@ it("keeps dates in English, in the system's own style when it is English", () =>
     month: "short",
   });
   expect(month).toBe("22 Dec");
+  expect((3800).toLocaleString(uiLocale("fr-FR"))).toBe("3,800");
 });
