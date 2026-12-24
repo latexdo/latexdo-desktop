@@ -445,9 +445,13 @@ describe("Markdown import", () => {
     processMock.execFile.mockImplementation(
       (
         _file: string,
-        _args: string[],
+        args: string[],
         callback: (error: null, stdout: string, stderr: string) => void,
-      ) => callback(null, "", ""),
+      ) => {
+        void writeFile(args[args.indexOf("--output") + 1], "written by Pandoc").then(
+          () => callback(null, "", ""),
+        );
+      },
     );
     const source = path.join(directory, "notes;echo.md");
     expect(await importMarkdown(directory, source)).toMatchObject({
@@ -455,5 +459,8 @@ describe("Markdown import", () => {
       warnings: [],
     });
     expect(processMock.execFile.mock.calls[0][1][0]).toBe(source);
+    expect(await readFile(path.join(directory, "notes;echo.tex"), "utf8")).toBe(
+      "written by Pandoc",
+    );
   });
 });

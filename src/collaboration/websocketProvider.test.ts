@@ -315,6 +315,52 @@ describe("LatexDoWebsocketProvider", () => {
     vi.useRealTimers();
   });
 
+  it("replaces a quiet connection that no longer answers", async () => {
+    vi.useFakeTimers();
+    const doc = new Y.Doc();
+    const awareness = new Awareness(doc);
+    const provider = new LatexDoWebsocketProvider({
+      url: "wss://collab.example.org/socket",
+      doc,
+      awareness,
+    });
+    const answer = () => {
+      const encoder = encoding.createEncoder();
+      encoding.writeVarUint(encoder, 0);
+      sync.writeSyncStep2(encoder, new Y.Doc());
+      return encoding.toUint8Array(encoder).buffer as ArrayBuffer;
+    };
+    const [socket] = FakeWebSocket.instances;
+    socket.open();
+    socket.receive(answer());
+    await vi.advanceTimersByTimeAsync(0);
+    const before = socket.sent.length;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(socket.sent).toHaveLength(before + 1);
+    // A save asked for meanwhile has its own answer, after the one to this check.
+    let saved = false;
+    void provider.flush().then(() => {
+      saved = true;
+    });
+    socket.receive(answer());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(saved).toBe(false);
+    socket.receive(answer());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(saved).toBe(true);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    // The next check gets no answer at all.
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    provider.destroy();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    awareness.destroy();
+    doc.destroy();
+    vi.useRealTimers();
+  });
+
   it("adds jitter before reconnecting a disconnected client", () => {
     vi.useFakeTimers();
     vi.spyOn(Math, "random").mockReturnValue(0);

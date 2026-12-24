@@ -2,7 +2,7 @@ import { execFile } from "child_process";
 import { access, readFile, writeFile } from "fs/promises";
 import path from "path";
 import { promisify } from "util";
-import { textEncoding } from "./textEncoding.js";
+import { adaptPandocLatex, textEncoding } from "./textEncoding.js";
 
 const execFileAsync = promisify(execFile);
 
@@ -399,6 +399,7 @@ function builtInImport(markdown: string): { latex: string; warnings: string[] } 
   while (body.length && !body[body.length - 1]) body.pop();
   const encoding = textEncoding([...heading, ...body].join("\n"));
   const latex = [
+    ...encoding.header,
     "\\documentclass{article}",
     ...encoding.preamble,
     "\\usepackage{hyperref}",
@@ -445,7 +446,9 @@ export async function importMarkdown(
 
   try {
     await pandocImport(sourcePath, texPath);
-    return { sourcePath, relativePath, converter: "pandoc", warnings: [] };
+    const { latex, warnings } = adaptPandocLatex(await readFile(texPath, "utf-8"));
+    await writeFile(texPath, latex, "utf-8");
+    return { sourcePath, relativePath, converter: "pandoc", warnings };
   } catch {
     const { latex, warnings } = builtInImport(await readFile(sourcePath, "utf-8"));
     await writeFile(texPath, latex, "utf-8");

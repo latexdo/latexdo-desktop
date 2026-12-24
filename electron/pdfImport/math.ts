@@ -31,6 +31,8 @@ export interface MathContext {
   baseSize: number;
   packages: Set<string>;
   warnings: string[];
+  /** Inside a matrix: a jump between baselines this large leads to another row. */
+  rowGap?: number;
 }
 
 export interface MathResult {
@@ -56,6 +58,8 @@ interface Unit {
   upright?: boolean;
   /** Delimiters drawn from an extension font, or otherwise oversized. */
   stretchy?: boolean;
+  /** The bracket itself, without the scripts added to it since. */
+  delimiter?: string;
   /** Marks units that already carry their own scripts. */
   closed?: boolean;
   sup?: boolean;
@@ -206,6 +210,7 @@ function unitFromGlyph(glyph: Glyph, context: MathContext): Unit | null {
     ...base,
     latex: symbol.latex,
     mathClass: symbol.mathClass,
+    delimiter: symbol.latex,
     stretchy:
       stretchy &&
       (openDelimiters.has(symbol.latex) ||
@@ -239,7 +244,16 @@ function extractComposites(
     return { units, consumed };
   }
 
-  const available = glyphs.filter((glyph) => !glyph.space && glyph.text);
+  const grids = extractGrids(
+    glyphs.filter((glyph) => !glyph.space && glyph.text),
+    rules,
+    context,
+    depth,
+  );
+  units.push(...grids.units);
+  const available = glyphs.filter(
+    (glyph) => !glyph.space && glyph.text && !grids.consumed.has(glyph),
+  );
 
   const radicalGlyphs = available.filter((glyph) => glyph.text === "√");
   const bars = rules
@@ -331,11 +345,26 @@ function extractComposites(
       const centre = glyph.x + glyph.width * 0.5;
       return centre > bar.x1 - 1 && centre < bar.x2 + 1;
     };
-    const above = available.filter(
-      (glyph) => !consumed.has(glyph) && span(glyph) && glyph.y < bar.y1,
+    const sameRow = (part: Glyph[]): Glyph[] => {
+      const { rowGap } = context;
+      if (!rowGap) return part;
+      const distance = (glyph: Glyph): number => Math.abs(glyph.y - bar.y1);
+      const ordered = [...part].sort((a, b) => distance(a) - distance(b));
+      const end = ordered.findIndex(
+        (glyph, index) =>
+          index > 0 && distance(glyph) - distance(ordered[index - 1]) > rowGap,
+      );
+      return end < 0 ? part : ordered.slice(0, end);
+    };
+    const above = sameRow(
+      available.filter(
+        (glyph) => !consumed.has(glyph) && span(glyph) && glyph.y < bar.y1,
+      ),
     );
-    const below = available.filter(
-      (glyph) => !consumed.has(glyph) && span(glyph) && glyph.y > bar.y1,
+    const below = sameRow(
+      available.filter(
+        (glyph) => !consumed.has(glyph) && span(glyph) && glyph.y > bar.y1,
+      ),
     );
     if (!above.length || !below.length) {
       return;
@@ -392,6 +421,223 @@ function extractComposites(
   }
 
   return { units: units.sort((a, b) => a.left - b.left), consumed };
+}
+
+const gridDelimiters = new Map<string, { close: string; environment: string }>([
+  ["(", { close: ")", environment: "pmatrix" }],
+  ["[", { close: "]", environment: "bmatrix" }],
+  ["{", { close: "}", environment: "Bmatrix" }],
+  ["\u2223", { close: "\u2223", environment: "vmatrix" }],
+  ["\u2225", { close: "\u2225", environment: "Vmatrix" }],
+]);
+
+/**
+ * Finds matrices and `cases`: content in two or more rows inside a large bracket.
+ * One row, such as a fraction in brackets, is left to the ordinary reading.
+ */
+function extractGrids(
+  glyphs: Glyph[],
+  rules: RuleSegment[],
+  context: MathContext,
+  depth: number,
+): Extraction {
+  const units: Unit[] = [];
+  const consumed = new Set<Glyph>();
+  const sorted = [...glyphs].sort((a, b) => a.x - b.x);
+  for (const open of sorted) {
+    const kind = gridDelimiters.get(open.text);
+    if (!kind || !open.tall || consumed.has(open)) continue;
+    const matches = (glyph: Glyph): boolean =>
+      glyph.tall !== undefined &&
+      Math.abs(glyph.y - open.y) < open.size * 0.3 &&
+      Math.abs(glyph.tall - open.tall!) < open.size * 0.3;
+    let nested = 0;
+    let close: Glyph | null = null;
+    for (const glyph of sorted) {
+      if (glyph.x <= open.x || !matches(glyph)) continue;
+      if (glyph.text === kind.close) {
+        if (nested === 0) {
+          close = glyph;
+          break;
+        }
+        nested -= 1;
+      } else if (glyph.text === open.text) {
+        nested += 1;
+      }
+    }
+    if (!close && open.text !== "{") continue;
+
+    const axis = open.y - open.size * 0.25;
+    const inside = sorted.filter(
+      (glyph) =>
+        glyph !== open &&
+        glyph !== close &&
+        !consumed.has(glyph) &&
+        glyph.x > open.x &&
+        (!close || glyph.x < close.x) &&
+        Math.abs(glyph.y - glyph.size * 0.25 - axis) < open.tall! / 2 + open.size * 0.4,
+    );
+    const grid = readGrid(inside, open.size, rules, context, depth);
+    if (!grid) continue;
+    for (const glyph of [open, close, ...inside]) {
+      if (glyph) consumed.add(glyph);
+    }
+    context.packages.add("amsmath");
+    const environment = grid.small ? "smallmatrix" : kind.environment;
+    const body = grid.rows.map((cells) => cells.join(" & ")).join(" \\\\ ");
+    let latex: string;
+    if (!close) {
+      latex =
+        grid.columns <= 2
+          ? `\\begin{cases}${body}\\end{cases}`
+          : `\\left\\{\\begin{matrix}${body}\\end{matrix}\\right.`;
+    } else if (grid.small) {
+      const left = mathSymbolFor(open.text)?.latex ?? open.text;
+      const right = mathSymbolFor(close.text)?.latex ?? close.text;
+      latex = `\\left${left}\\begin{${environment}}${body}\\end{${environment}}\\right${right}`;
+    } else {
+      latex = `\\begin{${environment}}${body}\\end{${environment}}`;
+    }
+    const right =
+      close ?? inside.reduce((a, b) => (a.x + a.width > b.x + b.width ? a : b));
+    units.push({
+      latex,
+      mathClass: "ord",
+      left: open.x,
+      right: right.x + right.width,
+      top: axis - open.tall / 2,
+      bottom: axis + open.tall / 2,
+      baseline: open.y,
+      size: open.size,
+      penalty: grid.penalty,
+    });
+  }
+  return { units, consumed };
+}
+
+interface Grid {
+  rows: string[][];
+  columns: number;
+  small: boolean;
+  penalty: number;
+}
+
+function readGrid(
+  glyphs: Glyph[],
+  bracketSize: number,
+  rules: RuleSegment[],
+  context: MathContext,
+  depth: number,
+): Grid | null {
+  if (!glyphs.length) return null;
+  // Read into a copy: a region that is no grid is read again as something else.
+  const trial: MathContext = {
+    ...context,
+    packages: new Set(context.packages),
+    warnings: [],
+    rowGap: Math.max(...glyphs.map((glyph) => glyph.size)) * 0.75,
+  };
+  const dots = joinDots(glyphs);
+  const { units: composites } = extractComposites(dots.rest, rules, trial, depth + 1);
+  const units = [...composites, ...dots.units].sort((a, b) => a.left - b.left);
+  const size = Math.max(...units.map((unit) => unit.size));
+  const rowUnits = units
+    .filter((unit) => unit.size >= size * 0.82 && unit.mathClass !== "accent")
+    .sort((a, b) => a.baseline - b.baseline);
+  const rows: { baseline: number; units: Unit[] }[] = [];
+  for (const unit of rowUnits) {
+    const last = rows[rows.length - 1];
+    if (last && unit.baseline - last.baseline < size * 0.8) last.units.push(unit);
+    else rows.push({ baseline: unit.baseline, units: [unit] });
+  }
+  if (rows.length < 2) return null;
+  for (const row of rows) {
+    row.baseline = median(row.units.map((unit) => unit.baseline));
+    row.units = [];
+  }
+  for (const unit of units) {
+    const nearest = rows.reduce((best, row) =>
+      Math.abs(row.baseline - unit.baseline) < Math.abs(best.baseline - unit.baseline)
+        ? row
+        : best,
+    );
+    nearest.units.push(unit);
+  }
+
+  // A column ends where no row has anything.
+  const small = size < bracketSize * 0.86;
+  const gap = size * (small ? 0.38 : 0.8);
+  const starts: number[] = [];
+  let end = Number.NEGATIVE_INFINITY;
+  for (const unit of units) {
+    if (unit.left - end > gap) starts.push(unit.left);
+    end = Math.max(end, unit.right);
+  }
+  const columnOf = (unit: Unit): number =>
+    starts.reduce((found, start, index) => (unit.left >= start ? index : found), 0);
+
+  let penalty = 0;
+  const cells = rows.map((row) =>
+    starts.map((_, column) => {
+      const cell = structure(
+        row.units.filter((unit) => columnOf(unit) === column),
+        trial,
+        depth + 1,
+      );
+      penalty += cell.penalty;
+      return cell.latex;
+    }),
+  );
+  trial.packages.forEach((name) => context.packages.add(name));
+  context.warnings.push(...trial.warnings);
+  return { rows: cells, columns: starts.length, small, penalty };
+}
+
+/** Three dots in a line are one symbol, whichever way the line runs. */
+function joinDots(glyphs: Glyph[]): { units: Unit[]; rest: Glyph[] } {
+  const units: Unit[] = [];
+  const used = new Set<Glyph>();
+  const dots = glyphs.filter((glyph) => /^[.\u00b7\u22c5]$/.test(glyph.text));
+  for (const first of dots) {
+    if (used.has(first)) continue;
+    const size = first.size;
+    const patterns: [string, number, number][] =
+      first.text === "."
+        ? [
+            ["\\vdots", 0, 0.4],
+            ["\\ddots", 0.42, 0.3],
+            ["\\ldots", 0.44, 0],
+          ]
+        : [["\\cdots", 0.44, 0]];
+    for (const [latex, dx, dy] of patterns) {
+      const next = (from: Glyph): Glyph | undefined =>
+        dots.find(
+          (glyph) =>
+            glyph !== from &&
+            !used.has(glyph) &&
+            glyph.text === first.text &&
+            Math.abs(glyph.x - from.x - dx * size) < size * 0.12 &&
+            Math.abs(glyph.y - from.y - dy * size) < size * 0.12,
+        );
+      const second = next(first);
+      const third = second && next(second);
+      if (!second || !third) continue;
+      for (const glyph of [first, second, third]) used.add(glyph);
+      units.push({
+        latex,
+        mathClass: "ord",
+        left: first.x,
+        right: third.x + third.width,
+        top: first.y - size * 0.2,
+        bottom: third.y,
+        baseline: third.y,
+        size,
+        penalty: 0,
+      });
+      break;
+    }
+  }
+  return { units, rest: glyphs.filter((glyph) => !used.has(glyph)) };
 }
 
 interface ParsedUnits {
@@ -735,14 +981,16 @@ function pairDelimiters(units: Unit[], context: MathContext): Unit[] {
   const stack: number[] = [];
   const openIndex = new Map<number, number>();
   units.forEach((unit, index) => {
-    if (unit.stretchy && openDelimiters.has(unit.latex)) {
+    if (unit.stretchy && openDelimiters.has(unit.delimiter ?? unit.latex)) {
       stack.push(index);
       return;
     }
-    if (unit.stretchy && closeDelimiters.has(unit.latex)) {
+    const closing = unit.delimiter ?? unit.latex;
+    if (unit.stretchy && closeDelimiters.has(closing)) {
       for (let depth = stack.length - 1; depth >= 0; depth -= 1) {
         const candidate = stack[depth];
-        if (delimiterPairs.get(units[candidate].latex) === unit.latex) {
+        const { delimiter, latex } = units[candidate];
+        if (delimiterPairs.get(delimiter ?? latex) === closing) {
           openIndex.set(candidate, index);
           stack.length = depth;
           return;
@@ -906,7 +1154,8 @@ function alignOnRelation(latex: string): string {
     }
     const command = /^\\(?:[A-Za-z]+|[^A-Za-z])/.exec(rest)?.[0];
     if (command) {
-      depth += command === "\\left" ? 1 : command === "\\right" ? -1 : 0;
+      if (command === "\\left" || command === "\\begin") depth += 1;
+      if (command === "\\right" || command === "\\end") depth -= 1;
       // A negated relation is one symbol: the mark goes in front of all of it.
       if (command === "\\not" && depth === 0 && index > 0) {
         return `${latex.slice(0, index).trimEnd()} &${rest}`;
@@ -927,6 +1176,13 @@ function alignOnRelation(latex: string): string {
  * inside a group, and stretched delimiters that do not pair up.
  */
 export function isSafeMath(latex: string): boolean {
+  // Every cell of a matrix is a formula of its own; the matrix then counts as a letter.
+  const matrix =
+    /\\begin\{([A-Za-z]*matrix|cases)\}((?:(?!\\begin\{)[\s\S])*?)\\end\{\1\}/;
+  for (let found = matrix.exec(latex); found; found = matrix.exec(latex)) {
+    if (!found[2].split(/\\\\|&/).every(isSafeMath)) return false;
+    latex = `${latex.slice(0, found.index)}{M}${latex.slice(found.index + found[0].length)}`;
+  }
   const tokens = latex.match(/\\(?:[A-Za-z]+|[^A-Za-z])|\s+|[^\\\s]/g) ?? [];
   if (/\\$/.test(latex.replace(/\\\\/g, "")) || latex.includes("$")) {
     return false;

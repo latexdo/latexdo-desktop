@@ -34,6 +34,10 @@ const maxPresenceFrameBytes = 128 * 1024;
 const maxPresenceUsers = 50;
 const maxJoinRequests = 50;
 const flushTimeoutMs = 10_000;
+/** A quiet connection is asked for an answer this often. */
+const heartbeatMs = 30_000;
+/** Without any message this long after asking, the connection is dead. */
+const heartbeatTimeoutMs = 20_000;
 
 type AwarenessChange = {
   added: number[];
@@ -150,6 +154,8 @@ export class LatexDoWebsocketProvider {
   private reconnectAttempt = 0;
   private shouldConnect = true;
   private synced = false;
+  private heartbeatTimer: number | null = null;
+  private lastMessageAt = 0;
   /** Waiting for the server to confirm it has everything sent before. */
   private readonly flushWaiters: ((error?: Error) => void)[] = [];
 
@@ -168,8 +174,30 @@ export class LatexDoWebsocketProvider {
     this.doc.on("update", this.handleDocUpdate);
     this.awareness.on("update", this.handleAwarenessUpdate);
     window.addEventListener("online", this.reconnectNow);
+    this.heartbeatTimer = window.setTimeout(this.heartbeat, heartbeatMs);
     this.connect();
   }
+
+  /**
+   * A network can vanish without closing anything, and a connection then looks open
+   * for many minutes while no edit gets through. So a quiet one has to answer.
+   */
+  private readonly heartbeat = (): void => {
+    const socket = this.socket;
+    const quietFor = Date.now() - this.lastMessageAt;
+    if (!this.live || quietFor < heartbeatMs / 2) {
+      this.heartbeatTimer = window.setTimeout(this.heartbeat, heartbeatMs);
+      return;
+    }
+    const askedAt = Date.now();
+    // Answers come in order, so this one must not count as the answer to a save.
+    this.flushWaiters.push(() => undefined);
+    this.sendSyncStep1();
+    this.heartbeatTimer = window.setTimeout(() => {
+      this.heartbeatTimer = window.setTimeout(this.heartbeat, heartbeatMs);
+      if (this.socket === socket && this.lastMessageAt < askedAt) this.reconnectNow();
+    }, heartbeatTimeoutMs);
+  };
 
   /** Connected, with the whole document received. */
   get live(): boolean {
@@ -228,6 +256,7 @@ export class LatexDoWebsocketProvider {
 
   destroy(): void {
     window.removeEventListener("online", this.reconnectNow);
+    if (this.heartbeatTimer !== null) window.clearTimeout(this.heartbeatTimer);
     this.shouldConnect = false;
     this.synced = false;
     this.failFlushes();
@@ -306,7 +335,9 @@ export class LatexDoWebsocketProvider {
     });
 
     socket.addEventListener("message", (event) => {
-      if (current()) void this.handleMessage(event.data);
+      if (!current()) return;
+      this.lastMessageAt = Date.now();
+      void this.handleMessage(event.data);
     });
 
     socket.addEventListener("close", (event) => {

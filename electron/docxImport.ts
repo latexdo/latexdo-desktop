@@ -3,7 +3,7 @@ import { access, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promi
 import path from "node:path";
 import { promisify } from "node:util";
 import { inflateRawSync } from "node:zlib";
-import { textEncoding } from "./textEncoding.js";
+import { adaptPandocLatex, textEncoding } from "./textEncoding.js";
 import type { DocxImportResult } from "./types.js";
 
 const execFileAsync = promisify(execFile);
@@ -255,12 +255,15 @@ async function tryPandocImport(
       },
     );
 
+    const adapted = adaptPandocLatex(await readFile(targets.texPath, "utf8"));
+    await writeFile(targets.texPath, adapted.latex, "utf8");
     const mediaFiles = await collectMediaFiles(
       targets.projectPath,
       targets.assetDirectory,
     );
     const warnings = [
       "Converted with Pandoc. Review the generated preamble before final submission.",
+      ...adapted.warnings,
     ];
 
     return {
@@ -564,14 +567,16 @@ function renderLatexDocument(
   const encoding = textEncoding(`${title}\n${body}`);
   warnings.push(...encoding.warnings);
   const lines = [
+    ...encoding.header,
     "\\documentclass[11pt]{article}",
     "\\usepackage[margin=1in]{geometry}",
+    // Before the languages: loading it after babel's Chinese or Japanese is an error.
+    "\\usepackage{soul}",
     ...encoding.preamble,
     "\\usepackage{hyperref}",
     "\\usepackage{amsmath}",
     "\\usepackage{booktabs}",
     "\\usepackage[normalem]{ulem}",
-    "\\usepackage{soul}",
   ];
   if (hasImages) {
     lines.push("\\usepackage{graphicx}");

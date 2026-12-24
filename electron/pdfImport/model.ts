@@ -56,6 +56,8 @@ export interface Glyph {
   rise: number;
   space: boolean;
   pageIndex: number;
+  /** Drawn height in points of a large bracket. */
+  tall?: number;
 }
 
 export interface RuleSegment {

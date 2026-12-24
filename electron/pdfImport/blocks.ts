@@ -1285,7 +1285,18 @@ export function analyzeStructure(
     const narrow =
       Math.max(...lines.map((line) => line.right)) <
       column.right - stats.bodySize * 0.5;
-    if (averageMath > 0.32 && (indentedOrCentred || narrow) && text.length < 600) {
+    // A short line around a matrix or `cases` holds many plain digits and words.
+    const aroundMatrix =
+      averageMath > 0.12 &&
+      text.length < 160 &&
+      lines.some((line) =>
+        line.glyphs.some((glyph) => (glyph.tall ?? 0) > glyph.size * 2.1),
+      );
+    if (
+      (averageMath > 0.32 || aroundMatrix) &&
+      (indentedOrCentred || narrow) &&
+      text.length < 600
+    ) {
       const { numbering, glyphs } = extractEquationTag(lines, layout, stats);
       const sizes = glyphs.filter((glyph) => !glyph.space).map((glyph) => glyph.size);
       const pageRules = pages[first.pageIndex]?.rules ?? [];

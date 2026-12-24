@@ -260,6 +260,44 @@ function isOperatorLimit(limit: TextLine, main: TextLine, bodySize: number): boo
 }
 
 /**
+ * Joins the lines set inside a bracket several rows high to the line that has the
+ * bracket. The rows of a matrix are as far apart as lines of text.
+ */
+function joinBracketRows(lines: TextLine[]): TextLine[] {
+  let current = lines;
+  for (const line of lines) {
+    if (!current.includes(line)) continue;
+    const brackets = line.glyphs.filter(
+      (glyph) => (glyph.tall ?? 0) > glyph.size * 2.1,
+    );
+    if (!brackets.length) continue;
+    const [first] = brackets;
+    const closed = brackets.some((glyph) => /[)\]}\u2223\u2225]/.test(glyph.text));
+    const rows = current.filter(
+      (other) =>
+        other !== line &&
+        other.left > first.x &&
+        (closed
+          ? other.right < line.right + first.size * 0.5
+          : other.left < first.x + first.width + first.size * 3) &&
+        brackets.some((glyph) => {
+          const axis = glyph.y - glyph.size * 0.25;
+          return Math.abs(other.baseline - other.size * 0.25 - axis) < glyph.tall! / 2;
+        }),
+    );
+    if (!rows.length) continue;
+    const joined = finalizeLine(
+      line.pageIndex,
+      [line, ...rows].flatMap((item) => item.glyphs),
+    );
+    joined.baseline = first.y;
+    current = current.filter((item) => !rows.includes(item));
+    current[current.indexOf(line)] = joined;
+  }
+  return current === lines ? lines : current.sort((a, b) => a.baseline - b.baseline);
+}
+
+/**
  * Rejoins the rows of a display formula.
  *
  * A summation's limits, a fraction's numerator and the contents of a radical are
@@ -277,6 +315,7 @@ export function mergeMathLines(
   bodySize: number,
   leading: number,
 ): TextLine[] {
+  lines = joinBracketRows(lines);
   if (lines.length < 2) {
     return lines;
   }
@@ -332,7 +371,8 @@ export function mergeMathLines(
         ...lower.glyphs,
       ]);
       // Guard against a runaway merge swallowing a whole column.
-      if (combined.bottom - combined.top > bodySize * 9) {
+      const tallest = Math.max(...combined.glyphs.map((glyph) => glyph.tall ?? 0));
+      if (combined.bottom - combined.top > Math.max(bodySize * 9, tallest * 1.5)) {
         continue;
       }
       current.splice(index, 2, combined);

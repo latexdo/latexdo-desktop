@@ -519,6 +519,22 @@ describe("PDFs from the computer, checked online", () => {
     expect(screen.queryByRole("region", { name: "Papers checked online" })).toBeNull();
   });
 
+  it("keeps the key of a paper that was in the library already", async () => {
+    library.matchOnline.mockResolvedValue(match());
+    await open();
+    fireEvent.click(row("Begun"));
+    await click("Check online");
+    await click("Use these details");
+    expect(library.update).toHaveBeenCalledWith(expect.any(String), match().details);
+    expect(library.regenerateKey).not.toHaveBeenCalled();
+    // Nor when only the printed title is taken over.
+    library.matchOnline.mockResolvedValue(null);
+    facts.mockResolvedValue({ titles: ["Printed title"], text: "" });
+    await click("Check online");
+    await click("Use that title");
+    expect(library.regenerateKey).not.toHaveBeenCalled();
+  });
+
   it("accepts all at once, without touching the files when asked", async () => {
     library.importPdfs.mockResolvedValue([added("AAAA2222"), added("DDDD2222")]);
     library.matchOnline.mockResolvedValue(match());
@@ -556,6 +572,7 @@ describe("PDFs from the computer, checked online", () => {
     fireEvent.click(row("Finished"));
     await click("Check online");
     await click("Close");
+    expect(library.regenerateKey).toHaveBeenCalledTimes(1);
     expect(screen.queryByRole("region", { name: "Papers checked online" })).toBeNull();
   });
 });

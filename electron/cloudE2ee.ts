@@ -44,10 +44,13 @@ export interface E2eeSocketHandlers {
   onMessage: (data: Uint8Array) => void;
   onClose: (code: number, reason: string) => void;
   onError: () => void;
+  /** A text message, which only answers a ping. */
+  onText?: () => void;
 }
 
 export interface E2eeSocket {
   send: (data: Uint8Array) => void;
+  sendText?: (text: string) => void;
   close: (code?: number, reason?: string) => void;
 }
 
@@ -71,6 +74,11 @@ const messageJoinRequests = 6;
 const messageDiscussion = 7;
 const messageUpdate = 10;
 const messageLog = 11;
+/** Asks the server to confirm that it stored every update sent before. */
+const messageStored = 13;
+/** A quiet connection is checked this often, and is dead without an answer. */
+const pingEveryMs = 30_000;
+const pingTimeoutMs = 15_000;
 const messageCursor = 12;
 
 /** Live edits are sealed and sent in small batches (fewer messages, same result). */
@@ -779,6 +787,16 @@ export class CloudE2ee {
     let outbox: Uint8Array[] = [];
     let flushTimer: ReturnType<typeof setTimeout> | null = null;
     const toEditor: Uint8Array[] = [];
+    /** An older server confirms nothing: then a sent edit counts as saved. */
+    let confirms = false;
+    let unconfirmed = false;
+    let lastConfirmation = 0;
+    const waiting: { id: number; answer: () => void }[] = [];
+    let pingTimer: ReturnType<typeof setTimeout> | null = null;
+    let lastReceived = 0;
+    /** Sealing takes a moment, and a confirmation must not overtake an edit. */
+    let sending: Promise<void> = Promise.resolve();
+    let sealing = 0;
 
     const sendToEditor = (message: Uint8Array) => {
       if (closed) return;
@@ -786,8 +804,17 @@ export class CloudE2ee {
       else toEditor.push(message);
     };
 
-    const flush = async () => {
+    const flush = (): Promise<void> => {
       flushTimer = null;
+      sealing += 1;
+      const sent = sending.then(sendOutbox).finally(() => {
+        sealing -= 1;
+      });
+      sending = sent.catch(() => undefined);
+      return sent;
+    };
+
+    const sendOutbox = async () => {
       if (!outbox.length || !server || !canEdit) {
         outbox = [];
         return;
@@ -812,10 +839,50 @@ export class CloudE2ee {
         sendToEditor(encoding.toUint8Array(encoder));
       }
       if (origin !== "server") {
+        unconfirmed = true;
         outbox.push(update);
         flushTimer ??= setTimeout(() => void flush(), sendBatchMs);
       }
     });
+
+    /** Answers the editor once the server has stored all edits made so far. */
+    const whenStored = (answer: () => void) => {
+      if (!confirms || !canEdit || (!unconfirmed && !waiting.length)) {
+        answer();
+        return;
+      }
+      const id = ++lastConfirmation;
+      waiting.push({ id, answer });
+      unconfirmed = false;
+      if (flushTimer) clearTimeout(flushTimer);
+      void flush()
+        .then(() => {
+          const encoder = encoding.createEncoder();
+          encoding.writeVarUint(encoder, messageStored);
+          encoding.writeVarUint(encoder, id);
+          server?.send(encoding.toUint8Array(encoder));
+        })
+        .catch(() => undefined);
+    };
+
+    const ping = () => {
+      const quiet = Date.now() - lastReceived >= pingEveryMs / 2;
+      if (!quiet || !server?.sendText) {
+        pingTimer = setTimeout(ping, pingEveryMs);
+        return;
+      }
+      const askedAt = Date.now();
+      server.sendText("ping");
+      pingTimer = setTimeout(() => {
+        if (lastReceived >= askedAt) {
+          pingTimer = setTimeout(ping, pingEveryMs);
+          return;
+        }
+        const dead = server;
+        shutdown(1006, "");
+        dead?.close();
+      }, pingTimeoutMs);
+    };
 
     const session: LiveSession = {
       projectId,
@@ -870,6 +937,8 @@ export class CloudE2ee {
           ? decoding.readVarString(decoder)
           : "editor";
         canEdit = role === "editor" || role === "admin";
+        confirms = decoding.hasContent(decoder) && decoding.readVarUint(decoder) >= 1;
+        if (confirms && !closed) pingTimer ??= setTimeout(ping, pingEveryMs);
         let unreadable = 0;
         for (const sealed of sealedUpdates) {
           try {
@@ -901,6 +970,11 @@ export class CloudE2ee {
           // leaves out what this computer could not read.
           if (count > compactAfterEntries && !unreadable) void compact(seq);
         }
+        return;
+      }
+      if (type === messageStored) {
+        const id = decoding.readVarUint(decoder);
+        while (waiting.length && waiting[0].id <= id) waiting.shift()!.answer();
         return;
       }
       if (type === messageUpdate) {
@@ -959,6 +1033,7 @@ export class CloudE2ee {
         void flush();
       }
       closed = true;
+      if (pingTimer) clearTimeout(pingTimer);
       this.sessions.delete(session);
       doc.destroy();
       handlers.onClose(code, reason);
@@ -966,7 +1041,13 @@ export class CloudE2ee {
 
     server = await this.transport.openSocket(`${pathname}?${params}`, {
       onOpen: () => undefined,
-      onMessage: (data) => void fromServer(data),
+      onMessage: (data) => {
+        lastReceived = Date.now();
+        void fromServer(data);
+      },
+      onText: () => {
+        lastReceived = Date.now();
+      },
       onClose: (code, reason) => shutdown(code, reason),
       onError: () => handlers.onError(),
     });
@@ -1006,8 +1087,11 @@ export class CloudE2ee {
           } catch {
             return;
           }
+          // The editor takes this answer as proof that its edits are saved.
           if (encoding.length(encoder) > 1)
-            handlers.onMessage(encoding.toUint8Array(encoder));
+            whenStored(() => {
+              if (!closed) handlers.onMessage(encoding.toUint8Array(encoder));
+            });
           return;
         }
         if (type === messageAwareness && server) {
@@ -1022,7 +1106,7 @@ export class CloudE2ee {
       close: (code, reason) => {
         // The last words typed may still be waiting: they go out first.
         if (flushTimer) clearTimeout(flushTimer);
-        const sent = outbox.length ? flush().catch(() => undefined) : null;
+        const sent = outbox.length || sealing ? flush().catch(() => undefined) : null;
         shutdown(code ?? 1000, reason ?? "");
         if (sent) void sent.then(() => server?.close(code, reason));
         else server?.close(code, reason);

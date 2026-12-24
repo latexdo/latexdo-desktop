@@ -311,6 +311,7 @@ export function renderDocument(options: RenderOptions): string {
   const encoding = documentEncoding(structure, options.references);
   const preamble: string[] = [];
   preamble.push(
+    ...encoding.header,
     "% Reconstructed from a PDF by LatexDo.",
     "%",
     ...options.reportLines.map((line) => `% ${escapeForComment(line)}`),

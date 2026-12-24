@@ -10,6 +10,8 @@ import { errorText } from "./ui";
 
 export interface PaperCheck {
   itemId: string;
+  /** Just added from a PDF: its key is a placeholder that no paper cites yet. */
+  imported?: boolean;
   state: "waiting" | "checking" | "match" | "none" | "failed";
   /** The title printed in the PDF, when no record was found. */
   title?: string;
@@ -42,31 +44,33 @@ export function usePaperChecks() {
   );
 
   const check = useCallback(
-    (item: Pick<Item, "id" | "title">, attachmentId?: string) => {
+    (item: Pick<Item, "id" | "title">, attachmentId?: string, isNew = false) => {
       const itemId = item.id;
+      const imported = isNew ? { imported: true } : {};
       setChecks((current) => [
         ...current.filter((entry) => entry.itemId !== itemId),
-        { itemId, state: "waiting" },
+        { itemId, ...imported, state: "waiting" },
       ]);
       queue.current = queue.current.then(async () => {
         if (!alive.current) return;
-        set({ itemId, state: "checking" });
+        set({ itemId, ...imported, state: "checking" });
         try {
           const facts = attachmentId
             ? await pdfFacts(await window.latexdo.library.readPdf(itemId, attachmentId))
             : { titles: [], text: "" };
           const match = await window.latexdo.library.matchOnline(itemId, facts);
-          if (match) set({ itemId, state: "match", match });
+          if (match) set({ itemId, ...imported, state: "match", match });
           else {
             const title = facts.titles[0];
             set({
               itemId,
+              ...imported,
               state: "none",
               title: title && title !== item.title ? title : undefined,
             });
           }
         } catch (reason) {
-          set({ itemId, state: "failed", error: errorText(reason) });
+          set({ itemId, ...imported, state: "failed", error: errorText(reason) });
         }
       });
       return queue.current;
@@ -81,6 +85,7 @@ export function usePaperChecks() {
           void check(
             { id: entry.itemId, title: entry.file.replace(/\.pdf$/i, "") },
             entry.attachmentId,
+            true,
           );
     },
     [check],

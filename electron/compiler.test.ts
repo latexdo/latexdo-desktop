@@ -549,6 +549,39 @@ describe("compileLatex", () => {
     expect(await readdir(path.join(outdir, "chapters"))).toEqual(["deep"]);
   });
 
+  it.each([
+    ["% !TEX program = lualatex\n", "pdflatex", "-lualatex"],
+    ["%!TeX TS-program = xelatex\r\n", "pdflatex", "-xelatex"],
+    ["% !TEX program = lualatex\n", "xelatex", "-xelatex"],
+    ["% !TEX program = pdflatex\n", "pdflatex", "-pdf"],
+    ["\n".repeat(30) + "% !TEX program = lualatex\n", "pdflatex", "-pdf"],
+  ] as const)("builds %j, set to %s, with %s", async (first, engine, flag) => {
+    await writeFile(path.join(root, "main.tex"), `${first}\\documentclass{article}`);
+    // Only an engine that is installed: these two are, next to latexmk.
+    const suffix = process.platform === "win32" ? ".exe" : "";
+    await mkdir(path.join(root, "bin"));
+    for (const name of ["lualatex", "xelatex"])
+      await writeFile(path.join(root, "bin", name + suffix), "");
+    spawnsChild({ code: 0 });
+    await compiler.compileLatex(
+      { ...request(), engine },
+      { executable: path.join(root, "bin", "latexmk") },
+    );
+    expect(mocks.spawn.mock.calls[0][1][0]).toBe(flag);
+  });
+
+  it("keeps pdfLaTeX when the engine a file names is not installed", async () => {
+    compiler = await loadCompiler("linux");
+    process.env.PATH = path.join(root, "empty");
+    await writeFile(path.join(root, "main.tex"), "% !TEX program = lualatex\n");
+    spawnsChild({ code: 0 });
+    await compiler.compileLatex(
+      { ...request(), engine: "pdflatex" },
+      { executable: "latexmk" },
+    );
+    expect(mocks.spawn.mock.calls[0][1][0]).toBe("-pdf");
+  });
+
   it("runs next to a main file that is in a subfolder", async () => {
     await mkdir(path.join(root, "paper", "sections"), { recursive: true });
     await writeFile(path.join(root, ".latexmkrc"), "");

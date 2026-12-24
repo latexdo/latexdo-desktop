@@ -1047,6 +1047,41 @@ async function projectLatexmkrc(
   return null;
 }
 
+/**
+ * The engine the file itself names in a "% !TEX program = lualatex" line, as TeXShop,
+ * Overleaf and VS Code write it. It only replaces pdfLaTeX, the default: a file that
+ * names another engine cannot be built with it. An imported file still builds with
+ * pdfLaTeX when a small TeX installation lacks the engine.
+ */
+export async function engineFor(
+  inputPath: string,
+  chosen: CompileLatexRequest["engine"],
+  latexmk: string,
+): Promise<CompileLatexRequest["engine"]> {
+  if (chosen !== "pdflatex") return chosen;
+  const source = await readFile(inputPath, "utf8").catch(() => "");
+  for (const line of source.split(/\r\n|\r|\n/, 20)) {
+    const named = /^\s*%+\s*!\s*TEX\s+(?:TS-)?program\s*=\s*(xe|lua)latex\s*$/i.exec(
+      line,
+    );
+    if (!named) continue;
+    const engine = named[1].toLowerCase() === "xe" ? "xelatex" : "lualatex";
+    const program = process.platform === "win32" ? `${engine}.exe` : engine;
+    for (const folder of texToolPath(latexmk).split(path.delimiter)) {
+      if (await isFile(path.join(folder, program))) return engine;
+    }
+    break;
+  }
+  return chosen;
+}
+
+async function isFile(filePath: string): Promise<boolean> {
+  return stat(filePath).then(
+    (entry) => entry.isFile(),
+    () => false,
+  );
+}
+
 export async function compileLatex(
   request: CompileLatexRequest,
   options: CompileRunOptions = {},
@@ -1090,7 +1125,7 @@ export async function compileLatex(
     pdflatex: "-pdf",
     xelatex: "-xelatex",
     lualatex: "-lualatex",
-  }[request.engine];
+  }[await engineFor(inputPath, request.engine, latexmk)];
 
   const args = [
     ...(projectSettings ? ["-r", projectSettings] : []),

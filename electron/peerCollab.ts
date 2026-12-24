@@ -46,10 +46,13 @@ export interface PeerSocketHandlers {
   onMessage: (data: Uint8Array) => void;
   onClose: (code: number, reason: string) => void;
   onError: () => void;
+  /** A text message, which only answers a ping. */
+  onText?: () => void;
 }
 
 export interface PeerSocket {
   send: (data: Uint8Array) => void;
+  sendText?: (text: string) => void;
   close: (code?: number, reason?: string) => void;
 }
 
@@ -742,6 +745,7 @@ export class PeerCollabService {
     socket.addEventListener("message", (event) => {
       if (closed) return;
       const data: unknown = event.data;
+      if (typeof data === "string") handlers.onText?.();
       if (data instanceof ArrayBuffer && data.byteLength <= maxPeerSocketFrameBytes) {
         handlers.onMessage(new Uint8Array(data));
       }
@@ -776,6 +780,9 @@ export class PeerCollabService {
         ) {
           socket.send(data);
         }
+      },
+      sendText: (text) => {
+        if (socket.readyState === WebSocket.OPEN) socket.send(text);
       },
       close: (code, reason) => {
         if (socket.readyState === WebSocket.CLOSED) return;

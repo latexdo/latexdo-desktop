@@ -9,6 +9,7 @@
  * published TeX encoding tables.
  */
 
+import { timesExtension } from "./delimiters.js";
 import type { FontDescriptor } from "./model.js";
 
 export type MathClass =
@@ -721,6 +722,30 @@ function encodingForFont(
   return null;
 }
 
+/** Larger operators that newtx and newpx add to OMX: symbol and depth in ems. */
+const timesOperators = new Map<number, [string, number]>();
+for (const [text, display, symbol, textDepth] of [
+  [0xc3, 0xc4, "\u2a06", 0.89],
+  [0xc7, 0xc8, "\u2a00", 1.07],
+  [0xc9, 0xca, "\u2a01", 1.07],
+  [0xcb, 0xcc, "\u2a02", 1.07],
+  [0xcd, 0xd5, "\u2211", 0.89],
+  [0xce, 0xd6, "\u220f", 0.89],
+  [0xd0, 0xd8, "\u22c3", 0.89],
+  [0xd1, 0xd9, "\u22c2", 0.89],
+  [0xd2, 0xda, "\u2a04", 0.89],
+  [0xd3, 0xdb, "\u22c0", 0.89],
+  [0xd4, 0xdc, "\u22c1", 0.89],
+  [0xdd, 0xde, "\u2210", 0.89],
+] as const) {
+  timesOperators.set(text, [symbol, textDepth]);
+  timesOperators.set(display, [symbol, 1.53]);
+}
+
+function timesOperator(font: FontDescriptor, code: number): [string, number] | null {
+  return timesExtension.test(font.family) ? (timesOperators.get(code) ?? null) : null;
+}
+
 /**
  * Depth in ems of the OMX glyphs that hang below their origin. TeX centres them on
  * the maths axis by moving the origin up, so the position in the PDF is near the
@@ -740,6 +765,7 @@ function omxDepth(code: number, times: boolean): number | null {
     // The Times fonts of newtx draw their operators a little smaller.
     return text ? (times ? 0.78 : 1) : times ? 1.24 : 1.4;
   }
+  if (code === 0x0c || code === 0x0d) return 0.6;
   if (code <= 0x0f) return 1.16;
   if (code <= 0x11 || code === 0x2e || code === 0x2f) return 1.76;
   if (code <= 0x1f) return 2.36;
@@ -750,13 +776,33 @@ function omxDepth(code: number, times: boolean): number | null {
   return null;
 }
 
+/** Height in ems of a large bracket; null for every other glyph. */
+export function delimiterHeight(font: FontDescriptor, charCode: number): number | null {
+  const code = charCode & 0xff;
+  if (encodingForFont(font)?.table !== omxEncoding) return null;
+  return code < 0x30 || code === 0x44 || code === 0x45 || (code >= 0x68 && code <= 0x6f)
+    ? omxDepth(code, false)
+    : null;
+}
+
+/** True for a part of a bracket that is stacked from several glyphs. */
+export function isDelimiterPiece(font: FontDescriptor, charCode: number): boolean {
+  const code = charCode & 0xff;
+  return (
+    encodingForFont(font)?.table === omxEncoding &&
+    ((code >= 0x30 && code <= 0x43) ||
+      (code >= 0xa9 && code <= 0xae && timesExtension.test(font.family)))
+  );
+}
+
 /** How far below its origin, in ems, the baseline of a hanging symbol really is. */
 export function hangingBaselineShift(font: FontDescriptor, charCode: number): number {
   const code = charCode & 0xff;
   const table = encodingForFont(font)?.table;
   const depth =
     table === omxEncoding
-      ? omxDepth(code, /^(TX|NEWTX)/.test(font.family))
+      ? (timesOperator(font, code)?.[1] ??
+        omxDepth(code, /^(TX|NEWTX)/.test(font.family)))
       : table === omsEncoding && code === 0x70
         ? 0.92
         : null;
@@ -774,6 +820,9 @@ export function repairGlyphText(
   charCode: number,
   unicode: string,
 ): string {
+  if (isDelimiterPiece(font, charCode)) return "";
+  const operator = timesOperator(font, charCode & 0xff);
+  if (operator) return operator[0];
   const encoding = encodingForFont(font);
   const mapped = encoding?.table[charCode & 0xff];
 

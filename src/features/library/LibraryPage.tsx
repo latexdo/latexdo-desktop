@@ -300,10 +300,11 @@ export function LibraryPage({
   const acceptMatches = (accepted: PaperCheck[], writeToPdf: boolean) =>
     run("Saving…", async () => {
       const unwritten: string[] = [];
-      for (const { itemId, match } of accepted) {
+      for (const { itemId, match, imported } of accepted) {
         if (!match) continue;
         await window.latexdo.library.update(itemId, match.details);
-        await window.latexdo.library.regenerateKey(itemId);
+        // A paper already in the library may be cited by its key.
+        if (imported) await window.latexdo.library.regenerateKey(itemId);
         checks.dismiss(itemId);
         const pdf = items
           .find((item) => item.id === itemId)
@@ -829,7 +830,8 @@ export function LibraryPage({
         onTitle={(check) =>
           void run("Saving…", async () => {
             await window.latexdo.library.update(check.itemId, { title: check.title });
-            await window.latexdo.library.regenerateKey(check.itemId);
+            if (check.imported)
+              await window.latexdo.library.regenerateKey(check.itemId);
             checks.dismiss(check.itemId);
           })
         }
@@ -846,6 +848,7 @@ export function LibraryPage({
           void checks.check(
             item,
             item.attachments.find((entry) => entry.kind !== "link")?.id,
+            checks.checks.find((check) => check.itemId === item.id)?.imported,
           )
         }
         onDismiss={checks.dismiss}

@@ -56,6 +56,7 @@ interface FakeServer {
   handlers: E2eeSocketHandlers;
   path: string;
   sent: Uint8Array[];
+  pings: number;
   close: ReturnType<typeof vi.fn<() => void>>;
 }
 
@@ -72,10 +73,13 @@ function setup(handler: Handler, keys = memoryKeys()) {
   const transport: RawTransport = {
     request,
     openSocket: vi.fn(async (path: string, handlers: E2eeSocketHandlers) => {
-      const server: FakeServer = { handlers, path, sent: [], close: vi.fn() };
+      const server: FakeServer = { handlers, path, sent: [], pings: 0, close: vi.fn() };
       sockets.push(server);
       const socket: E2eeSocket = {
         send: (data) => server.sent.push(data),
+        sendText: () => {
+          server.pings += 1;
+        },
         close: server.close,
       };
       return socket;
@@ -676,13 +680,14 @@ function frame(write: (encoder: encoding.Encoder) => void): Uint8Array {
   return encoding.toUint8Array(encoder);
 }
 
-function logFrame(seq: number, sealed: Uint8Array[], role?: string) {
+function logFrame(seq: number, sealed: Uint8Array[], role?: string, features?: number) {
   return frame((e) => {
     encoding.writeVarUint(e, 11);
     encoding.writeVarUint(e, seq);
     encoding.writeVarUint(e, sealed.length);
     for (const s of sealed) encoding.writeVarUint8Array(e, s);
     if (role !== undefined) encoding.writeVarString(e, role);
+    if (features !== undefined) encoding.writeVarUint(e, features);
   });
 }
 
@@ -1143,6 +1148,94 @@ describe("live sockets", () => {
         )
       ).status,
     ).toBe(404);
+  });
+
+  const edit = (text: string) =>
+    frame((e) => {
+      encoding.writeVarUint(e, 0);
+      syncProtocol.writeUpdate(e, textUpdate(text));
+    });
+  const askSaved = frame((e) => {
+    encoding.writeVarUint(e, 0);
+    syncProtocol.writeSyncStep1(e, new Y.Doc());
+  });
+  const stored = (id: number) =>
+    frame((e) => {
+      encoding.writeVarUint(e, 13);
+      encoding.writeVarUint(e, id);
+    });
+  const types = (messages: Uint8Array[]) => messages.map((message) => message[0]);
+
+  it("calls edits saved only once the server has stored them", async () => {
+    const live = await openLive();
+    live.server.handlers.onMessage(logFrame(0, [], "editor", 1));
+    await opened(live);
+    live.handlers.onMessage.mockClear();
+    // Nothing was typed: nothing to wait for.
+    live.socket.send(askSaved);
+    expect(live.handlers.onMessage).toHaveBeenCalledTimes(1);
+
+    live.socket.send(edit("typed"));
+    live.socket.send(askSaved);
+    await vi.waitFor(() => expect(types(live.server.sent)).toEqual([10, 13]));
+    // Asked again while waiting: it has to wait as well.
+    live.socket.send(askSaved);
+    await vi.waitFor(() => expect(types(live.server.sent)).toEqual([10, 13, 13]));
+    expect(live.handlers.onMessage).toHaveBeenCalledTimes(1);
+    live.server.handlers.onMessage(stored(1));
+    expect(live.handlers.onMessage).toHaveBeenCalledTimes(2);
+    live.server.handlers.onMessage(stored(2));
+    expect(live.handlers.onMessage).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not wait for a server that confirms nothing", async () => {
+    const live = await openLive();
+    live.server.handlers.onMessage(logFrame(0, [], "editor"));
+    await opened(live);
+    live.handlers.onMessage.mockClear();
+    live.socket.send(edit("typed"));
+    live.socket.send(askSaved);
+    expect(live.handlers.onMessage).toHaveBeenCalledTimes(1);
+    live.socket.close();
+    await vi.waitFor(() => expect(types(live.server.sent)).toEqual([10]));
+  });
+
+  it("sends an edit that is still being sealed before closing", async () => {
+    const live = await openLive();
+    live.server.handlers.onMessage(logFrame(0, [], "editor", 1));
+    await opened(live);
+    live.socket.send(edit("typed"));
+    live.socket.send(askSaved);
+    await Promise.resolve();
+    live.server.close.mockImplementation(() => {
+      expect(types(live.server.sent)).toContain(10);
+    });
+    live.socket.close();
+    await vi.waitFor(() => expect(live.server.close).toHaveBeenCalled());
+  });
+
+  it("ends a connection that no longer answers", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const live = await openLive();
+    live.server.handlers.onMessage(logFrame(0, [], "viewer", 1));
+    await opened(live);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(live.server.pings).toBe(1);
+    live.server.handlers.onText?.();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(live.handlers.onClose).not.toHaveBeenCalled();
+    // Traffic is an answer too: no ping is needed soon after some.
+    await vi.advanceTimersByTimeAsync(25_000);
+    live.server.handlers.onMessage(stored(9));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(live.server.pings).toBe(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(live.server.pings).toBe(2);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(live.handlers.onClose).toHaveBeenCalledWith(1006, "");
+    expect(live.server.close).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(live.server.pings).toBe(2);
   });
 
   it("closes from the server side with its code and reason", async () => {

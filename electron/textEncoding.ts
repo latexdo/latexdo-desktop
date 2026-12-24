@@ -10,8 +10,13 @@
 import { mathSymbolFor } from "./pdfImport/symbols.js";
 
 export interface TextEncoding {
+  /** First lines of the file: the engine it needs, when pdfLaTeX cannot print it. */
+  header: string[];
   /** Lines for the preamble, in place of `fontenc` and `inputenc`. */
   preamble: string[];
+  /** The two halves of `preamble`, for a file that already tells the engines apart. */
+  pdfLines: string[];
+  unicodeLines: string[];
   /** Lines right after `\begin{document}` and right before `\end{document}`. */
   bodyStart: string[];
   bodyEnd: string[];
@@ -124,32 +129,35 @@ export function textEncoding(content: string): TextEncoding {
   }
 
   if (usesMath) packages.push("\\usepackage{amssymb}");
-  const encoding = [
+  const pdfLines = [
     `\\usepackage[${encodings.join(",")}]{fontenc}`,
     "\\usepackage[utf8]{inputenc}",
     ...packages,
     ...declarations,
   ];
   const warnings: string[] = [];
-  let preamble = encoding;
+  let preamble = pdfLines;
+  let unicodeLines: string[] = [];
   if (missing.length) {
-    // Another engine can print these once the user names a font that has them.
+    unicodeLines = luaPreamble(content, usesCjk);
     preamble = [
       "\\usepackage{iftex}",
       "\\ifPDFTeX",
-      ...encoding.map((line) => `  ${line}`),
+      ...pdfLines.map((line) => `  ${line}`),
       "\\else",
       "  \\usepackage{fontspec}",
-      ...packages.map((line) => `  ${line.replace("CJKutf8", "xeCJK")}`),
+      ...unicodeLines.map((line) => `  ${line}`),
       "\\fi",
     ];
     const shown = missing.slice(0, 8).join(" ");
     warnings.push(
-      `pdfLaTeX cannot print ${missing.length === 1 ? "this character" : "these characters"}: ${shown}${missing.length > 8 ? " and more" : ""}. They are kept in the source but show as "?" in the PDF. To print them, compile with XeLaTeX or LuaLaTeX and choose a font that has them with \\setmainfont.`,
+      `pdfLaTeX cannot print ${missing.length === 1 ? "this character" : "these characters"}: ${shown}${missing.length > 8 ? " and more" : ""}. The first line of the file asks for LuaLaTeX instead, and LatexDo compiles it that way. With pdfLaTeX they show as "?".`,
     );
   }
+  const header = missing.length ? ["% !TEX program = lualatex"] : [];
+  const parts = { header, preamble, pdfLines, unicodeLines, warnings };
   if (!usesCjk) {
-    return { preamble, bodyStart: [], bodyEnd: [], warnings };
+    return { ...parts, bodyStart: [], bodyEnd: [] };
   }
   const font = has(/\p{Script=Hangul}/u)
     ? "mj"
@@ -159,12 +167,205 @@ export function textEncoding(content: string): TextEncoding {
         ? "bsmi"
         : "gbsn";
   return {
-    preamble,
+    ...parts,
     bodyStart: [`\\begin{CJK*}{UTF8}{${font}}`],
     bodyEnd: ["\\clearpage", "\\end{CJK*}"],
-    warnings,
   };
 }
 
 /** Everyday characters written differently in simplified Chinese. */
 const traditional = /[們這個來時說國對會學經發後點開關與為過還種實現應體]/;
+
+const arialUnicode = "/System/Library/Fonts/Supplemental/Arial Unicode.ttf";
+
+/** Fonts to look for, best first: file names in the TeX tree, then system files. */
+const fallbackFonts: { files: string[]; options?: string }[] = [
+  {
+    files: [
+      "Amiri-Regular.ttf",
+      "amiri-regular.ttf",
+      "/System/Library/Fonts/GeezaPro.ttc",
+      "C:/Windows/Fonts/times.ttf",
+      "/usr/share/fonts/truetype/noto/NotoNaskhArabic-Regular.ttf",
+    ],
+    options: "script=arab;",
+  },
+  {
+    files: [
+      "NotoColorEmoji.ttf",
+      "/System/Library/Fonts/Apple Color Emoji.ttc",
+      "C:/Windows/Fonts/seguiemj.ttf",
+      "/usr/share/fonts/truetype/noto/NotoColorEmoji.ttf",
+    ],
+  },
+  { files: ["FreeSerif.otf", "C:/Windows/Fonts/Nirmala.ttf"] },
+  {
+    files: [
+      "DejaVuSans.ttf",
+      arialUnicode,
+      "C:/Windows/Fonts/seguisym.ttf",
+      "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+    ],
+  },
+];
+
+/** Has every East Asian language, on most Linux systems. */
+const notoCjk = "/usr/share/fonts/opentype/noto/NotoSerifCJK-Regular.ttc";
+
+/** The East Asian language of a text, with fonts for it. */
+function eastAsian(content: string): { language: string; fonts: string[] } {
+  if (/\p{Script=Hangul}/u.test(content)) {
+    return {
+      language: "korean",
+      fonts: [
+        "UnBatang.ttf",
+        "/System/Library/Fonts/AppleSDGothicNeo.ttc",
+        "C:/Windows/Fonts/malgun.ttf",
+        notoCjk,
+      ],
+    };
+  }
+  if (/[\p{Script=Hiragana}\p{Script=Katakana}]/u.test(content)) {
+    return {
+      language: "japanese",
+      fonts: [
+        "HaranoAjiMincho-Regular.otf",
+        arialUnicode,
+        "C:/Windows/Fonts/msgothic.ttc",
+        notoCjk,
+      ],
+    };
+  }
+  return traditional.test(content)
+    ? {
+        language: "chinese-hant",
+        fonts: [
+          "HaranoAjiMincho-Regular.otf",
+          arialUnicode,
+          "C:/Windows/Fonts/msjh.ttc",
+          notoCjk,
+        ],
+      }
+    : {
+        language: "chinese-hans",
+        fonts: [
+          "FandolSong-Regular.otf",
+          arialUnicode,
+          "C:/Windows/Fonts/msyh.ttc",
+          notoCjk,
+        ],
+      };
+}
+
+/**
+ * Setup for LuaLaTeX: letters the main font lacks come from the first of these fonts
+ * that is installed, and Arabic and Hebrew run from right to left. Fonts are named by
+ * file, because looking one up by name makes LuaLaTeX index every font first, which
+ * takes minutes.
+ */
+function luaPreamble(content: string, usesCjk: boolean): string[] {
+  const east = usesCjk ? eastAsian(content) : null;
+  const lines = [
+    "\\ifLuaTeX",
+    "  \\directlua{",
+    "    local fonts = {}",
+    "    local function add(options, files)",
+    "      for _, file in ipairs(files) do",
+    '        if kpse.find_file(file, "truetype fonts") or kpse.find_file(file, "opentype fonts") or lfs.isfile(file) then',
+    '          table.insert(fonts, "[" .. file .. "]:mode=harf;" .. options)',
+    "          return",
+    "        end",
+    "      end",
+    "    end",
+    ...[...(east ? [{ files: east.fonts }] : []), ...fallbackFonts].map(
+      ({ files, options = "" }: { files: string[]; options?: string }) =>
+        `    add("${options}", {${files.map((file) => `"${file}"`).join(", ")}})`,
+    ),
+    '    luaotfload.add_fallback("importedtext", fonts)',
+    "  }",
+    "  \\setmainfont{lmroman10-regular.otf}[BoldFont=lmroman10-bold.otf, ItalicFont=lmroman10-italic.otf, BoldItalicFont=lmroman10-bolditalic.otf, RawFeature={fallback=importedtext}]",
+    "  \\setmonofont{lmmono10-regular.otf}[ItalicFont=lmmono10-italic.otf, RawFeature={fallback=importedtext}]",
+  ];
+  const count = (pattern: RegExp): number => content.match(pattern)?.length ?? 0;
+  const arabic = count(/\p{Script=Arabic}/gu);
+  const hebrew = count(/\p{Script=Hebrew}/gu);
+  const languages: string[] = [];
+  let main = false;
+  if (arabic || hebrew) {
+    // Commands and labels are Latin letters whatever the language of the text.
+    const words = content.replace(
+      /\\(?:label|begin|end|hypertarget|ref|includegraphics)\{[^}]*\}|\\[A-Za-z]+/g,
+      "",
+    );
+    main = arabic + hebrew > (words.match(/\p{Script=Latin}/gu)?.length ?? 0);
+    languages.push(
+      `  \\babelprovide[import${main ? ", main" : ""}]{${arabic >= hebrew ? "arabic" : "hebrew"}}`,
+    );
+  }
+  // Without this, Chinese and Japanese lines run off the page: they have no spaces.
+  if (east) languages.push(`  \\babelprovide[import, onchar=ids]{${east.language}}`);
+  if (languages.length) {
+    lines.push(
+      `  \\usepackage[${main ? "" : "english, "}bidi=basic]{babel}`,
+      ...languages,
+    );
+  }
+  if (!usesCjk) return [...lines, "\\fi"];
+  // The environment around the text belongs to pdfLaTeX's CJK package.
+  return [
+    ...lines,
+    "  \\newenvironment{CJK*}[2]{}{}",
+    "\\else",
+    "  \\usepackage{xeCJK}",
+    "\\fi",
+  ];
+}
+
+/**
+ * Gives a file written by Pandoc the same setup. Pandoc expects XeLaTeX or LuaLaTeX
+ * for anything but Western European text, and pdfLaTeX stops at the first "→".
+ */
+export function adaptPandocLatex(latex: string): { latex: string; warnings: string[] } {
+  const begin = "\\begin{document}";
+  const bodyAt = Math.max(0, latex.indexOf(begin));
+  // Of the preamble only lines such as the title are text.
+  const texts = latex
+    .slice(0, bodyAt)
+    .split("\n")
+    .filter((line) => /[^\t-~]/.test(line));
+  const encoding = textEncoding([...texts, latex.slice(bodyAt)].join("\n"));
+  const standard =
+    /^ *\\usepackage\[T1\]\{fontenc\}\n *\\usepackage\[utf8\]\{inputenc\}\n/m;
+  const isNeeded =
+    encoding.pdfLines.length > 2 || !encoding.pdfLines[0]?.includes("[T1]");
+  if (!isNeeded || !standard.test(latex) || !latex.includes(begin)) {
+    return { latex, warnings: [] };
+  }
+  const indent = (lines: string[]): string =>
+    lines.map((line) => `  ${line}\n`).join("");
+  let result = latex.replace(standard, () => indent(encoding.pdfLines));
+  if (encoding.unicodeLines.length) {
+    // The second branch is where Pandoc leaves room for the choice of fonts.
+    const selection = /(\\ifPDFTeX\\else\n(?: *%[^\n]*\n)?)/;
+    result = selection.test(result)
+      ? result.replace(selection, (match) => match + indent(encoding.unicodeLines))
+      : result.replace(begin, () =>
+          ["\\ifPDFTeX\\else", ...encoding.unicodeLines, "\\fi", begin].join("\n"),
+        );
+  }
+  // Letters outside T1 can come from bitmap fonts, which microtype cannot stretch.
+  result = result.replace(
+    "\\usepackage[]{microtype}",
+    () => "\\usepackage[expansion=false]{microtype}",
+  );
+  result = result.replace(begin, () => [begin, ...encoding.bodyStart].join("\n"));
+  if (encoding.bodyEnd.length) {
+    const end = result.lastIndexOf("\\end{document}");
+    if (end >= 0)
+      result = `${result.slice(0, end)}${encoding.bodyEnd.join("\n")}\n${result.slice(end)}`;
+  }
+  return {
+    latex: [...encoding.header, result].join("\n"),
+    warnings: encoding.warnings,
+  };
+}

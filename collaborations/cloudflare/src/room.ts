@@ -88,6 +88,10 @@ const messageUpdate = 10;
 const messageLog = 11;
 /** An encrypted cursor/selection, relayed as is. */
 const messageCursor = 12;
+/** client → room: (id). room → client: (id), once every update before it is stored. */
+const messageStored = 13;
+/** Sent after the role in `messageLog`: this server answers `messageStored` and "ping". */
+const serverFeatures = 1;
 /** The discussion changed (plaintext JSON: the latest sequence number only). */
 const messageDiscussion = 7;
 
@@ -235,6 +239,8 @@ export class ProjectRoom extends DurableObject<RoomEnv> {
   constructor(ctx: DurableObjectState, env: RoomEnv) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    // Answered by Cloudflare itself, without waking the room.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS entries (
@@ -1893,6 +1899,7 @@ export class ProjectRoom extends DurableObject<RoomEnv> {
     for (const update of updates) encoding.writeVarUint8Array(encoder, update);
     // The app needs the role to know whether it may send edits.
     encoding.writeVarString(encoder, auth.role);
+    encoding.writeVarUint(encoder, serverFeatures);
     this.send(server, encoding.toUint8Array(encoder));
     // An admin who (re)connects learns at once who is already waiting.
     if (auth.role === "admin" && Object.keys(auth.meta.pending).length) {
@@ -1973,6 +1980,21 @@ export class ProjectRoom extends DurableObject<RoomEnv> {
           error instanceof HttpError && error.status === 413 ? 1009 : 1008,
           error instanceof HttpError ? error.message.slice(0, 120) : "Update rejected",
         );
+      }
+      return;
+    }
+
+    if (type === messageStored) {
+      try {
+        const id = decoding.readVarUint(decoder);
+        this.flushPath(info.path);
+        const encoder = encoding.createEncoder();
+        encoding.writeVarUint(encoder, messageStored);
+        encoding.writeVarUint(encoder, id);
+        // Cloudflare holds messages back until the writes before them are durable.
+        this.send(socket, encoding.toUint8Array(encoder));
+      } catch {
+        // No answer: the client keeps the edits and does not call them saved.
       }
       return;
     }
