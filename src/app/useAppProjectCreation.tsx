@@ -22,6 +22,7 @@ import type {
 import { pathForDisplay } from "../pathDisplay";
 import { useAttention } from "../collaboration/presence";
 import { figureBytesToDataUrl } from "../figurePreview";
+import { localPdfPath } from "../features/pdfResearch/domain/ResearchDocument";
 import { type WelcomeTemplate } from "../features/settings/settings";
 import {
   createPathInDirectory,
@@ -529,7 +530,7 @@ export function useAppProjectCreation(ctx: AppCtx09) {
       try {
         const bytes = new Uint8Array(await file.arrayBuffer());
         const document: OpenDocument = {
-          path: `local-pdf://${encodeURIComponent(file.name)}#${Date.now()}`,
+          path: await localPdfPath(bytes),
           relativePath: file.name,
           name: file.name,
           kind: "asset",

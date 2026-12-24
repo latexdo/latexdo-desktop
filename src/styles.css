@@ -3460,7 +3460,7 @@ button {
   min-height: 0;
   grid-template-columns: minmax(160px, 210px) minmax(360px, 1fr) minmax(260px, 340px);
   grid-template-rows: 44px minmax(0, 1fr);
-  background: #181b21;
+  background: light-dark(var(--bg-canvas), #181b21);
   color: var(--text-primary);
 }
 
@@ -3473,7 +3473,7 @@ button {
   gap: 14px;
   padding: 0 14px;
   border-bottom: 1px solid var(--border-default);
-  background: #20242c;
+  background: light-dark(var(--bg-panel), #20242c);
 }
 
 .research-review-mode {
@@ -3540,7 +3540,7 @@ button {
   min-height: 0;
   flex-direction: column;
   border-color: var(--border-default);
-  background: #1c2027;
+  background: light-dark(var(--bg-sidebar), #1c2027);
 }
 
 .research-outline {
@@ -3636,7 +3636,7 @@ button {
   min-height: 42px;
   padding: 0 12px 0 14px;
   border-bottom: 1px solid var(--border-default);
-  background: #20242c;
+  background: light-dark(var(--bg-panel), #20242c);
 }
 
 .research-assistant > header > div {
@@ -3871,7 +3871,7 @@ button {
   gap: 8px;
   padding: 12px;
   border-top: 1px solid var(--border-default);
-  background: #20242c;
+  background: light-dark(var(--bg-panel), #20242c);
 }
 
 .research-question-box textarea {
@@ -9479,7 +9479,7 @@ button {
   line-height: 15px;
 }
 .problems-tag.root {
-  background: var(--error-bg);
+  background: color-mix(in srgb, var(--error) 12%, transparent);
   color: var(--error);
 }
 .problems-source,
@@ -19194,7 +19194,7 @@ button {
   line-height: 15px;
 }
 .problems-tag.root {
-  background: var(--error-bg);
+  background: color-mix(in srgb, var(--error) 12%, transparent);
   color: var(--error);
 }
 .problems-source,

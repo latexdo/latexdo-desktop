@@ -213,6 +213,9 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
       rememberResearchSpace(project.id, project.researchSpace);
       setActiveResearchSpace(project.researchSpace ?? null);
       setHideProjectEntries(hideEntries);
+      // The old files must go too: restoring this project's tabs would otherwise
+      // open the previous project's main.tex in it.
+      setProjectEntries([]);
       setDocuments([]);
       documentsRef.current = [];
       setActivePath("");

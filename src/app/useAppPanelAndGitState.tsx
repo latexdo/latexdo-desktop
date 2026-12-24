@@ -29,7 +29,7 @@ import type {
   UpdateDownloadProgress,
   WhatsNewResult,
 } from "../types";
-import type { ErrorDoctorResult } from "../checks/errorDoctor";
+import { applyErrorDoctorSettings } from "../checks/errorDoctor";
 import type { MonacoCollaborationBinding } from "../collaboration/MonacoCollaborationBinding";
 import { EditorMutationOrigin } from "../collaboration/editProvenance";
 import {
@@ -201,7 +201,6 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     filteredSpellCheckerLanguages,
   } = useProofreading();
   const [assistantDiagnostics, setAssistantDiagnostics] = useState<Diagnostic[]>([]);
-  const [, setErrorDoctorResult] = useState<ErrorDoctorResult | null>(null);
   const [collaborationState, setCollaborationState] = useState<CollaborationState>({
     enabled: false,
     users: [],
@@ -564,18 +563,33 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
       ? "Share project"
       : "Join shared project";
   const shareButtonDisabled = collaborationBusy || joinCollaborationBusy;
-  // One list for everything the app found. Error Doctor re-reads the same
-  // compiler log as compileResult (with less precise locations), so its
-  // findings would only duplicate compiler errors here.
+  // The Error Doctor switches decide how much help each compiler error shows.
+  const compileDiagnostics = useMemo(
+    () =>
+      applyErrorDoctorSettings(compileResult?.diagnostics ?? [], {
+        enabled: settings.errorDoctorEnabled,
+        explainErrors: settings.explainErrors,
+        suggestFixes: settings.suggestFixes,
+        autoFixCommon: settings.autoFixCommon,
+      }),
+    [
+      compileResult?.diagnostics,
+      settings.errorDoctorEnabled,
+      settings.explainErrors,
+      settings.suggestFixes,
+      settings.autoFixCommon,
+    ],
+  );
+  // One list for everything the app found.
   const diagnostics = useMemo(
     () => [
-      ...(compileResult?.diagnostics ?? []),
+      ...compileDiagnostics,
       ...(proofreadingResult?.diagnostics ?? []),
       ...assistantDiagnostics,
       ...pdfComplianceDiagnostics,
     ],
     [
-      compileResult?.diagnostics,
+      compileDiagnostics,
       proofreadingResult?.diagnostics,
       assistantDiagnostics,
       pdfComplianceDiagnostics,
@@ -589,12 +603,10 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
   ).length;
   const primaryDiagnostic = useMemo(
     () =>
-      compileResult?.diagnostics.find((diagnostic) => diagnostic.isPrimary) ??
-      compileResult?.diagnostics.find(
-        (diagnostic) => diagnostic.severity === "error",
-      ) ??
+      compileDiagnostics.find((diagnostic) => diagnostic.isPrimary) ??
+      compileDiagnostics.find((diagnostic) => diagnostic.severity === "error") ??
       null,
-    [compileResult?.diagnostics],
+    [compileDiagnostics],
   );
   const activeCompilerSetupIssue = useMemo(
     () => compilerSetupIssue(compileResult),
@@ -859,7 +871,6 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     filteredSpellCheckerLanguages,
     assistantDiagnostics,
     setAssistantDiagnostics,
-    setErrorDoctorResult,
     collaborationState,
     setCollaborationState,
     collaborationPermissions,

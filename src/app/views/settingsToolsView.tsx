@@ -100,7 +100,7 @@ export function renderSettingsSectionHeading3(ctx: AppCtx) {
         [
           "checkAbstractLength",
           "Abstract length",
-          "Find a missing abstract, or one that is far too short or too long.",
+          "Find a missing abstract, or one that is far too short or too long. PDF Compliance has its own word limit.",
         ],
         [
           "checkKeywords",
@@ -110,7 +110,7 @@ export function renderSettingsSectionHeading3(ctx: AppCtx) {
         [
           "checkFigureReferences",
           "Figure references",
-          "Find figures that are not referenced in the text.",
+          "Find figures that are not referenced in the text. PDF Compliance checks this too.",
         ],
         [
           "checkTableReferences",
@@ -195,7 +195,7 @@ export function renderSettingsSectionHeading4(ctx: AppCtx) {
         [
           "detectUnusedEntries",
           "Detect unused entries",
-          "Find printed references that are never cited.",
+          "Find printed references that are never cited. PDF Compliance checks this too.",
         ],
         [
           "detectDuplicateReferences",
@@ -479,17 +479,13 @@ export function renderSettingsSectionHeading8(ctx: AppCtx) {
         [
           "explainErrors",
           "Explain errors",
-          "Show human-readable explanations for LaTeX errors.",
+          "Say in plain words what each LaTeX error means.",
         ],
-        [
-          "suggestFixes",
-          "Suggest fixes",
-          "Provide actionable fix suggestions for common errors.",
-        ],
+        ["suggestFixes", "Suggest fixes", "Say how each LaTeX error can be fixed."],
         [
           "autoFixCommon",
-          "Auto-fix common errors",
-          "Automatically apply one-click fixes for simple errors (e.g., underscore escaping).",
+          "One-click fixes",
+          "Show a button in Problems that fixes simple errors, such as a missing $ or brace.",
         ],
       ].map(([key, label, desc]) => (
         <label key={key} className="settings-row settings-toggle">

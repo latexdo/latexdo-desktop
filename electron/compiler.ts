@@ -1,4 +1,4 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
 import {
@@ -10,6 +10,7 @@ import {
   stat,
   writeFile,
 } from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
 import { analyzeLatexDiagnostic, rankLatexDiagnostics } from "./latexDiagnostics.js";
 import { assertProjectPath } from "./projectPaths.js";
@@ -1082,7 +1083,82 @@ async function isFile(filePath: string): Promise<boolean> {
   );
 }
 
+/**
+ * The bitmap fonts a failed build asked for. The names come from the build log,
+ * which a document can write to, so only plain font requests are accepted.
+ */
+export function missingBitmapFonts(output: string): string[][] {
+  if (!/Font \S+ at \d+ not found/.test(output)) return [];
+  const requests =
+    /Running mktexpk --mfmode (\/|[\w-]+) --bdpi (\d{1,5}) --mag ([\d+/.]{1,24}) --dpi (\d{1,5}) ([A-Za-z0-9][\w-]{0,63})(?=\s|$)/g;
+  return [...output.matchAll(requests)].map((match) => [
+    "--mfmode",
+    match[1]!,
+    "--bdpi",
+    match[2]!,
+    "--mag",
+    match[3]!,
+    "--dpi",
+    match[4]!,
+    match[5]!,
+  ]);
+}
+
+const maxBitmapFonts = 24;
+
+/**
+ * TeX Live 2024 cannot create a bitmap font while it writes to a separate build
+ * folder, which LatexDo always uses. TeX stops at the first such font, so each
+ * one is created here and the build runs again.
+ */
 export async function compileLatex(
+  request: CompileLatexRequest,
+  options: CompileRunOptions = {},
+): Promise<CompileResult> {
+  const startedAt = performance.now();
+  const tried = new Set<string>();
+  let result = await runLatexmk(request, options);
+  while (!result.ok && !options.signal?.aborted && tried.size < maxBitmapFonts) {
+    const fonts = missingBitmapFonts(result.output).filter(
+      (font) => !tried.has(font.join(" ")),
+    );
+    if (!fonts.length) break;
+    const latexmk = options.executable ?? (await findLatexmk());
+    if (!latexmk) break;
+    let created = false;
+    for (const font of fonts) {
+      tried.add(font.join(" "));
+      created = (await createBitmapFont(latexmk, font, options.signal)) || created;
+    }
+    if (!created || options.signal?.aborted) break;
+    result = await runLatexmk(request, options);
+    result.durationMs = Math.round(performance.now() - startedAt);
+  }
+  return result;
+}
+
+function createBitmapFont(
+  latexmk: string,
+  font: string[],
+  signal?: AbortSignal,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile(
+      "mktexpk",
+      font,
+      {
+        cwd: os.tmpdir(),
+        env: { ...process.env, PATH: texToolPath(latexmk) },
+        timeout: 60_000,
+        windowsHide: true,
+        signal,
+      },
+      (error) => resolve(!error),
+    );
+  });
+}
+
+async function runLatexmk(
   request: CompileLatexRequest,
   options: CompileRunOptions = {},
 ): Promise<CompileResult> {

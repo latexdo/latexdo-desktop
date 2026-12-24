@@ -1070,6 +1070,11 @@ export function parseProjectTreeIgnoredNamesText(value: string): string[] {
   return normalizeProjectTreeIgnoredNames(value);
 }
 
+/** 22px at the default text size; larger text needs taller lines. */
+export function editorLineHeight(fontSize: number): number {
+  return Math.round(fontSize * 1.63);
+}
+
 export function boundedInteger(
   value: unknown,
   fallback: number,

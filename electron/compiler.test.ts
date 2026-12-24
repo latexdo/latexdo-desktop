@@ -13,10 +13,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ spawn: vi.fn() }));
+const mocks = vi.hoisted(() => ({ spawn: vi.fn(), execFile: vi.fn() }));
 vi.mock("node:child_process", () => ({
   spawn: mocks.spawn,
-  default: { spawn: mocks.spawn },
+  execFile: mocks.execFile,
+  default: { spawn: mocks.spawn, execFile: mocks.execFile },
 }));
 
 type CompilerModule = typeof import("./compiler.js");
@@ -513,6 +514,66 @@ describe("compileLatex", () => {
     });
     expect(result.error).toBe("LaTeX compile canceled.");
     expect(mocks.spawn).not.toHaveBeenCalled();
+  });
+
+  describe("bitmap fonts TeX could not create", () => {
+    const missingFont = (name: string) =>
+      `kpathsea: Running mktexpk --mfmode / --bdpi 600 --mag 1+0/600 --dpi 600 ${name}\n` +
+      `!pdfTeX error: pdflatex (file ${name}): Font ${name} at 600 not found\n`;
+    const fontTool = (error: Error | null) =>
+      mocks.execFile.mockImplementation((...args: unknown[]) =>
+        (args.at(-1) as (error: Error | null) => void)(error),
+      );
+
+    beforeEach(() => {
+      mocks.execFile.mockReset();
+    });
+
+    it("creates each font and builds again", async () => {
+      fontTool(null);
+      spawnsChild({ chunks: [missingFont("bbm10")], code: 12 });
+      spawnsChild({ chunks: [missingFont("ecrm1000")], code: 12 });
+      spawnsChild({ code: 0 });
+      const result = await compiler.compileLatex(request(), { executable: "latexmk" });
+      expect(result.ok).toBe(true);
+      expect(
+        mocks.execFile.mock.calls.map((call) => [call[0], call[1].at(-1)]),
+      ).toEqual([
+        ["mktexpk", "bbm10"],
+        ["mktexpk", "ecrm1000"],
+      ]);
+    });
+
+    it("reports the failure when the font cannot be created", async () => {
+      fontTool(new Error("no Metafont"));
+      spawnsChild({ chunks: [missingFont("bbm10")], code: 12 });
+      const result = await compiler.compileLatex(request(), { executable: "latexmk" });
+      expect(result.ok).toBe(false);
+      expect(mocks.execFile).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks for the same font only once", async () => {
+      fontTool(null);
+      spawnsChild({ chunks: [missingFont("bbm10")], code: 12 });
+      spawnsChild({ chunks: [missingFont("bbm10")], code: 12 });
+      const result = await compiler.compileLatex(request(), { executable: "latexmk" });
+      expect(result.ok).toBe(false);
+      expect(mocks.execFile).toHaveBeenCalledTimes(1);
+    });
+
+    it("accepts only plain font requests from the log", () => {
+      const lost = "Font x at 600 not found";
+      expect(compiler.missingBitmapFonts(`${missingFont("bbm10")}`)).toHaveLength(1);
+      for (const name of ["--help", "../bbm10", "$(id)", "a;b", "a/b"])
+        expect(
+          compiler.missingBitmapFonts(
+            `Running mktexpk --mfmode / --bdpi 600 --mag 1 --dpi 600 ${name}\n${lost}`,
+          ),
+        ).toEqual([]);
+      expect(
+        compiler.missingBitmapFonts(missingFont("bbm10").replace("not found", "ok")),
+      ).toEqual([]);
+    });
   });
 
   it("builds into a fresh job folder and reports the PDF", async () => {

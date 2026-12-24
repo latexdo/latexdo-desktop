@@ -1,3 +1,4 @@
+import { NumberField } from "../../components/NumberField";
 import { associationSocialLinks } from "../../features/settings/associationSocialLinks";
 import { supportLatexDoUrl } from "../../features/settings/settings";
 import { Check, Download, Heart, LoaderCircle, RefreshCw } from "lucide-react";
@@ -57,18 +58,12 @@ export function renderSettingsSectionHeading11(ctx: AppCtx) {
             Your venue&apos;s limit. Journal papers are checked only when this is not 8.
           </small>
         </span>
-        <input
-          type="number"
+        <NumberField
           className="settings-number-input"
           min={1}
           max={100}
           value={settings.maxPages}
-          onChange={(event) =>
-            setSettings((c) => ({
-              ...c,
-              maxPages: parseInt(event.target.value, 10) || 8,
-            }))
-          }
+          onCommit={(maxPages) => setSettings((c) => ({ ...c, maxPages }))}
         />
       </label>
 
@@ -77,7 +72,9 @@ export function renderSettingsSectionHeading11(ctx: AppCtx) {
       <label className="settings-row settings-toggle">
         <span>
           <strong>Check unreferenced figures</strong>
-          <small>Find figures the text never refers to.</small>
+          <small>
+            Find figures the text never refers to. Conference Checker checks this too.
+          </small>
         </span>
         <input
           type="checkbox"
@@ -96,7 +93,10 @@ export function renderSettingsSectionHeading11(ctx: AppCtx) {
       <label className="settings-row settings-toggle">
         <span>
           <strong>Check uncited citations</strong>
-          <small>Detect bibliography entries never cited in text.</small>
+          <small>
+            Detect bibliography entries never cited in text. Citation Assistant checks
+            this too.
+          </small>
         </span>
         <input
           type="checkbox"
@@ -170,17 +170,13 @@ export function renderSettingsSectionHeading11(ctx: AppCtx) {
           <strong>Max abstract words</strong>
           <small>Recommended abstract word limit.</small>
         </span>
-        <input
-          type="number"
+        <NumberField
           className="settings-number-input"
           min={50}
           max={500}
           value={settings.maxAbstractWords}
-          onChange={(event) =>
-            setSettings((c) => ({
-              ...c,
-              maxAbstractWords: parseInt(event.target.value, 10) || 250,
-            }))
+          onCommit={(maxAbstractWords) =>
+            setSettings((c) => ({ ...c, maxAbstractWords }))
           }
         />
       </label>
@@ -354,7 +350,7 @@ export function renderSettingsFooter(ctx: AppCtx) {
         onClick={() => {
           if (
             !window.confirm(
-              "Reset all settings?\n\nEvery page of Settings goes back to its original values, not only this one. Your projects are not changed.",
+              "Reset settings?\n\nThe appearance, editor, language and paper check settings go back to their original values on every page, not only this one. Your AI Assistant, voice dictation, Reference Library and crash report choices stay as they are, and so do your projects.",
             )
           )
             return;

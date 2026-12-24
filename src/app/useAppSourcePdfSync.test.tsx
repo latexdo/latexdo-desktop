@@ -90,7 +90,6 @@ function setup(overrides: Record<string, unknown> = {}) {
     setAssistantDiagnostics: vi.fn(),
     setCompileResult: vi.fn(),
     setDocuments: vi.fn(),
-    setErrorDoctorResult: vi.fn(),
     setLastPdfLocation: vi.fn(),
     setPdfComplianceDiagnostics: vi.fn(),
     setPdfData: vi.fn(),

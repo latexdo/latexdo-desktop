@@ -2,7 +2,7 @@ import { emitProductEvent } from "../../features/onboarding/core/ProductEvents";
 import { usePdfReviewMarkers } from "../../features/review/usePdfReviewMarkers";
 import { PdfThemePicker } from "../../components/PdfThemePicker";
 import { PdfWheelZoom } from "../../components/PdfWheelZoom";
-import { supportLatexDoUrl } from "../../features/settings/settings";
+import { editorLineHeight, supportLatexDoUrl } from "../../features/settings/settings";
 import {
   ArrowLeftToLine,
   ArrowRightToLine,
@@ -390,7 +390,7 @@ export function renderEditorDropZone(ctx: AppCtx) {
               fontFamily:
                 "'SFMono-Regular', 'Cascadia Code', 'Fira Code', Menlo, monospace",
               fontSize: settings.editorFontSize,
-              lineHeight: 22,
+              lineHeight: editorLineHeight(settings.editorFontSize),
               minimap: { enabled: settings.minimap, scale: 0.75 },
               padding: { top: 16, bottom: 24 },
               renderWhitespace: "selection",

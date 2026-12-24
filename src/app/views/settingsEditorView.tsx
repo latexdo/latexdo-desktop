@@ -1,3 +1,5 @@
+import { NumberField } from "../../components/NumberField";
+import { IgnoredNamesInput } from "./IgnoredNamesInput";
 import { pdfReadingThemes } from "../../features/pdf/readingThemes";
 import {
   AlertTriangle,
@@ -10,13 +12,10 @@ import {
 import { LayoutOptions } from "../../components/LayoutMenu";
 import type { Engine } from "../../types";
 import {
-  boundedInteger,
-  defaultSettings,
   maxProjectTreeDepth,
   maxProjectTreeEntries,
   minProjectTreeDepth,
   minProjectTreeEntries,
-  parseProjectTreeIgnoredNamesText,
 } from "../../features/settings/settings";
 import { supportsProofreading } from "../../features/proofreading/proofreading";
 import { ThemePicker } from "../../components/ThemePicker";
@@ -477,19 +476,11 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
           <strong>Ignored folders and files</strong>
           <small>One name per line. Names apply anywhere in the project tree.</small>
         </span>
-        <textarea
-          className="settings-textarea project-tree-ignore-input"
-          value={settings.projectTreeIgnoredNames.join("\n")}
-          onChange={(event) =>
-            setSettings((current) => ({
-              ...current,
-              projectTreeIgnoredNames: parseProjectTreeIgnoredNamesText(
-                event.target.value,
-              ),
-            }))
+        <IgnoredNamesInput
+          names={settings.projectTreeIgnoredNames}
+          onChange={(projectTreeIgnoredNames) =>
+            setSettings((current) => ({ ...current, projectTreeIgnoredNames }))
           }
-          spellCheck={false}
-          aria-label="Ignored project tree names"
         />
       </div>
 
@@ -501,44 +492,26 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
         <div className="project-tree-limit-grid">
           <label>
             <span>Max depth</span>
-            <input
-              type="number"
+            <NumberField
               className="settings-number-input"
               min={minProjectTreeDepth}
               max={maxProjectTreeDepth}
               value={settings.projectTreeMaxDepth}
-              onChange={(event) =>
-                setSettings((current) => ({
-                  ...current,
-                  projectTreeMaxDepth: boundedInteger(
-                    Number(event.target.value),
-                    defaultSettings.projectTreeMaxDepth,
-                    minProjectTreeDepth,
-                    maxProjectTreeDepth,
-                  ),
-                }))
+              onCommit={(projectTreeMaxDepth) =>
+                setSettings((current) => ({ ...current, projectTreeMaxDepth }))
               }
             />
           </label>
           <label>
             <span>Max entries</span>
-            <input
-              type="number"
+            <NumberField
               className="settings-number-input settings-wide-number-input"
               min={minProjectTreeEntries}
               max={maxProjectTreeEntries}
               step={100}
               value={settings.projectTreeMaxEntries}
-              onChange={(event) =>
-                setSettings((current) => ({
-                  ...current,
-                  projectTreeMaxEntries: boundedInteger(
-                    Number(event.target.value),
-                    defaultSettings.projectTreeMaxEntries,
-                    minProjectTreeEntries,
-                    maxProjectTreeEntries,
-                  ),
-                }))
+              onCommit={(projectTreeMaxEntries) =>
+                setSettings((current) => ({ ...current, projectTreeMaxEntries }))
               }
             />
           </label>

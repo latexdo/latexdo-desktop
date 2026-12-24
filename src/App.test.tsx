@@ -7,6 +7,12 @@ import {
   within,
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { savePdfAnnotation } from "./features/pdfResearch/annotations/AnnotationStore";
+import type { PdfAnnotation } from "./features/pdfResearch/domain/PdfAnnotation";
+import {
+  localPdfPath,
+  researchDocumentId,
+} from "./features/pdfResearch/domain/ResearchDocument";
 import App from "./App";
 import * as aiClient from "./features/ai/aiClient";
 import { createEditorHarness } from "./__tests__/editorHarness";
@@ -1854,6 +1860,35 @@ describe("App critical UI controls", () => {
     expect(screen.getByText(/Reviewing attention\.pdf in Reader Mode/i)).toBeVisible();
   });
 
+  it("finds the notes again when the same PDF is reviewed a second time", async () => {
+    installLatexDoMock();
+    const documentId = researchDocumentId(
+      undefined,
+      await localPdfPath(new Uint8Array([37, 80, 68, 70])),
+    );
+    savePdfAnnotation({
+      id: "saved-note",
+      documentId,
+      userId: "local-user",
+      type: "note",
+      pageNumber: 1,
+      anchor: {
+        quote: { exact: "a passage", prefix: "", suffix: "" },
+        geometry: [],
+      } as unknown as PdfAnnotation["anchor"],
+      comment: "check this",
+      createdAt: 1,
+      updatedAt: 1,
+    });
+
+    render(<App />);
+    await openProjectFromWelcome();
+    act(() => menuCommandListener?.("tools.reviewPdf"));
+    choosePdfForReview();
+
+    expect(await screen.findByText(/0 highlights · 1 notes/)).toBeInTheDocument();
+  });
+
   it("starts the updater from the available update banner", async () => {
     const updateResult: UpdateCheckResult = {
       currentVersion: "0.1.0",
@@ -2514,6 +2549,44 @@ describe("App critical UI controls", () => {
     expect(await screen.findByText('Figure "fig:a" is never referenced')).toBeVisible();
     expect(screen.getByRole("region", { name: "Problems" })).toBeVisible();
   });
+
+  it.each([true, false])(
+    "shows help for a compile error only with Error Doctor on (%s)",
+    async (errorDoctorEnabled) => {
+      const api = installLatexDoMock();
+      api.compile.mockResolvedValue({
+        ok: false,
+        durationMs: 1,
+        output: "! Undefined control sequence.",
+        diagnostics: [
+          {
+            file: "main.tex",
+            line: 1,
+            column: 1,
+            severity: "error",
+            source: "latex",
+            message: "Undefined control sequence",
+            title: "Unknown LaTeX command",
+            detail: "LaTeX does not know this command.",
+            suggestion: "Check how it is spelled.",
+          },
+        ],
+      });
+      storeAcceptedSettings({ errorDoctorEnabled });
+      render(<App />);
+      await openProjectFromWelcome();
+      fireEvent.click(screen.getByRole("button", { name: "Compile" }));
+      const problems = await screen.findByRole("region", { name: "Problems" });
+      fireEvent.click(await within(problems).findByText("Unknown LaTeX command"));
+      for (const help of [
+        "LaTeX does not know this command.",
+        "Check how it is spelled.",
+      ])
+        expect(within(problems).queryAllByText(help)).toHaveLength(
+          errorDoctorEnabled ? 1 : 0,
+        );
+    },
+  );
 
   it("opens real AI settings from the unconfigured AI sidebar", async () => {
     installLatexDoMock();
@@ -3363,6 +3436,41 @@ describe("App critical UI controls", () => {
       expect(saved.open).toContain("main.tex");
       expect(saved.savedAt).toBeGreaterThan(1);
     });
+  });
+
+  it("leaves the previous project's files behind when switching projects", async () => {
+    window.localStorage.setItem(
+      "latexdo.session.tabs.v1",
+      JSON.stringify({
+        "/Users/omar/second": { open: ["main.tex"], active: "main.tex", savedAt: 1 },
+      }),
+    );
+    const api = installLatexDoMock();
+    api.listProject.mockImplementation(async (id: string) => {
+      // Real listings take a moment, while the old file list is still there.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return id === "project-2"
+        ? [{ ...entries[0]!, path: "/Users/omar/second/main.tex" }]
+        : entries;
+    });
+    render(<App />);
+    await openProjectFromWelcome();
+    api.openProject.mockResolvedValue({
+      id: "project-2",
+      name: "second",
+      rootPath: "/Users/omar/second",
+    });
+    const [openFromMenu] = api.onOpenProjectMenu.mock.calls.at(-1) as unknown as [
+      () => void,
+    ];
+    act(() => openFromMenu());
+    await waitFor(() =>
+      expect(api.readFile).toHaveBeenCalledWith("project-2", "main.tex"),
+    );
+    await screen.findByText("Ready", { selector: ".status-message" });
+    expect(
+      await screen.findAllByRole("button", { name: "Close main.tex" }),
+    ).toHaveLength(1);
   });
 
   it("offers a quiet way to support LatexDo from the welcome page (#181)", async () => {

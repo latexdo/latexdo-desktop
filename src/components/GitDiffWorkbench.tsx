@@ -5,6 +5,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, type ReactNode } from "
 import type { editor as MonacoEditor, IDisposable } from "monaco-editor";
 import type { GitBlameLine, GitDiffSession, GitRevisionRef } from "../types";
 import { fileNameForDisplay, pathForDisplay } from "../pathDisplay";
+import { editorLineHeight } from "../features/settings/settings";
 
 const MonacoDiffEditor = lazy(() =>
   import("./MonacoEditor").then((module) => ({
@@ -363,7 +364,7 @@ export function GitDiffWorkbench({
                 fontFamily:
                   "'SFMono-Regular', 'Cascadia Code', 'Fira Code', Menlo, monospace",
                 fontSize,
-                lineHeight: 22,
+                lineHeight: editorLineHeight(fontSize),
                 minimap: { enabled: false },
                 renderOverviewRuler: true,
                 overviewRulerBorder: false,

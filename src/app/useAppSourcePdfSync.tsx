@@ -10,7 +10,6 @@ import type {
   ProjectEntry,
   SyncTexSourceLocation,
 } from "../types";
-import { analyzeCompileOutput } from "../checks/errorDoctor";
 import { loadPaperSource } from "../checks/paperSource";
 import { bibliographyFiles, runPaperChecks } from "../checks/runPaperChecks";
 import type { AppSettings } from "../features/settings/settings";
@@ -74,7 +73,6 @@ export function useAppSourcePdfSync(ctx: AppCtx04) {
     setAssistantDiagnostics,
     setCompileResult,
     setDocuments,
-    setErrorDoctorResult,
     setLastPdfLocation,
     setPdfComplianceDiagnostics,
     setPdfData,
@@ -217,26 +215,6 @@ export function useAppSourcePdfSync(ctx: AppCtx04) {
     () => assistantDiagnostics.filter((d) => d.source === "structure-assistant"),
     [assistantDiagnostics],
   );
-
-  useEffect(() => {
-    if (!settings.errorDoctorEnabled || !compileResult?.output) {
-      setErrorDoctorResult(null);
-      return;
-    }
-    const content = activeDocument?.content ?? "";
-    const result = analyzeCompileOutput(compileResult.output, content, {
-      ...settings,
-      enabled: true,
-    });
-    setErrorDoctorResult(result);
-  }, [
-    compileResult?.output,
-    settings.errorDoctorEnabled,
-    settings.explainErrors,
-    settings.suggestFixes,
-    settings.autoFixCommon,
-    activeDocument?.content,
-  ]);
 
   /**
    * Moves an entry into `destination`, or renames it in place when `newName`

@@ -85,6 +85,23 @@ describe("AI conversation lifecycle", () => {
     expect(sent()).not.toContain("<reference_library>");
   });
 
+  it("sends the person's name only with researcher profile access", async () => {
+    const sent = () => JSON.stringify(vi.mocked(generateStep).mock.calls.at(-1)![0]);
+    const on = setup({ userName: "Ada Example" }, "profile-on");
+    await act(async () => on.result.current.send("Hello"));
+    expect(sent()).toContain("Ada Example");
+
+    const off = setup(
+      {
+        userName: "Ada Example",
+        access: { ...defaultAiConfig.access, researcherProfile: false },
+      },
+      "profile-off",
+    );
+    await act(async () => off.result.current.send("Hello"));
+    expect(sent()).not.toContain("Ada Example");
+  });
+
   it.each(["local", "cloud"] as const)(
     "supports graph actions with the %s protocol and no text-editor target",
     async (provider) => {

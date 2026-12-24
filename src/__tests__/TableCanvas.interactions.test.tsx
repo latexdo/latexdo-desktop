@@ -99,6 +99,7 @@ describe("table spreadsheet interactions", () => {
     expect(screen.getByLabelText("Rows")).toHaveValue(4);
     expect(screen.getByLabelText("Cols")).toHaveValue(2);
     fireEvent.change(screen.getByLabelText("Cols"), { target: { value: "0" } });
+    fireEvent.blur(screen.getByLabelText("Cols"));
     expect(screen.getByLabelText("Cols")).toHaveValue(1);
     fireEvent.click(screen.getByRole("button", { name: "Reset table" }));
     expect(screen.getByLabelText("Rows")).toHaveValue(3);
