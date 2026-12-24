@@ -7041,51 +7041,6 @@ button {
   opacity: 0.65;
 }
 
-/* Countdown before LatexDo quits to install an update (#265). */
-.update-restart-backdrop {
-  position: fixed;
-  z-index: 1200;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: var(--bg-modal-backdrop);
-  inset: 0;
-}
-.update-restart-dialog {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  width: min(380px, 100%);
-  box-sizing: border-box;
-  padding: 24px 24px 20px;
-  border: 1px solid var(--border-card);
-  border-radius: 12px;
-  background: var(--bg-menu);
-  color: var(--text-primary);
-  text-align: center;
-  box-shadow: 0 18px 48px rgb(0 0 0 / 35%);
-}
-.update-restart-dialog h2 {
-  margin: 0;
-  font-size: 15px;
-}
-.update-restart-dialog p {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-.update-restart-icon {
-  color: var(--accent);
-}
-.update-restart-count {
-  font-size: 44px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-}
-
 .whats-new-build-changes {
   display: grid;
   gap: 6px;
@@ -7106,17 +7061,18 @@ button {
   padding: 1px 6px;
   box-sizing: border-box;
   border-radius: 999px;
-  background: var(--bg-badge);
-  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--kind-color) 16%, transparent);
+  color: color-mix(in srgb, var(--kind-color) 45%, var(--text-primary));
   font-size: 10.5px;
   font-weight: 600;
   text-align: center;
+  --kind-color: var(--text-secondary);
 }
 .whats-new-change-kind.new {
-  color: var(--accent);
+  --kind-color: var(--accent);
 }
 .whats-new-change-kind.fixed {
-  color: var(--success, var(--text-secondary));
+  --kind-color: var(--success, #2f9e62);
 }
 
 .whats-new-backdrop {
@@ -16701,51 +16657,6 @@ button {
   opacity: 0.65;
 }
 
-/* Countdown before LatexDo quits to install an update (#265). */
-.update-restart-backdrop {
-  position: fixed;
-  z-index: 1200;
-  display: grid;
-  place-items: center;
-  padding: 16px;
-  background: var(--bg-modal-backdrop);
-  inset: 0;
-}
-.update-restart-dialog {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 8px;
-  width: min(380px, 100%);
-  box-sizing: border-box;
-  padding: 24px 24px 20px;
-  border: 1px solid var(--border-card);
-  border-radius: 12px;
-  background: var(--bg-menu);
-  color: var(--text-primary);
-  text-align: center;
-  box-shadow: 0 18px 48px rgb(0 0 0 / 35%);
-}
-.update-restart-dialog h2 {
-  margin: 0;
-  font-size: 15px;
-}
-.update-restart-dialog p {
-  margin: 0;
-  color: var(--text-secondary);
-  font-size: 12.5px;
-  line-height: 1.5;
-}
-.update-restart-icon {
-  color: var(--accent);
-}
-.update-restart-count {
-  font-size: 44px;
-  font-weight: 700;
-  font-variant-numeric: tabular-nums;
-  line-height: 1.1;
-}
-
 .whats-new-build-changes {
   display: grid;
   gap: 6px;
@@ -16766,17 +16677,18 @@ button {
   padding: 1px 6px;
   box-sizing: border-box;
   border-radius: 999px;
-  background: var(--bg-badge);
-  color: var(--text-secondary);
+  background: color-mix(in srgb, var(--kind-color) 16%, transparent);
+  color: color-mix(in srgb, var(--kind-color) 45%, var(--text-primary));
   font-size: 10.5px;
   font-weight: 600;
   text-align: center;
+  --kind-color: var(--text-secondary);
 }
 .whats-new-change-kind.new {
-  color: var(--accent);
+  --kind-color: var(--accent);
 }
 .whats-new-change-kind.fixed {
-  color: var(--success, var(--text-secondary));
+  --kind-color: var(--success, #2f9e62);
 }
 
 .whats-new-backdrop {

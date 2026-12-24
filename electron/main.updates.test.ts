@@ -371,6 +371,49 @@ describe("verified automatic update installation", () => {
       "The automatic update could not be verified. Opening downloads page",
     );
   });
+  it("counts down to 0 for the update screen, then quits", async () => {
+    const { boot } = await bootUpdater("win32");
+    await boot.call("app:update-now");
+    const counts = () =>
+      boot.window.webContents.send.mock.calls
+        .filter(([channel]: any[]) => channel === "app:update-progress")
+        .map(([, payload]: any[]) => payload.restartInSeconds)
+        .filter((seconds: unknown) => seconds !== undefined);
+    await vi.advanceTimersByTimeAsync(4500);
+    expect(counts()).toEqual([5, 4, 3, 2, 1]);
+    expect(H.quit).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(counts()).toEqual([5, 4, 3, 2, 1, 0]);
+    expect(H.quit).toHaveBeenCalledOnce();
+  });
+  it("takes the update screen away when a file could not be saved", async () => {
+    const { boot } = await bootUpdater("win32");
+    const last = () => boot.window.webContents.send.mock.calls.at(-1);
+    await boot.call("app:close-cancelled");
+    expect(last()?.[1]?.status).not.toBe("error");
+    await boot.call("app:update-now");
+    await vi.advanceTimersByTimeAsync(6000);
+    await boot.call("app:close-cancelled");
+    expect(last()).toEqual([
+      "app:update-progress",
+      expect.objectContaining({
+        status: "error",
+        message: expect.stringContaining("Save it, then quit LatexDo"),
+      }),
+    ]);
+    expect(last()![1]).not.toHaveProperty("restartInSeconds");
+  });
+  it("still quits for the update when the window was closed first", async () => {
+    const { boot } = await bootUpdater("win32");
+    await boot.call("app:update-now");
+    const { webContents } = boot.window;
+    webContents.isDestroyed = vi.fn(() => true);
+    webContents.send.mockImplementation(() => {
+      throw new Error("Object has been destroyed");
+    });
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(H.quit).toHaveBeenCalledOnce();
+  });
   it("refuses a second update while the first is handed to the installer", async () => {
     const { boot, spawn } = await bootUpdater("win32");
     expect((await boot.call("app:update-now")).quitScheduled).toBe(true);

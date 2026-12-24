@@ -24,7 +24,7 @@ import { SetupWizard } from "./components/SetupWizard";
 import { LegalAcceptanceGate } from "./components/LegalAcceptanceGate";
 import { ProfileDialog } from "./components/ProfileDialog";
 import { WhatsNew } from "./components/WhatsNew";
-import { UpdateRestartCountdown } from "./components/UpdateRestartCountdown";
+import { UpdateScreen } from "./components/UpdateScreen";
 import { MovableChat, useMovableChat } from "./components/MovableChat";
 import { PanelErrorBoundary } from "./PanelErrorBoundary";
 import { NotificationCenter } from "./components/NotificationCenter";
@@ -1000,7 +1000,7 @@ export default function App() {
         </div>
       ) : null}
 
-      <UpdateRestartCountdown />
+      <UpdateScreen />
       {hasVisibleProject ? (
         <FindPanel
           files={projectSearchFiles}

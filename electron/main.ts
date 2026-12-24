@@ -4948,22 +4948,23 @@ async function downloadUpdateInstaller(
   }
 }
 
-/** Seconds the user gets to see the restart notice before LatexDo quits. */
+/** Seconds the update screen is shown before LatexDo quits. */
 const updateRestartCountdownSeconds = 5;
 
 /**
  * Counts down before quitting so the user is told the update is about to
  * restart LatexDo (#265). Quitting goes through the normal close path, which
- * saves unsaved tabs; the updater helper waits for this process to exit.
+ * saves unsaved tabs; the updater helper waits for this process to exit. The
+ * last tick, 0, comes just before quitting.
  */
 function scheduleApplicationQuit(onTick?: (secondsLeft: number) => void): void {
   let remaining = updateRestartCountdownSeconds;
   const tick = (): void => {
+    onTick?.(remaining);
     if (remaining <= 0) {
       app.quit();
       return;
     }
-    onTick?.(remaining);
     remaining -= 1;
     setTimeout(tick, 1000).unref();
   };
@@ -5222,6 +5223,9 @@ async function launchDownloadedUpdateInstaller(
 
 let updateInstallationInProgress = false;
 
+/** Set once an update waits for LatexDo to quit: tells the window it stayed open. */
+let reportUpdateStayedOpen: (() => void) | null = null;
+
 function installedApplicationPath(): string {
   return (
     currentMacAppBundlePath() ??
@@ -5467,6 +5471,20 @@ async function updateNow(
       }),
     );
     const latestVersion = result.latestVersion;
+    reportUpdateStayedOpen = () =>
+      onProgress?.(
+        updateProgressPayload({
+          status: "error",
+          currentVersion,
+          latestVersion,
+          fileName: updateFile.filename,
+          fileLabel: updateFile.label,
+          transferredBytes: 0,
+          totalBytes: null,
+          message:
+            "LatexDo stayed open because a file could not be saved. Save it, then quit LatexDo within 5 minutes to install the update.",
+        }),
+      );
     await launchDownloadedUpdateInstaller(
       updateFile,
       installerPath,
@@ -5482,7 +5500,7 @@ async function updateNow(
             fileLabel: updateFile.label,
             transferredBytes: 1,
             totalBytes: 1,
-            message: `Save your work. LatexDo restarts to install ${latestVersion} in ${secondsLeft}…`,
+            message: `LatexDo closes to install ${latestVersion}, then opens again.`,
             phase: "installer-launched",
             restartInSeconds: secondsLeft,
           }),
@@ -5502,6 +5520,7 @@ async function updateNow(
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    reportUpdateStayedOpen = null;
     if (attempt) {
       await markPendingUpdateFailed(app.getPath("userData"), attempt, message);
     }
@@ -8636,6 +8655,7 @@ async function startApp(): Promise<void> {
     appIsQuitting = false;
     const window = BrowserWindow.fromWebContents(event.sender);
     if (window) pendingReloads.delete(window);
+    reportUpdateStayedOpen?.();
   });
   ipcMain.handle("app:check-updates", async (_event, ...rawArgs: unknown[]) => {
     const channel = "app:check-updates";
@@ -8646,6 +8666,8 @@ async function startApp(): Promise<void> {
     const channel = "app:update-now";
     expectIpcArgs(channel, rawArgs, 0);
     return updateNow((progress) => {
+      // The window may be closed before LatexDo quits for the update.
+      if (event.sender.isDestroyed()) return;
       event.sender.send("app:update-progress", progress);
     });
   });
