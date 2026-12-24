@@ -44,7 +44,9 @@ function escapeLatex(value: string): string {
 }
 
 function escapeUrl(value: string): string {
-  return value.replace(/[\\{}]/g, "").replace(/[%#&]/g, "\\$&");
+  return value.replace(/[\\{}%#&]/g, (character) =>
+    /[%#&]/.test(character) ? latexCharacters[character] : "",
+  );
 }
 
 /** Pictures LaTeX can place. Others, and files that are not there, stop a build. */
@@ -82,7 +84,7 @@ const inlineRules: InlineRule[] = [
   { pattern: /\$\$[^$]+\$\$/, render: (match) => `\\[${match[0].slice(2, -2)}\\]` },
   // "$5 and $6" is money: no space inside the signs and no digit after them.
   { pattern: /\$(?=\S)(?:\\.|[^$\\])*?(?<=\S)\$(?!\d)/, render: (match) => match[0] },
-  { pattern: /<!--.*?-->/, render: () => "" },
+  { pattern: /<!--[\s\S]*?--!?>/, render: () => "" },
   { pattern: /<br\s*\/?>/i, render: () => "\\newline{}" },
   {
     pattern: /<((?:https?|mailto):[^\s<>]+)>/i,
@@ -232,6 +234,16 @@ function renderBlocks(lines: string[], depth = 0): string[] {
     if (!line.trim()) {
       index += 1;
       continue;
+    }
+
+    // A comment that runs over several lines, blank ones included, is not text.
+    if (/^\s{0,3}<!--/.test(line)) {
+      const end = lines.findIndex((item, at) => at >= index && /--!?>/.test(item));
+      if (end > index) {
+        const rest = lines[end].replace(/^.*?--!?>/, "");
+        lines = [...lines.slice(0, index), rest, ...lines.slice(end + 1)];
+        continue;
+      }
     }
 
     const fence = /^\s{0,3}(`{3,}|~{3,})/.exec(line);

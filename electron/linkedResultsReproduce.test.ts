@@ -110,7 +110,10 @@ beforeEach(async () => {
   await writeFile(docker, fakeDocker);
   await chmod(docker, 0o755);
 });
-afterEach(() => rm(root, { recursive: true, force: true }));
+// Stopping starts a detached "docker rm" that may still be writing its log here.
+afterEach(() =>
+  rm(root, { recursive: true, force: true, maxRetries: 20, retryDelay: 50 }),
+);
 
 describe("planning", () => {
   it("accepts only plain https repositories", () => {

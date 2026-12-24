@@ -490,7 +490,7 @@ export function mathPreviewTex(parts: MathParts): string {
   const body = parts.body
     .replace(/\\label\{[^}]*\}/g, "")
     .replace(/\\(?:nonumber|notag)\b/g, "");
-  const base = parts.environment.replace("*", "");
+  const base = parts.environment.replace(/\*/g, "");
   if (base === "align" || base === "flalign" || base === "eqnarray") {
     return `\\begin{aligned}${body}\\end{aligned}`;
   }

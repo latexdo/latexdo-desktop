@@ -364,6 +364,10 @@ describe("Markdown import", () => {
         "Cost $5 & snake_case, 100% #1, math $x_1^2$, 2 * 3 * 4, `a_b%`.  ",
         "See <https://a.org/b%20c> and \\*this\\* ![logo](https://a.org/l.png).",
         "",
+        "<!-- hidden",
+        "",
+        "still hidden --> shown <!-- x --> after",
+        "",
         "***",
         "",
         "| a | b |",
@@ -411,6 +415,8 @@ describe("Markdown import", () => {
       "\\usepackage[T1,T2A]{fontenc}",
     ])
       expect(latex).toContain(expected);
+    expect(latex).toContain("shown  after");
+    expect(latex).not.toContain("hidden");
     expect(latex).not.toContain("\\hline\ntitle");
     // One list with two items, not two lists that both start at 1.
     expect(latex).toMatch(/\\item one\s+\\item two/);
