@@ -43,6 +43,8 @@ interface CompileRunOptions {
    * up-to-date.
    */
   onProgress?: (progress: number) => void;
+  /** Everything the tools print, as it arrives. */
+  onOutput?: (text: string) => void;
 }
 
 type CompileStopReason = "canceled" | "timeout";
@@ -1372,11 +1374,15 @@ async function runLatexmk(
     };
 
     child.stdout.on("data", (data: Buffer) => {
-      output += data.toString();
+      const text = data.toString();
+      output += text;
+      options.onOutput?.(text);
       emitProgress(estimateCompileProgress(output));
     });
     child.stderr.on("data", (data: Buffer) => {
-      output += data.toString();
+      const text = data.toString();
+      output += text;
+      options.onOutput?.(text);
       emitProgress(estimateCompileProgress(output));
     });
     child.on("error", (error) => {

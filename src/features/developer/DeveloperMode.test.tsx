@@ -23,6 +23,9 @@ const api = {
   getDeveloperState: vi.fn(),
   setDeveloperMode: vi.fn(),
   getDeveloperReport: vi.fn(),
+  getDeveloperProblems: vi.fn(),
+  openDeveloperProblemIssue: vi.fn(),
+  getDeveloperCompiles: vi.fn(),
   onDeveloperChanged: (listener: (state: DeveloperState) => void) => {
     changed.add(listener);
     return () => changed.delete(listener);
@@ -47,6 +50,7 @@ beforeEach(() => {
   api.getDeveloperReport.mockResolvedValue({
     memory: 321,
     processor: 7,
+    changes: { problems: 0, compiles: 0 },
     requests: [
       { id: 1, name: "file:read", at: 0, ms: 2.34, ok: true },
       { id: 2, name: "latex:compile", at: 0, ms: 2300, ok: true },
@@ -143,6 +147,77 @@ describe("Developer Mode in the window", () => {
     tell(off);
     expect(panel).not.toBeInTheDocument();
     expect(document.documentElement).not.toHaveAttribute("data-developer-borders");
+  });
+
+  const openPanel = async () => {
+    await show();
+    tell({ ...off, enabled: true });
+    act(() => open("panel"));
+    return within(screen.getByLabelText("Developer panel"));
+  };
+
+  it("lists the crashes and opens a report for one", async () => {
+    api.openDeveloperProblemIssue.mockResolvedValue(undefined);
+    api.getDeveloperProblems.mockResolvedValue([
+      {
+        id: "abc",
+        title: "LatexDo closed unexpectedly",
+        type: "crash",
+        where: "app",
+        count: 3,
+        firstAt: "2026-12-20T10:00:00.000Z",
+        lastAt: "2026-12-24T10:00:00.000Z",
+        versions: ["2.0.0"],
+        stack: "at save (main.js)",
+      },
+    ]);
+    const panel = await openPanel();
+    fireEvent.click(panel.getByRole("button", { name: "Problems" }));
+    fireEvent.click(await panel.findByText("LatexDo closed unexpectedly"));
+    expect(panel.getByText(/Crash, 3 times/)).toBeInTheDocument();
+    expect(panel.getByText("at save (main.js)")).toBeInTheDocument();
+    fireEvent.click(panel.getByText("Report on GitHub…"));
+    expect(api.openDeveloperProblemIssue).toHaveBeenCalledWith("abc");
+  });
+
+  it("says so when nothing was recorded", async () => {
+    api.getDeveloperProblems.mockResolvedValue([]);
+    const panel = await openPanel();
+    fireEvent.click(panel.getByRole("button", { name: "Problems" }));
+    expect(await panel.findByText("No crashes or errors recorded.")).toBeVisible();
+  });
+
+  it("shows where a compile's time went, and earlier ones", async () => {
+    const compile = {
+      id: 2,
+      at: 0,
+      file: "main.tex",
+      ok: true,
+      ms: 2300,
+      passes: [
+        { tool: "pdflatex", ms: 900 },
+        { tool: "pdflatex", ms: 800, reason: "References changed" },
+      ],
+      engine: "pdfTeX 1.40.26",
+      documentClass: null,
+      packages: [{ name: "amsmath", date: "2023-05-13", version: "2.17o" }],
+      pages: 12,
+      bytes: 44989,
+      overfull: 4,
+      unresolved: 1,
+    };
+    api.getDeveloperCompiles.mockResolvedValue([
+      compile,
+      { ...compile, id: 1, ok: false, ms: 400, pages: null, packages: [] },
+    ]);
+    const panel = await openPanel();
+    fireEvent.click(panel.getByRole("button", { name: "Compile" }));
+    expect(await panel.findByText("12 (45 KB)")).toBeInTheDocument();
+    expect(panel.getByText("References changed")).toBeInTheDocument();
+    expect(panel.getByText("2.17o")).toBeInTheDocument();
+    fireEvent.click(panel.getByRole("button", { name: /failed, 400 ms/ }));
+    expect(panel.getByText("Failed after")).toBeInTheDocument();
+    expect(panel.queryByText("1 package")).not.toBeInTheDocument();
   });
 
   it("does not exist in the browser", () => {

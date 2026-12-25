@@ -15,6 +15,9 @@ const native = vi.hoisted(() => ({
   created: null as ((event: unknown, window: unknown) => void) | null,
   copy: vi.fn(),
   rm: vi.fn(),
+  read: vi.fn(),
+  write: vi.fn(),
+  log: vi.fn(),
 }));
 vi.mock("electron", () => ({
   app: {
@@ -37,10 +40,18 @@ vi.mock("electron", () => ({
     openExternal: native.external,
   },
 }));
-vi.mock("node:fs/promises", () => ({
-  default: { copyFile: native.copy, rm: native.rm },
-  copyFile: native.copy,
-  rm: native.rm,
+vi.mock("node:fs/promises", () => {
+  const files = {
+    copyFile: native.copy,
+    rm: native.rm,
+    readFile: native.read,
+    writeFile: native.write,
+  };
+  return { ...files, default: files };
+});
+vi.mock("./problemLog.js", async (original) => ({
+  ...(await original<typeof import("./problemLog.js")>()),
+  readLogTail: native.log,
 }));
 vi.mock("./trustedIpc.js", () => ({
   ipcMain: {
@@ -66,7 +77,24 @@ const host = {
   openInWindow: vi.fn(),
   reload: vi.fn(),
   repositoryUrl: "https://example.org/source",
+  problemLogPath: () => "/log",
+  technicalDetails: () => "LatexDo 2.0.0",
+  environment: () => ({ appVersion: "2.0.0" }) as never,
+  scrub: { homeDir: "/Users/ada", userName: "ada" },
 };
+const crash = JSON.stringify({
+  schemaVersion: 1,
+  recordedAt: "2026-12-25T10:00:00.000Z",
+  kind: "uncaught-exception",
+  severity: "fatal",
+  processType: "main",
+  appVersion: "2.0.0",
+  error: {
+    name: "TypeError",
+    message: "x is not a function",
+    stack: "TypeError: x is not a function\n    at save (/Users/ada/app/main.js:1:2)",
+  },
+});
 
 function setUp() {
   const mode = createDeveloperMode(host);
@@ -92,6 +120,8 @@ beforeEach(() => {
   native.watcher = null;
   attached = false;
   native.start.mockResolvedValue(undefined);
+  native.log.mockResolvedValue(crash);
+  native.write.mockResolvedValue(undefined);
   native.stop.mockResolvedValue("/tmp/trace");
   native.rm.mockResolvedValue(undefined);
   native.copy.mockResolvedValue(undefined);
@@ -99,6 +129,68 @@ beforeEach(() => {
 });
 
 describe("Developer Mode", () => {
+  it("lists recorded problems and prepares a report, only while on", async () => {
+    const { mode, call } = setUp();
+    await expect(call("app:developer-problems")).rejects.toThrow("off");
+    await expect(call("app:developer-compiles")).rejects.toThrow("off");
+    await expect(call("app:developer-problem-issue", "x")).rejects.toThrow("off");
+    mode.restore(true);
+    const [found] = (await call("app:developer-problems")) as { id: string }[];
+    expect(found).toMatchObject({ type: "crash", count: 1 });
+    await expect(call("app:developer-problem-issue", "x")).rejects.toThrow("Invalid");
+    await expect(call("app:developer-problem-issue", "0".repeat(16))).rejects.toThrow(
+      "no longer",
+    );
+    await call("app:developer-problem-issue", found.id);
+    const url = String(native.external.mock.calls[0]![0]);
+    expect(url).toContain("https://github.com/latexdo/latexdo-desktop/issues/new");
+    expect(url).not.toContain("ada");
+    mode.problemRecorded();
+    expect(await call("app:developer-report")).toMatchObject({
+      changes: { problems: 1, compiles: 0 },
+    });
+  });
+
+  it("follows compiles while on, and forgets them when turned off", async () => {
+    const { mode, call } = setUp();
+    expect(mode.watchCompile("main.tex")).toBeNull();
+    mode.restore(true);
+    const watched = mode.watchCompile("main.tex")!;
+    watched.output("Run number 1 of rule 'pdflatex'\n");
+    native.read.mockResolvedValue("Output written on main.pdf (3 pages, 9000 bytes).");
+    const result = {
+      ok: true,
+      pdfPath: "/b/main.pdf",
+      durationMs: 900,
+      output: "",
+      diagnostics: [],
+    };
+    await watched.finish(result);
+    expect(native.read).toHaveBeenCalledWith("/b/main.log", "latin1");
+    expect(await call("app:developer-compiles")).toMatchObject([
+      { file: "main.tex", ok: true, ms: 900, pages: 3, passes: [{ tool: "pdflatex" }] },
+    ]);
+    const late = mode.watchCompile("main.tex")!;
+    await call("app:developer-set", false);
+    await late.finish(result);
+    await call("app:developer-set", true);
+    expect(await call("app:developer-compiles")).toEqual([]);
+  });
+
+  it("saves a support report without names or folders", async () => {
+    const { mode, click } = setUp();
+    mode.restore(true);
+    click("Save Support Report…");
+    await vi.waitFor(() => expect(native.show).toHaveBeenCalledWith("/out.json"));
+    const text = String(native.write.mock.calls[0]![1]);
+    expect(text).toContain("LatexDo 2.0.0");
+    expect(text).toContain("Crash: TypeError: x is not a function");
+    expect(text).not.toContain("ada");
+    native.write.mockRejectedValueOnce(new Error("disk full"));
+    click("Save Support Report…");
+    await vi.waitFor(() => expect(native.message).toHaveBeenCalled());
+  });
+
   it("is off at first: no menu, no list of requests, no report", async () => {
     const { mode, call } = setUp();
     mode.restore(false);

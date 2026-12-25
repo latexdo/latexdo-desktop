@@ -12,8 +12,22 @@ import {
   shell,
   type MenuItemConstructorOptions,
 } from "electron";
-import { copyFile, rm } from "node:fs/promises";
+import { copyFile, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
+import {
+  createPassRecorder,
+  describeCompile,
+  readCompileLog,
+  type CompileInsight,
+} from "./compileInsight.js";
+import { describeProblem } from "./developerText.js";
+import { groupProblems, problemReport, readLogTail } from "./problemLog.js";
+import {
+  githubIssueUrl,
+  type CrashReportEnvironment,
+  type ScrubOptions,
+} from "./crashReportTriage.js";
+import type { CompileResult } from "./types.js";
 import { ipcMain, watchRequests } from "./trustedIpc.js";
 
 export const developerChangedChannel = "app:developer-changed";
@@ -44,9 +58,12 @@ export interface DeveloperReport {
   /** Share of one processor core, in percent. */
   processor: number;
   requests: DeveloperRequest[];
+  /** Grows with each problem and compile, so the panel knows to look again. */
+  changes: { problems: number; compiles: number };
 }
 
 const maxRequests = 200;
+const maxCompiles = 20;
 const off: DeveloperState = {
   enabled: false,
   borders: false,
@@ -61,12 +78,18 @@ export interface DeveloperModeHost {
   openInWindow(what: "consent" | "panel"): void;
   reload(window: BrowserWindow | null, ignoreCache: boolean): void;
   repositoryUrl: string;
+  problemLogPath(): string;
+  technicalDetails(): string;
+  environment(): CrashReportEnvironment;
+  scrub: ScrubOptions;
 }
 
 export function createDeveloperMode(host: DeveloperModeHost) {
   let state = off;
   let requests: DeveloperRequest[] = [];
   let nextRequest = 1;
+  let compiles: CompileInsight[] = [];
+  const changes = { problems: 0, compiles: 0 };
 
   const windows = () =>
     BrowserWindow.getAllWindows().filter((window) => !window.isDestroyed());
@@ -101,6 +124,7 @@ export function createDeveloperMode(host: DeveloperModeHost) {
 
   const watch = (enabled: boolean) => {
     requests = [];
+    compiles = [];
     watchRequests(
       enabled
         ? (name, ms, ok) => {
@@ -193,6 +217,10 @@ export function createDeveloperMode(host: DeveloperModeHost) {
     return state;
   };
 
+  const assertEnabled = () => {
+    if (!state.enabled) throw new Error("Developer Mode is off.");
+  };
+
   const report = (): DeveloperReport => {
     const metrics = app.getAppMetrics();
     const sum = (read: (metric: Electron.ProcessMetric) => number) =>
@@ -201,7 +229,62 @@ export function createDeveloperMode(host: DeveloperModeHost) {
       memory: Math.round(sum(({ memory }) => memory.workingSetSize) / 1024),
       processor: Math.round(sum(({ cpu }) => cpu.percentCPUUsage)),
       requests,
+      changes,
     };
+  };
+
+  const problems = async () =>
+    groupProblems(await readLogTail(host.problemLogPath()), host.scrub);
+
+  const reportProblem = async (id: string) => {
+    const report = problemReport(
+      await readLogTail(host.problemLogPath()),
+      id,
+      host.environment(),
+      host.scrub,
+    );
+    if (!report) throw new Error("This problem is no longer in the log.");
+    await shell.openExternal(githubIssueUrl(report));
+  };
+
+  /** Everything someone needs to help, without the paper or its name. */
+  const saveSupportReport = async () => {
+    try {
+      const { canceled, filePath } = await dialog.showSaveDialog({
+        title: "Save a Support Report",
+        message:
+          "It holds the app's version, its last problems and how the last compile went. Read it before you share it.",
+        defaultPath: path.join(app.getPath("downloads"), "LatexDo support report.txt"),
+        filters: [{ name: "Text", extensions: ["txt"] }],
+      });
+      if (canceled || !filePath) return;
+      const recorded = (await problems()).slice(0, 10);
+      const failed = requests.filter(({ ok }) => !ok).slice(-20);
+      const section = (title: string, lines: string[]) =>
+        [`== ${title} ==`, ...(lines.length ? lines : ["None"]), ""].join("\n");
+      await writeFile(
+        filePath,
+        [
+          section("LatexDo", [host.technicalDetails()]),
+          section(
+            "Problems",
+            recorded.map((problem) => `${describeProblem(problem)}\n`),
+          ),
+          section(
+            "Last compile",
+            compiles.length ? [describeCompile(compiles[0])] : [],
+          ),
+          section(
+            "Requests that failed",
+            failed.map(({ name, at }) => `${new Date(at).toISOString()} ${name}`),
+          ),
+        ].join("\n"),
+        "utf8",
+      );
+      shell.showItemInFolder(filePath);
+    } catch (error) {
+      problem("The support report could not be saved.", error);
+    }
   };
 
   const menu = (): MenuItemConstructorOptions | null =>
@@ -260,6 +343,14 @@ export function createDeveloperMode(host: DeveloperModeHost) {
             },
             { type: "separator" },
             {
+              label: "Save Support Report…",
+              click: () => void saveSupportReport(),
+            },
+            {
+              label: "Show Crash Files",
+              click: () => void shell.openPath(app.getPath("crashDumps")),
+            },
+            {
               label: "Show App Data Folder",
               click: () => void shell.openPath(app.getPath("userData")),
             },
@@ -281,6 +372,43 @@ export function createDeveloperMode(host: DeveloperModeHost) {
 
   return {
     menu,
+    /** The app recorded a crash or an error. */
+    problemRecorded(): void {
+      changes.problems += 1;
+    },
+    /** Follows one compile; null while Developer Mode is off. */
+    watchCompile(file: string) {
+      if (!state.enabled) return null;
+      const startedAt = performance.now();
+      const passes = createPassRecorder(startedAt);
+      return {
+        output: (text: string) => passes.feed(text, performance.now()),
+        async finish(result: CompileResult): Promise<void> {
+          const timed = passes.finish(performance.now());
+          const at = Date.now();
+          // TeX's log knows more than it prints. It is not there after a failure.
+          const log = result.pdfPath
+            ? await readFile(result.pdfPath.replace(/\.pdf$/, ".log"), "latin1").catch(
+                () => "",
+              )
+            : "";
+          if (!state.enabled) return;
+          changes.compiles += 1;
+          compiles = [
+            {
+              ...readCompileLog(log || result.output),
+              id: changes.compiles,
+              at,
+              file,
+              ok: result.ok,
+              ms: result.durationMs,
+              passes: timed,
+            },
+            ...compiles,
+          ].slice(0, maxCompiles);
+        },
+      };
+    },
     /** What was chosen before, when LatexDo starts. */
     restore(enabled: boolean): void {
       state = { ...off, enabled };
@@ -298,8 +426,22 @@ export function createDeveloperMode(host: DeveloperModeHost) {
         return setEnabled(enabled);
       });
       ipcMain.handle("app:developer-report", async () => {
-        if (!state.enabled) throw new Error("Developer Mode is off.");
+        assertEnabled();
         return report();
+      });
+      ipcMain.handle("app:developer-problems", async () => {
+        assertEnabled();
+        return problems();
+      });
+      ipcMain.handle("app:developer-problem-issue", async (_event, id: unknown) => {
+        assertEnabled();
+        if (typeof id !== "string" || !/^[0-9a-f]{16}$/.test(id))
+          throw new Error("Invalid problem.");
+        await reportProblem(id);
+      });
+      ipcMain.handle("app:developer-compiles", async () => {
+        assertEnabled();
+        return compiles;
       });
     },
   };

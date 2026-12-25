@@ -72,6 +72,12 @@ import type {
   ExperimentProgress,
   ExperimentRun,
 } from "./paperExperiment.js" with { "resolution-mode": "import" };
+import type { CompileInsight } from "./compileInsight.js" with {
+  "resolution-mode": "import",
+};
+import type { RecordedProblem } from "./problemLog.js" with {
+  "resolution-mode": "import",
+};
 import type { DeveloperReport, DeveloperState } from "./developerMode.js" with {
   "resolution-mode": "import",
 };
@@ -2401,6 +2407,14 @@ const api = {
     ipcRenderer.invoke("app:developer-set", enabled),
   getDeveloperReport: (): Promise<DeveloperReport> =>
     ipcRenderer.invoke("app:developer-report"),
+  /** The crashes and errors recorded on this computer. */
+  getDeveloperProblems: (): Promise<RecordedProblem[]> =>
+    ipcRenderer.invoke("app:developer-problems"),
+  /** Opens a filled-in GitHub issue in the browser; nothing is sent. */
+  openDeveloperProblemIssue: (id: string): Promise<void> =>
+    ipcRenderer.invoke("app:developer-problem-issue", id),
+  getDeveloperCompiles: (): Promise<CompileInsight[]> =>
+    ipcRenderer.invoke("app:developer-compiles"),
   onDeveloperChanged: (callback: (state: DeveloperState) => void): (() => void) => {
     const listener = (_event: unknown, state: DeveloperState) => callback(state);
     ipcRenderer.on("app:developer-changed", listener);

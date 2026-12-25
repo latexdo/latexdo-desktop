@@ -3546,6 +3546,10 @@ const developerMode = createDeveloperMode({
   openInWindow: (what) => sendToFocusedWindow(developerOpenChannel, what),
   reload: reloadWindow,
   repositoryUrl: "https://github.com/latexdo/latexdo-desktop",
+  problemLogPath: () => mainDiagnostics.logPath(),
+  technicalDetails,
+  environment: () => crashReportEnvironment(app.getVersion(), buildInfo),
+  scrub: crashReportScrubOptions(),
 });
 
 function buildApplicationMenu(): void {
@@ -6083,6 +6087,7 @@ function recordMainDiagnosticSync(
 ): void {
   try {
     const event = mainDiagnostics.recordSync(kind, severity, error, context);
+    developerMode.problemRecorded();
     if (crashReportsEnabled()) crashReports.considerSync(event);
   } catch (diagnosticError) {
     console.error("[latexdo] failed to write diagnostic", diagnosticError);
@@ -6097,6 +6102,7 @@ async function recordMainDiagnostic(
 ): Promise<void> {
   try {
     const event = await mainDiagnostics.record(kind, severity, error, context);
+    developerMode.problemRecorded();
     if (crashReportsEnabled()) {
       void crashReports.consider(event).catch((reportError: unknown) => {
         console.error("[latexdo] crash report queue failed", reportError);
@@ -8860,6 +8866,7 @@ async function startApp(): Promise<void> {
         throw new Error("Compile again once the linked results have been updated.");
       }
       await syncLinkedResultsTex(location.projectPath, atomicWriteUtf8);
+      const watched = developerMode.watchCompile(location.relativePath);
       const result = await compileLatex(
         {
           projectPath: location.projectPath,
@@ -8874,8 +8881,10 @@ async function startApp(): Promise<void> {
               progress,
             });
           },
+          onOutput: watched?.output,
         },
       );
+      void watched?.finish(result);
       const mappedResult = prefixResultDiagnostics(result, location);
       return {
         ...mappedResult,

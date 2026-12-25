@@ -38,9 +38,9 @@
   z-index: 900;
   display: flex;
   overflow: hidden;
-  width: 340px;
+  width: 380px;
   max-width: calc(100vw - 32px);
-  height: 420px;
+  height: 480px;
   max-height: calc(100vh - 100px);
   flex-direction: column;
   border: 1px solid var(--border-dialog);
@@ -137,15 +137,136 @@
   color: var(--accent);
 }
 
-.developer-panel ol,
-.developer-panel > p {
+.developer-panel ol {
+  padding: 0;
+  margin: 0;
+  color: var(--text-secondary);
+  list-style: none;
+}
+
+.developer-panel .developer-scroll {
   min-height: 0;
   flex: 1;
   padding: 0 14px;
   margin: 0;
   color: var(--text-secondary);
-  list-style: none;
   overflow-y: auto;
+}
+
+.developer-panel > nav {
+  display: grid;
+  flex: none;
+  padding: 2px;
+  border-radius: 8px;
+  margin: 0 12px 10px;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  grid-template-columns: repeat(3, 1fr);
+}
+
+.developer-panel > nav button {
+  justify-content: center;
+}
+
+.developer-panel > nav button[aria-pressed="true"] {
+  background: var(--bg-dialog);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 18%);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.developer-panel h3 {
+  margin: 12px 0 4px;
+  color: var(--text-primary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.developer-panel details {
+  border-bottom: 1px solid color-mix(in srgb, var(--text-primary) 9%, transparent);
+}
+
+.developer-panel summary {
+  position: relative;
+  display: grid;
+  padding: 8px 20px 8px 0;
+  cursor: pointer;
+  gap: 2px;
+  list-style: none;
+}
+
+/* An arrow, so it is clear that the row opens. */
+.developer-panel summary::after {
+  position: absolute;
+  top: 13px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border: solid var(--text-muted);
+  border-width: 0 1.5px 1.5px 0;
+  content: "";
+  transform: rotate(-45deg);
+}
+
+.developer-panel details[open] > summary::after {
+  transform: rotate(45deg);
+}
+
+.developer-panel summary:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--border-focus);
+}
+
+.developer-panel summary strong {
+  color: var(--text-primary);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.developer-panel summary span {
+  font-size: 11px;
+}
+
+.developer-panel pre {
+  overflow: auto;
+  max-height: 150px;
+  padding: 8px 10px;
+  border-radius: 8px;
+  margin: 0;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  font-size: 11px;
+  user-select: text;
+}
+
+.developer-actions {
+  display: flex;
+  padding: 6px 0;
+  gap: 4px;
+}
+
+.developer-panel li.developer-pass {
+  display: grid;
+  align-items: center;
+  gap: 3px 10px;
+  grid-template-columns: 1fr auto;
+}
+
+.developer-pass i {
+  height: 5px;
+  min-width: 3px;
+  border-radius: 3px;
+  background: var(--accent);
+  grid-column: 1 / -1;
+}
+
+.developer-pass small {
+  font-size: 11px;
+  grid-column: 1 / -1;
+}
+
+.developer-panel .developer-history button {
+  display: flex;
+  width: 100%;
+  justify-content: space-between;
 }
 
 .developer-panel li {

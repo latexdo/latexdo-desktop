@@ -998,6 +998,15 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
     async getDeveloperReport() {
       throw browserUnavailable("Developer Mode");
     },
+    async getDeveloperProblems() {
+      return [];
+    },
+    async openDeveloperProblemIssue() {
+      throw browserUnavailable("Developer Mode");
+    },
+    async getDeveloperCompiles() {
+      return [];
+    },
     onDeveloperChanged: () => () => {},
     onDeveloperOpen: () => () => {},
 
