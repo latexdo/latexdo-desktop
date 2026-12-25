@@ -12,6 +12,7 @@ import {
   type FeatureTip,
   type TipRequirement,
 } from "./featureTips";
+import { followDue, followInvite, recordGoodDay } from "./followInvite";
 
 /** How often active time is counted and a tip considered. */
 export const tipTickMs = 60_000;
@@ -78,6 +79,8 @@ export function useFeatureTips({
   const tipRef = useRef<FeatureTip | null>(null);
   tipRef.current = tip;
   const lastKeyAtRef = useRef(0);
+  /** When the last compile worked; null when it failed. */
+  const compiledAtRef = useRef<number | null>(null);
 
   // What the app reports as in use counts as discovered.
   const inUseKey = Object.entries(inUse)
@@ -95,6 +98,12 @@ export function useFeatureTips({
   useEffect(
     () =>
       subscribeProductEvents((event) => {
+        if (event.type === "compile:succeeded") {
+          compiledAtRef.current = Date.now();
+          saveTipsState(recordGoodDay(loadTipsState(), Date.now()));
+        } else if (event.type === "compile:failed") {
+          compiledAtRef.current = null;
+        }
         const featureId = featureForEvent(event);
         if (!featureId) return;
         markUsed(featureId);
@@ -135,7 +144,11 @@ export function useFeatureTips({
             (key) => availableRef.current[key],
           ),
         );
-        const next = nextTip(state, now, undefined, undefined, ready);
+        // A link is no use offline.
+        const follow = navigator.onLine && followDue(state, now, compiledAtRef.current);
+        const next = follow
+          ? followInvite
+          : nextTip(state, now, undefined, undefined, ready);
         if (next) {
           state = recordTipShown(state, next, now);
           markFeatureDiscovery(next.featureId, "introduced");
@@ -159,10 +172,16 @@ export function useFeatureTips({
   /** "Not now": it may come back once, much later. */
   const later = useCallback(() => setTip(null), []);
 
+  /** Over for good, without turning the other tips off. */
+  const never = useCallback(() => {
+    if (tipRef.current) saveTipsState(recordTipDone(loadTipsState(), tipRef.current));
+    setTip(null);
+  }, []);
+
   const turnOff = useCallback(() => {
     setTip(null);
     onTurnOff();
   }, [onTurnOff]);
 
-  return { tip, accept, later, turnOff };
+  return { tip, accept, later, never, turnOff };
 }

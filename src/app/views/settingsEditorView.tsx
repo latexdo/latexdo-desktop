@@ -398,7 +398,10 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
       <label className="settings-row settings-toggle">
         <span>
           <strong>Feature tips</strong>
-          <small>Now and then, suggest a feature you have not tried yet.</small>
+          <small>
+            Now and then, suggest a feature you have not tried yet, or following
+            LatexDo.
+          </small>
         </span>
         <input
           type="checkbox"

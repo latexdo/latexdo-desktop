@@ -17,7 +17,8 @@ import {
   DiscussionPanel,
 } from "./DiscussionPanel";
 
-const now = Date.now();
+// Noon: right after midnight, a few minutes ago is yesterday.
+const now = new Date().setHours(12, 0, 0, 0);
 const people: DiscussionMember[] = [
   {
     clientId: "bob",

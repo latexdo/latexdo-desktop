@@ -526,7 +526,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   return (
     <div className="kg-view">
       <header className="kg-header">
-        <h2>{library?.title ?? "Research library"}</h2>
+        <h2 title={library?.title}>{library?.title ?? "Research library"}</h2>
         {library?.onShowAll ? (
           <button type="button" className="kg-btn" onClick={library.onShowAll}>
             Show whole library

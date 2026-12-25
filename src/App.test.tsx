@@ -3992,7 +3992,8 @@ describe("App critical UI controls", () => {
       message: "Waiting for the project owner to let you in.",
     });
     render(<App />);
-    fireEvent.click(screen.getByTitle("Join shared project"));
+    // Without a project the title bar has no such button; the menu has it.
+    act(() => menuCommandListener?.("file.share"));
     fireEvent.change(screen.getByLabelText("Join collaboration token"), {
       target: { value: "latexdo-invite:abc" },
     });
@@ -4010,7 +4011,8 @@ describe("App critical UI controls", () => {
     const api = installLatexDoMock();
     api.joinCollaboration.mockRejectedValueOnce(new Error("Link expired"));
     render(<App />);
-    fireEvent.click(screen.getByTitle("Join shared project"));
+    // Without a project the title bar has no such button; the menu has it.
+    act(() => menuCommandListener?.("file.share"));
     fireEvent.change(screen.getByLabelText("Join collaboration token"), {
       target: { value: " expired " },
     });

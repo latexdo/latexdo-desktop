@@ -130,6 +130,26 @@
   text-decoration: underline;
 }
 
+.feature-tip-networks {
+  display: flex;
+  gap: 2px;
+}
+
+.feature-tip-actions .feature-tip-networks button {
+  display: grid;
+  width: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  place-items: center;
+}
+
+.feature-tip-actions .feature-tip-networks button:hover {
+  background: var(--bg-row-hover);
+  color: var(--text-primary);
+}
+
 .feature-tip-close {
   position: absolute;
   top: 8px;

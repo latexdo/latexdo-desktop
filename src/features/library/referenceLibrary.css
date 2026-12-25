@@ -1493,7 +1493,8 @@
 }
 
 .reflib-source-list {
-  max-height: min(46vh, 420px);
+  /* Leaves room for the Add button on a laptop screen. */
+  max-height: clamp(150px, calc(100vh - 560px), 420px);
   margin: 0;
   padding: 0;
   overflow-y: auto;

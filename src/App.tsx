@@ -69,6 +69,8 @@ import { useAppMenuCommands } from "./app/useAppMenuCommands";
 import { HistoryPanel } from "./components/HistoryPanel";
 import { useFeatureTips } from "./features/onboarding/tips/useFeatureTips";
 import { FeatureTipCard } from "./features/onboarding/tips/FeatureTipCard";
+import { FollowInviteCard } from "./features/onboarding/tips/FollowInviteCard";
+import { followInvite } from "./features/onboarding/tips/followInvite";
 import { useAppPaperAgents } from "./app/useAppPaperAgents";
 import { useAppDiscussion } from "./app/useAppDiscussion";
 import { DiscussionNotices, DiscussionPanel } from "./components/DiscussionPanel";
@@ -1089,7 +1091,16 @@ export default function App() {
           onViewFullNotes={viewFullReleaseNotes}
         />
       ) : null}
-      {featureTips.tip ? (
+      {featureTips.tip?.id === followInvite.id ? (
+        <FollowInviteCard
+          onFollow={(url) => {
+            featureTips.accept();
+            ctx.openExternalLink(url);
+          }}
+          onLater={featureTips.later}
+          onNever={featureTips.never}
+        />
+      ) : featureTips.tip ? (
         <FeatureTipCard
           tip={featureTips.tip}
           onAccept={featureTips.accept}

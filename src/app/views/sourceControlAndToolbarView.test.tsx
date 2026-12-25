@@ -1,4 +1,4 @@
-import { fireEvent, render, screen } from "@testing-library/react";
+import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppCtx } from "../appContext";
 import { renderTitlebar } from "./titlebarAndSidebarView";
@@ -442,6 +442,17 @@ describe("renderTitlebar", () => {
     expect(share).toHaveClass("active");
     fireEvent.click(share);
     expect(ctx.openShareDialog).toHaveBeenCalledOnce();
+  });
+
+  it("offers review and sharing only inside a project", () => {
+    titlebar();
+    const names = () =>
+      screen.queryAllByRole("button").map((button) => button.textContent);
+    expect(names()).toEqual(expect.arrayContaining(["Review", "Share"]));
+    cleanup();
+    // The root file is remembered from the last project.
+    titlebar({ projectId: null, activeDocumentIsLatex: false });
+    expect(names()).toEqual([]);
   });
 
   it("disables sharing when unavailable", () => {

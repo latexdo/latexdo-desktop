@@ -13777,7 +13777,10 @@ button {
   color: var(--text-muted);
 }
 
-.tour-primary:hover,
+.tour-primary:hover {
+  filter: brightness(1.08);
+}
+
 .tour-secondary:hover,
 .tour-ghost:hover {
   border-color: var(--border-hover);
@@ -23448,7 +23451,10 @@ button {
   color: var(--text-muted);
 }
 
-.tour-primary:hover,
+.tour-primary:hover {
+  filter: brightness(1.08);
+}
+
 .tour-secondary:hover,
 .tour-ghost:hover {
   border-color: var(--border-hover);
@@ -26491,7 +26497,7 @@ button {
   border-bottom: 1px solid var(--border-subtle);
 }
 .kg-header .kg-toolbar {
-  flex: 1 1 0;
+  flex: 1 1 290px;
   flex-wrap: nowrap;
   padding: 0;
   border-bottom: 0;
@@ -26502,9 +26508,17 @@ button {
   flex-shrink: 0;
 }
 
-.kg-header h2 {
+.kg-header > .kg-btn {
   flex-shrink: 0;
+}
+
+/* A long collection name gives way to the buttons. */
+.kg-header h2 {
+  overflow: hidden;
+  min-width: 90px;
   margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 17px;
   font-weight: 600;
 }

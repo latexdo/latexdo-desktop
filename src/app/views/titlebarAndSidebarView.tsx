@@ -84,7 +84,8 @@ export function renderTitlebar(ctx: AppCtx) {
         </span>
       </div>
       <div className="title-actions">
-        {rootFile ? (
+        {/* These act on the open project. An invite is opened from My projects. */}
+        {projectId && rootFile ? (
           <button
             type="button"
             className="title-history-button"
@@ -97,17 +98,19 @@ export function renderTitlebar(ctx: AppCtx) {
           </button>
         ) : null}
 
-        <button
-          type="button"
-          className={`title-history-button ${collaborationState.enabled ? "active" : ""}`}
-          onClick={openShareDialog}
-          disabled={shareButtonDisabled}
-          title={shareButtonTitle}
-          aria-label={shareButtonTitle}
-        >
-          <Link size={15} aria-hidden="true" />
-          <span>{projectId ? shareButtonLabel : "Join"}</span>
-        </button>
+        {projectId ? (
+          <button
+            type="button"
+            className={`title-history-button ${collaborationState.enabled ? "active" : ""}`}
+            onClick={openShareDialog}
+            disabled={shareButtonDisabled}
+            title={shareButtonTitle}
+            aria-label={shareButtonTitle}
+          >
+            <Link size={15} aria-hidden="true" />
+            <span>{shareButtonLabel}</span>
+          </button>
+        ) : null}
         {activeDocumentIsLatex && latexEditorView === "code" ? (
           <button
             type="button"

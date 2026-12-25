@@ -1,5 +1,7 @@
 import { NumberField } from "../../components/NumberField";
 import { associationSocialLinks } from "../../features/settings/associationSocialLinks";
+import { markFeatureDiscovery } from "../../features/onboarding/core/DiscoveryStore";
+import { followFeatureId } from "../../features/onboarding/tips/followInvite";
 import { supportLatexDoUrl } from "../../features/settings/settings";
 import { Check, Download, Heart, LoaderCircle, RefreshCw } from "lucide-react";
 import { defaultSettings } from "../../features/settings/settings";
@@ -251,6 +253,8 @@ export function renderSettingsSectionHeading12(ctx: AppCtx) {
               onClick={(event) => {
                 event.preventDefault();
                 openExternalLink(url);
+                // Found it on their own: no need to invite them.
+                markFeatureDiscovery(followFeatureId, "tried");
               }}
             >
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">

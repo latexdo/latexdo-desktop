@@ -1,11 +1,18 @@
 import { fireEvent, render, screen, within } from "@testing-library/react";
-import { describe, expect, it, vi } from "vitest";
+import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import type { ProjectHistoryEntry } from "../types";
 import { groupHistory } from "../features/history/useProjectHistory";
 import { HistoryPanel, type HistoryPanelProps } from "./HistoryPanel";
 
 const minute = 60_000;
-const now = Date.now();
+// Noon: right after midnight, a few minutes ago is yesterday.
+const now = new Date().setHours(12, 0, 0, 0);
+beforeAll(() => {
+  vi.useFakeTimers({ toFake: ["Date"], now });
+});
+afterAll(() => {
+  vi.useRealTimers();
+});
 
 function entry(
   seq: number,

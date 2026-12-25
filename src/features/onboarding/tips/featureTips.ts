@@ -188,6 +188,9 @@ export interface TipsState {
   activeMs: number;
   lastTipAt: number | null;
   tips: Record<string, TipRecord>;
+  /** Different days on which a paper compiled, and the last of them. */
+  goodDays?: number;
+  lastGoodDay?: string;
 }
 
 export const tipsStorageKey = "latexdo.tips.v1";
@@ -203,6 +206,10 @@ export function loadTipsState(now = Date.now()): TipsState {
         activeMs: typeof raw.activeMs === "number" ? raw.activeMs : 0,
         lastTipAt: typeof raw.lastTipAt === "number" ? raw.lastTipAt : null,
         tips: raw.tips && typeof raw.tips === "object" ? raw.tips : {},
+        ...(typeof raw.goodDays === "number" ? { goodDays: raw.goodDays } : {}),
+        ...(typeof raw.lastGoodDay === "string"
+          ? { lastGoodDay: raw.lastGoodDay }
+          : {}),
       };
     }
   } catch {

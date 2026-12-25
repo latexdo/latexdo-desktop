@@ -305,4 +305,21 @@ describe("NSIS silent update", () => {
     }
     expect(include).toContain("SetErrorLevel 2");
   });
+
+  it("lets an open LatexDo save its files instead of stopping it", async () => {
+    // Stop-Process, electron-builder's first try, ends LatexDo before it can save.
+    const include = await readFile(
+      path.join(process.cwd(), "build", "installer.nsh"),
+      "utf8",
+    );
+    const check = include.slice(include.indexOf("!macro customCheckAppRunning\n"));
+    const close = check.indexOf("!insertmacro latexdoCloseWindows");
+    expect(close).toBeGreaterThan(-1);
+    expect(check.indexOf("!insertmacro latexdoFindWindow")).toBeGreaterThan(close);
+    expect(check.indexOf("!insertmacro KILL_PROCESS")).toBeGreaterThan(
+      check.indexOf("!insertmacro latexdoFindWindow"),
+    );
+    expect(check.indexOf("!insertmacro _CHECK_APP_RUNNING")).toBeGreaterThan(close);
+    expect(include).not.toMatch(/taskkill[^\n]*\/F /);
+  });
 });
