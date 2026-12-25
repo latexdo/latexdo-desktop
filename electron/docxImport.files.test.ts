@@ -82,18 +82,36 @@ async function convert(
   body: string,
   extra: Record<string, string> = {},
   change?: (file: Buffer) => void,
+  compressed = false,
 ) {
   const source = path.join(directory, "paper.docx");
-  const file = zip({
-    "word/document.xml": `<w:document><w:body>${body}</w:body></w:document>`,
-    ...extra,
-  });
+  const file = zip(
+    {
+      "word/document.xml": `<w:document><w:body>${body}</w:body></w:document>`,
+      ...extra,
+    },
+    compressed,
+  );
   change?.(file);
   await writeFile(source, file);
   const result = await importDocxIntoProject(directory, source);
   const latex = await readFile(path.join(directory, result.relativePath), "utf8");
   return { ...result, latex, body: latex.split("\\maketitle")[1]! };
 }
+
+it.each([
+  ["compressed, as Word saves it", true],
+  ["stored without compression", false],
+])("reads a file %s", async (_name, compressed) => {
+  const { body } = await convert(
+    p(r("Première phrase. ".repeat(200))) + table("Left", "Right"),
+    {},
+    undefined,
+    compressed,
+  );
+  expect(body.split("Première phrase.")).toHaveLength(201);
+  expect(body).toContain("Left & Right");
+});
 
 describe("text around empty paragraphs and marks", () => {
   it.each([

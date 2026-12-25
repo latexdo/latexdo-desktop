@@ -963,7 +963,9 @@ function escapeLatex(value: string): string {
 }
 
 function escapeLatexPath(value: string): string {
-  return value.replace(/\\/g, "/").replace(/([#%{}])/g, "\\$1");
+  return value.replace(/[\\#%{}]/g, (character) =>
+    character === "\\" ? "/" : `\\${character}`,
+  );
 }
 
 function escapeLatexUrl(value: string): string {
