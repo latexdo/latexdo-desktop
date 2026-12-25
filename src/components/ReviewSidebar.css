@@ -19,6 +19,10 @@
   white-space: nowrap;
 }
 
+.review-group > summary svg {
+  vertical-align: -2px;
+}
+
 .review-group > summary small {
   color: var(--text-muted);
   font-weight: 500;

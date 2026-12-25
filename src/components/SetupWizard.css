@@ -92,12 +92,12 @@
   background: none;
 }
 
-.setup-emoji {
-  display: block;
+.setup-icon {
+  display: grid;
+  color: var(--accent);
   margin-bottom: 6px;
   font-size: 46px;
-  line-height: 1.2;
-  text-align: center;
+  justify-items: center;
 }
 
 .ai-wizard .setup-personalize {

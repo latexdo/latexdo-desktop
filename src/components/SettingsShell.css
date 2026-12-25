@@ -109,22 +109,23 @@
 }
 
 /* A small picture for each page, in its own column so the names line up. */
-.settings-shell .settings-nav-item .settings-emoji {
+.settings-shell .settings-nav-item .settings-page-icon {
+  display: grid;
   width: 20px;
   flex: none;
-  font-size: 14px;
-  line-height: 1;
-  text-align: center;
+  font-size: 15px;
+  place-items: center;
 }
 
-.settings-shell .settings-nav-item .settings-emoji + span {
+.settings-shell .settings-nav-item .settings-page-icon + span {
   min-width: 0;
   flex: 1;
 }
 
-.settings-shell .settings-page-title .settings-emoji {
+.settings-shell .settings-page-title .settings-page-icon {
+  display: inline-block;
   margin-inline-end: 8px;
-  font-weight: 400;
+  vertical-align: -0.12em;
 }
 
 .settings-shell .settings-list .ai-settings-panel {

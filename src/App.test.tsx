@@ -5074,7 +5074,7 @@ describe("App critical UI controls", () => {
     render(<App />);
     const dialog = await openSettingsPage("General");
     const pages = [
-      ...dialog.querySelectorAll(".settings-nav-item > .settings-emoji + span"),
+      ...dialog.querySelectorAll(".settings-nav-item > .settings-page-icon + span"),
     ].map((item) => item.textContent!.trim());
     const controls: Record<string, string[]> = {};
     for (const page of pages) {

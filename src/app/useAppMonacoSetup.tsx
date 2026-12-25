@@ -386,7 +386,7 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
                     detail: citationCompletionLabelDetail(entry),
                     description:
                       recentRank >= 0
-                        ? ["📌 recent", usage].filter(Boolean).join(" · ")
+                        ? ["recent", usage].filter(Boolean).join(" · ")
                         : usage,
                   },
                   kind: instance.languages.CompletionItemKind.Reference,
@@ -422,7 +422,7 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
               if (!typedKeyIsComplete)
                 suggestions.push({
                   label: {
-                    label: "🔎 Search library, recent & online…",
+                    label: "Search library, recent & online…",
                     description: citationSearchShortcutLabel,
                   },
                   kind: instance.languages.CompletionItemKind.Event,

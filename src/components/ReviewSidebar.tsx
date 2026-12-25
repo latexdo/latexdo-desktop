@@ -2,11 +2,14 @@ import { uiLocale } from "../uiLocale";
 import React from "react";
 import {
   Check,
-  FilePlus2,
   ClipboardCheck,
+  FilePlus2,
+  FileText,
+  MessageSquareText,
   Plus,
   RefreshCw,
   Send,
+  Sparkles,
   Trash2,
   User,
 } from "lucide-react";
@@ -199,7 +202,7 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = ({
             {paperReviews.length ? (
               <RefreshCw size={14} aria-hidden="true" />
             ) : (
-              <span aria-hidden="true">🧐</span>
+              <Sparkles size={14} aria-hidden="true" />
             )}
             <span>{paperReviews.length ? "Update the review" : "Review with AI"}</span>
           </button>
@@ -218,7 +221,9 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = ({
         ) : null}
         {paperReviews.length ? (
           <details className="review-group" open>
-            <summary>🧐 The whole paper</summary>
+            <summary>
+              <FileText size={13} aria-hidden="true" /> The whole paper
+            </summary>
             {card(paperReviews[0])}
             {paperReviews.length > 1 ? (
               <details className="review-group">
@@ -231,7 +236,8 @@ export const ReviewSidebar: React.FC<ReviewSidebarProps> = ({
         {[...files].map(([file, threads]) => (
           <details key={file} className="review-group" open>
             <summary>
-              💬 {file} <small>{threads.length}</small>
+              <MessageSquareText size={13} aria-hidden="true" /> {file}{" "}
+              <small>{threads.length}</small>
             </summary>
             {threads.map(card)}
           </details>

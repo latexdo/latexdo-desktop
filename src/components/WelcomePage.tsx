@@ -5,15 +5,18 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import {
+  BookOpenCheck,
   ChevronDown,
   Code2,
   FileImage,
   FilePlus2,
   FileUp,
   Folder,
+  FolderOpen,
   FolderPlus,
   Folders,
   type LucideIcon,
+  SquarePen,
 } from "lucide-react";
 import type { AppCtx } from "../app/appContext";
 import { AppIcon } from "../app/appShared";
@@ -69,13 +72,13 @@ function useRecentProjects(): LocalProject[] {
 }
 
 function MainAction({
-  emoji,
+  icon: Icon,
   title,
   hint,
   primary = false,
   ...button
 }: {
-  emoji: string;
+  icon: LucideIcon;
   title: string;
   hint: string;
   primary?: boolean;
@@ -89,7 +92,7 @@ function MainAction({
       title={hint}
       {...button}
     >
-      <span aria-hidden="true">{emoji}</span>
+      <Icon size={28} strokeWidth={1.5} aria-hidden="true" />
       <strong>{title}</strong>
     </button>
   );
@@ -173,19 +176,19 @@ export function WelcomePage({ ctx }: { ctx: AppCtx }) {
         <section className="welcome-main-actions" aria-label="Start">
           <MainAction
             primary
-            emoji="✍️"
+            icon={SquarePen}
             title={productConfig.newProjectTitle}
             hint={productConfig.newProjectDescription}
             onClick={() => void ctx.createProject()}
           />
           <MainAction
-            emoji="📂"
+            icon={FolderOpen}
             title="Open Folder"
             hint="Any folder with your LaTeX files, or a Research Space"
             onClick={() => void ctx.openProject()}
           />
           <MainAction
-            emoji="🧐"
+            icon={BookOpenCheck}
             title="Review Paper"
             hint="Read a PDF, write notes and review it"
             disabled={ctx.paperReviewImporting}

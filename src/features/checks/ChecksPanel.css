@@ -49,10 +49,6 @@
   justify-items: center;
 }
 
-.checks-empty span {
-  font-size: 34px;
-}
-
 .checks-summary {
   display: grid;
   align-items: center;
@@ -75,8 +71,8 @@
 }
 
 .checks-face {
-  font-size: 28px;
-  line-height: 1;
+  display: grid;
+  color: var(--text-secondary);
 }
 
 .checks-summary > i,
@@ -97,10 +93,6 @@
   border-radius: 2px;
   background: var(--accent);
   transition: width 0.35s ease;
-}
-
-.checks-summary[data-done] > i b {
-  background: #34a853;
 }
 
 .checks-buttons,
@@ -173,14 +165,22 @@
   font-weight: 500;
 }
 
-.check-emoji {
+.check-icon {
+  display: grid;
   width: 22px;
-  font-size: 16px;
-  text-align: center;
+  flex: none;
+  color: var(--text-secondary);
+  place-items: center;
 }
 
 .check-mark {
-  font-size: 12px;
+  display: grid;
+  color: var(--text-secondary);
+}
+
+.check-hint svg,
+.checks-add label svg {
+  vertical-align: -2px;
 }
 
 .check-name > svg {
@@ -193,7 +193,6 @@
 }
 
 .check-row[data-stale] .check-mark {
-  filter: grayscale(1);
   opacity: 0.6;
 }
 
@@ -201,7 +200,7 @@
   background: color-mix(in srgb, var(--accent) 9%, transparent);
 }
 
-.check-row[data-state="running"] .check-emoji {
+.check-row[data-state="running"] .check-icon {
   animation: check-looking 1.1s ease-in-out infinite;
 }
 
@@ -314,7 +313,7 @@
   text-align: left;
 }
 
-.checks-more svg {
+.checks-more button > svg {
   color: var(--text-muted);
 }
 
@@ -334,7 +333,7 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .check-row[data-state="running"] .check-emoji {
+  .check-row[data-state="running"] .check-icon {
     animation: none;
   }
 }

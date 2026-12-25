@@ -1,5 +1,12 @@
 import { useState } from "react";
-import { Copy, RefreshCw, Sparkles, Square, Trash2 } from "lucide-react";
+import {
+  ClipboardCheck,
+  Copy,
+  RefreshCw,
+  Sparkles,
+  Square,
+  Trash2,
+} from "lucide-react";
 import { AiMessageMarkdown } from "../../../components/AiMessageMarkdown";
 import { uiLocale } from "../../../uiLocale";
 import type { AiConfig } from "../../ai/aiConfig";
@@ -131,7 +138,7 @@ export function PdfReviewPane({
         </div>
       ) : (
         <div className="pdf-review-empty">
-          <span aria-hidden="true">🧐</span>
+          <ClipboardCheck size={38} strokeWidth={1.4} aria-hidden="true" />
           <strong>Review this paper</strong>
           <p>
             Read it, leave notes, then let the AI draft a review from the text and your
@@ -164,7 +171,7 @@ export function PdfReviewPane({
       <div className="pdf-review-actions">
         {task.running ? (
           <>
-            <span role="status">🧐 {task.note || "Working"}…</span>
+            <span role="status">{task.note || "Working"}…</span>
             <button type="button" onClick={task.stop}>
               <Square size={12} aria-hidden="true" />
               Stop

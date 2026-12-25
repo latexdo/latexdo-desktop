@@ -1,5 +1,5 @@
 import React from "react";
-import { ChevronRight, Search, Settings, X } from "lucide-react";
+import { ChevronRight, type LucideIcon, Search, Settings, X } from "lucide-react";
 import "./SettingsShell.css";
 
 /*
@@ -12,8 +12,8 @@ import "./SettingsShell.css";
 export interface SettingsPage {
   id: string;
   title: string;
-  /** A small picture of what the page is about, shown beside its title. */
-  emoji: string;
+  /** A line icon of what the page is about, shown beside its title. */
+  icon: LucideIcon;
   /** The heading this page is listed under in the category list. */
   group: string;
   content: React.ReactNode;
@@ -315,8 +315,8 @@ export const SettingsShell: React.FC<SettingsShellProps> = ({
                       disabled={dimmed}
                       onClick={() => choosePage(page.id)}
                     >
-                      <span className="settings-emoji" aria-hidden="true">
-                        {page.emoji}
+                      <span className="settings-page-icon" aria-hidden="true">
+                        <page.icon size="1em" strokeWidth={1.8} />
                       </span>
                       <span>{page.title}</span>
                       {searching && count > 0 ? (
@@ -368,8 +368,8 @@ export const SettingsShell: React.FC<SettingsShellProps> = ({
               aria-label={page.title}
             >
               <h1 className="settings-page-title">
-                <span className="settings-emoji" aria-hidden="true">
-                  {page.emoji}
+                <span className="settings-page-icon" aria-hidden="true">
+                  <page.icon size="1em" strokeWidth={1.8} />
                 </span>
                 {page.title}
               </h1>

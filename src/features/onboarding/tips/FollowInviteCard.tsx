@@ -36,7 +36,7 @@ export function FollowInviteCard({
         <X size={14} />
       </button>
       <div className="feature-tip-badge" aria-hidden="true">
-        {followInvite.emoji}
+        <followInvite.icon size={20} strokeWidth={1.8} />
       </div>
       <div className="feature-tip-text">
         <span className="feature-tip-eyebrow">Enjoying LatexDo?</span>

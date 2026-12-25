@@ -6,11 +6,13 @@ import { toggleFullScreen, useFullScreen } from "../../layout/fullScreen";
 import { PdfReviewPane } from "../review/PdfReviewPane";
 import "./readerWorkspace.css";
 import {
-  Bot,
   BookOpenText,
+  Bot,
+  ClipboardCheck,
   Copy,
   Download,
   Highlighter,
+  type LucideIcon,
   Maximize2,
   MessageSquareText,
   Minimize2,
@@ -68,10 +70,10 @@ interface ResearchPdfReaderProps {
 }
 
 type ReaderPane = "notes" | "ask" | "review";
-const panes: { id: ReaderPane; label: string }[] = [
-  { id: "notes", label: "📝 Notes" },
-  { id: "ask", label: "💬 Ask AI" },
-  { id: "review", label: "🧐 Review" },
+const panes: { id: ReaderPane; label: string; icon: LucideIcon }[] = [
+  { id: "notes", label: "Notes", icon: StickyNote },
+  { id: "ask", label: "Ask AI", icon: MessageSquareText },
+  { id: "review", label: "Review", icon: ClipboardCheck },
 ];
 const clampScale = (scale: number) => Math.min(400, Math.max(30, Math.round(scale)));
 
@@ -543,7 +545,7 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
 
       <aside className="research-assistant" aria-label="Review workspace">
         <div className="reader-tabs" role="tablist" aria-label="Review workspace">
-          {panes.map(({ id, label }) => (
+          {panes.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
@@ -553,6 +555,7 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
               aria-controls={`reader-pane-${id}`}
               onClick={() => setPane(id)}
             >
+              <Icon size={14} aria-hidden="true" />
               {label}
               {id === "notes" && annotations.length ? (
                 <small>{annotations.length}</small>

@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { X } from "lucide-react";
+import { Compass, Database, Link2, Ruler, Tag, X } from "lucide-react";
 import { ArtifactsTab } from "./ArtifactsTab";
 import { ClaimsTab } from "./ClaimsTab";
 import type { PaperAgentsHost } from "./panelParts";
@@ -12,31 +12,31 @@ export const paperAgentTabs = [
   {
     id: "claims",
     label: "Citations",
-    emoji: "🔗",
+    icon: Link2,
     about: "Do the papers you cite say what you write?",
   },
   {
     id: "references",
     label: "New References",
-    emoji: "🧭",
+    icon: Compass,
     about: "Find real papers that are missing",
   },
   {
     id: "submission",
     label: "Rules",
-    emoji: "📏",
+    icon: Ruler,
     about: "Compare your paper with the call for papers",
   },
   {
     id: "artifacts",
     label: "Data & Code",
-    emoji: "🗂️",
+    icon: Database,
     about: "Test the links to your data and code",
   },
   {
     id: "versions",
     label: "Versions",
-    emoji: "🏷️",
+    icon: Tag,
     about: "Keep and compare what you submitted",
   },
 ] as const;
@@ -89,7 +89,7 @@ export function PaperAgentsPanel({
         </button>
       </header>
       <div className="paper-agents-tabs" role="tablist" aria-label="Paper checks">
-        {paperAgentTabs.map(({ id, label, emoji, about }, index) => (
+        {paperAgentTabs.map(({ id, label, icon: Icon, about }, index) => (
           <button
             key={id}
             type="button"
@@ -113,7 +113,7 @@ export function PaperAgentsPanel({
               document.getElementById(`paper-agents-tab-${next}`)?.focus();
             }}
           >
-            <span aria-hidden="true">{emoji}</span>
+            <Icon size={14} aria-hidden="true" />
             {label}
           </button>
         ))}

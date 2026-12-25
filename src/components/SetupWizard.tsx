@@ -1,22 +1,25 @@
 import { AiIcon } from "./AiIcon";
 import React from "react";
 import {
-  Cpu,
-  Check,
-  Download,
-  Cloud,
-  FileUp,
-  ArrowRight,
   ArrowLeft,
-  Loader2,
-  RefreshCw,
-  X,
-  ShieldCheck,
-  GitCompareArrows,
-  HardDrive,
-  CircleSlash,
+  ArrowRight,
+  Check,
   ChevronDown,
   ChevronRight,
+  CircleCheck,
+  CircleSlash,
+  Cloud,
+  Cpu,
+  Download,
+  FileUp,
+  GitCompareArrows,
+  HardDrive,
+  Loader2,
+  Package,
+  RefreshCw,
+  ShieldCheck,
+  Sparkles,
+  X,
 } from "lucide-react";
 import {
   defaultSettings,
@@ -1278,8 +1281,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
 
             {step === "model" && (
               <div className="ai-wizard-section ai-wizard-model-step">
-                <span className="setup-emoji" aria-hidden="true">
-                  ✨
+                <span className="setup-icon" aria-hidden="true">
+                  <Sparkles size="1em" strokeWidth={1.4} />
                 </span>
                 <h2 id="ai-wizard-title">Want an AI assistant?</h2>
                 <p className="ai-wizard-lead">
@@ -1803,8 +1806,12 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
 
             {(step === "install" || step === "ready") && (
               <div className="ai-wizard-section ai-wizard-install-step">
-                <span className="setup-emoji" aria-hidden="true">
-                  {step === "ready" ? "🎉" : "📦"}
+                <span className="setup-icon" aria-hidden="true">
+                  {step === "ready" ? (
+                    <CircleCheck size="1em" strokeWidth={1.4} />
+                  ) : (
+                    <Package size="1em" strokeWidth={1.4} />
+                  )}
                 </span>
                 <h2 id="ai-wizard-title">
                   {step === "ready"

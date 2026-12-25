@@ -161,24 +161,10 @@
   text-transform: capitalize;
 }
 
-.account-avatar[data-look="male"] {
-  background: linear-gradient(140deg, #8fc7ff, #4b8fe2);
-}
-
-.account-avatar[data-look="female"] {
-  background: linear-gradient(140deg, #ffc2b0, #e2799a);
-}
-
-.account-avatar[data-look="undisclosed"] {
-  background: linear-gradient(140deg, #c5b8ff, #7f6fd6);
-}
-
-.account-avatar:is(
-  [data-look="male"],
-  [data-look="female"],
-  [data-look="undisclosed"]
-) {
-  font-size: 46px;
+.account-avatar:is([data-look="male"], [data-look="female"], [data-look="undisclosed"])
+  svg {
+  width: 64%;
+  height: 64%;
 }
 
 .account-avatar img {

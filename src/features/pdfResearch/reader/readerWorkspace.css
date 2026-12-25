@@ -145,10 +145,6 @@
   text-align: center;
 }
 
-.pdf-review-empty span {
-  font-size: 38px;
-}
-
 .pdf-review-empty strong {
   color: var(--text-primary);
   font-size: 16px;

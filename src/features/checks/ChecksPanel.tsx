@@ -1,11 +1,20 @@
 import { useEffect, useRef, useState } from "react";
 import {
+  Check,
   ChevronRight,
+  CircleCheck,
+  CircleX,
+  Lightbulb,
+  ListChecks,
+  type LucideIcon,
   Play,
   Plus,
   RotateCw,
+  Search,
+  Sparkles,
   Square,
   Trash2,
+  TriangleAlert,
   Wrench,
 } from "lucide-react";
 import type { PaperAgentsHost } from "../paperAgents/panelParts";
@@ -34,7 +43,7 @@ export interface ChecksTools {
 
 interface Row {
   id: string;
-  emoji: string;
+  icon: LucideIcon;
   title: string;
   about: string;
   own: boolean;
@@ -94,8 +103,8 @@ function CheckRow({
           aria-expanded={open}
           onClick={onToggle}
         >
-          <span className="check-emoji" aria-hidden="true">
-            {isRunning ? "🔎" : row.emoji}
+          <span className="check-icon" aria-hidden="true">
+            {isRunning ? <Search size={16} /> : <row.icon size={16} />}
           </span>
           <span>
             <strong>{row.title}</strong>
@@ -104,15 +113,13 @@ function CheckRow({
             </small>
           </span>
           <span className="check-mark" aria-hidden="true">
-            {isRunning
-              ? ""
-              : outcome?.state === "passed"
-                ? "✅"
-                : outcome?.state === "problems"
-                  ? "⚠️"
-                  : outcome?.state === "broken"
-                    ? "⛔️"
-                    : ""}
+            {isRunning || !outcome ? null : outcome.state === "passed" ? (
+              <Check size={15} />
+            ) : outcome.state === "problems" ? (
+              <TriangleAlert size={15} />
+            ) : (
+              <CircleX size={15} />
+            )}
           </span>
           <ChevronRight size={14} aria-hidden="true" />
         </button>
@@ -128,7 +135,9 @@ function CheckRow({
                   <strong>{finding.message}</strong>
                   {finding.detail ? <p>{finding.detail}</p> : null}
                   {finding.suggestion ? (
-                    <p className="check-hint">💡 {finding.suggestion}</p>
+                    <p className="check-hint">
+                      <Lightbulb size={13} aria-hidden="true" /> {finding.suggestion}
+                    </p>
                   ) : null}
                   {finding.file && finding.line ? (
                     <button
@@ -206,7 +215,7 @@ export function ChecksPanel({
     return (
       <div className="checks-panel">
         <p className="checks-empty">
-          <span aria-hidden="true">📝</span>
+          <ListChecks size={34} strokeWidth={1.4} aria-hidden="true" />
           Open a paper to check it.
         </p>
       </div>
@@ -217,7 +226,7 @@ export function ChecksPanel({
     ...builtInChecks.map((check) => ({ ...check, own: false })),
     ...checks.custom.map((check) => ({
       id: check.id,
-      emoji: "✨",
+      icon: Sparkles,
       title: check.title,
       about: `Your own check, read by the AI: ${check.instruction}`,
       own: true,
@@ -249,7 +258,13 @@ export function ChecksPanel({
     <div className="checks-panel" ref={listRef}>
       <section className="checks-summary" data-done={finished || undefined}>
         <span className="checks-face" aria-hidden="true">
-          {running ? "🧑‍🍳" : finished ? "🎉" : "📋"}
+          {running ? (
+            <Search size={28} strokeWidth={1.6} />
+          ) : finished ? (
+            <CircleCheck size={28} strokeWidth={1.6} />
+          ) : (
+            <ListChecks size={28} strokeWidth={1.6} />
+          )}
         </span>
         <div role="status">
           <strong>
@@ -331,7 +346,9 @@ export function ChecksPanel({
           add();
         }}
       >
-        <label htmlFor="checks-wish">✨ Add your own check</label>
+        <label htmlFor="checks-wish">
+          <Sparkles size={13} aria-hidden="true" /> Add your own check
+        </label>
         <div>
           <input
             id="checks-wish"
@@ -355,7 +372,9 @@ export function ChecksPanel({
         <h3 id="checks-more-title">Before you submit</h3>
         {paperAgentTabs.map((tool) => (
           <button key={tool.id} type="button" onClick={() => onOpenTool(tool.id)}>
-            <span aria-hidden="true">{tool.emoji}</span>
+            <span className="check-icon" aria-hidden="true">
+              <tool.icon size={16} />
+            </span>
             <span>
               <strong>{tool.label}</strong>
               <small>{tool.about}</small>

@@ -1,4 +1,16 @@
 // The checks an author sees before running anything, and how each one runs.
+import {
+  CaseSensitive,
+  FileText,
+  Hammer,
+  Landmark,
+  LibraryBig,
+  ListTodo,
+  ListTree,
+  type LucideIcon,
+  RefreshCw,
+  Sigma,
+} from "lucide-react";
 import type { PaperCheckCategory } from "../../checks/runPaperChecks";
 import type { PaperSource } from "../../checks/paperSource";
 import type { Diagnostic } from "../../types";
@@ -14,7 +26,7 @@ import type { CheckFinding, CustomCheck } from "./checksStore";
 
 export interface BuiltInCheck {
   id: string;
-  emoji: string;
+  icon: LucideIcon;
   title: string;
   /** What it looks at, in one plain sentence. */
   about: string;
@@ -25,61 +37,61 @@ export interface BuiltInCheck {
 export const builtInChecks: BuiltInCheck[] = [
   {
     id: "compile",
-    emoji: "🍳",
+    icon: Hammer,
     title: "The paper compiles",
     about: "Builds the PDF and looks for LaTeX errors.",
   },
   {
     id: "leftovers",
-    emoji: "🧹",
+    icon: ListTodo,
     title: "Nothing is left to write",
     about: "Finds TODO notes, ?? marks, placeholder text and empty sections.",
   },
   {
     id: "structure",
-    emoji: "🧱",
+    icon: ListTree,
     title: "Structure",
     about: "Abstract, introduction, related work, results and repeated numbers.",
     categories: ["Structure"],
   },
   {
     id: "citations",
-    emoji: "📚",
+    icon: LibraryBig,
     title: "Citations and references",
     about: "Missing keys, unused entries and incomplete references.",
     categories: ["Citations"],
   },
   {
     id: "venue",
-    emoji: "🏛️",
+    icon: Landmark,
     title: "Venue format",
     about: "The template and sections your conference or journal expects.",
     categories: ["Venue"],
   },
   {
     id: "submission",
-    emoji: "📄",
+    icon: FileText,
     title: "Length and PDF",
     about: "Page, abstract and keyword limits, and problems in the build.",
     categories: ["Submission"],
   },
   {
     id: "acronyms",
-    emoji: "🔤",
+    icon: CaseSensitive,
     title: "Acronyms",
     about: "Each short form is explained once, before it is used.",
     categories: ["Acronyms"],
   },
   {
     id: "notation",
-    emoji: "➗",
+    icon: Sigma,
     title: "Notation",
     about: "Symbols are defined and mean one thing.",
     categories: ["Notation"],
   },
   {
     id: "reproducibility",
-    emoji: "🔁",
+    icon: RefreshCw,
     title: "Data, code and linked results",
     about: "Readers can find your data and code, and linked numbers are current.",
     categories: ["Reproducibility", "Linked results"],

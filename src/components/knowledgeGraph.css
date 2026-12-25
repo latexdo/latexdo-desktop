@@ -259,7 +259,16 @@
   flex-basis: 310px;
 }
 
+.kg-view .kg-neighbor-why > span {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+
 .kg-paper-kind {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 500;

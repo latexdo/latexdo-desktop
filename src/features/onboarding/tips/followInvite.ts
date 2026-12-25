@@ -5,6 +5,7 @@
  * and is over once followed, declined for good, or put off twice.
  * Everything it knows stays on this computer.
  */
+import { Heart } from "lucide-react";
 import { featureUsed, type FeatureTip, type TipsState } from "./featureTips";
 
 export const followFeatureId = "community.follow";
@@ -12,7 +13,7 @@ export const followFeatureId = "community.follow";
 export const followInvite: FeatureTip = {
   id: "follow",
   featureId: followFeatureId,
-  emoji: "💙",
+  icon: Heart,
   title: "Your papers are coming along nicely",
   body: "LatexDo is free and made by a nonprofit. Following us helps other researchers find it, and you hear first about new features.",
 };

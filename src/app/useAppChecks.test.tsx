@@ -223,7 +223,7 @@ describe("the list of checks", () => {
 
   it("adds an own check once", () => {
     show();
-    fireEvent.change(screen.getByLabelText("✨ Add your own check"), {
+    fireEvent.change(screen.getByLabelText("Add your own check"), {
       target: { value: "  Every   figure is explained " },
     });
     fireEvent.click(screen.getByRole("button", { name: "Add this check" }));

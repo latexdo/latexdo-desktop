@@ -1,3 +1,4 @@
+import { Info, Settings, Sparkles } from "lucide-react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { filterSettings, SettingsShell, type SettingsPage } from "./SettingsShell";
@@ -6,7 +7,7 @@ const pages: SettingsPage[] = [
   {
     id: "editor",
     title: "General",
-    emoji: "⚙️",
+    icon: Settings,
     group: "LatexDo",
     content: (
       <>
@@ -37,7 +38,7 @@ const pages: SettingsPage[] = [
   {
     id: "ai",
     title: "AI Assistant",
-    emoji: "✨",
+    icon: Sparkles,
     group: "LatexDo",
     content: (
       <div className="ai-settings-panel">
@@ -54,7 +55,7 @@ const pages: SettingsPage[] = [
   {
     id: "application",
     title: "Updates",
-    emoji: "ℹ️",
+    icon: Info,
     group: "Application",
     content: (
       <label className="settings-row">
@@ -84,11 +85,11 @@ describe("SettingsShell", () => {
     const { onSelectPage, onClose } = renderShell();
     const nav = screen.getByRole("navigation", { name: "Settings categories" });
     expect(nav).toHaveTextContent(
-      "LatexDo⚙️GeneralAppearanceEditor and compiler✨AI AssistantApplicationℹ️Updates",
+      "LatexDoGeneralAppearanceEditor and compilerAI AssistantApplicationUpdates",
     );
     const title = screen.getByRole("heading", { level: 1, name: "General" });
     expect(title).toBeVisible();
-    expect(title).toHaveTextContent("⚙️");
+    expect(title.querySelector("svg")).toBeInTheDocument();
     expect(screen.queryByText("Project files")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "General" })).toHaveAttribute(
       "aria-current",

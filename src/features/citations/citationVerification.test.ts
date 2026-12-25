@@ -447,12 +447,12 @@ describe("citation verification", () => {
       verifiedAt: Date.now(),
     });
     expect(text).toContain(
-      "⚠️ **Wrong DOI.** This DOI belongs to another(command:x) paper.",
+      "\u26A0\uFE0E **Wrong DOI.** This DOI belongs to another(command:x) paper.",
     );
   });
 
   it("renders markdown without a cached verification and with each status", () => {
-    expect(citationVerificationMarkdown(smithEntry)).toContain("⏳");
+    expect(citationVerificationMarkdown(smithEntry)).toContain("Checking…");
     expect(citationVerificationMarkdown(smithEntry)).toContain("**Author:**");
 
     expect(
@@ -474,7 +474,7 @@ describe("citation verification", () => {
         providers: ["Crossref", "OpenAlex"],
         verifiedAt: Date.now(),
       }),
-    ).toContain("✅");
+    ).toContain("✓");
     expect(
       citationVerificationMarkdown(smithEntry, {
         status: "verified",
@@ -527,7 +527,7 @@ describe("citation verification", () => {
         providers: ["Crossref"],
         verifiedAt: Date.now(),
       }),
-    ).toContain("❔");
+    ).toContain("? **Not found.**");
     expect(
       citationVerificationMarkdown(smithEntry, {
         status: "error",
@@ -538,6 +538,6 @@ describe("citation verification", () => {
         error: "Crossref: HTTP 503",
         verifiedAt: Date.now(),
       }),
-    ).toContain("⚠️ **Not checked.** Crossref: HTTP 503");
+    ).toContain("\u26A0\uFE0E **Not checked.** Crossref: HTTP 503");
   });
 });

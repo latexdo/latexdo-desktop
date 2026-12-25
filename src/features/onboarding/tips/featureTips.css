@@ -47,8 +47,7 @@
     color-mix(in srgb, var(--accent) 26%, transparent),
     color-mix(in srgb, var(--accent) 8%, transparent)
   );
-  font-size: 20px;
-  line-height: 1;
+  color: var(--accent);
   place-items: center;
 }
 

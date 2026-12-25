@@ -5,13 +5,27 @@ import { useFolderDrop } from "./app/useFolderDrop";
 import { toolTabIds } from "./features/workspace/toolTabs";
 import { VoiceSettingsSection } from "./components/VoiceSettingsPanel";
 import {
+  CaseSensitive,
   ChevronDown,
   Download,
+  FileCheck2,
   FilePlus2,
+  FlaskConical,
   FolderPlus,
+  Globe,
+  GraduationCap,
   Headphones,
+  Info,
+  LibraryBig,
+  ListTree,
   LoaderCircle,
+  PencilRuler,
+  Quote,
   RefreshCw,
+  Settings,
+  Sigma,
+  Sparkles,
+  Stethoscope,
 } from "lucide-react";
 import { productConfig } from "./productConfig";
 import { appVersion } from "./appVersion";
@@ -801,14 +815,14 @@ export default function App() {
               {
                 id: "editor",
                 title: "General",
-                emoji: "⚙️",
+                icon: Settings,
                 group: "LatexDo",
                 content: renderSettingsSectionHeading(ctx),
               },
               {
                 id: "ai",
                 title: "AI Assistant",
-                emoji: "✨",
+                icon: Sparkles,
                 group: "LatexDo",
                 content: (
                   <div className="ai-settings-panel">
@@ -969,21 +983,21 @@ export default function App() {
               {
                 id: "language",
                 title: "Language",
-                emoji: "🌍",
+                icon: Globe,
                 group: "Writing",
                 content: renderSettingsSectionHeading2(ctx),
               },
               {
                 id: "library",
                 title: "Reference Library",
-                emoji: "📚",
+                icon: LibraryBig,
                 group: "Writing",
                 content: <LibrarySettings />,
               },
               {
                 id: "conference",
                 title: "Conference Checker",
-                emoji: "🎓",
+                icon: GraduationCap,
                 group: "Checks",
                 content: renderSettingsSectionHeading3(ctx),
               },
@@ -992,7 +1006,7 @@ export default function App() {
                     {
                       id: "citation",
                       title: "Citation Assistant",
-                      emoji: "🔖",
+                      icon: Quote,
                       group: "Checks",
                       content: renderSettingsSectionHeading4(ctx),
                     },
@@ -1001,21 +1015,21 @@ export default function App() {
               {
                 id: "structure",
                 title: "Structure Assistant",
-                emoji: "🧱",
+                icon: ListTree,
                 group: "Checks",
                 content: renderSettingsSectionHeading5(ctx),
               },
               {
                 id: "reproducibility",
                 title: "Reproducibility",
-                emoji: "🧪",
+                icon: FlaskConical,
                 group: "Checks",
                 content: renderSettingsSectionHeading6(ctx),
               },
               {
                 id: "acronym",
                 title: "Acronym Manager",
-                emoji: "🔤",
+                icon: CaseSensitive,
                 group: "Checks",
                 content: renderSettingsSectionHeading7(ctx),
               },
@@ -1024,7 +1038,7 @@ export default function App() {
                     {
                       id: "notation",
                       title: "Notation",
-                      emoji: "🧮",
+                      icon: Sigma,
                       group: "Checks",
                       content: renderSettingsSectionHeading10(ctx),
                     },
@@ -1033,14 +1047,14 @@ export default function App() {
               {
                 id: "pdf",
                 title: "PDF Compliance",
-                emoji: "📄",
+                icon: FileCheck2,
                 group: "Checks",
                 content: renderSettingsSectionHeading11(ctx),
               },
               {
                 id: "doctor",
                 title: "Error Doctor",
-                emoji: "🩺",
+                icon: Stethoscope,
                 group: "Build",
                 content: renderSettingsSectionHeading8(ctx),
               },
@@ -1049,7 +1063,7 @@ export default function App() {
                     {
                       id: "tikz",
                       title: "TikZ Converter",
-                      emoji: "📐",
+                      icon: PencilRuler,
                       group: "Tools",
                       content: renderSettingsSectionHeading9(ctx),
                     },
@@ -1058,7 +1072,7 @@ export default function App() {
               {
                 id: "application",
                 title: "About",
-                emoji: "ℹ️",
+                icon: Info,
                 group: "Application",
                 content: renderSettingsSectionHeading12(ctx),
               },

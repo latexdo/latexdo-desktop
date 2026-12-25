@@ -1,19 +1,28 @@
 import { AiIcon } from "./AiIcon";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Calendar,
+  Check,
+  Circle,
+  CircleCheck,
   Compass,
   Copy,
   ExternalLink,
+  FileText,
   Globe2,
+  Landmark,
   Library,
+  Lightbulb,
   Link2,
+  type LucideIcon,
+  Maximize,
   Minus,
   Plus,
-  Maximize,
   Quote,
   RefreshCw,
-  Search,
   RotateCcw,
+  Search,
+  UserRound,
   Waypoints,
   X,
 } from "lucide-react";
@@ -90,12 +99,17 @@ const relationOrder: EdgeRelation[] = [
   "title-similarity",
 ];
 
-const relationEmoji: Record<EdgeRelation, string> = {
-  "shared-author": "👤",
-  "shared-venue": "🏛️",
-  "shared-year": "📅",
-  "title-similarity": "💡",
+const relationIcons: Record<EdgeRelation, LucideIcon> = {
+  "shared-author": UserRound,
+  "shared-venue": Landmark,
+  "shared-year": Calendar,
+  "title-similarity": Lightbulb,
 };
+
+function RelationIcon({ relation }: { relation: EdgeRelation }) {
+  const Icon = relationIcons[relation];
+  return <Icon size={13} aria-hidden="true" />;
+}
 
 /** What each kind of link counts for: read in words rather than numbers. */
 const importanceLevels = [
@@ -697,11 +711,14 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                 }
                 onClick={nextCitedFilter}
               >
-                {citedOnly
-                  ? "✅ Cited"
-                  : uncitedOnly
-                    ? "⬜️ Not cited"
-                    : "📄 All papers"}
+                {citedOnly ? (
+                  <CircleCheck size={14} aria-hidden="true" />
+                ) : uncitedOnly ? (
+                  <Circle size={14} aria-hidden="true" />
+                ) : (
+                  <FileText size={14} aria-hidden="true" />
+                )}
+                {citedOnly ? "Cited" : uncitedOnly ? "Not cited" : "All papers"}
               </button>
             )}
             {library?.onShowAll ? (
@@ -937,7 +954,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                           aria-label={`Open ${paper.title}`}
                           title="Open this paper in your browser"
                         >
-                          <span aria-hidden="true">🌐</span> Open
+                          <Globe2 size={13} aria-hidden="true" /> Open
                         </button>
                         <button
                           type="button"
@@ -960,9 +977,13 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                                   : `Write this paper’s reference in ${targetBibFile}, ready to cite`
                           }
                         >
-                          <span aria-hidden="true">
-                            {added ? "✅" : library ? "📚" : "➕"}
-                          </span>{" "}
+                          {added ? (
+                            <Check size={13} aria-hidden="true" />
+                          ) : library ? (
+                            <Library size={13} aria-hidden="true" />
+                          ) : (
+                            <Plus size={13} aria-hidden="true" />
+                          )}
                           {added
                             ? "Added"
                             : addingId === paper.id
@@ -1152,7 +1173,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                             setRelation(relation, event.target.checked)
                           }
                         />
-                        <span aria-hidden="true">{relationEmoji[relation]}</span>
+                        <RelationIcon relation={relation} />
                         {edgeRelationLabels[relation]}
                       </label>
                       <select
@@ -1267,11 +1288,18 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             <aside className="kg-inspector" aria-label="Paper details">
               <div className="kg-inspector-head">
                 <span className="kg-paper-kind">
+                  {library ? (
+                    <FileText size={13} aria-hidden="true" />
+                  ) : selectedNode.cited ? (
+                    <CircleCheck size={13} aria-hidden="true" />
+                  ) : (
+                    <Circle size={13} aria-hidden="true" />
+                  )}
                   {library
-                    ? "📄 Paper"
+                    ? "Paper"
                     : selectedNode.cited
-                      ? "✅ Cited in your text"
-                      : "⬜️ Not cited yet"}
+                      ? "Cited in your text"
+                      : "Not cited yet"}
                 </span>
                 <button
                   type="button"
@@ -1382,9 +1410,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                             <span className="kg-neighbor-why">
                               {edge.relations.map((relation) => (
                                 <span key={relation}>
-                                  <span aria-hidden="true">
-                                    {relationEmoji[relation]}
-                                  </span>{" "}
+                                  <RelationIcon relation={relation} />
                                   {edgeRelationLabels[relation]}
                                 </span>
                               ))}

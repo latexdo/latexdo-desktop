@@ -554,17 +554,18 @@ export function citationVerificationMarkdown(
 ): string {
   const body = citationHoverMarkdown(entry);
   if (!verification) {
-    return ["⏳", body].filter(Boolean).join("\n\n");
+    return ["Checking…", body].filter(Boolean).join("\n\n");
   }
 
   const topMatch = verification.matches[0];
+  // Plain text signs: they take the color of the words beside them.
   const icon = {
-    verified: "✅",
-    probable: "☑️",
-    mismatch: "⚠️",
-    retracted: "⛔",
-    unverified: "❔",
-    error: "⚠️",
+    verified: "✓",
+    probable: "✓",
+    mismatch: "\u26A0\uFE0E",
+    retracted: "✕",
+    unverified: "?",
+    error: "\u26A0\uFE0E",
   }[verification.status];
   // The note and the match hold text from the .bib file and the web.
   const plain = (text: string) => text.replace(/[\\*_`[\]<>]/g, "");

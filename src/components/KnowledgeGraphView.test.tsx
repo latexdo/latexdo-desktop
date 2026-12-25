@@ -178,7 +178,7 @@ describe("KnowledgeGraphView", () => {
     const shown = screen.getByRole("button", { name: "Papers shown: all" });
     expect(shown).toHaveTextContent("All papers");
     fireEvent.click(shown);
-    expect(shown).toHaveTextContent("✅ Cited");
+    expect(shown).toHaveTextContent("Cited");
     expect(container.querySelectorAll(".kg-node")).toHaveLength(1);
     fireEvent.click(shown);
     expect(shown).toHaveTextContent("Not cited");

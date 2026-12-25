@@ -77,11 +77,6 @@
   transition: transform 0.16s ease;
 }
 
-.welcome-main-action > span {
-  font-size: 30px;
-  line-height: 1;
-}
-
 .welcome-main-action strong {
   font-size: 14px;
   font-weight: 600;

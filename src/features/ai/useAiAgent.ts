@@ -537,7 +537,7 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
               failed = true;
               patchAssistant((m) => ({
                 ...m,
-                text: (m.text ? m.text + "\n\n" : "") + `⚠️ ${event.message}`,
+                text: (m.text ? m.text + "\n\n" : "") + `\u26A0\uFE0E ${event.message}`,
                 pending: false,
               }));
               break;
