@@ -125,9 +125,7 @@ function defaultTerminalLabel(index: number): string {
 
 function createTerminalSessionMeta(index: number): TerminalSessionMeta {
   return {
-    key: `terminal-${index}-${Date.now().toString(36)}-${Math.random()
-      .toString(36)
-      .slice(2, 7)}`,
+    key: `terminal-${index}-${crypto.randomUUID()}`,
     label: defaultTerminalLabel(index),
     mode: "pty",
     status: "Starting shell",
