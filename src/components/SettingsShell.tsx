@@ -241,11 +241,7 @@ export const SettingsShell: React.FC<SettingsShellProps> = ({
                       disabled={dimmed}
                       onClick={() => choosePage(page.id)}
                     >
-                      <span
-                        className="settings-page-icon"
-                        data-page={page.id}
-                        aria-hidden="true"
-                      >
+                      <span className="settings-page-icon" aria-hidden="true">
                         <page.icon size="1em" strokeWidth={1.8} />
                       </span>
                       <span>{page.title}</span>
@@ -272,11 +268,7 @@ export const SettingsShell: React.FC<SettingsShellProps> = ({
               aria-label={page.title}
             >
               <h1 className="settings-page-title">
-                <span
-                  className="settings-page-icon"
-                  data-page={page.id}
-                  aria-hidden="true"
-                >
+                <span className="settings-page-icon" aria-hidden="true">
                   <page.icon size="1em" strokeWidth={1.8} />
                 </span>
                 {page.title}

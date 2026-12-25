@@ -307,57 +307,6 @@
   border-right: 0;
 }
 
-.settings-shell .settings-nav-item {
-  padding: 5px 8px;
-  border-radius: 8px;
-  gap: 10px;
-}
-
-.settings-shell .settings-nav-item.active {
-  box-shadow: none;
-  font-weight: 600;
-}
-
-/* Each page has its own color, so it is found again at a glance. */
-.settings-shell .settings-nav-item .settings-page-icon {
-  width: 24px;
-  height: 24px;
-  border-radius: 7px;
-  background: var(--page-color, #5b6472);
-  color: #fff;
-  font-size: 14px;
-}
-
-.settings-page-icon[data-page="accessibility"],
-.settings-page-icon[data-page="doctor"] {
-  --page-color: #2563eb;
-}
-
-.settings-page-icon[data-page="ai"],
-.settings-page-icon[data-page="acronym"] {
-  --page-color: #7c3aed;
-}
-
-.settings-page-icon[data-page="language"],
-.settings-page-icon[data-page="reproducibility"] {
-  --page-color: #0f766e;
-}
-
-.settings-page-icon[data-page="library"],
-.settings-page-icon[data-page="structure"] {
-  --page-color: #b45309;
-}
-
-.settings-page-icon[data-page="conference"],
-.settings-page-icon[data-page="notation"] {
-  --page-color: #be185d;
-}
-
-.settings-page-icon[data-page="citation"],
-.settings-page-icon[data-page="pdf"] {
-  --page-color: #c2410c;
-}
-
 .settings-shell .settings-page-title {
   padding-right: 40px;
 }
