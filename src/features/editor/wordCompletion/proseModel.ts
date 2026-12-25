@@ -14,6 +14,8 @@ const thingId = 0;
 const stopId = 1;
 
 const maxContextWords = 5;
+/** Grey text shorter than this is not worth a look. */
+const minGreyLetters = 3;
 /** Doubt about what followed one, two… words: a longer match says more. */
 const doubt = [4, 3, 3, 2, 1.5];
 /** Words back that count as just used; writers repeat themselves. */
@@ -27,13 +29,22 @@ const referenceCommand =
   /~?\\(?:[a-zA-Z]*ref|cite(?:t|alt|author|year)|textcite)\*?(?:\[[^\]]*\])*\{[^}]*\}/g;
 const citation = /~?\\[a-zA-Z]*cite[a-zA-Z]*\*?(?:\[[^\]]*\])*\{[^}]*\}/g;
 const environment = /\\(?:begin|end)\{[^}]*\}(?:\[[^\]]*\])*/g;
+const title =
+  /\\(?:part|chapter|(?:sub)*section|(?:sub)?paragraph|title)\*?(?:\[[^\]]*\])?\{([^{}]*)\}/g;
 const heading =
   /\\(?:part|chapter|(?:sub)*section|(?:sub)?paragraph|title|caption|item|footnote)\*?/g;
+/** Marks a word of a title, whose capital says nothing about its spelling. */
+const inTitle = "\u0001";
 const math = /\$\$[^$]*\$\$|\$[^$]*\$|\\\((?:(?!\\\)).)*\\\)|\\\[(?:(?!\\\])[^])*\\\]/g;
-const token = /\p{L}[\p{L}\p{M}]*(?:[-'’]\p{L}[\p{L}\p{M}]*)*|[.!?;:]|[,#]|\d[\d.,]*/gu;
+const token =
+  /\u0001?\p{L}[\p{L}\p{M}]*(?:[-'’]\p{L}[\p{L}\p{M}]*)*|[.!?;:]|[,#]|\d[\d.,]*/gu;
 
 /** The words of LaTeX source, with commas, sentence ends and "#" for things. */
 export function proseTokens(source: string): string[] {
+  return markedTokens(source).map((found) => found.replace(inTitle, ""));
+}
+
+function markedTokens(source: string): string[] {
   const text = source
     .replace(/(^|[^\\])%.*$/gm, "$1")
     .replace(/\n[ \t]*\n/g, ` ${stop} `)
@@ -41,6 +52,11 @@ export function proseTokens(source: string): string[] {
     .replace(referenceCommand, ` ${thing} `)
     .replace(citation, " ")
     .replace(environment, ` ${stop} `)
+    .replace(
+      title,
+      (_all, words: string) =>
+        ` ${stop} ${words.replace(/(^|[\s(])(?=\p{L})/gu, `$1${inTitle}`)} ${stop} `,
+    )
     .replace(heading, ` ${stop} `)
     .replace(nonProseArgument, " ")
     .replace(/\\[a-zA-Z@]+\*?/g, " ")
@@ -58,12 +74,16 @@ export function proseTokens(source: string): string[] {
 interface Passage {
   ids: Int32Array;
   words: string[];
+  /** Words whose capital comes from their place: a title or a sentence start. */
+  capitalByPlace: Uint8Array;
 }
 
 export interface Completions {
   words: Prediction[];
   /** What was typed is most likely a whole word already. */
   finished: boolean;
+  /** The word is most likely at most one letter from its end. */
+  nearlyFinished: boolean;
 }
 
 export interface Prediction {
@@ -83,7 +103,7 @@ export class ProseModel {
   private readonly commonRank = new Map<string, number>();
   private wordCounts = new Map<
     string,
-    { total: number; spellings: Map<string, number> }
+    { total: number; spellings: Map<string, number>; byPlace?: string }
   >();
   private totalWords = 0;
 
@@ -127,7 +147,7 @@ export class ProseModel {
     before: readonly string[],
     typed: string,
     dictionary: readonly DictionaryWord[] = [],
-    limit = 40,
+    { limit = 40, english = true }: { limit?: number; english?: boolean } = {},
   ): Completions {
     const prefix = typed.toLowerCase();
     const following = this.following(before, prefix);
@@ -141,19 +161,25 @@ export class ProseModel {
         rank !== undefined ? 0.1 / (rank + 12) : 2e-5 / 3 ** Math.min(tier, 9);
       const often = entry ? entry.total / this.totalWords : 0;
       found.set(key, {
-        word: (entry && spellingOf(entry.spellings)) ?? own ?? key,
+        word: (entry && spellingOf(entry.spellings)) ?? own ?? this.unsure(key),
         probability: known * often + (1 - known) * common + common * 0.02,
         source: entry ? "document" : "dictionary",
       });
     };
-    for (const key of following.words.keys()) add(key, 9);
-    for (const key of this.wordCounts.keys()) if (key.startsWith(prefix)) add(key, 9);
+    // Dictionary first: it knows how words are spelled away from a sentence start.
     for (let i = firstWith(dictionary, prefix); i < dictionary.length; i += 1) {
       const entry = dictionary[i];
       if (!entry.key.startsWith(prefix)) break;
-      add(entry.key, entry.tier, entry.word);
+      if (english || this.wordCounts.has(entry.key))
+        add(entry.key, entry.tier, entry.word);
     }
-    for (const key of this.commonRank.keys()) if (key.startsWith(prefix)) add(key, 9);
+    for (const key of following.words.keys()) {
+      if (key.length > 1 && key !== stop) add(key, 9);
+    }
+    for (const key of this.wordCounts.keys()) if (key.startsWith(prefix)) add(key, 9);
+    if (english) {
+      for (const key of this.commonRank.keys()) if (key.startsWith(prefix)) add(key, 9);
+    }
 
     let sum = 0;
     for (const entry of found.values()) sum += entry.probability;
@@ -176,6 +202,10 @@ export class ProseModel {
     }
     const whole = found.get(prefix)?.probability ?? 0;
     found.delete(prefix);
+    let short = whole;
+    for (const [key, { probability }] of found) {
+      if (key.length <= prefix.length + 1) short += probability;
+    }
     const words = [...found.values()]
       .sort(
         (a, b) =>
@@ -184,7 +214,11 @@ export class ProseModel {
           (a.word < b.word ? -1 : 1),
       )
       .slice(0, limit);
-    return { words, finished: whole > (words[0]?.probability ?? 0) };
+    return {
+      words,
+      finished: whole > (words[0]?.probability ?? 0),
+      nearlyFinished: short > 0.5,
+    };
   }
 
   /**
@@ -255,7 +289,12 @@ export class ProseModel {
       part = "";
     }
     text = text.replace(/,$/, "");
-    return text.trim() ? text : null;
+    return text.trim().length >= minGreyLetters ? text : null;
+  }
+
+  /** The spelling of a word only seen where every word has a capital. */
+  private unsure(key: string): string {
+    return this.commonRank.has(key) ? key : (this.wordCounts.get(key)?.byPlace ?? key);
   }
 
   /** How the text went on after these words before, and how much to trust it. */
@@ -276,7 +315,7 @@ export class ProseModel {
     const fits = new Map<number, boolean>();
     if (context.length) {
       const last = context[0];
-      const scan = ({ ids, words }: Passage, weights: number[]) => {
+      const scan = ({ ids, words, capitalByPlace }: Passage, weights: number[]) => {
         for (let i = 0; i < ids.length - 1; i += 1) {
           if (ids[i] !== last) continue;
           const word = words[i + 1];
@@ -297,7 +336,8 @@ export class ProseModel {
           }
           let forms = spellings.get(key);
           if (!forms) spellings.set(key, (forms = new Map()));
-          forms.set(word, (forms.get(word) ?? 0) + weights[0]);
+          if (!capitalByPlace[i + 1])
+            forms.set(word, (forms.get(word) ?? 0) + weights[0]);
         }
       };
       for (const passage of this.passages.values()) scan(passage, projectWeights);
@@ -327,25 +367,38 @@ export class ProseModel {
       words,
       weight,
       spellings: new Map(
-        [...spellings].map(([key, forms]) => [key, spellingOf(forms) ?? key]),
+        [...spellings].map(([key, forms]) => [
+          key,
+          spellingOf(forms) ??
+            spellingOf(this.wordCounts.get(key)?.spellings ?? forms) ??
+            this.unsure(key),
+        ]),
       ),
     };
   }
 
   private read(paragraph: string): Passage {
-    const words = proseTokens(paragraph);
+    const marked = markedTokens(paragraph);
+    const words = marked.map((found) => found.replace(inTitle, ""));
     const ids = new Int32Array(words.length);
+    const capitalByPlace = new Uint8Array(words.length);
     for (const [index, word] of words.entries()) {
+      if (
+        (index === 0 || words[index - 1] === stop || marked[index] !== word) &&
+        // "LaTeX" and "PDF" are written so everywhere.
+        /^\p{Lu}[^\p{Lu}]*$/u.test(word)
+      )
+        capitalByPlace[index] = 1;
       const key = word.toLowerCase();
       let id = this.ids.get(key);
       if (id === undefined) this.ids.set(key, (id = this.ids.size));
       ids[index] = id;
     }
-    return { ids, words };
+    return { ids, words, capitalByPlace };
   }
 
-  private count({ words }: Passage, by: 1 | -1): void {
-    for (const word of words) {
+  private count({ words, capitalByPlace }: Passage, by: 1 | -1): void {
+    for (const [index, word] of words.entries()) {
       if (word.length < 2) continue;
       this.totalWords += by;
       const key = word.toLowerCase();
@@ -353,11 +406,20 @@ export class ProseModel {
       if (!entry)
         this.wordCounts.set(key, (entry = { total: 0, spellings: new Map() }));
       entry.total += by;
-      const spelled = (entry.spellings.get(word) ?? 0) + by;
-      if (spelled) entry.spellings.set(word, spelled);
-      else entry.spellings.delete(word);
+      if (capitalByPlace[index]) entry.byPlace = word;
+      else this.countSpelling(entry.spellings, word, by);
       if (!entry.total) this.wordCounts.delete(key);
     }
+  }
+
+  private countSpelling(
+    spellings: Map<string, number>,
+    word: string,
+    by: 1 | -1,
+  ): void {
+    const spelled = (spellings.get(word) ?? 0) + by;
+    if (spelled) spellings.set(word, spelled);
+    else spellings.delete(word);
   }
 }
 

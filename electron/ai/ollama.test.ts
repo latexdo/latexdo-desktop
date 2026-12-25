@@ -279,4 +279,29 @@ describe("writing on from the cursor", () => {
     fetchMock.mockRejectedValueOnce(new Error("aborted"));
     expect(await ask(AbortSignal.abort())).toEqual({ type: "text", content: "" });
   });
+
+  it("lets the question that wakes a model finish, and others wait for it", async () => {
+    let wake!: (response: Response) => void;
+    fetchMock
+      .mockReturnValueOnce(new Promise<Response>((resolve) => (wake = resolve)))
+      .mockResolvedValueOnce(answer());
+    const first = new AbortController();
+    const onToken = vi.fn();
+    const ask = (signal: AbortSignal) =>
+      generateOllamaInfill("http://o", "sleepy-qwen-coder", infill, onToken, signal);
+    const one = ask(first.signal);
+    const two = ask(new AbortController().signal);
+    const withdrawn = ask(AbortSignal.abort());
+    first.abort();
+    await Promise.resolve();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+    expect(fetchMock.mock.calls[0][1].signal.aborted).toBe(false);
+    wake(answer());
+    await one;
+    expect(onToken).not.toHaveBeenCalled();
+    expect(await two).toMatchObject({ content: " it works" });
+    expect(await withdrawn).toMatchObject({ content: "" });
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+    expect(sent(1).keep_alive).toBe("10m");
+  });
 });

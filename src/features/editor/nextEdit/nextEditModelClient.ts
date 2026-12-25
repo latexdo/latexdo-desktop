@@ -1,6 +1,7 @@
 import { generateStep, abortGeneration } from "../../ai/aiClient";
 import type { AiConfig } from "../../ai/aiConfig";
 import { findLocalModel } from "../../ai/aiModels";
+import { resolveAiRuntime } from "../../ai/product/aiRuntimeResolver";
 import type { ChatMessage, GenerateRequest, GenerationStep } from "../../ai/aiTypes";
 import type { NextEditConfig } from "./nextEditTypes";
 
@@ -83,29 +84,39 @@ function requestFor(
   nextEditConfig: NextEditConfig,
   { requestId, messages, infill, maxTokens }: NextEditModelCompletionRequest,
 ): GenerateRequest {
-  const localModelId = nextEditConfig.useInlineModel
-    ? config.inlineModelId
-    : config.modelId;
-  const localModel = findLocalModel(localModelId) ?? findLocalModel(config.modelId);
+  // The model chosen in the AI settings, found the way the chat finds it.
+  const runtime = resolveAiRuntime(config);
+  const inlineModel = nextEditConfig.useInlineModel
+    ? findLocalModel(config.inlineModelId)
+    : undefined;
+  const local =
+    inlineModel || runtime.provider !== "local"
+      ? {
+          modelId: inlineModel?.id ?? config.modelId,
+          fileName: inlineModel?.fileName ?? findLocalModel(config.modelId)?.fileName,
+        }
+      : { modelId: runtime.modelId, fileName: runtime.fileName };
   return {
     requestId,
     provider: providerFor(config),
     messages,
     tools: [],
     options: {
-      modelId: localModelId,
-      fileName: localModel?.fileName,
+      ...local,
       temperature: 0,
       effort: "low",
       // Some cloud models think first and need the room.
       maxTokens: config.provider === "cloud" ? 260 : (maxTokens ?? 260),
       infill,
-      ollamaBaseUrl: config.ollamaBaseUrl,
-      ollamaModel: config.ollamaModel,
+      ollamaBaseUrl:
+        runtime.provider === "ollama" ? runtime.baseUrl : config.ollamaBaseUrl,
+      ollamaModel: runtime.provider === "ollama" ? runtime.model : config.ollamaModel,
       cloudVendor: config.cloud.vendor,
-      cloudBaseUrl: config.cloud.baseUrl,
-      cloudModel: config.cloud.model,
-      cloudCredentialId: config.cloud.credentialId,
+      cloudBaseUrl:
+        runtime.provider === "cloud" ? runtime.baseUrl : config.cloud.baseUrl,
+      cloudModel: runtime.provider === "cloud" ? runtime.model : config.cloud.model,
+      cloudCredentialId:
+        runtime.provider === "cloud" ? runtime.credentialId : config.cloud.credentialId,
     },
   };
 }

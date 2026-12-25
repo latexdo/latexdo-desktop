@@ -1,3 +1,4 @@
+import { resolveAiRuntime } from "../../ai/product/aiRuntimeResolver";
 import { describe, expect, it, vi } from "vitest";
 import { defaultAiConfig, type AiConfig } from "../../ai/aiConfig";
 import { findLocalModel } from "../../ai/aiModels";
@@ -139,6 +140,23 @@ describe("GenerateStepNextEditModelClient", () => {
     );
     expect(unknownModel.generate.mock.calls[0][0]).toMatchObject({ provider: "cloud" });
     expect(unknownModel.generate.mock.calls[0][0].options.fileName).toBeUndefined();
+  });
+
+  it("asks the model that is installed and chosen, not another one", async () => {
+    const c = client(
+      { ...localReady, modelId: "qwen3-4b" },
+      async () => ({ type: "text", content: "x" }),
+      undefined,
+      defaultNextEditConfig.useInlineModel,
+    );
+    const { signal } = new AbortController();
+    await c.instance.complete({ requestId: "r", messages }, signal);
+    const { options } = c.generate.mock.calls[0][0];
+    const runtime = resolveAiRuntime({ ...localReady, modelId: "qwen3-4b" });
+    expect(runtime).toMatchObject({
+      modelId: options.modelId,
+      fileName: options.fileName,
+    });
   });
 
   it("returns null when unavailable or already aborted", async () => {

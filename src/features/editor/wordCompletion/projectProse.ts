@@ -11,16 +11,43 @@ const nearbyChars = 2_500;
 const nonProseEnvironment =
   /^(?:equation|align|alignat|gather|multline|eqnarray|math|displaymath|split|array|tabular|tabularx|tikzpicture|axis|verbatim|lstlisting|minted|algorithm|algorithmic|thebibliography|filecontents)\*?$/;
 
-/** The cursor is in the preamble, a formula, code, a table or a drawing. */
-export function insideNonProse(before: string, after = ""): boolean {
-  if (/\\begin\s*\{document\}/.test(after)) return true;
+/** Where the preamble holds text: the cursor is in a title or the like. */
+const preambleText = /\\(?:title|subtitle|abstract|keywords)\s*(?:\[[^\]]*\])?\{[^}]*$/;
+const documentStart = /\\begin\s*\{document\}/;
+
+/**
+ * What the author wrote: without the preamble, whose package names and options
+ * are not words to suggest, and without what follows the end of the document.
+ */
+function writtenText(source: string): string {
+  const start = documentStart.exec(source);
+  const body = start ? source.slice(start.index + start[0].length) : source;
+  return body.replace(/\\end\s*\{document\}[^]*$/, "");
+}
+
+/**
+ * The cursor is in the preamble, a formula, code, a table or a drawing. With
+ * `tables`, a table counts as text: its cells hold words.
+ */
+export function insideNonProse(
+  before: string,
+  after = "",
+  { tables = false }: { tables?: boolean } = {},
+): boolean {
+  if (documentStart.test(after)) return !(tables && preambleText.test(before));
   const open: string[] = [];
   const near = before.slice(-20_000).replace(/(^|[^\\])%.*$/gm, "$1");
   for (const [, kind, name] of near.matchAll(/\\(begin|end)\s*\{([^}]*)\}/g)) {
     if (kind === "begin") open.push(name);
     else if (open.at(-1) === name) open.pop();
   }
-  if (open.some((name) => nonProseEnvironment.test(name))) return true;
+  if (
+    open.some(
+      (name) =>
+        nonProseEnvironment.test(name) && !(tables && /^tabular[*x]?$/.test(name)),
+    )
+  )
+    return true;
   const paragraph = near.split(/\n[ \t]*\n/).at(-1)!;
   return (
     paragraph.lastIndexOf("\\[") > paragraph.lastIndexOf("\\]") ||
@@ -65,7 +92,12 @@ export class ProjectProse {
     )![0];
     const before = source.slice(0, offset - typed.length);
     const after = source.slice(offset).replace(/^[\p{L}\p{M}]+/u, "");
-    this.model.update([before, after, ...this.getOtherTexts()]);
+    const inPreamble = documentStart.test(after);
+    this.model.update([
+      inPreamble ? "" : writtenText(before),
+      writtenText(after),
+      ...this.getOtherTexts().map(writtenText),
+    ]);
     const near = before.slice(-nearbyChars);
     const place: ProsePlace = {
       model: this.model,

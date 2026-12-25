@@ -30,6 +30,10 @@ import {
   registerInlineCompletionKeys,
 } from "../features/editor/inlineCompletion/registerInlineCompletion";
 import {
+  registerWordListKeys,
+  setAiWritesGreyText,
+} from "../features/editor/wordCompletion/wordListKeys";
+import {
   findSeedFromSelection,
   requestFind,
   type FindScope,
@@ -145,6 +149,7 @@ export function useAppReviewActions(ctx: AppCtx13) {
       settings.intelligentCompletion && nextEditModelAvailable(aiConfig, aiIsDesktop)
         ? new GenerateStepNextEditModelClient(aiConfig, nextEditConfig, aiIsDesktop)
         : null;
+    setAiWritesGreyText(sentenceCompletionClientRef.current !== null);
   }, [aiConfig, aiIsDesktop, nextEditConfig, settings.intelligentCompletion]);
 
   // The AI selection actions are registered once per editor mount and call
@@ -422,6 +427,7 @@ export function useAppReviewActions(ctx: AppCtx13) {
         suggestsWords: () => settingsRef.current.wordCompletion,
       }),
       ...registerInlineCompletionKeys(editor, monaco),
+      ...registerWordListKeys(editor, monaco),
       monaco.editor.registerCommand("latexdo.citation.accepted", () =>
         finishCitationInsert(editor),
       ),

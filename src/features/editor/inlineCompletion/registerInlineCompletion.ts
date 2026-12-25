@@ -1,9 +1,10 @@
 // Monaco wiring for Copilot-style ghost text: an inline completions provider,
 // so Monaco renders the grey text and its hover toolbar, Tab accepts it,
 // Cmd/Ctrl+Right accepts one word, Escape dismisses it and Alt+\ asks for one
-// right away. What the project itself says next shows at once, without AI; the
-// AI's answer takes its place as soon as its first words arrive. Monaco itself
-// waits 50 ms after a keystroke before it asks.
+// right away. Without AI, what the project itself says next shows at once. With
+// AI, only its answer shows, so the text never changes under the author's eyes;
+// the project's words step in when the AI has nothing to say or is out of reach.
+// Monaco itself waits 50 ms after a keystroke before it asks.
 
 import type * as Monaco from "monaco-editor";
 import type { NextEditModelClient } from "../nextEdit/nextEditModelClient";
@@ -97,14 +98,16 @@ export function registerInlineCompletion({
       const context = inlineCompletionContext(source, model.getOffsetAt(position));
 
       let text: string | null = null;
+      let waiting = false;
       if (client && shouldOfferInlineCompletion(context, explicit)) {
         text = cache.get(context.prefix, context.lineSuffix);
         if (!text) {
           const fileName = model.uri.path.split("/").pop() ?? "";
-          requests.ask(
+          waiting = requests.ask(
             { context, fileName, source },
             client,
             explicit ? 0 : (client.pauseMs ?? 0),
+            explicit,
           );
         }
       } else {
@@ -132,7 +135,12 @@ export function registerInlineCompletion({
           : nothing;
       }
 
-      if (!text && suggestsWords() && shouldOfferInlineCompletion(context, true)) {
+      if (
+        !text &&
+        !waiting &&
+        suggestsWords() &&
+        shouldOfferInlineCompletion(context, true)
+      ) {
         text = nextWords(model, position, context);
       }
       if (!text) return nothing;

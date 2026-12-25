@@ -155,6 +155,15 @@ interface InfillChunk {
   error?: string;
 }
 
+/** How long Ollama keeps the model after an answer; its own 5 minutes are a short break. */
+const keepAlive = "10m";
+/** A model that answered this recently is surely still in memory. */
+const surelyLoadedMs = 8 * 60_000;
+const lastAnswers = new Map<string, number>();
+const wakingLimitMs = 120_000;
+/** Models being read into memory by a first question. */
+const waking = new Map<string, Promise<unknown>>();
+
 /** Text after the cursor that a model is shown; more would only slow it down. */
 const infillSuffixChars = 400;
 
@@ -200,6 +209,17 @@ export async function generateOllamaInfill(
 ): Promise<GenerationStep> {
   let text = "";
   const base = baseUrl.replace(/\/$/, "");
+  const key = `${base} ${model}`;
+  // Reading a model into memory takes seconds, and Ollama gives up on it when
+  // the question is withdrawn. Someone who keeps typing would never see an
+  // answer, so the question that wakes the model is always asked to the end.
+  while (waking.has(key)) await waking.get(key);
+  if (signal?.aborted) return { type: "text", content: "" };
+  const asleep = Date.now() - (lastAnswers.get(key) ?? 0) > surelyLoadedMs;
+  let awake = () => {};
+  if (asleep) {
+    waking.set(key, new Promise<void>((resolve) => (awake = resolve)));
+  }
   const suffix = infill.suffix.slice(0, infillSuffixChars);
   try {
     // Models read a word with the space before it, so a space at the end would
@@ -220,11 +240,12 @@ export async function generateOllamaInfill(
     const res = await fetch(`${base}/api/generate`, {
       method: "POST",
       headers: { "content-type": "application/json" },
-      signal,
+      signal: asleep ? AbortSignal.timeout(wakingLimitMs) : signal,
       body: JSON.stringify({
         model,
         ...prompt,
         stream: true,
+        keep_alive: keepAlive,
         options: {
           // The same as for chat: another size makes Ollama load the model anew.
           num_ctx: ollamaContextTokens,
@@ -241,9 +262,10 @@ export async function generateOllamaInfill(
     await readChunks(res, (chunk: InfillChunk) => {
       if (chunk.error) throw new Error(chunk.error);
       truncated ||= chunk.done_reason === "length";
+      lastAnswers.set(key, Date.now());
       if (!chunk.response) return;
       text += chunk.response;
-      onToken(chunk.response);
+      if (!signal?.aborted) onToken(chunk.response);
     });
     // Out of room, the last word may be half a word.
     return {
@@ -254,6 +276,9 @@ export async function generateOllamaInfill(
   } catch (error) {
     if (signal?.aborted) return { type: "text", content: text };
     return failure(error);
+  } finally {
+    if (asleep) waking.delete(key);
+    awake();
   }
 }
 

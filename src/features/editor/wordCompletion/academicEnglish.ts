@@ -65,6 +65,74 @@ infinite continuous discrete convergence converge algebra geometry topology grap
 graphs node nodes edge edges tree trees path paths design designed development
 developed implementation implemented application applications software hardware
 user users interface tool tools code available online project
+projects change changed changes changing write writes writing written writer read reads
+reading developer developers development programming program programs language languages
+suggestion suggestions accept accepted accepts reject rejected ask asked asks answer
+answered discuss discussed discusses aim aims argue argues believe expect expected
+explain explained explains explanation explore explored explores exploring investigate
+investigated investigates examine examined examines address addressed addresses adopt
+adopted focus focused focuses consider considers considering find finds finding findings
+look looked start started starts stop end ends ended begin begins began keep keeps kept
+hold holds held bring brings leave left move moved moves turn turns follow follows
+followed help helps helped support supports supported work works worked working create
+created creates build builds built building add added adds adding remove removed removes
+replace replaced combine combined combines combination separate separated split
+join group grouped order ordered list listed count counted match matched matching
+collect collected collection record recorded report reported reports publish published
+review reviewed reviews survey surveys interview interviews experiment experimented
+test tested testing tests validate validated validation validity verify verified threat
+threats bias biased reliable reliability robust robustness generalize generalizes
+generalization scale scales scaling scalable cost costs time-consuming expensive cheap
+fast faster slow slower easy easier easily hard harder difficult difficulty simple
+simpler simply complex clear clearly unclear useful usefulness helpful effective
+effectively effectiveness success successful successfully fail fails failed failure
+failures correct correctly incorrect wrong true false real realistic actual actually
+modern traditional typical common commonly rare rarely frequent frequently original
+originally similarity similarly difference differences differ differs differently
+unlike like likely unlikely able unable ability capable capability sufficient
+insufficient necessary essential crucial critical key major minor primary secondary
+central open closed free full empty complete partial direct indirect strong stronger
+strongly weak careful carefully together alone another others everyone people person
+human humans student students teacher teachers school university science scientific
+scientist scientists engineer engineers engineering technology technologies technical
+industry industrial company companies practice practices practical practitioners
+community communities team teams author authors journal conference article articles
+chapter chapters book books page pages text texts document documents documentation file
+files line lines paragraph title note notes reader readers reference references citation
+citations source sources version versions release repository open-source bug bugs fix
+fixed issue issues commit commits module modules package packages library libraries
+framework frameworks platform platforms architecture service services server client
+request requests message messages network internet web page mobile device devices machine
+machines computer computers memory storage database databases query queries search index
+structure structures structural pattern patterns design designs goal goals purpose
+objective objectives task tasks activity activities action actions behavior behaviour
+decision decisions choice choices option options alternative alternatives strategy
+strategies technique techniques procedure procedures protocol workflow pipeline tooling
+effort efforts benefit benefits advantage advantages disadvantage drawback drawbacks
+challenge challenges opportunity opportunities risk risks reason reasons cause causes
+caused consequence consequences result-driven outcome outcomes conclude concludes
+concluded summarize summarized summary overview perspective perspectives view views
+opinion idea ideas insight insights lesson lessons topic topics aspect aspects detail
+details detailed example examples case cases scenario scenarios situation situations
+kind kinds sort part parts piece rest half third quarter percent percentage ratio amount
+amounts total sum average median mean deviation confidence interval intervals score
+scores metric metrics precision recall rate rates ranking rank ranked top
+hour hours minute minutes week weeks month months century morning afternoon evening
+night today early earlier late later recently currently nowadays previously formerly
+often sometimes never ever once twice soon until since while during throughout across
+along among amongst around behind beside beyond despite except inside outside near onto
+toward towards upon versus via within without every everything something nothing anything
+themselves itself himself herself ourselves myself whose whom why whether either neither
+nor both yet though unless otherwise hence instead meanwhile nevertheless nonetheless
+accordingly consequently subsequently additionally ultimately eventually initially
+mostly mainly partly largely highly slightly roughly almost perhaps maybe certainly
+come comes came coming go goes going gone went get gets getting got say says said see
+sees seen saw think thinks thought want wants wanted try tries tried trying let put seem
+seems seemed appear appears appeared remain remains remained happen happens occur occurs
+occurred exist exists existed belong involve involves involved relate relates refer
+refers referred mention mentioned name named call called calls mark marked choose
+chosen chose pick prefer preferred learn learns teach understand understood
+understanding know knows knew
 `
   .trim()
   .split(/\s+/);

@@ -136,6 +136,38 @@ function firstSentenceEnd(text: string): number {
   return -1;
 }
 
+/** Without a first word that only says the word before the cursor again. */
+function withoutRepeatedWord(text: string, prefix: string): string {
+  const last = /(\p{L}{2,})\s*$/u.exec(prefix)?.[1];
+  const first = /^\s*(\p{L}+)(?=\s)/u.exec(text);
+  if (!last || !first || first[1].toLowerCase() !== last.toLowerCase()) return text;
+  // "has" + "has shown" repeats; "the" + "the" inside one word does not.
+  if (/\S$/.test(prefix) && !/^\s/.test(text)) return text;
+  return text.slice(first[0].length);
+}
+
+/** Up to the end of the environment the cursor is in; what follows is a new thought. */
+function withinEnvironment(text: string): string {
+  let depth = 0;
+  for (const match of text.matchAll(/\\(begin|end)\s*\{[^}]*\}/g)) {
+    depth += match[1] === "begin" ? 1 : -1;
+    if (depth < 0) return text.slice(0, match.index + match[0].length);
+  }
+  return text;
+}
+
+/** A sentence this long that is in the text already was copied, not thought up. */
+const minCopiedChars = 30;
+
+function isCopy(text: string, { prefix, suffix }: InlineCompletionContext): boolean {
+  const plain = (part: string) => part.replace(/\s+/g, " ").trim();
+  const sentence = plain(text);
+  return (
+    sentence.length >= minCopiedChars &&
+    plain(`${prefix}\n${suffix}`).includes(sentence)
+  );
+}
+
 /**
  * Turns a model reply into the ghost text to show, or null when nothing useful
  * is left: fences and labels go, text the model echoed from before or after
@@ -167,6 +199,8 @@ export function cleanInlineCompletion(
     }
   }
 
+  text = withinEnvironment(withoutRepeatedWord(text, context.prefix));
+
   // Stop at the end of the paragraph.
   const paragraphEnd = text.search(/\n[ \t]*\n/);
   if (paragraphEnd >= 0) text = text.slice(0, paragraphEnd);
@@ -197,5 +231,5 @@ export function cleanInlineCompletion(
   if (/[ \t]$/.test(context.prefix)) text = text.replace(/^[ \t]+/, "");
   text = text.replace(/[ \t]+$/, "");
   if (!text.trim() || text.length > maxCompletionChars) return null;
-  return text;
+  return isCopy(text, context) ? null : text;
 }

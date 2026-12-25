@@ -6,6 +6,7 @@ import { BrowserWindow, dialog, type IpcMainInvokeEvent } from "electron";
 import { ipcMain } from "../trustedIpc.js";
 import { stat } from "node:fs/promises";
 import {
+  generateLocalInfill,
   generateLocalStep,
   loadedLocalModel,
   unloadLocalModel,
@@ -265,6 +266,15 @@ export function registerAiIpc(): void {
           );
           if (blocked) {
             return { type: "error", content: blocked };
+          }
+          if (req.options.infill) {
+            return await generateLocalInfill(
+              req.options.fileName,
+              req.options.infill,
+              onToken,
+              controller.signal,
+              req.options.maxTokens,
+            );
           }
           return await generateLocalStep(
             req.messages,

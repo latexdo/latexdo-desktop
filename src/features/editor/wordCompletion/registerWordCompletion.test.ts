@@ -9,6 +9,7 @@ function setup(
   enabled = true,
   others: string[] = [],
   suggestions = new InlineCompletionCache(),
+  mayOpen = () => true,
 ) {
   const register = vi.spyOn(monaco.languages, "registerCompletionItemProvider");
   const disposable = registerWordCompletion({
@@ -17,6 +18,7 @@ function setup(
     getOtherDocuments: () => others,
     prose: new ProjectProse(),
     suggestions,
+    mayOpen,
     loadDictionary: async () =>
       sortDictionary([
         { word: "result", key: "result", tier: 0 },
@@ -155,6 +157,47 @@ describe("registerWordCompletion", () => {
   it("closes the list over a finished word, so Enter starts a new line", async () => {
     const { provider, disposable } = setup();
     expect((await complete(provider, "It is shown that the"))?.suggestions).toEqual([]);
+    disposable.dispose();
+  });
+
+  it("does not open for a last letter, nor in formulas, code or the preamble", async () => {
+    const { provider, disposable } = setup();
+    const labels = async (text: string) => {
+      const model = monaco.editor.createModel(text.replace("|", ""), "latex");
+      const list = await provider.provideCompletionItems(
+        model,
+        model.getPositionAt(text.indexOf("|")),
+        { triggerKind: monaco.languages.CompletionTriggerKind.Invoke },
+        new monaco.CancellationTokenSource().token,
+      );
+      model.dispose();
+      return list?.suggestions.map((item) => item.label);
+    };
+    expect(await labels("This is one of th|")).toEqual([]);
+    expect(await labels("\\begin{align}\n  res|\n\\end{align}")).toEqual([]);
+    expect(await labels("res|\n\\begin{document}\n\\end{document}")).toEqual([]);
+    expect(await labels("\\title{The res|}\n\\begin{document}")).toContain("research");
+    expect(await labels("\\begin{tabular}{l}\n  The res|")).toContain("research");
+    disposable.dispose();
+  });
+
+  it("offers a few likely words, never names of packages", async () => {
+    const { provider, disposable } = setup(true, [
+      "\\documentclass{resume}\n\\newlength\\x resizebox\n\\begin{document}\nresin\n\\end{document}",
+    ]);
+    const list = await complete(provider, "The res");
+    const labels = list!.suggestions.map((item) => item.label);
+    expect(labels).toContain("resin");
+    expect(labels).not.toContain("resizebox");
+    expect(labels.length).toBeLessThanOrEqual(8);
+    disposable.dispose();
+  });
+
+  it("leaves the place to the AI's grey text, but still points out a slip", async () => {
+    const { provider, disposable } = setup(true, [], undefined, () => false);
+    expect((await complete(provider, "The new res"))?.suggestions).toEqual([]);
+    const list = await complete(provider, "We often that the authors recieve");
+    expect(list?.suggestions[0].label).toBe("receive");
     disposable.dispose();
   });
 

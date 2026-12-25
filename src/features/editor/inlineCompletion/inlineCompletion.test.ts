@@ -126,6 +126,41 @@ describe("cleanInlineCompletion", () => {
   });
 });
 
+describe("cleanInlineCompletion, what small models get wrong", () => {
+  it("drops a first word that repeats the last one", () => {
+    const after = at("Previous work has shown that|");
+    expect(cleanInlineCompletion(" that coffee delays sleep.", after)).toBe(
+      " coffee delays sleep.",
+    );
+    expect(cleanInlineCompletion("the end.", at("Close to the |"))).toBe("end.");
+    // The rest of a word may look the same.
+    expect(cleanInlineCompletion("can can.", at("The can|"))).toBe("can can.");
+  });
+
+  it("ends where the environment ends", () => {
+    const text = "x + 1\n\\end{equation}\nwhere $x$ is the amount, $c$";
+    expect(cleanInlineCompletion(text, at("\\begin{equation}\n  y = |"))).toBe(
+      "x + 1\n\\end{equation}",
+    );
+    const whole = "\\begin{center}\nHi\n\\end{center}";
+    expect(cleanInlineCompletion(whole, at("Some text here:\n|"))).toBe(whole);
+  });
+
+  it("does not offer a sentence that is in the text already", () => {
+    const text =
+      "We ask how the hour of the last coffee changes sleep.\n\nIn this paper, we |";
+    expect(
+      cleanInlineCompletion(
+        "ask how the hour of the last coffee changes sleep.",
+        at(text),
+      ),
+    ).toBeNull();
+    expect(cleanInlineCompletion("ask how the hour matters.", at(text))).toBe(
+      "ask how the hour matters.",
+    );
+  });
+});
+
 describe("InlineCompletionCache", () => {
   it("keeps the rest of a suggestion while the author types it", () => {
     const cache = new InlineCompletionCache();

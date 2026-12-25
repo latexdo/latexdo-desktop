@@ -40,26 +40,33 @@ let requestCounter = 0;
 export class CompletionRequests {
   private current: Request | null = null;
   private timer: ReturnType<typeof setTimeout> | undefined;
+  /** Text the model had nothing to say about, or could not be asked about. */
+  private unanswered: string | null = null;
 
   constructor(
     private readonly cache: InlineCompletionCache,
-    /** Called when the cache has new text to show. */
-    private readonly onText: () => void,
+    /** Called when there is new text to show, or when none will come. */
+    private readonly onAnswer: () => void,
   ) {}
 
+  /** Asks the model. False when it was just asked this and had no answer. */
   ask(
     question: CompletionQuestion,
     client: NextEditModelClient,
     delayMs: number,
-  ): void {
+    again = false,
+  ): boolean {
+    if (!again && this.unanswered === question.context.prefix) return false;
+    this.unanswered = null;
     clearTimeout(this.timer);
     const { current } = this;
     if (current?.client === client && canStillFit(current, question.context)) {
       current.latest = question;
-      return;
+      return true;
     }
     this.stop();
     this.timer = setTimeout(() => void this.start(question, client), delayMs);
+    return true;
   }
 
   stop(): void {
@@ -102,14 +109,19 @@ export class CompletionRequests {
     );
     if (this.current !== request) return;
     this.current = null;
-    if (reply === null) return;
-    request.reply = reply;
-    this.show(request, true);
-    this.askAboutLatest(request);
+    if (reply !== null) {
+      request.reply = reply;
+      this.show(request, true);
+      if (this.askAboutLatest(request)) return;
+    }
+    if (!request.shown) {
+      this.unanswered = request.latest.context.prefix;
+      this.onAnswer();
+    }
   }
 
   /** The author went another way while the answer came: ask about that. */
-  private askAboutLatest(request: Request): void {
+  private askAboutLatest(request: Request): boolean {
     const { latest, context, client } = request;
     if (
       latest.context.prefix !== context.prefix &&
@@ -117,7 +129,9 @@ export class CompletionRequests {
       !(request.shown && latest.context.prefix === context.prefix + request.shown)
     ) {
       void this.start(latest, client);
+      return true;
     }
+    return false;
   }
 
   /** The rest of a finished sentence is never shown, so spare the model. */
@@ -147,7 +161,8 @@ export class CompletionRequests {
     request.shown = text;
     this.cache.set(context.prefix, context.lineSuffix, text);
     const { latest } = request;
-    if (this.cache.get(latest.context.prefix, latest.context.lineSuffix)) this.onText();
+    if (this.cache.get(latest.context.prefix, latest.context.lineSuffix))
+      this.onAnswer();
   }
 }
 

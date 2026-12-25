@@ -213,6 +213,8 @@ interface Engine {
   context: any;
   agent: Lane;
   quick: Lane;
+  /** Writes on from the cursor, on the quick sequence. */
+  writer: any;
 }
 
 let llamaPromise: Promise<any> | null = null;
@@ -250,11 +252,20 @@ async function createEngine(fullPath: string): Promise<Engine> {
       contextSize: { min: 2048, max: 8192 },
     });
   }
-  const lane = (): Lane => ({
-    chat: new mod.LlamaChat({ contextSequence: context.getSequence() }),
+  const lane = (contextSequence: any): Lane => ({
+    chat: new mod.LlamaChat({ contextSequence }),
     queue: Promise.resolve(),
   });
-  return { path: fullPath, model, context, agent: lane(), quick: lane() };
+  const agent = lane(context.getSequence());
+  const quickSequence = context.getSequence();
+  return {
+    path: fullPath,
+    model,
+    context,
+    agent,
+    quick: lane(quickSequence),
+    writer: new mod.LlamaCompletion({ contextSequence: quickSequence }),
+  };
 }
 
 async function disposeEngine(engine: Engine): Promise<void> {
@@ -331,6 +342,58 @@ function samplingFor(wrapperName: string, thinking: boolean) {
 
 function newCallId(): string {
   return `call_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
+}
+
+/** Text after the cursor that the model is shown; more would only slow it down. */
+const infillSuffixChars = 400;
+
+/**
+ * Writes on from the cursor. No chat and no instructions: the model reads the
+ * text itself, so a small one answers fast and to the point, and the next
+ * keystroke costs only the new letters.
+ */
+export async function generateLocalInfill(
+  fileName: string,
+  infill: { prefix: string; suffix: string },
+  onToken: (text: string) => void,
+  signal?: AbortSignal,
+  maxTokens = 60,
+): Promise<GenerationStep> {
+  try {
+    const { quick, writer } = await getEngine(fileName);
+    // Models read a word with the space before it, so a space at the end would
+    // throw them off.
+    const prefix = infill.prefix.replace(/[ \t]+$/, "");
+    const suffix = infill.suffix.slice(0, infillSuffixChars);
+    const options = {
+      maxTokens,
+      temperature: 0,
+      signal,
+      stopOnAbortSignal: true,
+      customStopTriggers: ["\n\n"],
+      onTextChunk: onToken,
+    };
+    const run = quick.queue.then(() => {
+      // Typed on while an earlier answer was being written.
+      if (signal?.aborted) return null;
+      return writer.infillSupported && suffix.trim()
+        ? writer.generateInfillCompletionWithMeta(prefix, suffix, options)
+        : writer.generateCompletionWithMeta(prefix, options);
+    });
+    quick.queue = run.catch(() => undefined);
+    const answer = await run;
+    const text = String(answer?.response ?? "");
+    const truncated = answer?.metadata?.stopReason === "maxTokens";
+    return {
+      type: "text",
+      // Out of room, the last word may be half a word.
+      content: truncated ? text.replace(/\s*\S+$/, "") : text,
+      truncated,
+    };
+  } catch (error) {
+    if (signal?.aborted) return { type: "text", content: "" };
+    return localFailure(error);
+  }
 }
 
 export async function generateLocalStep(
@@ -418,14 +481,18 @@ export async function generateLocalStep(
     if ((error as { name?: string })?.name === "AbortError" || signal?.aborted) {
       return { type: "text", content: "" };
     }
-    const message = error instanceof Error ? error.message : String(error);
-    if (/Cannot find module 'node-llama-cpp'|ERR_MODULE_NOT_FOUND/.test(message)) {
-      return {
-        type: "error",
-        content:
-          "The local model runtime (node-llama-cpp) is not installed in this build. Run `npm install node-llama-cpp` and rebuild, or switch to a cloud provider.",
-      };
-    }
-    return { type: "error", content: `Local model error: ${message}` };
+    return localFailure(error);
   }
+}
+
+function localFailure(error: unknown): GenerationStep {
+  const message = error instanceof Error ? error.message : String(error);
+  if (/Cannot find module 'node-llama-cpp'|ERR_MODULE_NOT_FOUND/.test(message)) {
+    return {
+      type: "error",
+      content:
+        "The local model runtime (node-llama-cpp) is not installed in this build. Run `npm install node-llama-cpp` and rebuild, or switch to a cloud provider.",
+    };
+  }
+  return { type: "error", content: `Local model error: ${message}` };
 }

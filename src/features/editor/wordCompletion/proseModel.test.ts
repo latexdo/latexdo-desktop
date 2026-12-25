@@ -35,7 +35,7 @@ describe("proseTokens", () => {
 \begin{figure}[h] \textbf{state-of-the-art}. In 2024 et al. réseau`,
       ),
     ).toEqual(
-      ". Robust results Models of # , see # . state-of-the-art . In # et al réseau".split(
+      ". Robust results . Models of # , see # . state-of-the-art . In # et al réseau".split(
         " ",
       ),
     );
@@ -68,6 +68,34 @@ describe("ProseModel words", () => {
     const model = learned("Models use Monaco. The models use Monaco.");
     expect(words(model, "use", "mo")[0]).toBe("Monaco");
     expect(words(model, "the", "mode")[0]).toBe("models");
+  });
+
+  it("does not take the capital of a sentence start or a title for a name", () => {
+    const model = learned(
+      "Large models work.\n\n\\section{Quick Large Tests}\n\nWe use Overleaf here.",
+    );
+    expect(words(model, "the", "lar")[0]).toBe("large");
+    expect(words(model, "the", "over")[0]).toBe("Overleaf");
+    // Only ever seen in front, and in no word list: it may be a name.
+    expect(words(learned("Zotero works."), "in", "zot")[0]).toBe("Zotero");
+  });
+
+  it("leaves English words out of text in another language", () => {
+    const model = learned("la montagne");
+    const list = (english: boolean) =>
+      model
+        .complete(["dans", "la"], "mo", dictionary, { english })
+        .words.map(({ word }) => word);
+    expect(list(false)).toEqual(["montagne"]);
+    expect(list(true)).toContain("model");
+  });
+
+  it("knows when at most a letter is missing", () => {
+    const model = new ProseModel();
+    expect(model.complete(["one", "of"], "th", dictionary).nearlyFinished).toBe(true);
+    expect(model.complete(["one", "of"], "resi", dictionary).nearlyFinished).toBe(
+      false,
+    );
   });
 
   it("knows when a word is finished", () => {
@@ -109,6 +137,8 @@ describe("ProseModel continuation", () => {
     expect(next(new ProseModel(), "To the best of our")).toBe(" knowledge");
     expect(next(new ProseModel(), "purple")).toBeNull();
     expect(next(new ProseModel(), "")).toBeNull();
+    // One or two letters in grey are not worth a look.
+    expect(next(new ProseModel(), "To the best of our", "knowled")).toBeNull();
   });
 });
 

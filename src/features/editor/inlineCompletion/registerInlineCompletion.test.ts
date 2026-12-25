@@ -230,14 +230,31 @@ describe("grey text with AI", () => {
     expect(ai.calls[0].request.infill?.prefix).toBe(`${prose}out`);
   });
 
-  it("shows the project's words until the AI answers", async () => {
+  it("shows one suggestion, not the project's words first and the AI's after", async () => {
     const ai = fakeAi();
     const { grey } = setup({ ai, words: true });
     const text = "This is true to the best of our ";
-    expect(grey(text)).toBe("knowledge");
+    expect(grey(text)).toBeNull();
     await pause();
     await ai.calls[0].finish("present understanding.");
     expect(grey(text)).toBe("present understanding.");
+  });
+
+  it.each([null, ""])("falls back to the project's words on %j", async (reply) => {
+    const ai = fakeAi();
+    const { grey, shown } = setup({ ai, words: true });
+    const text = "This is true to the best of our ";
+    grey(text);
+    await pause();
+    await ai.calls[0].finish(reply);
+    expect(shown()).toBe(1);
+    expect(grey(text)).toBe("knowledge");
+    await pause();
+    // Not asked the same again by itself, only when the author insists.
+    expect(ai.calls).toHaveLength(1);
+    grey(text, undefined, true);
+    await pause();
+    expect(ai.calls).toHaveLength(2);
   });
 
   it("never shows a citation the model made up", async () => {
@@ -256,7 +273,9 @@ describe("grey text with AI", () => {
     await pause();
     await ai.calls[0].finish(null);
     expect(ai.calls).toHaveLength(1);
-    grey(prose);
+    expect(grey(prose)).toBeNull();
+    trigger.mockClear();
+    grey(`${prose}x`);
     await pause();
     state.focus = false;
     await ai.calls[1].finish("outperforms them.");
