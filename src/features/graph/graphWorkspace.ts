@@ -8,6 +8,8 @@ export interface GraphViewState {
   selectedKey: string | null;
   query: string;
   citedOnly: boolean;
+  /** Only the papers the text does not cite yet; never set with citedOnly. */
+  uncitedOnly?: boolean;
 }
 export const defaultGraphViewState: GraphViewState = {
   selectedKey: null,

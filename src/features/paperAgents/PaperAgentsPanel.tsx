@@ -1,8 +1,7 @@
 import { useState } from "react";
-import { ListChecks, X } from "lucide-react";
+import { X } from "lucide-react";
 import { ArtifactsTab } from "./ArtifactsTab";
 import { ClaimsTab } from "./ClaimsTab";
-import { HotcrpTab } from "./HotcrpTab";
 import type { PaperAgentsHost } from "./panelParts";
 import { ReferencesTab } from "./ReferencesTab";
 import { SubmissionTab } from "./SubmissionTab";
@@ -10,12 +9,36 @@ import { VersionsTab } from "./VersionsTab";
 import "./PaperAgentsPanel.css";
 
 export const paperAgentTabs = [
-  { id: "claims", label: "Citations" },
-  { id: "references", label: "New References" },
-  { id: "submission", label: "Rules" },
-  { id: "artifacts", label: "Data & Code" },
-  { id: "versions", label: "Versions" },
-  { id: "hotcrp", label: "Upload" },
+  {
+    id: "claims",
+    label: "Citations",
+    emoji: "🔗",
+    about: "Do the papers you cite say what you write?",
+  },
+  {
+    id: "references",
+    label: "New References",
+    emoji: "🧭",
+    about: "Find real papers that are missing",
+  },
+  {
+    id: "submission",
+    label: "Rules",
+    emoji: "📏",
+    about: "Compare your paper with the call for papers",
+  },
+  {
+    id: "artifacts",
+    label: "Data & Code",
+    emoji: "🗂️",
+    about: "Test the links to your data and code",
+  },
+  {
+    id: "versions",
+    label: "Versions",
+    emoji: "🏷️",
+    about: "Keep and compare what you submitted",
+  },
 ] as const;
 export type PaperAgentTab = (typeof paperAgentTabs)[number]["id"];
 
@@ -52,20 +75,21 @@ export function PaperAgentsPanel({
     submission: () => <SubmissionTab host={host} />,
     artifacts: () => <ArtifactsTab host={host} />,
     versions: () => <VersionsTab host={host} />,
-    hotcrp: () => <HotcrpTab host={host} />,
   };
 
   return (
     <section className="paper-agents" aria-labelledby="paper-agents-title">
       <header>
-        <ListChecks size={16} aria-hidden="true" />
-        <h2 id="paper-agents-title">Prepare your paper</h2>
+        <div>
+          <h2 id="paper-agents-title">Prepare your paper</h2>
+          <small>{paperAgentTabs.find(({ id }) => id === tab)?.about}</small>
+        </div>
         <button type="button" aria-label="Close" onClick={onClose}>
           <X size={16} />
         </button>
       </header>
       <div className="paper-agents-tabs" role="tablist" aria-label="Paper checks">
-        {paperAgentTabs.map(({ id, label }, index) => (
+        {paperAgentTabs.map(({ id, label, emoji, about }, index) => (
           <button
             key={id}
             type="button"
@@ -73,6 +97,7 @@ export function PaperAgentsPanel({
             id={`paper-agents-tab-${id}`}
             aria-selected={tab === id}
             aria-controls={`paper-agents-${id}`}
+            title={about}
             tabIndex={tab === id ? 0 : -1}
             onClick={() => onTab(id)}
             onKeyDown={(event) => {
@@ -88,6 +113,7 @@ export function PaperAgentsPanel({
               document.getElementById(`paper-agents-tab-${next}`)?.focus();
             }}
           >
+            <span aria-hidden="true">{emoji}</span>
             {label}
           </button>
         ))}

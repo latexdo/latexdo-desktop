@@ -1,0 +1,427 @@
+/* The knowledge graph, on top of its older rules in styles.css. */
+
+/* One calm row: the name, room for the search, then the icons. */
+.kg-view .kg-header {
+  min-height: 48px;
+  box-sizing: border-box;
+  flex-wrap: nowrap;
+  padding: 7px 18px;
+  gap: 20px;
+}
+
+.kg-view .kg-header h2 {
+  max-width: 45%;
+  flex: 0 1 auto;
+  font-size: 15px;
+}
+
+.kg-view .kg-header .kg-toolbar {
+  min-width: 0;
+  flex: 1 1 0;
+  flex-wrap: nowrap;
+  gap: 8px;
+}
+
+.kg-view .kg-toolbar .kg-search {
+  max-width: 420px;
+  min-width: 90px;
+  box-sizing: border-box;
+  height: 32px;
+  flex: 1 1 0;
+  padding: 0 10px;
+  margin-right: auto;
+}
+
+.kg-view .kg-header .kg-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-color: transparent;
+  background: transparent;
+}
+
+.kg-view .kg-header .kg-icon-btn:hover {
+  background: var(--bg-hover);
+}
+
+.kg-view .kg-header .kg-icon-btn.active {
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+
+.kg-view .kg-view-switch button {
+  display: grid;
+  width: 34px;
+  height: 26px;
+  padding: 0;
+  place-items: center;
+}
+
+.kg-view .kg-cited-filter {
+  height: 32px;
+  background: transparent;
+  font: inherit;
+  font-size: 12px;
+}
+
+/* "?" beside the title: how the search works. */
+.kg-help {
+  position: relative;
+  display: inline-block;
+  font-weight: 400;
+}
+
+.kg-help > summary {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  border: 1px solid var(--border-default);
+  border-radius: 50%;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 11px;
+  font-weight: 600;
+  list-style: none;
+  place-items: center;
+}
+
+.kg-help > summary::-webkit-details-marker {
+  display: none;
+}
+
+.kg-help > summary:hover,
+.kg-help[open] > summary {
+  border-color: var(--accent);
+  color: var(--accent);
+}
+
+.kg-help > div {
+  position: absolute;
+  z-index: 20;
+  top: calc(100% + 8px);
+  left: -12px;
+  width: min(340px, 60vw);
+  max-height: 50vh;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border: 1px solid var(--separator-overlay);
+  border-radius: 12px;
+  background: var(--surface-overlay);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+  overflow-y: auto;
+}
+
+.kg-help > div > strong {
+  color: var(--text-primary);
+  font-size: 12.5px;
+}
+
+.kg-help :is(ol, ul) {
+  padding-left: 18px;
+  margin: 6px 0 12px;
+}
+
+.kg-help ul:last-child {
+  margin-bottom: 0;
+}
+
+/* Papers finding each other, while the search runs. */
+.kg-searching {
+  display: grid;
+  padding: 48px 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  gap: 18px;
+  justify-items: center;
+}
+
+.kg-searching svg {
+  width: 234px;
+  max-width: 70%;
+}
+
+.kg-searching line {
+  animation: kg-draw 2.8s ease-in-out infinite;
+  stroke: var(--accent);
+  stroke-dasharray: 1;
+  stroke-dashoffset: 1;
+  stroke-linecap: round;
+  stroke-opacity: 0.45;
+  stroke-width: 2;
+}
+
+.kg-searching circle {
+  animation: kg-pulse 2.8s ease-in-out infinite;
+  fill: var(--accent);
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+@keyframes kg-draw {
+  0% {
+    stroke-dashoffset: 1;
+  }
+
+  45%,
+  70% {
+    stroke-dashoffset: 0;
+  }
+
+  100% {
+    stroke-dashoffset: -1;
+  }
+}
+
+@keyframes kg-pulse {
+  0%,
+  100% {
+    opacity: 0.45;
+    transform: scale(0.75);
+  }
+
+  50% {
+    opacity: 1;
+    transform: scale(1.15);
+  }
+}
+
+.kg-online-results[aria-busy="true"] .kg-online-card {
+  animation: kg-wait 1.2s ease-in-out infinite alternate;
+}
+
+@keyframes kg-wait {
+  to {
+    opacity: 0.45;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .kg-searching :is(line, circle),
+  .kg-online-results[aria-busy="true"] .kg-online-card {
+    animation: none;
+    stroke-dashoffset: 0;
+  }
+}
+
+/* What links two papers. */
+.kg-relations {
+  overflow: hidden;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
+.kg-relation {
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  justify-content: space-between;
+  color: var(--text-primary);
+  font-size: 12.5px;
+  gap: 8px;
+}
+
+.kg-relations .kg-relation {
+  padding: 0 10px;
+}
+
+.kg-relations .kg-relation + .kg-relation {
+  border-top: 1px solid color-mix(in srgb, var(--text-primary) 8%, transparent);
+}
+
+.kg-relation > label {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.kg-relation input {
+  accent-color: var(--accent-bg);
+}
+
+.kg-relation select {
+  border: 0;
+  background: transparent;
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+}
+
+.kg-view .kg-reset {
+  align-self: flex-start;
+}
+
+/* One paper. */
+.kg-view .kg-inspector,
+.kg-view .kg-controls {
+  width: 310px;
+  flex-basis: 310px;
+}
+
+.kg-paper-kind {
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.kg-view .kg-inspector .kg-inspector-head {
+  padding: 12px 16px 0;
+  border-bottom: 0;
+}
+
+.kg-view .kg-inspector-body {
+  padding: 10px 16px 20px;
+  gap: 8px;
+}
+
+.kg-view .kg-inspector .kg-title {
+  font-size: 16px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  line-height: 1.35;
+}
+
+.kg-inspector-body > p {
+  margin: 0;
+}
+
+.kg-paper-authors {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.45;
+}
+
+.kg-paper-where {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.kg-paper-where > span + span::before {
+  margin: 0 6px;
+  content: "·";
+}
+
+.kg-paper-actions {
+  display: flex;
+  margin: 8px 0;
+  gap: 6px;
+}
+
+.kg-view .kg-paper-actions .kg-cite-btn {
+  height: 32px;
+  flex: 1;
+  border: 0;
+  border-radius: 8px;
+  color: var(--text-on-accent);
+  font-weight: 500;
+}
+
+.kg-view .kg-paper-actions .kg-cite-btn:disabled {
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.kg-view .kg-paper-actions .kg-icon-btn {
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+}
+
+.kg-paper-abstract {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.5;
+}
+
+.kg-paper-abstract > summary {
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.kg-paper-abstract > p {
+  margin: 6px 0 0;
+}
+
+.kg-view .kg-neighbors {
+  margin-top: 6px;
+  gap: 6px;
+}
+
+.kg-view .kg-neighbors-head {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.kg-view .kg-neighbor {
+  display: grid;
+  padding: 9px 11px;
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  gap: 2px;
+  text-align: start;
+}
+
+.kg-view .kg-neighbor:hover {
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
+}
+
+.kg-neighbor-label {
+  color: var(--text-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.kg-neighbor-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--text-secondary);
+  font-size: 12px;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  line-height: 1.4;
+}
+
+.kg-view .kg-neighbor-why {
+  display: flex;
+  flex-wrap: wrap;
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  gap: 2px 10px;
+}
+
+.kg-text-btn {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  text-align: start;
+}
+
+.kg-text-btn:hover {
+  text-decoration: underline;
+}
+
+@container (max-width: 560px) {
+  .kg-view .kg-header {
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  .kg-view .kg-header h2 {
+    max-width: 70%;
+  }
+
+  .kg-view .kg-header .kg-toolbar {
+    order: 3;
+    flex-basis: 100%;
+  }
+}

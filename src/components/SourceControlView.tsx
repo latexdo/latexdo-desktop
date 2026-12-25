@@ -29,6 +29,7 @@ import {
 import { fileName } from "../features/project/projectUtils";
 import { Codicon, fileCodicon, type CodiconName } from "./scm/Codicon";
 import { ScmGraph, type CommitFilesState } from "./scm/ScmGraph";
+import "./scm/scm.css";
 
 export type ScmGroupId = "merge" | GitChangeArea;
 
@@ -360,7 +361,28 @@ export function SourceControlView(props: SourceControlViewProps) {
   const discardable = changes.some((entry) => !entry.untracked);
   const commitState = props.commitState ?? (busy === "commit" ? "busy" : "idle");
 
-  const primary = {
+  // As in VS Code: with nothing to commit, the button syncs or publishes instead.
+  const remoteAction =
+    hasChanges || operation || commitState !== "idle"
+      ? null
+      : !hasUpstream && info?.hasCommits
+        ? {
+            name: "Publish Branch",
+            icon: "cloud-upload" as CodiconName,
+            text: busy === "publish" ? "Publishing…" : "Publish Branch",
+            title: `Publish "${branch}"`,
+            run: props.onPublish,
+          }
+        : hasUpstream && (ahead || behind)
+          ? {
+              name: "Sync Changes",
+              icon: "sync" as CodiconName,
+              text: `Sync Changes${behind ? ` ${behind}↓` : ""}${ahead ? ` ${ahead}↑` : ""}`,
+              title: `Pull ${behind} and push ${ahead} ${ahead === 1 ? "commit" : "commits"}`,
+              run: () => onAction({ kind: "sync" }),
+            }
+          : null;
+  const commitAction = {
     name: "Commit",
     icon: (commitState === "success"
       ? "pass"
@@ -378,6 +400,7 @@ export function SourceControlView(props: SourceControlViewProps) {
     title: `Commit the staged changes on "${branch}" (${commitKey})`,
     run: () => onCommit(),
   };
+  const primary = remoteAction ?? commitAction;
 
   const toggle = (id: string) =>
     setCollapsed((current) => {
@@ -588,6 +611,9 @@ export function SourceControlView(props: SourceControlViewProps) {
       <div className="sidebar-header scm-title">
         <span>Source Control</span>
       </div>
+      {working ? (
+        <div className="scm-progress" role="progressbar" aria-label="Git is working" />
+      ) : null}
 
       <div className={`scm-changes-pane ${changesOpen ? "open" : ""}`}>
         <div className="scm-pane-header">
@@ -605,6 +631,19 @@ export function SourceControlView(props: SourceControlViewProps) {
               icon={viewMode === "list" ? "list-tree" : "list-flat"}
               label={viewMode === "list" ? "View as Tree" : "View as List"}
               onClick={() => setViewMode(viewMode === "list" ? "tree" : "list")}
+            />
+            <IconButton
+              icon="check"
+              label={`Commit (${commitKey})`}
+              disabled={!canCommit}
+              onClick={() => onCommit()}
+            />
+            <IconButton
+              icon="refresh"
+              label="Refresh source control"
+              spin={props.loading}
+              disabled={working}
+              onClick={props.onRefresh}
             />
             <span className="scm-menu-anchor">
               <IconButton
@@ -673,75 +712,13 @@ export function SourceControlView(props: SourceControlViewProps) {
               </p>
             ) : null}
 
-            <div className="scm-repository-toolbar" aria-label="Repository actions">
-              <button
-                type="button"
-                className="scm-branch-button"
-                title={`Switch branch (${branch})`}
-                aria-label={`Switch branch: ${branch}`}
-                onClick={props.onPickBranch}
-                disabled={working}
-              >
-                <Codicon name="git-branch" />
-                <span>{branch}</span>
-              </button>
-              <div className="scm-repository-actions">
-                <IconButton
-                  icon={hasUpstream ? "sync" : "cloud-upload"}
-                  label={hasUpstream ? "Sync Changes" : "Publish Branch"}
-                  title={
-                    hasUpstream
-                      ? `Sync ${behind} incoming and ${ahead} outgoing commits`
-                      : `Publish "${branch}"`
-                  }
-                  disabled={working}
-                  onClick={() =>
-                    hasUpstream ? onAction({ kind: "sync" }) : props.onPublish()
-                  }
-                />
-                {props.onSuggestMessage ? (
-                  <IconButton
-                    icon="sparkle"
-                    label="Generate commit message"
-                    disabled={working || props.suggestingMessage || !hasChanges}
-                    onClick={props.onSuggestMessage}
-                  />
-                ) : null}
-                <IconButton
-                  icon="repo-pull"
-                  label="Pull changes"
-                  disabled={working || !hasUpstream}
-                  onClick={() => onAction({ kind: "pull" })}
-                />
-                <IconButton
-                  icon="git-compare"
-                  label="Checkout to…"
-                  disabled={working}
-                  onClick={props.onPickBranch}
-                />
-                <IconButton
-                  icon="check"
-                  label={`Commit (${commitKey})`}
-                  disabled={!canCommit}
-                  onClick={() => onCommit()}
-                />
-                <IconButton
-                  icon="refresh"
-                  label="Refresh source control"
-                  spin={props.loading}
-                  disabled={working}
-                  onClick={props.onRefresh}
-                />
-              </div>
-            </div>
-
             <div className="scm-input">
               <textarea
                 ref={messageRef}
                 rows={1}
                 aria-label="Commit message"
                 value={message}
-                placeholder={`Message (${commitKey} to commit on "${branch}")`}
+                placeholder={`Message (${commitKey} to commit)`}
                 onChange={(event) => {
                   historyIndex.current = -1;
                   onMessageChange(event.target.value);
@@ -792,14 +769,18 @@ export function SourceControlView(props: SourceControlViewProps) {
                 className={`scm-primary-button ${commitState}`}
                 aria-label={primary.name}
                 title={primary.title}
-                disabled={!canCommit || commitState === "busy"}
+                disabled={remoteAction ? working : !canCommit || commitState === "busy"}
                 onClick={primary.run}
               >
-                <span>{primary.text}</span>
                 <Codicon
-                  name={commitState === "busy" ? "loading" : primary.icon}
-                  spin={commitState === "busy"}
+                  name={
+                    commitState === "busy" || (remoteAction && working)
+                      ? "loading"
+                      : primary.icon
+                  }
+                  spin={commitState === "busy" || Boolean(remoteAction && working)}
                 />
+                <span>{primary.text}</span>
               </button>
               {primary.name === "Commit" ? (
                 <span className="scm-menu-anchor">
@@ -864,12 +845,7 @@ export function SourceControlView(props: SourceControlViewProps) {
                   />
                 </>,
               )}
-              {!hasChanges ? (
-                <p className="scm-clean">
-                  No changes on {branch}
-                  {hasUpstream ? ` · ${behind}↓ ${ahead}↑` : ""}
-                </p>
-              ) : null}
+              {!hasChanges ? <p className="scm-clean">No changes on {branch}</p> : null}
             </div>
           </div>
         ) : null}

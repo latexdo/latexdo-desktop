@@ -66,13 +66,13 @@ beforeEach(() => {
 });
 
 describe("the PDF pane", () => {
-  it("zooms between 60 and 180 percent and turns the pages", async () => {
+  it("zooms between 30 and 400 percent and turns the pages", async () => {
     const ctx = await openPdf();
     click("Zoom out");
-    expect([100, 65].map((scale) => update(ctx.setPdfScale, scale))).toEqual([90, 60]);
+    expect([100, 35].map((scale) => update(ctx.setPdfScale, scale))).toEqual([90, 30]);
     click("Zoom in");
-    expect([100, 175].map((scale) => update(ctx.setPdfScale, scale))).toEqual([
-      110, 180,
+    expect([100, 395].map((scale) => update(ctx.setPdfScale, scale))).toEqual([
+      110, 400,
     ]);
     click("Rotate PDF");
     expect([0, 270].map((turn) => update(ctx.setPdfRotation, turn))).toEqual([90, 0]);

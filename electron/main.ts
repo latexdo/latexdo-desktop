@@ -489,6 +489,21 @@ function scheduleGitChanged(
   }, 150);
 }
 
+/**
+ * Files that change without changing what Git reports: its own locks and
+ * stored objects, and what LatexDo writes at every build.
+ */
+function isGitNoise(filename: string): boolean {
+  const name = filename.replaceAll("\\", "/");
+  return (
+    /\.lock$/.test(name) ||
+    /(^|\/)\.git\/objects(\/|$)/.test(name) ||
+    /(^|\/)\.latexdo\/(build|cache)(\/|$)/.test(name) ||
+    /(^|\/)node_modules\//.test(name) ||
+    /(^|\/)\.DS_Store$/.test(name)
+  );
+}
+
 function addGitWatcher(
   state: GitWatchState,
   projectId: string,
@@ -498,7 +513,11 @@ function addGitWatcher(
 ): boolean {
   try {
     const watcher = watch(targetPath, { recursive }, (_eventType, filename) => {
-      scheduleGitChanged(projectId, classify(filename?.toString() ?? ""));
+      const name = filename?.toString() ?? "";
+      const reason = classify(name);
+      if (isGitNoise(name) || (reason === "repository" && /^objects\b/.test(name)))
+        return;
+      scheduleGitChanged(projectId, reason);
     });
     watcher.on("error", () => watcher.close());
     state.watchers.push(watcher);
@@ -3876,7 +3895,6 @@ function buildApplicationMenu(): void {
         menuCommand("Check Submission Rules...", "tools.checkSubmission"),
         menuCommand("Check Data and Code Links...", "tools.checkArtifacts"),
         menuCommand("Paper Versions...", "tools.paperVersions"),
-        menuCommand("Upload to HotCRP...", "tools.uploadHotcrp"),
         { type: "separator" },
         menuCommand("Update Linked Results...", "tools.updateResults"),
         menuCommand("Record Linked Results...", "tools.recordResults"),
@@ -3982,7 +4000,36 @@ function buildApplicationMenu(): void {
               accelerator: "Shift+CmdOrCtrl+R",
               click: () => reloadWindow(BrowserWindow.getFocusedWindow(), true),
             },
+            {
+              label: "Clear Cache and Reload",
+              click: () => {
+                const window = BrowserWindow.getFocusedWindow();
+                if (!window) return;
+                void window.webContents.session
+                  .clearCache()
+                  .finally(() => reloadWindow(window, true));
+              },
+            },
             { role: "toggleDevTools", label: "Toggle Developer Tools" },
+            { type: "separator" },
+            {
+              label: "Memory and Processor Use…",
+              click: () => showProcessUse(),
+            },
+            {
+              label: "Copy Technical Details",
+              click: () => clipboard.writeText(technicalDetails()),
+            },
+            {
+              label: "Show App Data Folder",
+              click: () => void shell.openPath(app.getPath("userData")),
+            },
+            { type: "separator" },
+            {
+              label: "Source Code",
+              click: () =>
+                void shell.openExternal("https://github.com/latexdo/latexdo-desktop"),
+            },
           ],
         },
       ],
@@ -6988,6 +7035,34 @@ const pendingReloads = new WeakMap<
   BrowserWindow,
   { askedAt: number; ignoreCache: boolean }
 >();
+
+/** What someone needs in a bug report. No names, paths or project details. */
+function technicalDetails(): string {
+  const { electron, chrome, node } = process.versions;
+  return [
+    `${productName} ${app.getVersion()}${app.isPackaged ? "" : " (development)"}`,
+    `System: ${process.platform} ${process.getSystemVersion()} (${process.arch})`,
+    `Electron ${electron}, Chromium ${chrome}, Node ${node}`,
+    `Language: ${app.getLocale()}`,
+  ].join("\n");
+}
+
+/** How much each part of the app uses right now. */
+function showProcessUse(): void {
+  const metrics = app.getAppMetrics();
+  const megabytes = (kilobytes: number) => Math.round(kilobytes / 1024);
+  const total = metrics.reduce((sum, { memory }) => sum + memory.workingSetSize, 0);
+  void dialog.showMessageBox({
+    type: "info",
+    message: `${productName} uses ${megabytes(total)} MB of memory`,
+    detail: metrics
+      .map(
+        ({ type, name, memory, cpu }) =>
+          `${name ?? type}: ${megabytes(memory.workingSetSize)} MB, ${cpu.percentCPUUsage.toFixed(1)}% processor`,
+      )
+      .join("\n"),
+  });
+}
 
 function reloadWindow(window: BrowserWindow | null, ignoreCache: boolean): void {
   if (!window) return;

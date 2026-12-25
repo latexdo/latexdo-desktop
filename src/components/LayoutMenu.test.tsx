@@ -41,7 +41,7 @@ describe("LayoutMenu", () => {
       />,
     );
     expect(screen.getAllByRole("radio")).toHaveLength(3);
-    expect(screen.getAllByRole("checkbox")).toHaveLength(3);
+    expect(screen.getAllByRole("checkbox")).toHaveLength(4);
     expect(screen.getByRole("radio", { name: /Editor only/ })).toHaveAttribute(
       "aria-checked",
       "true",

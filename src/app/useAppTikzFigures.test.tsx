@@ -437,6 +437,22 @@ describe("insertFigureInEditor", () => {
     ).toBe("Open a .tex file first.");
   });
 
+  it("adds the packages of a figure pasted into the text, once", async () => {
+    const { hook, editor, model, ctx } = setupEditor(tex(figure));
+    const paste = (text: string) =>
+      hook.result.current.addPreambleForPaste(editor as never, text);
+    await paste("Just a sentence.");
+    expect(editor.executeEdits).not.toHaveBeenCalled();
+    await paste(figure);
+    expect(model.getValue()).toContain("\\usepackage{tikz}");
+    expect(ctx.setStatusMessage).toHaveBeenLastCalledWith(
+      expect.stringContaining("so the pasted figure compiles"),
+    );
+    await paste(figure);
+    expect(model.getValue().split("\\usepackage{tikz}")).toHaveLength(2);
+    expect(editor.executeEdits).toHaveBeenCalledOnce();
+  });
+
   it("inserts at the cursor in the body and adds the packages to the preamble", async () => {
     const { hook, editor, model, ctx } = setupEditor(tex("Hello"));
     editor.setCursor({ lineNumber: 4, column: 6 });

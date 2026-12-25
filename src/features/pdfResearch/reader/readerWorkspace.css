@@ -1,0 +1,233 @@
+/* Reviewing a PDF: the paper in the middle, one thing at a time beside it. */
+.research-reader {
+  grid-template-columns: minmax(0, 1fr) clamp(260px, 30%, 360px);
+}
+
+.research-reader.has-outline {
+  grid-template-columns: minmax(140px, 190px) minmax(0, 1fr) clamp(260px, 30%, 360px);
+}
+
+.research-reader:fullscreen {
+  width: 100vw;
+  height: 100vh;
+}
+
+.reader-zoom {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--border-default);
+  border-radius: 7px;
+  background: var(--bg-button-secondary);
+}
+
+.research-review-actions .reader-zoom button {
+  border: 0;
+  background: none;
+}
+
+.research-review-actions .reader-zoom .reader-zoom-value {
+  width: 46px;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+
+.reader-tabs {
+  display: flex;
+  flex: none;
+  padding: 3px;
+  border-radius: 10px;
+  margin: 10px 10px 6px;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  gap: 2px;
+}
+
+.reader-tabs button {
+  display: inline-flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  padding: 6px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.reader-tabs button[aria-selected="true"] {
+  background: var(--bg-surface);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.reader-tabs small {
+  padding: 0 6px;
+  border-radius: 9px;
+  background: var(--accent);
+  color: var(--text-on-accent);
+  font-size: 10px;
+}
+
+.reader-pane {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow: hidden auto;
+}
+
+.reader-pane[hidden] {
+  display: none;
+}
+
+.reader-pane .research-annotation-list {
+  max-height: none;
+  flex: 1;
+  border: 0;
+}
+
+.reader-pane .research-ai-messages {
+  flex: 1 0 auto;
+}
+
+.reader-new-thread {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  padding: 4px 10px 12px;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  gap: 5px;
+}
+
+.pdf-review-pane {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 8px 14px 14px;
+  gap: 10px;
+}
+
+.pdf-review-pane > small {
+  color: var(--text-muted);
+  font-size: 11px;
+  line-height: 1.4;
+  text-align: center;
+}
+
+.pdf-review-pane p[role="alert"] {
+  margin: 0;
+  color: var(--danger);
+  font-size: 12px;
+}
+
+.pdf-review-empty {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  color: var(--text-secondary);
+  font-size: 13px;
+  gap: 6px;
+  justify-items: center;
+  line-height: 1.5;
+  text-align: center;
+}
+
+.pdf-review-empty span {
+  font-size: 38px;
+}
+
+.pdf-review-empty strong {
+  color: var(--text-primary);
+  font-size: 16px;
+}
+
+.pdf-review-empty p {
+  margin: 0;
+}
+
+.pdf-review-head {
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  font-size: 12px;
+  gap: 4px;
+}
+
+.pdf-review-head > :first-child {
+  min-width: 0;
+  flex: 1;
+}
+
+.pdf-review-pane select {
+  max-width: 100%;
+  padding: 4px 6px;
+  border: 1px solid var(--border-default);
+  border-radius: 7px;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.pdf-review-head button {
+  display: grid;
+  padding: 6px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+.pdf-review-head button:hover {
+  background: var(--bg-row-hover);
+}
+
+.pdf-review-text {
+  overflow: auto;
+  min-height: 0;
+  flex: 1;
+  font-size: 13px;
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+
+.pdf-review-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  gap: 10px;
+}
+
+.pdf-review-actions button {
+  display: inline-flex;
+  align-items: center;
+  padding: 8px 16px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+  gap: 7px;
+}
+
+.pdf-review-actions button.primary {
+  background: var(--accent);
+  color: var(--text-on-accent);
+}

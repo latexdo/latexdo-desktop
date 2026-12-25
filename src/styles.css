@@ -11321,7 +11321,7 @@ button {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  grid-template-rows: 36px 30px minmax(0, 1fr);
+  grid-template-rows: 36px auto minmax(0, 1fr);
   background: var(--editor-bg);
   color: var(--text-secondary);
 }
@@ -20798,7 +20798,7 @@ button {
   min-width: 0;
   min-height: 0;
   overflow: hidden;
-  grid-template-rows: 36px 30px minmax(0, 1fr);
+  grid-template-rows: 36px auto minmax(0, 1fr);
   background: var(--editor-bg);
   color: var(--text-secondary);
 }
@@ -26562,48 +26562,6 @@ body.pane-resizing .preview-pane > * {
   font-weight: 600;
   letter-spacing: normal;
   text-transform: none;
-}
-.scm-repository-toolbar {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 4px;
-  margin: 4px 12px 8px 20px;
-  min-height: 26px;
-}
-.scm-branch-button {
-  display: inline-flex;
-  align-items: center;
-  gap: 5px;
-  min-width: 0;
-  max-width: 100%;
-  padding: 3px 4px;
-  border: 0;
-  border-radius: 4px;
-  background: transparent;
-  color: var(--color-text-secondary);
-  font: inherit;
-  cursor: pointer;
-}
-.scm-branch-button span {
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.scm-branch-button:hover {
-  background: var(--bg-hover);
-  color: var(--color-text-primary);
-}
-.scm-branch-button:focus-visible {
-  outline: 1px solid var(--accent);
-}
-.scm-repository-actions {
-  display: inline-flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-  margin-left: auto;
 }
 .scm-changes-pane > .scm-pane-header .scm-group-actions {
   visibility: visible;

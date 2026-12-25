@@ -157,18 +157,6 @@ describe("isolated desktop bridge", () => {
     ["fetchPaperText", "paper-tools:paper-text", [["https://a.org/b.pdf"]]],
     ["fetchWebText", "paper-tools:web-text", ["https://a.org/cfp"]],
     ["checkArtifactLinks", "paper-tools:check-links", [["https://a.org"]]],
-    ["hasHotcrpToken", "hotcrp:has-token", ["https://a.org"]],
-    ["saveHotcrpToken", "hotcrp:save-token", ["https://a.org", "token"]],
-    [
-      "checkHotcrpUpload",
-      "hotcrp:check",
-      ["https://a.org", "1", "submission", new Uint8Array([1])],
-    ],
-    [
-      "uploadToHotcrp",
-      "hotcrp:upload",
-      ["https://a.org", "1", "final", new Uint8Array([1])],
-    ],
     ["listPaperVersions", "git:versions", ["project"]],
     ["exportPaperVersion", "git:export-version", ["project", "abcdef1", "v1"]],
     ["openExperimentPaper", "experiment:open-paper", [null]],

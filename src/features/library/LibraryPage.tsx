@@ -9,6 +9,7 @@ import {
   ChevronDown,
   ChevronUp,
   CloudDownload,
+  CopyCheck,
   Copy,
   FileDown,
   FileText,
@@ -599,6 +600,15 @@ export function LibraryPage({
                     })
                   }
                 />
+                {duplicates.length && view.kind !== "duplicates" ? (
+                  <IconButton
+                    icon={CopyCheck}
+                    label="Fix duplicates"
+                    hint="Papers that are here more than once: merge them into one"
+                    badge={duplicates.length}
+                    onClick={() => onOpen({ kind: "duplicates", library: libraryId })}
+                  />
+                ) : null}
                 {onAskAi ? (
                   <IconButton
                     icon={Sparkles}
@@ -935,6 +945,15 @@ export function LibraryPage({
               await window.latexdo.library.mergeItems(keep, others);
               onToast(
                 `Merged ${others.length + 1} items. The ${others.length === 1 ? "other one is" : "others are"} in the trash.`,
+              );
+            })
+          }
+          onMergeAll={(merges) =>
+            void run("Merging…", async () => {
+              for (const { keep, others } of merges)
+                await window.latexdo.library.mergeItems(keep, others);
+              onToast(
+                `Fixed ${merges.length} ${merges.length === 1 ? "duplicate" : "duplicates"}. The extra copies are in the trash.`,
               );
             })
           }

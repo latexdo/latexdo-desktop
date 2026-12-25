@@ -1,0 +1,30 @@
+/* Threads, put together by what they are about. */
+.review-group {
+  display: grid;
+  margin-bottom: 12px;
+}
+
+.review-group > :not(summary) + :not(summary) {
+  margin-top: 8px;
+}
+
+.review-group > summary {
+  overflow: hidden;
+  padding: 6px 2px;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font-size: 12px;
+  font-weight: 600;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.review-group > summary small {
+  color: var(--text-muted);
+  font-weight: 500;
+}
+
+.review-group .comment-text.review-report {
+  overflow-wrap: anywhere;
+  white-space: normal;
+}

@@ -33,6 +33,8 @@ export interface PaperCheckInput {
   bibliography?: CitationEntry[];
   /** The file named when a finding has no origin. */
   fallbackFile: string;
+  /** Told when a check breaks, so it is not taken for one that found nothing. */
+  onFailure?: (category: PaperCheckCategory, error: unknown) => void;
 }
 
 export function runPaperChecks({
@@ -42,6 +44,7 @@ export function runPaperChecks({
   linkedResults = null,
   bibliography = [],
   fallbackFile,
+  onFailure,
 }: PaperCheckInput): Diagnostic[] {
   const content = source.text;
   const on = { ...settings, enabled: true };
@@ -104,6 +107,7 @@ export function runPaperChecks({
     } catch (error) {
       // One broken check must not take the others down with it.
       console.error(`The ${category} check failed`, error);
+      onFailure?.(category, error);
     }
     for (const diagnostic of found) {
       const origin = paperLineOrigin(source, diagnostic.line);

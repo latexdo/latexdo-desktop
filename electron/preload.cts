@@ -75,10 +75,6 @@ import type {
 import type { LinkReport, WebText } from "./paperTools.js" with {
   "resolution-mode": "import",
 };
-import type { HotcrpCheck, HotcrpUpload } from "./paperToolsIpc.js" with {
-  "resolution-mode": "import",
-};
-import type { HotcrpField } from "./hotcrp.js" with { "resolution-mode": "import" };
 import type { PaperVersion } from "./paperVersions.js" with {
   "resolution-mode": "import",
 };
@@ -2597,26 +2593,6 @@ const api = {
     ipcRenderer.invoke("paper-tools:web-text", url),
   checkArtifactLinks: (urls: string[]): Promise<LinkReport[]> =>
     ipcRenderer.invoke("paper-tools:check-links", urls),
-  hasHotcrpToken: (site: string): Promise<boolean> =>
-    ipcRenderer.invoke("hotcrp:has-token", site),
-  /** Kept in the system's keychain; null forgets it. */
-  saveHotcrpToken: (site: string, token: string | null): Promise<void> =>
-    ipcRenderer.invoke("hotcrp:save-token", site, token),
-  /** Tries the upload without changing anything on the site. */
-  checkHotcrpUpload: (
-    site: string,
-    pid: string,
-    field: HotcrpField,
-    pdf: Uint8Array,
-  ): Promise<HotcrpCheck> => ipcRenderer.invoke("hotcrp:check", site, pid, field, pdf),
-  /** Asks first, then replaces the PDF on the site. */
-  uploadToHotcrp: (
-    site: string,
-    pid: string,
-    field: HotcrpField,
-    pdf: Uint8Array,
-  ): Promise<HotcrpUpload> =>
-    ipcRenderer.invoke("hotcrp:upload", site, pid, field, pdf),
   /** From an arXiv link, or a PDF the person picks; null when they cancel. */
   openExperimentPaper: (arxivLink: string | null): Promise<ExperimentPaper | null> =>
     ipcRenderer.invoke("experiment:open-paper", arxivLink),

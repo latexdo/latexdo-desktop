@@ -207,10 +207,6 @@ export function renderSettingsSectionHeading12(ctx: AppCtx) {
         (updateInfo ? `LatexDo ${updateInfo.currentVersion}` : null));
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>About LatexDo</strong>
-      </div>
-
       <section className="settings-about-card" aria-label="Ownership and licence">
         <h3>Built and maintained by the LatexDo Association</h3>
         <p>
@@ -222,10 +218,10 @@ export function renderSettingsSectionHeading12(ctx: AppCtx) {
           © 2026 LatexDo Association. Released under the MIT License.
         </p>
         <p>
-          LatexDo is free and open-source software. You may use, copy, modify, and
-          distribute it, including for commercial purposes, under the terms of the MIT
-          License below. Third-party components remain the property of their respective
-          copyright holders and are subject to their own licences.
+          LatexDo is free and open-source software, and will always remain so. You may
+          use, copy, modify, and distribute it, including for commercial purposes, under
+          the terms of the MIT License below. Third-party components remain the property
+          of their respective copyright holders and are subject to their own licences.
         </p>
         <details className="settings-about-license">
           <summary>Read the MIT License</summary>

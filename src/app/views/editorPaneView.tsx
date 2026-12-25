@@ -1,5 +1,8 @@
 import { emitProductEvent } from "../../features/onboarding/core/ProductEvents";
 import { usePdfReviewMarkers } from "../../features/review/usePdfReviewMarkers";
+import { CompilingScene } from "../../components/CompilingScene";
+import { toggleFullScreen, useFullScreen } from "../../features/layout/fullScreen";
+import "./previewPane.css";
 import { PdfThemePicker } from "../../components/PdfThemePicker";
 import { PdfWheelZoom } from "../../components/PdfWheelZoom";
 import { editorLineHeight } from "../../features/settings/settings";
@@ -16,6 +19,8 @@ import {
   Headphones,
   LoaderCircle,
   Lock,
+  Maximize2,
+  Minimize2,
   MessageSquarePlus,
   RotateCw,
   ZoomIn,
@@ -427,6 +432,8 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
     ctx.reviewChats,
   );
   const [listening, setListening] = React.useState(false);
+  const paneRef = React.useRef<HTMLElement>(null);
+  const fullScreen = useFullScreen();
   const readAloud = usePdfReadAloud({
     pdfData: ctx.pdfData ?? null,
     surfaceRef: pdfSurfaceRef,
@@ -436,6 +443,7 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
   return (
     <>
       <section
+        ref={paneRef}
         className={`preview-pane ${listening ? "has-read-aloud" : ""}`}
         data-tour-id="pdf-preview"
       >
@@ -504,14 +512,14 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
             </button>
             <div className="preview-action-divider" aria-hidden="true" />
             <button
-              onClick={() => setPdfScale((scale) => Math.max(60, scale - 10))}
+              onClick={() => setPdfScale((scale) => Math.max(30, scale - 10))}
               title="Zoom out"
             >
               <ZoomOut size={15} />
             </button>
             <span>{pdfScale}%</span>
             <button
-              onClick={() => setPdfScale((scale) => Math.min(180, scale + 10))}
+              onClick={() => setPdfScale((scale) => Math.min(400, scale + 10))}
               title="Zoom in"
             >
               <ZoomIn size={15} />
@@ -534,6 +542,13 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
             <button onClick={() => void downloadPdf()} title="Download PDF">
               <Download size={14} />
             </button>
+            <button
+              onClick={() => void toggleFullScreen(paneRef.current)}
+              title={fullScreen ? "Leave full screen" : "Read in full screen"}
+              aria-label={fullScreen ? "Leave full screen" : "Read in full screen"}
+            >
+              {fullScreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            </button>
           </div>
         </div>
         <div
@@ -544,7 +559,7 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
           <PdfWheelZoom
             surface={pdfSurfaceRef}
             onStep={(direction) =>
-              setPdfScale((s) => Math.max(60, Math.min(180, s + direction * 10)))
+              setPdfScale((s) => Math.max(30, Math.min(400, s + direction * 10)))
             }
           />
           {pdfData ? (
@@ -576,6 +591,8 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
                 }}
               />
             </Suspense>
+          ) : compiling ? (
+            <CompilingScene progress={ctx.compileProgress} compact={false} />
           ) : (
             <div className="preview-empty">
               <div className="paper-skeleton">
@@ -595,6 +612,9 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
             </div>
           )}
         </div>
+        {compiling && pdfData ? (
+          <CompilingScene progress={ctx.compileProgress} compact />
+        ) : null}
         {listening && pdfData ? (
           <ReadAloudBar readAloud={readAloud} onClose={() => setListening(false)} />
         ) : null}

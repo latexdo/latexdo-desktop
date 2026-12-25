@@ -125,6 +125,7 @@ export function useAppSourcePdfSync(ctx: AppCtx04) {
     async (
       checkSettings: AppSettings,
       openFile: OpenDocument | null = null,
+      onFailure?: Parameters<typeof runPaperChecks>[0]["onFailure"],
     ): Promise<Diagnostic[] | null> => {
       const projectId = projectIdRef.current;
       const root = rootFileRef.current;
@@ -163,6 +164,7 @@ export function useAppSourcePdfSync(ctx: AppCtx04) {
         linkedResults,
         bibliography,
         fallbackFile,
+        onFailure,
       });
     },
     [compileResult, projectIdRef, readPaperFile, rootFileRef],

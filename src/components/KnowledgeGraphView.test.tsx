@@ -175,10 +175,17 @@ describe("KnowledgeGraphView", () => {
     expect(container.querySelectorAll(".kg-node.match")).toHaveLength(1);
     expect(container.querySelectorAll(".kg-node.dim")).toHaveLength(2);
 
-    fireEvent.click(screen.getByLabelText(/cited only/i));
+    const shown = screen.getByRole("button", { name: "Papers shown: all" });
+    expect(shown).toHaveTextContent("All papers");
+    fireEvent.click(shown);
+    expect(shown).toHaveTextContent("✅ Cited");
     expect(container.querySelectorAll(".kg-node")).toHaveLength(1);
+    fireEvent.click(shown);
+    expect(shown).toHaveTextContent("Not cited");
+    flushAnimationFrame();
+    expect(container.querySelectorAll(".kg-node")).toHaveLength(2);
 
-    fireEvent.click(screen.getByLabelText(/cited only/i));
+    fireEvent.click(shown);
     flushAnimationFrame();
     expect(container.querySelectorAll(".kg-node")).toHaveLength(3);
   });
@@ -213,6 +220,29 @@ describe("KnowledgeGraphView", () => {
       ...defaultKnowledgeGraphParams,
       maxEdgesPerNode: 9,
     });
+
+    fireEvent.change(screen.getByLabelText("Weakest link shown"), {
+      target: { value: "3" },
+    });
+    expect(onParamsChange).toHaveBeenLastCalledWith({
+      ...defaultKnowledgeGraphParams,
+      minEdgeWeight: 3,
+    });
+    fireEvent.change(screen.getByLabelText("Importance of shared author"), {
+      target: { value: "High" },
+    });
+    expect(onParamsChange).toHaveBeenLastCalledWith({
+      ...defaultKnowledgeGraphParams,
+      weights: { ...defaultKnowledgeGraphParams.weights, "shared-author": 6 },
+    });
+    flushAnimationFrame();
+    expect(document.querySelectorAll(".kg-node")).toHaveLength(3);
+    fireEvent.click(screen.getByLabelText("Hide papers without links"));
+    expect(document.querySelectorAll(".kg-node")).toHaveLength(2);
+    fireEvent.click(screen.getByRole("button", { name: /usual settings/i }));
+    expect(onParamsChange).toHaveBeenLastCalledWith(defaultKnowledgeGraphParams);
+    flushAnimationFrame();
+    expect(document.querySelectorAll(".kg-node")).toHaveLength(3);
   });
 
   it("opens the inspector, inserts citations, navigates neighbors, and clears selection", () => {
@@ -235,9 +265,9 @@ describe("KnowledgeGraphView", () => {
     expect(
       screen.getByText("Graph neural networks for citation recommendation"),
     ).toBeVisible();
-    expect(screen.getByText("Smith, Jane and Doe, John")).toBeVisible();
+    expect(screen.getByText("Jane Smith, John Doe")).toBeVisible();
     expect(screen.getByText("Journal of Machine Learning Research")).toBeVisible();
-    expect(screen.getByText("Cited in text")).toBeVisible();
+    expect(screen.getByText(/Cited in your text/)).toBeVisible();
 
     fireEvent.pointerMove(svg as SVGSVGElement, {
       clientX: 250,
@@ -252,7 +282,7 @@ describe("KnowledgeGraphView", () => {
     expect(
       screen.getByText("Citation recommendation with graph neural networks"),
     ).toBeVisible();
-    expect(screen.getByText("Not cited yet")).toBeVisible();
+    expect(screen.getByText(/Not cited yet/)).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: "Close" }));
     expect(
@@ -328,7 +358,7 @@ describe("KnowledgeGraphView", () => {
       await screen.findByText("Graph transformers for citation discovery"),
     ).toBeVisible();
     expect(onPlanDiscoveryWithAi).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByText("About this search"));
+    fireEvent.click(screen.getByLabelText("About this search"));
     expect(screen.getByText(/ai-assisted/i)).toBeVisible();
 
     fireEvent.click(
@@ -375,16 +405,18 @@ describe("KnowledgeGraphView", () => {
   it("keeps settings and paper details in a single dock and resets zoom", () => {
     const { container } = renderGraph();
     flushAnimationFrame();
-    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
-    expect(container.querySelector(".kg-canvas > g")).toHaveAttribute(
-      "transform",
-      expect.stringContaining("scale(1.25)"),
-    );
+    const scale = () =>
+      Number(
+        /scale\(([\d.]+)\)/.exec(
+          container.querySelector(".kg-canvas > g")!.getAttribute("transform")!,
+        )![1],
+      );
     fireEvent.click(screen.getByRole("button", { name: "Reset view" }));
-    expect(container.querySelector(".kg-canvas > g")).toHaveAttribute(
-      "transform",
-      "translate(0 0) scale(1)",
-    );
+    const filled = scale();
+    fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
+    expect(scale()).toBeCloseTo(filled * 0.8);
+    fireEvent.click(screen.getByRole("button", { name: "Reset view" }));
+    expect(scale()).toBeCloseTo(filled);
     fireEvent.click(screen.getByRole("button", { name: "Graph parameters" }));
     expect(screen.getByRole("region", { name: "Graph parameters" })).toBeVisible();
     fireEvent.keyDown(screen.getByRole("button", { name: entries[0].title }), {

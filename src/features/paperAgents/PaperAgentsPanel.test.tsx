@@ -38,10 +38,6 @@ const api = {
   getGitRepositoryInfo: vi.fn(async () => ({ remotes: ["origin"] })),
   listPaperVersions: vi.fn(async (): Promise<unknown[]> => []),
   runGitAction: vi.fn(async () => ({ message: "Saved." })),
-  hasHotcrpToken: vi.fn(async () => false),
-  saveHotcrpToken: vi.fn(async () => undefined),
-  checkHotcrpUpload: vi.fn(),
-  uploadToHotcrp: vi.fn(),
   checkArtifactLinks: vi.fn(),
   exportPaperVersion: vi.fn(),
   fetchWebText: vi.fn(),
@@ -175,35 +171,6 @@ it("saves everything, then names a version", async () => {
   });
   await click("Compare PDF with Now");
   expect(host.comparePdf).toHaveBeenCalledWith("abcdef1234", "Submitted");
-});
-
-it("uploads only after a check, and the very PDF that was checked", async () => {
-  api.checkHotcrpUpload.mockResolvedValue({
-    accepted: true,
-    messages: [{ level: "warning", text: "Margins look small" }],
-    paper: { pid: 42, title: "My Paper", status: "submitted", modifiedAt: 1 },
-  });
-  api.uploadToHotcrp.mockResolvedValue({ status: "uploaded", messages: [] });
-  render(<Panel first="hotcrp" />);
-  expect(screen.queryByRole("button", { name: "Upload…" })).toBeNull();
-  type("Conference site", "https://conf.hotcrp.com");
-  type("Submission number", "42");
-  type("API token", "hct_12345678");
-  await click("Check Without Uploading");
-  expect(api.saveHotcrpToken).toHaveBeenCalledWith(
-    "https://conf.hotcrp.com",
-    "hct_12345678",
-  );
-  expect(await screen.findByText("Margins look small")).toBeTruthy();
-  await click("Upload…");
-  expect(api.uploadToHotcrp).toHaveBeenCalledWith(
-    "https://conf.hotcrp.com",
-    "42",
-    "submission",
-    pdf,
-  );
-  expect(host.buildPdf).toHaveBeenCalledTimes(1);
-  expect(await screen.findByText(/^Uploaded\./)).toBeTruthy();
 });
 
 const found = (title: string) => ({
@@ -385,42 +352,12 @@ it("saves a version's files and pushes its tag", async () => {
   expect(screen.getByRole("alert").textContent).toBe("The remote refused");
 });
 
-it("keeps the checked PDF when an upload is cancelled or refused", async () => {
-  api.hasHotcrpToken.mockResolvedValue(true);
-  api.checkHotcrpUpload.mockResolvedValue({
-    accepted: true,
-    messages: [],
-    paper: { pid: 42, title: "My Paper", status: "submitted", modifiedAt: 1 },
-  });
-  render(<Panel first="hotcrp" />);
-  type("Conference site", "https://conf.hotcrp.com");
-  type("Submission number", "42");
-  type("What to replace", "final");
-  await screen.findByText(/^Your API token for this site is saved/);
-  await click("Check Without Uploading");
-  expect(api.saveHotcrpToken).not.toHaveBeenCalled();
-  api.uploadToHotcrp
-    .mockResolvedValueOnce({ status: "cancelled" })
-    .mockResolvedValueOnce({
-      status: "refused",
-      messages: [{ level: "error", text: "The deadline has passed" }],
-    });
-  await click("Upload…");
-  expect(screen.queryByRole("alert")).toBeNull();
-  await click("Upload…");
-  expect(screen.getByRole("alert").textContent).toBe("The deadline has passed");
-  expect(screen.queryByText(/^Uploaded\./)).toBeNull();
-  await click("Remove");
-  expect(api.saveHotcrpToken).toHaveBeenCalledWith("https://conf.hotcrp.com", null);
-  expect(screen.getByLabelText("API token")).toBeTruthy();
-});
-
 it("moves between the tabs with the arrow keys", () => {
   render(<Panel first="claims" />);
   fireEvent.keyDown(screen.getByRole("tab", { name: "Citations" }), {
     key: "ArrowLeft",
   });
-  const last = screen.getByRole("tab", { name: "Upload" });
+  const last = screen.getByRole("tab", { name: "Versions" });
   expect(last.getAttribute("aria-selected")).toBe("true");
   expect(document.activeElement).toBe(last);
 });

@@ -531,6 +531,30 @@ function withoutEarlierLatexRuns(output: string): string {
     .join("\n");
 }
 
+/**
+ * The .tex file LaTeX was reading at each line of its output. It prints
+ * "(./chapter.tex" when it opens a file and ")" when it closes it.
+ */
+function sourceFileByLine(lines: string[]): (string | null)[] {
+  const open: (string | null)[] = [];
+  return lines.map((line) => {
+    const before = [...open];
+    // Pieces of the paper's own text, printed with a box warning.
+    if (!/^(?:\[\]|\\\S+\/)/.test(line)) {
+      for (const match of line.matchAll(
+        /\(((?:\.{0,2}\/)?[^\s()<>[\]{}]+\.\w+)?|\)/g,
+      )) {
+        if (match[0] === ")") open.pop();
+        else open.push(match[1] ?? null);
+      }
+    }
+    // The file was open before this line, unless the line itself opens it.
+    const stack = /^\(/.test(line) ? open : before;
+    const papers = stack.filter((name) => name && /\.(?:tex|ltx)$/i.test(name));
+    return papers.at(-1) ?? null;
+  });
+}
+
 export function parseDiagnostics(
   fullOutput: string,
   projectPath: string,
@@ -573,6 +597,14 @@ export function parseDiagnostics(
   }
 
   const outputLines = output.split(/\r?\n/);
+  const fileAt = sourceFileByLine(outputLines);
+  const sourceAt = (index: number) =>
+    normalizeDiagnosticFile(
+      projectPath,
+      fileAt[index]
+        ? path.resolve(projectPath, path.dirname(rootFile), fileAt[index]!)
+        : rootFile,
+    );
   for (let index = 0; index < outputLines.length; index += 1) {
     const warningMatch = outputLines[index].match(warningStartPattern);
     if (warningMatch) {
@@ -602,7 +634,7 @@ export function parseDiagnostics(
       const message = cleanWarningMessage(warningParts.join(" "));
       const { line, endLine } = warningLineRange(message);
       addDiagnostic({
-        file: normalizeDiagnosticFile(projectPath, rootFile),
+        file: sourceAt(index),
         line,
         endLine,
         column: 1,
@@ -619,7 +651,7 @@ export function parseDiagnostics(
       const message = cleanWarningMessage(boxWarningMatch[0]);
       const { line, endLine } = warningLineRange(message);
       addDiagnostic({
-        file: normalizeDiagnosticFile(projectPath, rootFile),
+        file: sourceAt(index),
         line,
         endLine,
         column: 1,
@@ -714,7 +746,37 @@ export function parseDiagnostics(
     }
   }
 
-  return diagnostics.slice(0, 100);
+  return withoutEchoes(diagnostics).slice(0, 100);
+}
+
+/**
+ * Lines that only repeat what another problem already says: LaTeX giving up
+ * after an error, and the counts it prints after the warnings themselves.
+ */
+function withoutEchoes(diagnostics: Diagnostic[]): Diagnostic[] {
+  const gaveUp =
+    /^(?:==> Fatal error occurred|Emergency stop|Fatal error occurred|Job aborted)/i;
+  const isReal = (diagnostic: Diagnostic) =>
+    diagnostic.severity === "error" && !gaveUp.test(diagnostic.message);
+  const has = (pattern: RegExp) =>
+    diagnostics.some((diagnostic) => pattern.test(diagnostic.message));
+  const failed = diagnostics.some(isReal);
+  const references = has(/^(?:Reference|Citation) .* undefined/i);
+  const labels = has(/^Label .* multiply defined/i);
+  let stopped = false;
+  return diagnostics.filter((diagnostic) => {
+    if (diagnostic.severity === "error" && gaveUp.test(diagnostic.message)) {
+      if (failed || stopped) return false;
+      stopped = true;
+      return true;
+    }
+    if (
+      references &&
+      /^There were undefined (?:references|citations)/i.test(diagnostic.message)
+    )
+      return false;
+    return !(labels && /^There were multiply-defined labels/i.test(diagnostic.message));
+  });
 }
 
 export interface CloudCompileFile {

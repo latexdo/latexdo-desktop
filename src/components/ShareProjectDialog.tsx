@@ -14,9 +14,11 @@ import {
   RefreshCw,
   Square,
   UserRound,
+  UsersRound,
   X,
 } from "lucide-react";
 import { CollaboratorsList } from "./CollaboratorsList";
+import "./ShareProjectDialog.css";
 import { webLinkForInvite } from "../collaboration/webLink";
 import { PermissionManagement } from "./PermissionManagement";
 import type {
@@ -204,10 +206,22 @@ export function ShareProjectDialog({
         className={`modal-panel share-project-dialog${sharingLive ? " share-live" : ""}`}
         role="dialog"
         aria-modal="true"
-        aria-labelledby="share-project-title"
+        aria-label="Share Project"
       >
         <header className="modal-header">
-          <h2 id="share-project-title">Share Project</h2>
+          <span className="share-picture" aria-hidden="true">
+            <UsersRound size={30} />
+          </span>
+          <h2>
+            {sharingLive
+              ? "Your project is shared"
+              : joinedAsGuest
+                ? "Shared with you"
+                : "Write together"}
+          </h2>
+          {sharingLive || joinedAsGuest ? null : (
+            <p>Send a link, and everyone writes in the same paper at the same time.</p>
+          )}
           <div className="share-header-actions">
             {hasMenu ? (
               <div className="share-menu-anchor" ref={menuRef}>
@@ -341,9 +355,14 @@ export function ShareProjectDialog({
         ) : null}
         {!displayName.trim() ? (
           <div className="share-section">
-            <p className="share-hint share-name-missing">
-              <UserRound size={14} aria-hidden="true" />
-              Collaborators will see you as Guest.
+            <p className="share-row">
+              <span className="share-avatar" aria-hidden="true">
+                <UserRound size={16} />
+              </span>
+              <span>
+                <strong>Guest</strong>
+                <small>How others will see you</small>
+              </span>
               {onEditName ? (
                 <button type="button" onClick={onEditName}>
                   Add your name
@@ -355,10 +374,6 @@ export function ShareProjectDialog({
 
         {hostFlow && !hostLive && !hostStarting ? (
           <div className="share-section">
-            <div className="share-choice-heading">
-              <h3>Create an invite</h3>
-              <p>Share your current project with others.</p>
-            </div>
             {!hasProject ? (
               <p className="share-hint">
                 Open a project to share it, or join someone else&apos;s below.
@@ -387,8 +402,8 @@ export function ShareProjectDialog({
                   </button>
                 </div>
                 <p className="share-hint">
-                  Online copies are deleted 365 days after creation, even while active.
-                  Keep your invite safe. Reopen your copy from File → My Projects.
+                  The online copy is deleted after 365 days, even if it is still in use.
+                  Until then, find it in File → My Projects.
                 </p>
                 {state.hosted && (onReturnToFolder || onSaveToFolder) ? (
                   <div className="share-links">
@@ -511,8 +526,7 @@ export function ShareProjectDialog({
             }}
           >
             <div className="share-choice-heading share-join-heading">
-              <h3>Join a project</h3>
-              <p>Have an invite? Paste the link or token below.</p>
+              <h3>Have an invite?</h3>
             </div>
             <div className="share-link-row share-join-row">
               <LogIn size={15} aria-hidden="true" />
@@ -520,8 +534,8 @@ export function ShareProjectDialog({
                 value={joinToken}
                 placeholder={
                   hostingAvailable
-                    ? "Paste an invite to join"
-                    : "Paste token or share link"
+                    ? "Paste the link you received"
+                    : "Paste a link or token"
                 }
                 aria-label="Join collaboration token"
                 onChange={(event) => onJoinTokenChange(event.target.value)}

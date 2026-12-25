@@ -409,13 +409,12 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
       return;
     }
 
-    setGitLoading(true);
-    try {
-      const status = await window.latexdo.getGitStatus(currentProject);
-      setGitStatus(status);
-    } finally {
-      setGitLoading(false);
-    }
+    const status = await window.latexdo.getGitStatus(currentProject);
+    if (projectIdRef.current !== currentProject) return;
+    // The same answer keeps the same object, so nothing is drawn again.
+    setGitStatus((current) =>
+      JSON.stringify(current) === JSON.stringify(status) ? current : status,
+    );
   }, []);
 
   const refreshGitHistories = useCallback(async () => {
@@ -929,6 +928,9 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
   const refreshSourceControl = useCallback(async () => {
     const currentProject = projectIdRef.current;
     if (!currentProject) return;
+    // Only a refresh someone asked for turns the icon; the ones that follow
+    // every saved file stay silent.
+    setGitLoading(true);
     try {
       await refreshProject(currentProject);
       await reloadOpenDocumentsFromDisk();
@@ -938,6 +940,8 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
       scmRef.current?.failScm(
         ipcErrorMessage(error, "Could not refresh source control"),
       );
+    } finally {
+      setGitLoading(false);
     }
   }, [refreshGitData, refreshProject, reloadOpenDocumentsFromDisk]);
 

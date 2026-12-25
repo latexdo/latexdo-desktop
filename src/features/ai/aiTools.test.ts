@@ -148,6 +148,20 @@ describe("agent tool execution", () => {
       await executeTool("read_file", { path: "main.tex" }, ctx, { autoApprove: false }),
     ).toMatchObject({ ok: false, content: expect.stringContaining(expected) });
   });
+  it("adds the author's own check, and says when it cannot", async () => {
+    const addCheck = vi.fn((rule: string): string | null => rule);
+    const ctx = { ...context(), addCheck };
+    const add = (rule: string) =>
+      executeTool("add_check", { rule }, ctx, { autoApprove: false });
+    expect(await add("Figures are explained")).toMatchObject({
+      ok: true,
+      content: expect.stringContaining("Figures are explained"),
+    });
+    expect(await add(" ")).toMatchObject({ ok: false });
+    addCheck.mockReturnValue(null);
+    expect(await add("One more")).toMatchObject({ ok: false });
+  });
+
   it("rejects unknown tools", async () =>
     expect(
       await executeTool("shell", {}, context(), { autoApprove: true }),

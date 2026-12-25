@@ -1,8 +1,6 @@
 import { AiIcon } from "./AiIcon";
 import React from "react";
 import {
-  User,
-  Palette,
   Cpu,
   Check,
   Download,
@@ -60,11 +58,8 @@ import type {
   TierAvailability,
 } from "../features/ai/aiTypes";
 import { CloudProviderForm } from "./CloudProviderForm";
-import {
-  SetupIntroCaption,
-  SetupIntroStage,
-  useSetupIntroSlide,
-} from "./SetupIntroShowcase";
+import { AppIcon } from "../app/appShared";
+import "./SetupWizard.css";
 
 function openExternalUrl(url: string): void {
   const api = (
@@ -427,7 +422,6 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   );
 
   const step = steps[stepIndex];
-  const introSlide = useSetupIntroSlide(step === "welcome");
   const setupBusy = installing;
   const installFailed = installParts.some((part) => parts[part] === "failed");
   const setPart = (part: InstallPart, state: PartState, error = "") => {
@@ -1174,8 +1168,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
         aria-labelledby="ai-wizard-title"
       >
         <div className="ai-wizard-top">
-          <div className="ai-wizard-brand">
-            <ShieldCheck size={18} />
+          <div className="ai-wizard-brand sr-only">
             <span>{productSetupName}</span>
           </div>
           <ol className="ai-wizard-steps" aria-label="Setup progress">
@@ -1201,54 +1194,49 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
           <div className={`ai-wizard-body step-${step}`}>
             {step === "welcome" && (
               <div className="ai-wizard-section setup-intro-section">
-                <SetupIntroStage index={introSlide} />
-                <div className="setup-intro-side">
-                  <h2 id="ai-wizard-title">Set up your {productName} workspace</h2>
-                  <SetupIntroCaption index={introSlide} />
-                  <label className="setup-legal-check">
-                    <input
-                      type="checkbox"
-                      checked={legalConsent}
-                      onChange={(event) => setLegalConsent(event.target.checked)}
-                      aria-label="Accept Terms of Use and Privacy Policy"
-                    />
-                    <span>
-                      Required once before using {productName}. I accept the{" "}
-                      <a
-                        href={legalTermsUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={(event) => openPolicy(event, legalTermsUrl)}
-                      >
-                        Terms of Use
-                      </a>{" "}
-                      and{" "}
-                      <a
-                        href={legalPrivacyUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={(event) => openPolicy(event, legalPrivacyUrl)}
-                      >
-                        Privacy Policy
-                      </a>
-                      .
-                    </span>
-                  </label>
-                </div>
+                <AppIcon className="setup-hello-icon" />
+                <h2 id="ai-wizard-title">Welcome to {productName}</h2>
+                <p className="ai-wizard-lead">
+                  Write your paper. We take care of the rest.
+                </p>
+                <label className="setup-legal-check">
+                  <input
+                    type="checkbox"
+                    checked={legalConsent}
+                    onChange={(event) => setLegalConsent(event.target.checked)}
+                    aria-label="Accept Terms of Use and Privacy Policy"
+                  />
+                  <span>
+                    I accept the{" "}
+                    <a
+                      href={legalTermsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(event) => openPolicy(event, legalTermsUrl)}
+                    >
+                      Terms of Use
+                    </a>{" "}
+                    and{" "}
+                    <a
+                      href={legalPrivacyUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(event) => openPolicy(event, legalPrivacyUrl)}
+                    >
+                      Privacy Policy
+                    </a>
+                    .
+                  </span>
+                </label>
               </div>
             )}
 
             {step === "personalize" && (
               <div className="ai-wizard-section setup-personalize">
                 <h2 id="ai-wizard-title">Make {productName} yours</h2>
-                <p className="ai-wizard-lead">
-                  Two quick choices. You can change both later.
-                </p>
-
                 <section className="setup-block" aria-labelledby="setup-name-title">
                   <h3 id="setup-name-title">
-                    <User size={14} /> Your name
-                    <span>Optional. Leave it empty to stay anonymous.</span>
+                    Your name <span>Optional</span>
                   </h3>
                   <div className="setup-name-row">
                     <input
@@ -1278,9 +1266,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                 </section>
 
                 <section className="setup-block" aria-labelledby="setup-theme-title">
-                  <h3 id="setup-theme-title">
-                    <Palette size={14} /> Theme
-                  </h3>
+                  <h3 id="setup-theme-title">Theme</h3>
                   <ThemePicker
                     colorTheme={colorTheme}
                     appearance={appearance}
@@ -1292,11 +1278,12 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
 
             {step === "model" && (
               <div className="ai-wizard-section ai-wizard-model-step">
-                <Cpu size={28} className="ai-wizard-hero-icon" />
-                <h2 id="ai-wizard-title">Do you want an AI assistant?</h2>
+                <span className="setup-emoji" aria-hidden="true">
+                  ✨
+                </span>
+                <h2 id="ai-wizard-title">Want an AI assistant?</h2>
                 <p className="ai-wizard-lead">
-                  It explains LaTeX errors, rewrites sentences and suggests citations.
-                  You can change this any time in Settings.
+                  It explains errors, improves sentences and finds citations.
                 </p>
 
                 {isDesktop &&
@@ -1816,16 +1803,17 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
 
             {(step === "install" || step === "ready") && (
               <div className="ai-wizard-section ai-wizard-install-step">
-                <Download size={28} className="ai-wizard-hero-icon" />
+                <span className="setup-emoji" aria-hidden="true">
+                  {step === "ready" ? "🎉" : "📦"}
+                </span>
                 <h2 id="ai-wizard-title">
                   {step === "ready"
                     ? `${productName} is ready`
-                    : "Installing your selected setup"}
+                    : "Getting things ready…"}
                 </h2>
                 {step === "ready" && (
                   <p className="ai-wizard-lead" role="status">
-                    Welcome to {productName}! Your setup is complete. Start writing when
-                    you’re ready.
+                    Happy writing!
                   </p>
                 )}
                 <div

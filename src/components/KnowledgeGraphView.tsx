@@ -1,21 +1,25 @@
 import { AiIcon } from "./AiIcon";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
+  Compass,
+  Copy,
   ExternalLink,
-  FilePlus2,
   Globe2,
-  LoaderCircle,
+  Library,
+  Link2,
   Minus,
   Plus,
   Maximize,
   Quote,
   RefreshCw,
   Search,
-  SlidersHorizontal,
+  RotateCcw,
+  Waypoints,
   X,
 } from "lucide-react";
 import type { CitationEntry } from "../latex/latexIndex";
 import {
+  defaultKnowledgeGraphParams,
   edgeRelationLabels,
   neighborsOf,
   type EdgeRelation,
@@ -35,6 +39,7 @@ import {
   type GraphViewState,
   type GraphViewFilter,
 } from "../features/graph/graphWorkspace";
+import "./knowledgeGraph.css";
 
 interface KnowledgeGraphViewProps {
   /** Shows papers of the reference library instead of the project's .bib files. */
@@ -85,6 +90,81 @@ const relationOrder: EdgeRelation[] = [
   "title-similarity",
 ];
 
+const relationEmoji: Record<EdgeRelation, string> = {
+  "shared-author": "👤",
+  "shared-venue": "🏛️",
+  "shared-year": "📅",
+  "title-similarity": "💡",
+};
+
+/** What each kind of link counts for: read in words rather than numbers. */
+const importanceLevels = [
+  { label: "Low", factor: 0.5 },
+  { label: "Normal", factor: 1 },
+  { label: "High", factor: 2 },
+];
+
+/** "Smith, Jane and Doe, John" as people write it: "Jane Smith, John Doe". */
+export function readableAuthors(author: string): string {
+  return author
+    .split(/\s+and\s+/i)
+    .map((person) => {
+      const plain = person.replace(/[{}]/g, "").trim();
+      const [family, ...given] = plain.split(/\s*,\s*/);
+      return given.length ? `${given.join(" ")} ${family}` : plain;
+    })
+    .filter(Boolean)
+    .join(", ");
+}
+
+/** Papers finding each other, drawn while the search is running. */
+function SearchingAnimation({ message }: { message: string }) {
+  const stars = [
+    [30, 74],
+    [74, 30],
+    [118, 66],
+    [160, 26],
+    [204, 70],
+    [120, 112],
+  ];
+  const links = [
+    [0, 1],
+    [1, 2],
+    [2, 3],
+    [3, 4],
+    [2, 5],
+    [5, 0],
+    [5, 4],
+  ];
+  return (
+    <div className="kg-searching" role="status">
+      <svg viewBox="0 0 234 140" aria-hidden="true">
+        {links.map(([from, to], index) => (
+          <line
+            key={index}
+            x1={stars[from][0]}
+            y1={stars[from][1]}
+            x2={stars[to][0]}
+            y2={stars[to][1]}
+            pathLength={1}
+            style={{ animationDelay: `${index * 0.22}s` }}
+          />
+        ))}
+        {stars.map(([x, y], index) => (
+          <circle
+            key={index}
+            cx={x}
+            cy={y}
+            r={index === 2 ? 9 : 6}
+            style={{ animationDelay: `${index * 0.3}s` }}
+          />
+        ))}
+      </svg>
+      <span>{message}</span>
+    </div>
+  );
+}
+
 const width = 1000;
 const height = 720;
 const maxRenderedNodes = 350;
@@ -96,6 +176,30 @@ function seededPosition(index: number, total: number): { x: number; y: number } 
   return {
     x: width / 2 + radius * Math.cos(angle) * (total > 1 ? 1 : 0),
     y: height / 2 + radius * Math.sin(angle) * (total > 1 ? 1 : 0),
+  };
+}
+
+/** The view that shows every paper, as large as is still pleasant to read. */
+function fitView(positions: ReadonlyMap<string, NodePosition>) {
+  const points = [...positions.values()];
+  if (!points.length) return { x: 0, y: 0, k: 1 };
+  const xs = points.map((point) => point.x);
+  const ys = points.map((point) => point.y);
+  const [left, right] = [Math.min(...xs), Math.max(...xs)];
+  const [top, bottom] = [Math.min(...ys), Math.max(...ys)];
+  const margin = 90;
+  const k = Math.max(
+    0.3,
+    Math.min(
+      2,
+      width / (right - left + 2 * margin),
+      height / (bottom - top + 2 * margin),
+    ),
+  );
+  return {
+    x: width / 2 - ((left + right) / 2) * k,
+    y: height / 2 - ((top + bottom) / 2) * k,
+    k,
   };
 }
 
@@ -122,7 +226,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
 }) => {
   const [localViewState, setLocalViewState] = useState(defaultGraphViewState);
   const currentViewState = viewState ?? localViewState;
-  const { selectedKey, query, citedOnly } = currentViewState;
+  const { selectedKey, query, citedOnly, uncitedOnly = false } = currentViewState;
   const updateViewState = useCallback(
     (patch: Partial<GraphViewState>) => {
       const next = { ...currentViewState, ...patch };
@@ -137,7 +241,15 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   );
   const setQuery = (query: string) => updateViewState({ query });
   const setCitedOnly = (citedOnly: boolean) =>
-    updateViewState({ citedOnly, selectedKey: null });
+    updateViewState({ citedOnly, uncitedOnly: false, selectedKey: null });
+  /** All papers, then only the cited ones, then only the others. */
+  const nextCitedFilter = () =>
+    updateViewState({
+      citedOnly: !citedOnly && !uncitedOnly,
+      uncitedOnly: citedOnly,
+      selectedKey: null,
+    });
+  const [hideUnlinked, setHideUnlinked] = useState(false);
   const [showControls, setShowControls] = useState(false);
   const [onlineDiscovery, setOnlineDiscovery] = useState(false);
   const [discoveryQuery, setDiscoveryQuery] = useState("");
@@ -170,6 +282,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
       nodes = nodes.filter((node) => keys.has(node.key));
     }
     if (citedOnly) nodes = nodes.filter((node) => node.cited);
+    if (uncitedOnly) nodes = nodes.filter((node) => !node.cited);
+    if (hideUnlinked) nodes = nodes.filter((node) => node.degree > 0);
     if (nodes.length > maxRenderedNodes) {
       nodes = [...nodes].sort((a, b) => b.degree - a.degree).slice(0, maxRenderedNodes);
     }
@@ -178,12 +292,14 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
       (edge) => keySet.has(edge.source) && keySet.has(edge.target),
     );
     return { nodes, edges, keySet };
-  }, [graph, citedOnly, filter]);
+  }, [graph, citedOnly, uncitedOnly, hideUnlinked, filter]);
 
   const positions = useRef(new Map<string, NodePosition>());
   const dragging = useRef<string | null>(null);
   const alpha = useRef(1);
   const view = useRef({ x: 0, y: 0, k: 1 });
+  /** Until someone moves or zooms it, the graph fills the space it has. */
+  const fitted = useRef(true);
   const panning = useRef<{ x: number; y: number } | null>(null);
   const svgRef = useRef<SVGSVGElement | null>(null);
   const frame = useRef<number | null>(null);
@@ -283,6 +399,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
           p.y += Math.max(-30, Math.min(30, p.vy));
         }
         alpha.current *= 0.975;
+        if (fitted.current && !dragging.current) view.current = fitView(pos);
         forceTick((value) => (value + 1) % 1_000_000);
       }
       frame.current = requestAnimationFrame(tick);
@@ -379,6 +496,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   const zoomBy = useCallback(
     (factor: number, anchor = { x: width / 2, y: height / 2 }) => {
       const previous = view.current;
+      fitted.current = false;
       const k = Math.max(0.3, Math.min(3, previous.k * factor));
       view.current = {
         x: anchor.x - ((anchor.x - previous.x) * k) / previous.k,
@@ -390,7 +508,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     [],
   );
   const resetView = () => {
-    view.current = { x: 0, y: 0, k: 1 };
+    fitted.current = true;
+    view.current = fitView(positions.current);
     forceTick((value) => value + 1);
   };
 
@@ -420,6 +539,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
         reheat();
       } else if (panning.current) {
         const point = toViewport(event.clientX, event.clientY);
+        fitted.current = false;
         view.current.x += point.x - panning.current.x;
         view.current.y += point.y - panning.current.y;
         panning.current = point;
@@ -476,6 +596,8 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
       : null;
   const selectedEntry = selectedKey ? entriesByKey.get(selectedKey) : undefined;
 
+  // With room for them, every paper has its name.
+  const showEveryLabel = rendered.nodes.length <= 40;
   const maxDegree = Math.max(1, ...rendered.nodes.map((n) => n.degree));
 
   const setRelation = (relation: EdgeRelation, value: boolean) => {
@@ -485,11 +607,21 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     });
   };
 
-  const openPaper = (paper: DiscoveredPaper) => {
-    const url = paper.url ?? paper.pdfUrl;
-    if (!url) return;
+  const [showAllNeighbors, setShowAllNeighbors] = useState(false);
+  const selectedDoi = selectedEntry?.doi?.replace(/^https?:\/\/(dx\.)?doi\.org\//i, "");
+  const selectedLink = selectedDoi
+    ? `https://doi.org/${selectedDoi}`
+    : /^https?:\/\//i.test(selectedEntry?.url ?? "")
+      ? selectedEntry!.url!
+      : "";
+
+  const openLink = (url: string) => {
     if (onOpenExternal) onOpenExternal(url);
     else window.open(url, "_blank", "noopener,noreferrer");
+  };
+  const openPaper = (paper: DiscoveredPaper) => {
+    const url = paper.url ?? paper.pdfUrl;
+    if (url) openLink(url);
   };
 
   const addOnlineBibEntry = async (paper: DiscoveredPaper) => {
@@ -527,11 +659,6 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     <div className="kg-view">
       <header className="kg-header">
         <h2 title={library?.title}>{library?.title ?? "Research library"}</h2>
-        {library?.onShowAll ? (
-          <button type="button" className="kg-btn" onClick={library.onShowAll}>
-            Show whole library
-          </button>
-        ) : null}
         {!onlineDiscovery ? (
           <div className="kg-toolbar">
             <div className="kg-search">
@@ -555,32 +682,52 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
               ) : null}
             </div>
             {library ? null : (
-              <label
-                className={`kg-pill ${citedOnly ? "on" : ""}`}
-                title="Show only papers cited in your text"
+              <button
+                type="button"
+                className={`kg-pill kg-cited-filter ${citedOnly || uncitedOnly ? "on" : ""}`}
+                aria-label={`Papers shown: ${
+                  citedOnly ? "cited" : uncitedOnly ? "not cited" : "all"
+                }`}
+                title={
+                  citedOnly
+                    ? "Only papers your text cites. Click for the ones it does not cite yet."
+                    : uncitedOnly
+                      ? "Only papers your text does not cite yet. Click for all papers."
+                      : "All papers. Click for only the ones your text cites."
+                }
+                onClick={nextCitedFilter}
               >
-                <input
-                  type="checkbox"
-                  aria-label="Cited only"
-                  checked={citedOnly}
-                  onChange={(event) => setCitedOnly(event.target.checked)}
-                />
-                Cited
-              </label>
+                {citedOnly
+                  ? "✅ Cited"
+                  : uncitedOnly
+                    ? "⬜️ Not cited"
+                    : "📄 All papers"}
+              </button>
             )}
+            {library?.onShowAll ? (
+              <button
+                type="button"
+                className="kg-icon-btn"
+                onClick={library.onShowAll}
+                title="Show the whole library"
+                aria-label="Show whole library"
+              >
+                <Library size={15} />
+              </button>
+            ) : null}
             <button
               type="button"
-              className={`kg-btn ${showControls ? "active" : ""}`}
+              className={`kg-icon-btn ${showControls ? "active" : ""}`}
               onClick={() => {
                 setShowControls((value) => !value);
                 setSelectedKey(null);
               }}
-              title="Graph parameters"
+              title="Connections: choose what links two papers"
               aria-label="Graph parameters"
               aria-expanded={showControls}
               aria-controls="knowledge-graph-parameters"
             >
-              <SlidersHorizontal size={14} /> Connections
+              <Link2 size={15} />
             </button>
             {onRecommendForSelection ? (
               <button
@@ -599,16 +746,20 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
           <button
             type="button"
             aria-pressed={!onlineDiscovery}
+            aria-label="Graph"
+            title="Graph: how these papers are connected"
             onClick={() => setOnlineDiscovery(false)}
           >
-            Graph
+            <Waypoints size={15} />
           </button>
           <button
             type="button"
             aria-pressed={onlineDiscovery}
+            aria-label="Discover"
+            title="Discover: find related papers online"
             onClick={() => setOnlineDiscovery(true)}
           >
-            Discover
+            <Compass size={15} />
           </button>
         </div>
       </header>
@@ -636,6 +787,42 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             <div>
               <strong>
                 <Globe2 size={14} /> Online paper discovery
+                <details className="kg-help">
+                  <summary
+                    aria-label="About this search"
+                    title="How does this search work?"
+                  >
+                    ?
+                  </summary>
+                  <div>
+                    <strong>How this search works</strong>
+                    <ol>
+                      <li>
+                        It reads the titles and authors in your{" "}
+                        {library ? "library" : "bibliography"}.
+                      </li>
+                      <li>
+                        {aiPlanState === "used" && aiPlan
+                          ? "AI-assisted: your assistant chose what to look for."
+                          : "It turns them into a few search terms."}
+                      </li>
+                      <li>
+                        It asks OpenAlex and Crossref, two free catalogues of research,
+                        and leaves out what you already have.
+                      </li>
+                    </ol>
+                    {onlineResult.queries.length ? (
+                      <>
+                        <strong>Searched for</strong>
+                        <ul>
+                          {onlineResult.queries.map((term) => (
+                            <li key={term}>{term}</li>
+                          ))}
+                        </ul>
+                      </>
+                    ) : null}
+                  </div>
+                </details>
               </strong>
               <span>{onlineSummary}</span>
             </div>
@@ -662,12 +849,11 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                 onClick={() => void refreshOnlineDiscovery()}
                 disabled={onlineState === "loading"}
               >
-                {onlineState === "loading" ? (
-                  <LoaderCircle size={13} className="spin" />
-                ) : (
-                  <RefreshCw size={13} />
-                )}
-                Refresh
+                <RefreshCw
+                  size={13}
+                  className={onlineState === "loading" ? "spin" : undefined}
+                />
+                {onlineState === "loading" ? "Searching…" : "Refresh"}
               </button>
             </div>
           </div>
@@ -682,26 +868,6 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                 onChange={(event) => setDiscoveryQuery(event.target.value)}
               />
             </div>
-            <details className="kg-search-details">
-              <summary>About this search</summary>
-              <p>
-                Related papers from OpenAlex and Crossref, based on your{" "}
-                {library ? "library" : "bibliography"}.
-              </p>
-              {aiPlanState === "used" && aiPlan ? (
-                <span className="kg-online-ai">
-                  AI-assisted: {aiPlan.queries.slice(0, 2).join(" · ")}
-                </span>
-              ) : aiPlanState === "unavailable" ? (
-                <span className="kg-online-ai">
-                  Based on the titles and authors in your library.
-                </span>
-              ) : null}
-
-              {onlineResult.queries.length ? (
-                <p>Search terms: {onlineResult.queries.join(" · ")}</p>
-              ) : null}
-            </details>
           </div>
           {!bibFiles.length ? (
             <p className="kg-online-warning">
@@ -733,7 +899,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
               </div>
             ) : null}
             {onlineState === "loading" && onlineResult.papers.length === 0 ? (
-              <div className="kg-online-empty">Searching OpenAlex and Crossref...</div>
+              <SearchingAnimation message="Searching OpenAlex and Crossref…" />
             ) : onlineResult.papers.length ? (
               onlineResult.papers
                 .filter((paper) =>
@@ -769,8 +935,9 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                           onClick={() => openPaper(paper)}
                           disabled={!paper.url && !paper.pdfUrl}
                           aria-label={`Open ${paper.title}`}
+                          title="Open this paper in your browser"
                         >
-                          <ExternalLink size={12} /> Open
+                          <span aria-hidden="true">🌐</span> Open
                         </button>
                         <button
                           type="button"
@@ -783,8 +950,19 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                             !bibFiles.length
                           }
                           aria-label={`Add BibTeX for ${paper.title}`}
+                          title={
+                            added
+                              ? `Saved in ${targetBibFile}`
+                              : !targetBibFile
+                                ? "Add a .bib file to your project first"
+                                : library
+                                  ? `Save this paper in “${targetBibFile}”`
+                                  : `Write this paper’s reference in ${targetBibFile}, ready to cite`
+                          }
                         >
-                          <FilePlus2 size={12} />{" "}
+                          <span aria-hidden="true">
+                            {added ? "✅" : library ? "📚" : "➕"}
+                          </span>{" "}
                           {added
                             ? "Added"
                             : addingId === paper.id
@@ -816,14 +994,13 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                 {graph.nodes.length ? (
                   <>
                     <strong>No papers match these filters</strong>
-                    <span>
-                      Clear the selection and cited-only filter to see your library.
-                    </span>
+                    <span>Show all papers again to see the whole graph.</span>
                     <button
                       type="button"
                       className="kg-btn"
                       onClick={() => {
                         setCitedOnly(false);
+                        setHideUnlinked(false);
                         onClearFilter?.();
                       }}
                     >
@@ -875,7 +1052,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                   {rendered.nodes.map((node) => {
                     const p = positions.current.get(node.key);
                     if (!p) return null;
-                    const radius = 6 + (node.degree / maxDegree) * 12;
+                    const radius = 8 + (node.degree / maxDegree) * 12;
                     const isSelected = selectedKey === node.key;
                     const isMatch = matches(node.key);
                     const dim = highlight && !isMatch;
@@ -899,7 +1076,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                         onPointerDown={(event) => onNodePointerDown(event, node.key)}
                       >
                         <circle r={radius} />
-                        {radius > 9 || isSelected || isMatch ? (
+                        {showEveryLabel || radius > 11 || isSelected || isMatch ? (
                           <text y={-radius - 4} className="kg-label">
                             {node.label}
                           </text>
@@ -953,74 +1130,149 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                   <X size={14} />
                 </button>
               </div>
-              <span className="kg-controls-title">Connect papers by</span>
-              <div className="kg-controls-relations">
-                {relationOrder.map((relation) => (
-                  <label
-                    key={relation}
-                    className={`kg-pill ${params.relations[relation] ? "on" : ""}`}
-                  >
-                    <input
-                      type="checkbox"
-                      aria-label={edgeRelationLabels[relation]}
-                      checked={params.relations[relation]}
-                      onChange={(event) => setRelation(relation, event.target.checked)}
-                    />
-                    {edgeRelationLabels[relation]}
-                  </label>
-                ))}
+              <span className="kg-controls-title">What links two papers</span>
+              <div className="kg-relations">
+                {relationOrder.map((relation) => {
+                  const factor =
+                    params.weights[relation] /
+                    defaultKnowledgeGraphParams.weights[relation];
+                  const level = importanceLevels.reduce((best, entry) =>
+                    Math.abs(entry.factor - factor) < Math.abs(best.factor - factor)
+                      ? entry
+                      : best,
+                  );
+                  return (
+                    <div key={relation} className="kg-relation">
+                      <label>
+                        <input
+                          type="checkbox"
+                          aria-label={edgeRelationLabels[relation]}
+                          checked={params.relations[relation]}
+                          onChange={(event) =>
+                            setRelation(relation, event.target.checked)
+                          }
+                        />
+                        <span aria-hidden="true">{relationEmoji[relation]}</span>
+                        {edgeRelationLabels[relation]}
+                      </label>
+                      <select
+                        aria-label={`Importance of ${edgeRelationLabels[relation].toLowerCase()}`}
+                        title="How strongly this pulls two papers together"
+                        disabled={!params.relations[relation]}
+                        value={level.label}
+                        onChange={(event) => {
+                          const chosen = importanceLevels.find(
+                            (entry) => entry.label === event.target.value,
+                          )!;
+                          onParamsChange({
+                            ...params,
+                            weights: {
+                              ...params.weights,
+                              [relation]:
+                                defaultKnowledgeGraphParams.weights[relation] *
+                                chosen.factor,
+                            },
+                          });
+                        }}
+                      >
+                        {importanceLevels.map((entry) => (
+                          <option key={entry.label}>{entry.label}</option>
+                        ))}
+                      </select>
+                    </div>
+                  );
+                })}
               </div>
-              <label className="kg-slider">
-                <span>
-                  Topic match
-                  <output>{params.titleSimilarityThreshold.toFixed(2)}</output>
-                </span>
+              {(
+                [
+                  {
+                    name: "Topic match",
+                    label: "Topic similarity threshold",
+                    field: "titleSimilarityThreshold",
+                    min: 0.05,
+                    max: 0.6,
+                    step: 0.01,
+                    ends: ["Loose", "Strict"],
+                    text: `${Math.round(params.titleSimilarityThreshold * 100)}%`,
+                  },
+                  {
+                    name: "Weakest link shown",
+                    label: "Weakest link shown",
+                    field: "minEdgeWeight",
+                    min: 0,
+                    max: 8,
+                    step: 0.5,
+                    ends: ["All links", "Only strong ones"],
+                    text: String(params.minEdgeWeight),
+                  },
+                  {
+                    name: "Links per paper",
+                    label: "Max links per paper",
+                    field: "maxEdgesPerNode",
+                    min: 2,
+                    max: 20,
+                    step: 1,
+                    ends: ["Simple", "Detailed"],
+                    text: String(params.maxEdgesPerNode),
+                  },
+                ] as const
+              ).map((slider) => (
+                <label className="kg-slider" key={slider.field}>
+                  <span>
+                    {slider.name}
+                    <output>{slider.text}</output>
+                  </span>
+                  <input
+                    type="range"
+                    aria-label={slider.label}
+                    min={slider.min}
+                    max={slider.max}
+                    step={slider.step}
+                    value={params[slider.field]}
+                    onChange={(event) =>
+                      onParamsChange({
+                        ...params,
+                        [slider.field]: Number(event.target.value),
+                      })
+                    }
+                  />
+                  <small>
+                    <span>{slider.ends[0]}</span>
+                    <span>{slider.ends[1]}</span>
+                  </small>
+                </label>
+              ))}
+              <label className="kg-relation">
+                <span>Hide papers without links</span>
                 <input
-                  type="range"
-                  aria-label="Topic similarity threshold"
-                  min={0.05}
-                  max={0.6}
-                  step={0.01}
-                  value={params.titleSimilarityThreshold}
-                  onChange={(event) =>
-                    onParamsChange({
-                      ...params,
-                      titleSimilarityThreshold: Number(event.target.value),
-                    })
-                  }
-                />
-                <small>
-                  <span>Loose</span>
-                  <span>Strict</span>
-                </small>
-              </label>
-              <label className="kg-slider">
-                <span>
-                  Links per paper
-                  <output>{params.maxEdgesPerNode}</output>
-                </span>
-                <input
-                  type="range"
-                  aria-label="Max links per paper"
-                  min={2}
-                  max={12}
-                  step={1}
-                  value={params.maxEdgesPerNode}
-                  onChange={(event) =>
-                    onParamsChange({
-                      ...params,
-                      maxEdgesPerNode: Number(event.target.value),
-                    })
-                  }
+                  type="checkbox"
+                  checked={hideUnlinked}
+                  onChange={(event) => setHideUnlinked(event.target.checked)}
                 />
               </label>
+              <button
+                type="button"
+                className="kg-btn kg-reset"
+                onClick={() => {
+                  setHideUnlinked(false);
+                  onParamsChange(defaultKnowledgeGraphParams);
+                }}
+              >
+                <RotateCcw size={13} /> Back to the usual settings
+              </button>
             </div>
           ) : null}
 
           {selectedNode && !showControls ? (
-            <aside className="kg-inspector">
+            <aside className="kg-inspector" aria-label="Paper details">
               <div className="kg-inspector-head">
-                <strong>{selectedNode.label}</strong>
+                <span className="kg-paper-kind">
+                  {library
+                    ? "📄 Paper"
+                    : selectedNode.cited
+                      ? "✅ Cited in your text"
+                      : "⬜️ Not cited yet"}
+                </span>
                 <button
                   type="button"
                   className="kg-icon"
@@ -1031,81 +1283,127 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                 </button>
               </div>
               <div className="kg-inspector-body">
-                {selectedNode.title ? (
-                  <p className="kg-title">{selectedNode.title}</p>
+                <h3 className="kg-title">{selectedNode.title || selectedNode.label}</h3>
+                {selectedEntry?.author ? (
+                  <p className="kg-paper-authors">
+                    {readableAuthors(selectedEntry.author)}
+                  </p>
                 ) : null}
-                <dl className="kg-meta">
-                  {selectedEntry?.author ? (
-                    <>
-                      <dt>Authors</dt>
-                      <dd>{selectedEntry.author}</dd>
-                    </>
+                {selectedNode.year || selectedNode.venue ? (
+                  <p className="kg-paper-where">
+                    {selectedNode.venue ? <span>{selectedNode.venue}</span> : null}
+                    {selectedNode.year ? <span>{selectedNode.year}</span> : null}
+                  </p>
+                ) : null}
+                <div className="kg-paper-actions">
+                  <button
+                    type="button"
+                    className="kg-cite-btn"
+                    onClick={() => onInsertCitation?.(selectedNode.key)}
+                    disabled={!onInsertCitation}
+                    title={
+                      onInsertCitation
+                        ? "Writes the citation where your cursor is"
+                        : "Open a LaTeX document to insert a citation"
+                    }
+                  >
+                    <Quote size={13} /> Insert citation
+                  </button>
+                  {selectedLink ? (
+                    <button
+                      type="button"
+                      className="kg-icon-btn"
+                      aria-label="Open this paper"
+                      title="Open this paper in your browser"
+                      onClick={() => openLink(selectedLink)}
+                    >
+                      <ExternalLink size={14} />
+                    </button>
                   ) : null}
-                  {selectedNode.year ? (
-                    <>
-                      <dt>Year</dt>
-                      <dd>{selectedNode.year}</dd>
-                    </>
-                  ) : null}
-                  {selectedNode.venue ? (
-                    <>
-                      <dt>Venue</dt>
-                      <dd>{selectedNode.venue}</dd>
-                    </>
-                  ) : null}
-                  <dt>Key</dt>
-                  <dd>
-                    <code>{selectedNode.key}</code>
-                  </dd>
-                  {library ? null : (
-                    <>
-                      <dt>Status</dt>
-                      <dd>{selectedNode.cited ? "Cited in text" : "Not cited yet"}</dd>
-                    </>
-                  )}
-                </dl>
-                <button
-                  type="button"
-                  className="kg-cite-btn"
-                  onClick={() => onInsertCitation?.(selectedNode.key)}
-                  disabled={!onInsertCitation}
-                  title={
-                    !onInsertCitation
-                      ? "Open a LaTeX document to insert a citation"
-                      : undefined
-                  }
-                >
-                  <Quote size={13} /> Insert citation
-                </button>
+                  <button
+                    type="button"
+                    className="kg-icon-btn"
+                    aria-label="Copy citation key"
+                    title={`Copy the citation key: ${selectedNode.key}`}
+                    onClick={() =>
+                      void navigator.clipboard?.writeText(selectedNode.key)
+                    }
+                  >
+                    <Copy size={14} />
+                  </button>
+                </div>
+                {selectedEntry?.abstract ? (
+                  <details className="kg-paper-abstract">
+                    <summary>Abstract</summary>
+                    <p>{selectedEntry.abstract}</p>
+                  </details>
+                ) : null}
 
                 <div className="kg-neighbors">
                   <span className="kg-neighbors-head">
-                    Connections ({selectedNeighbors.length})
+                    {selectedNeighbors.length
+                      ? `Connected to ${selectedNeighbors.length} ${selectedNeighbors.length === 1 ? "paper" : "papers"}`
+                      : "Connections"}
                   </span>
                   {selectedNeighbors.length === 0 ? (
-                    <p className="kg-muted">No connections with current parameters.</p>
+                    <p className="kg-muted">
+                      Nothing links this paper to the others yet.{" "}
+                      <button
+                        type="button"
+                        className="kg-text-btn"
+                        onClick={() => {
+                          setSelectedKey(null);
+                          setShowControls(true);
+                        }}
+                      >
+                        Change what links papers
+                      </button>
+                    </p>
                   ) : (
-                    selectedNeighbors.slice(0, 12).map(({ key, edge }) => {
-                      const neighbor = graph.nodes.find((n) => n.key === key);
-                      return (
-                        <button
-                          type="button"
-                          key={key}
-                          className="kg-neighbor"
-                          onClick={() => setSelectedKey(key)}
-                        >
-                          <span className="kg-neighbor-label">
-                            {neighbor?.label ?? key}
-                          </span>
-                          <span className="kg-neighbor-why">
-                            {edge.relations
-                              .map((relation) => edgeRelationLabels[relation])
-                              .join(" · ")}
-                          </span>
-                        </button>
-                      );
-                    })
+                    selectedNeighbors
+                      .slice(0, showAllNeighbors ? undefined : 8)
+                      .map(({ key, edge }) => {
+                        const neighbor = graph.nodes.find((n) => n.key === key);
+                        return (
+                          <button
+                            type="button"
+                            key={key}
+                            className="kg-neighbor"
+                            onClick={() => setSelectedKey(key)}
+                          >
+                            <span className="kg-neighbor-label">
+                              {neighbor?.label ?? key}
+                            </span>
+                            {neighbor?.title ? (
+                              <span className="kg-neighbor-title">
+                                {neighbor.title}
+                              </span>
+                            ) : null}
+                            <span className="kg-neighbor-why">
+                              {edge.relations.map((relation) => (
+                                <span key={relation}>
+                                  <span aria-hidden="true">
+                                    {relationEmoji[relation]}
+                                  </span>{" "}
+                                  {edgeRelationLabels[relation]}
+                                </span>
+                              ))}
+                            </span>
+                          </button>
+                        );
+                      })
                   )}
+                  {selectedNeighbors.length > 8 ? (
+                    <button
+                      type="button"
+                      className="kg-text-btn"
+                      onClick={() => setShowAllNeighbors(!showAllNeighbors)}
+                    >
+                      {showAllNeighbors
+                        ? "Show fewer"
+                        : `Show all ${selectedNeighbors.length}`}
+                    </button>
+                  ) : null}
                 </div>
               </div>
             </aside>

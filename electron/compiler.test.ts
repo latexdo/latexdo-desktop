@@ -352,6 +352,29 @@ describe("parseDiagnostics", () => {
   });
 });
 
+describe("one problem, one message", () => {
+  it("drops LaTeX's closing words after a real error", () => {
+    const messages = compiler
+      .parseDiagnostics(
+        "./main.tex:4: Undefined control sequence.\nl.4 \\foo\n!  ==> Fatal error occurred, no output PDF file produced!\n",
+        "/paper",
+        "main.tex",
+      )
+      .map((item) => item.message);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain("Undefined control sequence");
+  });
+
+  it("names the chapter a warning comes from", () => {
+    const [warning] = compiler.parseDiagnostics(
+      "(./main.tex (./chapters/two.tex\nLaTeX Warning: Reference `fig:x' on page 1 undefined on input line 7.\n))\n",
+      "/paper",
+      "main.tex",
+    );
+    expect(warning).toMatchObject({ file: "chapters/two.tex", line: 7 });
+  });
+});
+
 describe("estimateCompileProgress", () => {
   const p = compilerProgress;
   function compilerProgress(output: string) {

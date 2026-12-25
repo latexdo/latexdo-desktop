@@ -2142,3 +2142,26 @@
 .reflib-detail-actions > .reflib-tool:last-child {
   margin-right: -6px;
 }
+
+/* One button for all of them, above the list. */
+.reflib-duplicates-page {
+  overflow-y: auto;
+}
+
+.reflib-duplicates-all {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 14px 16px 0;
+  gap: 16px;
+}
+
+.reflib-duplicates-all p {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.reflib-duplicates-all .reflib-button {
+  flex: none;
+}

@@ -67,6 +67,7 @@ describe("the welcome page", () => {
       pdfImporting: false,
     });
     render(<WelcomePage ctx={ctx} />);
+    fireEvent.click(screen.getByRole("button", { name: "Import and more" }));
     for (const [name, method, args] of [
       [/My projects/, "setOnlineProjectsOpen", [true]],
       [/Review Paper/, "reviewPaper", []],
@@ -75,11 +76,15 @@ describe("the welcome page", () => {
       [/Import DOCX/, "importDocx", []],
       [/Import Markdown/, "importMarkdown", []],
       [/Convert PDF/, "importPdf", []],
-      [/Article/, "createProjectFromTemplate", [template]],
     ] as const) {
       fireEvent.click(screen.getByRole("button", { name }));
       expect(ctx[method], method).toHaveBeenCalledWith(...args);
     }
+    // One section at a time.
+    fireEvent.click(screen.getByRole("button", { name: "Start from a template" }));
+    expect(screen.queryByRole("button", { name: /Import DOCX/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Article/ }));
+    expect(ctx.createProjectFromTemplate).toHaveBeenCalledWith(template);
     fireEvent.click(screen.getByRole("button", { name: /Open Folder/ }));
     expect(ctx.openProject).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Support it" }));
@@ -93,6 +98,7 @@ describe("the welcome page", () => {
         ctx={makeCtx({ availableWelcomeTemplates: [], hasVisibleProject: false })}
       />,
     );
+    fireEvent.click(screen.getByRole("button", { name: "Import and more" }));
     expect(screen.queryByRole("button", { name: /My projects/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /New File/ })).toBeNull();
   });
@@ -157,7 +163,9 @@ describe("recent projects on the welcome page", () => {
     show(async () => Promise.reject(new Error("Damaged")));
     await act(async () => undefined);
     expect(screen.queryByText("Recent")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Import and more" }));
     expect(screen.getByRole("button", { name: /My projects/ })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Start from a template" }));
     // Every template is drawn.
     expect(document.querySelectorAll(".template-thumbnail")).toHaveLength(
       welcomeTemplates.length,

@@ -1,3 +1,4 @@
+import { ProfileAvatar } from "../../components/ProfileAvatar";
 import { AiIcon } from "../../components/AiIcon";
 import "./activityBar.css";
 import {
@@ -10,6 +11,7 @@ import {
   ImageUp,
   Link,
   ClipboardCheck,
+  ListChecks,
   MessageCircleMore,
   History,
   Pencil,
@@ -205,6 +207,14 @@ export function renderActivityBar(ctx: AppCtx) {
           ) : null}
         </button>
         <button
+          className={`activity-button ${showing("checks") ? "active" : ""}`}
+          onClick={() => pick("checks")}
+          aria-pressed={showing("checks")}
+          title="Checks"
+        >
+          <ListChecks size={21} />
+        </button>
+        <button
           className={`activity-button ${showing("discussion") ? "active" : ""}`}
           onClick={() => pick("discussion")}
           aria-pressed={showing("discussion")}
@@ -350,7 +360,11 @@ export function renderActivityBar(ctx: AppCtx) {
             aria-label="Open account"
             aria-pressed={profileOpen}
           >
-            <User size={21} />
+            {ctx.aiConfig.profile.picture || ctx.aiConfig.profile.gender ? (
+              <ProfileAvatar profile={ctx.aiConfig.profile} />
+            ) : (
+              <User size={21} />
+            )}
           </button>
         </TipBeside>
         <TipBeside>

@@ -43,6 +43,7 @@ import {
 } from "./appShared";
 import type { AppCtx10 } from "./appContext";
 import { useAppTikzFigures } from "./useAppTikzFigures";
+import { addCustomCheck } from "../features/checks/checksStore";
 import { containsTikz } from "../features/tikz/tikzSnippet";
 import {
   showReformulationProgress,
@@ -645,6 +646,8 @@ export function useAppAiActions(ctx: AppCtx10) {
           shown.push(`… and ${own.length - shown.length} more.`);
         return `The ${kind} checker reports ${own.length}:\n${shown.join("\n")}`;
       },
+      addCheck: (rule) =>
+        projectId ? (addCustomCheck(projectId, rule)?.title ?? null) : null,
       insertCitation: async (query) => {
         const editor = editorRef.current;
         const model = editor?.getModel();

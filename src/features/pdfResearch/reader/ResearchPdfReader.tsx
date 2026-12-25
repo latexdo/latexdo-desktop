@@ -1,18 +1,27 @@
 import { PdfThemePicker } from "../../../components/PdfThemePicker";
 import type { PdfReadingTheme } from "../../pdf/readingThemes";
 import React from "react";
+import { PdfWheelZoom } from "../../../components/PdfWheelZoom";
+import { toggleFullScreen, useFullScreen } from "../../layout/fullScreen";
+import { PdfReviewPane } from "../review/PdfReviewPane";
+import "./readerWorkspace.css";
 import {
   Bot,
   BookOpenText,
   Copy,
   Download,
   Highlighter,
+  Maximize2,
   MessageSquareText,
-  NotebookPen,
+  Minimize2,
+  PanelLeft,
+  RotateCcw,
   Search,
   StickyNote,
   Trash2,
   X,
+  ZoomIn,
+  ZoomOut,
 } from "lucide-react";
 import PdfPreview, { type PdfPreviewOverlay } from "../../../PdfPreview";
 import type { AiConfig } from "../../ai/aiConfig";
@@ -57,6 +66,14 @@ interface ResearchPdfReaderProps {
   pdfReadingTheme?: PdfReadingTheme;
   onPdfReadingThemeChange?: (theme: PdfReadingTheme) => void;
 }
+
+type ReaderPane = "notes" | "ask" | "review";
+const panes: { id: ReaderPane; label: string }[] = [
+  { id: "notes", label: "📝 Notes" },
+  { id: "ask", label: "💬 Ask AI" },
+  { id: "review", label: "🧐 Review" },
+];
+const clampScale = (scale: number) => Math.min(400, Math.max(30, Math.round(scale)));
 
 interface ToolbarState {
   selection: PdfSelection;
@@ -112,7 +129,7 @@ function isResearchAiReady(config: AiConfig, isDesktop: boolean): boolean {
 export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
   document,
   data,
-  scale,
+  scale: startScale,
   rotation = 0,
   config,
   agentContext,
@@ -149,6 +166,67 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
     };
   }, [data]);
   const readerRef = React.useRef<HTMLDivElement | null>(null);
+  const scrollRef = React.useRef<HTMLDivElement | null>(null);
+  const [pane, setPane] = React.useState<ReaderPane>("notes");
+  const [outlineOpen, setOutlineOpen] = React.useState(true);
+  const fullScreen = useFullScreen();
+
+  // The zoom belongs to this paper; the compiled PDF beside it keeps its own.
+  const [scale, setScale] = React.useState(startScale);
+  const placeRef = React.useRef<number | null>(null);
+  const zoomTo = React.useCallback((next: (scale: number) => number) => {
+    const surface = scrollRef.current;
+    if (surface?.scrollHeight)
+      placeRef.current =
+        (surface.scrollTop + surface.clientHeight / 2) / surface.scrollHeight;
+    setToolbar(null);
+    setScale((current) => clampScale(next(current)));
+  }, []);
+  // The pages are drawn again at the new size: stay at the same line.
+  React.useEffect(() => {
+    const surface = scrollRef.current;
+    const pages = surface?.firstElementChild;
+    const place = placeRef.current;
+    if (!surface || !pages || place === null || typeof ResizeObserver === "undefined")
+      return;
+    const observer = new ResizeObserver(() => {
+      surface.scrollTop = place * surface.scrollHeight - surface.clientHeight / 2;
+    });
+    observer.observe(pages);
+    const timer = window.setTimeout(() => {
+      observer.disconnect();
+      placeRef.current = null;
+    }, 1200);
+    return () => {
+      observer.disconnect();
+      window.clearTimeout(timer);
+    };
+  }, [scale]);
+  // Opened no wider than the room there is; from then on the size is the reader's.
+  React.useEffect(() => {
+    const surface = scrollRef.current;
+    if (!surface) return;
+    let tries = 0;
+    const timer = window.setInterval(() => {
+      const width = surface
+        .querySelector<HTMLElement>(".pdf-page")
+        ?.getBoundingClientRect().width;
+      if (!width && (tries += 1) < 100) return;
+      window.clearInterval(timer);
+      const room = surface.clientWidth - 48;
+      if (width && room > 0 && width > room)
+        setScale((current) => clampScale((current * room) / width));
+    }, 100);
+    return () => window.clearInterval(timer);
+  }, [data]);
+  const fitWidth = () => {
+    const surface = scrollRef.current;
+    const width = surface
+      ?.querySelector<HTMLElement>(".pdf-page")
+      ?.getBoundingClientRect().width;
+    if (surface && width)
+      zoomTo((current) => (current * (surface.clientWidth - 48)) / width);
+  };
   const questionInputRef = React.useRef<HTMLTextAreaElement | null>(null);
   const ready = isResearchAiReady(config, isDesktop);
   const { messages, isRunning, status, send, abort, reset } = useAiAgent(
@@ -222,6 +300,7 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
       const context = resolveSelection(selection);
       setActiveContext(context);
       setToolbar(null);
+      setPane("ask");
       return context;
     },
     [resolveSelection],
@@ -255,6 +334,7 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
       saveAnnotation(annotation);
       setFocusedAnnotationId(annotation.id);
       setToolbar(null);
+      setPane("notes");
       window.getSelection()?.removeAllRanges();
     },
     [saveAnnotation],
@@ -264,6 +344,7 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
     (selection: PdfSelection) => {
       setNoteSelection(selection);
       setNoteDraft("");
+      setPane("notes");
       setActiveContext(resolvePdfSelectionContext(document, selection));
       setToolbar(null);
     },
@@ -326,16 +407,30 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
     (annotation) => annotation.type === "highlight",
   );
 
+  const showOutline = outline.length > 0 && outlineOpen;
   return (
     <div
       ref={readerRef}
-      className="research-reader"
+      className={`research-reader ${showOutline ? "has-outline" : ""}`}
       onMouseUp={handleSelectionCapture}
       onKeyUp={handleSelectionCapture}
     >
       <div className="research-review-command-strip">
         <div className="research-review-mode">
-          <BookOpenText size={15} />
+          {outline.length ? (
+            <button
+              type="button"
+              className="small-icon"
+              aria-pressed={outlineOpen}
+              title={outlineOpen ? "Hide the outline" : "Show the outline"}
+              aria-label="Outline"
+              onClick={() => setOutlineOpen((open) => !open)}
+            >
+              <PanelLeft size={15} />
+            </button>
+          ) : (
+            <BookOpenText size={15} />
+          )}
           <strong>{document.metadata.title || document.name}</strong>
           <small>
             {highlights.length} highlights · {notes.length} notes
@@ -348,29 +443,33 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
               onChange={onPdfReadingThemeChange}
             />
           ) : null}
-          <button
-            type="button"
-            disabled={!activeContext}
-            onClick={() => questionInputRef.current?.focus()}
-            title="Ask about the selection"
-            aria-label="Ask"
-          >
-            <MessageSquareText size={15} />
-          </button>
-          <button
-            type="button"
-            disabled={!activeContext || !ready}
-            onClick={() => {
-              if (!activeContext) return;
-              void send(buildResearchPrompt(activeContext, "explain"), {
-                displayText: "Explain this passage",
-              });
-            }}
-            title="Explain the selection"
-            aria-label="Explain"
-          >
-            <Bot size={15} />
-          </button>
+          <div className="reader-zoom" role="group" aria-label="Zoom">
+            <button
+              type="button"
+              onClick={() => zoomTo((current) => current - 10)}
+              title="Zoom out"
+              aria-label="Zoom out"
+            >
+              <ZoomOut size={15} />
+            </button>
+            <button
+              type="button"
+              className="reader-zoom-value"
+              onClick={fitWidth}
+              title="Fit the page to the width"
+              aria-label={`Zoom ${scale}%. Fit the page to the width`}
+            >
+              {scale}%
+            </button>
+            <button
+              type="button"
+              onClick={() => zoomTo((current) => current + 10)}
+              title="Zoom in"
+              aria-label="Zoom in"
+            >
+              <ZoomIn size={15} />
+            </button>
+          </div>
           <button
             type="button"
             disabled={!toolbar}
@@ -393,15 +492,23 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
             type="button"
             disabled={annotations.length === 0}
             onClick={generateReview}
-            title="Generate review (TXT from saved notes and highlights)"
+            title="Save your notes and highlights as a text file"
             aria-label="Generate review"
           >
             <Download size={15} />
           </button>
+          <button
+            type="button"
+            onClick={() => void toggleFullScreen(readerRef.current)}
+            title={fullScreen ? "Leave full screen" : "Full screen"}
+            aria-label={fullScreen ? "Leave full screen" : "Full screen"}
+          >
+            {fullScreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+          </button>
         </div>
       </div>
-      <aside className="research-outline" aria-label="Reader navigation">
-        {outline.length > 0 ? (
+      {showOutline ? (
+        <aside className="research-outline" aria-label="Reader navigation">
           <div className="research-outline-section">
             <span>Outline</span>
             {outline.map((entry, index) => (
@@ -415,34 +522,11 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
               </button>
             ))}
           </div>
-        ) : null}
-        <div className="research-outline-section">
-          <span>Notes</span>
-          {annotations.length === 0 ? (
-            <p>Select text to create highlights and notes.</p>
-          ) : (
-            annotations.slice(0, 8).map((annotation) => (
-              <button
-                type="button"
-                key={annotation.id}
-                className="research-note-jump"
-                onClick={() => {
-                  setFocusedAnnotationId(annotation.id);
-                  jumpToAnchor(annotation.pageNumber, annotation.anchor.geometry);
-                }}
-              >
-                <span>p.{annotation.pageNumber}</span>
-                <strong>
-                  {annotation.type === "note" ? annotation.comment : "Highlight"}
-                </strong>
-              </button>
-            ))
-          )}
-        </div>
-      </aside>
+        </aside>
+      ) : null}
 
       <main className="research-pdf-stage" aria-label={`${document.name} reader`}>
-        <div className="research-pdf-scroll">
+        <div className="research-pdf-scroll" ref={scrollRef}>
           <PdfPreview
             data={data}
             scale={scale}
@@ -451,186 +535,236 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
             overlays={overlays}
           />
         </div>
+        <PdfWheelZoom
+          surface={scrollRef}
+          onStep={(direction) => zoomTo((current) => current + direction * 10)}
+        />
       </main>
 
-      <aside className="research-assistant" aria-label="Research assistant">
-        <header>
-          <div>
-            <Bot size={17} />
-            <strong>Research Assistant</strong>
-          </div>
-          <button
-            type="button"
-            className="small-icon"
-            onClick={reset}
-            title="New thread"
-          >
-            <X size={14} />
-          </button>
-        </header>
-
-        {activeContext ? (
-          <div className="research-context-chip">
+      <aside className="research-assistant" aria-label="Review workspace">
+        <div className="reader-tabs" role="tablist" aria-label="Review workspace">
+          {panes.map(({ id, label }) => (
             <button
+              key={id}
               type="button"
-              className="research-context-main"
-              onClick={() =>
-                jumpToAnchor(
-                  activeContext.primarySource.pageNumber,
-                  activeContext.primarySource.boundingRects,
-                )
-              }
+              role="tab"
+              id={`reader-tab-${id}`}
+              aria-selected={pane === id}
+              aria-controls={`reader-pane-${id}`}
+              onClick={() => setPane(id)}
             >
-              <span>
-                {document.name} · p.{activeContext.primarySource.pageNumber}
-              </span>
-              <q>{activeContext.primarySource.textQuote.slice(0, 180)}</q>
+              {label}
+              {id === "notes" && annotations.length ? (
+                <small>{annotations.length}</small>
+              ) : null}
             </button>
-            <button
-              type="button"
-              className="research-context-remove"
-              onClick={() => setActiveContext(null)}
-              aria-label="Remove PDF context"
-            >
-              <X size={13} />
-            </button>
-          </div>
-        ) : (
-          <div className="research-assistant-empty">
-            <Search size={24} />
-            <p>Select text in the PDF, then ask or explain from that exact passage.</p>
-          </div>
-        )}
+          ))}
+        </div>
 
-        {noteSelection ? (
-          <div className="research-note-editor">
-            <span>Note on p.{noteSelection.pageNumber}</span>
-            <q>{noteSelection.text.slice(0, 120)}</q>
-            <textarea
-              value={noteDraft}
-              onChange={(event) => setNoteDraft(event.target.value)}
-              placeholder="Write your interpretation, question, or link to your own work..."
-              rows={4}
-              autoFocus
-            />
-            <div>
-              <button type="button" onClick={() => setNoteSelection(null)}>
-                Cancel
-              </button>
-              <button type="button" className="primary" onClick={saveNote}>
-                Save note
-              </button>
+        <div
+          id="reader-pane-notes"
+          className="reader-pane"
+          role="tabpanel"
+          aria-labelledby="reader-tab-notes"
+          hidden={pane !== "notes"}
+        >
+          {noteSelection ? (
+            <div className="research-note-editor">
+              <span>Note on p.{noteSelection.pageNumber}</span>
+              <q>{noteSelection.text.slice(0, 120)}</q>
+              <textarea
+                value={noteDraft}
+                onChange={(event) => setNoteDraft(event.target.value)}
+                placeholder="Write your interpretation, question, or link to your own work..."
+                rows={4}
+                autoFocus
+              />
+              <div>
+                <button type="button" onClick={() => setNoteSelection(null)}>
+                  Cancel
+                </button>
+                <button type="button" className="primary" onClick={saveNote}>
+                  Save note
+                </button>
+              </div>
             </div>
-          </div>
-        ) : null}
+          ) : null}
 
-        <div className="research-ai-messages">
-          {messages.length === 0 ? (
-            <p className="research-ai-hint">
-              AI answers stay visually separate from source text. Evidence chips jump
-              back to the PDF.
-            </p>
-          ) : (
-            messages.map((message) => (
-              <div key={message.id} className={`research-ai-message ${message.role}`}>
-                <span>{message.role === "user" ? "You" : "AI"}</span>
-                <p>{message.text || (message.pending ? "…" : "")}</p>
-                {message.role === "assistant" && activeContext ? (
+          <section className="research-annotation-list" aria-label="Annotations">
+            <h3>Your notes and highlights</h3>
+            {reviewExportStatus ? (
+              <p className="research-review-export-status">{reviewExportStatus}</p>
+            ) : null}
+            {annotations.length === 0 ? (
+              <p>Select text in the paper to highlight it or write a note.</p>
+            ) : (
+              annotations.map((annotation) => (
+                <article key={annotation.id}>
                   <button
                     type="button"
-                    className="research-evidence-link"
-                    onClick={() =>
-                      jumpToAnchor(
-                        activeContext.primarySource.pageNumber,
-                        activeContext.primarySource.boundingRects,
-                      )
-                    }
+                    className="research-annotation-body"
+                    onClick={() => {
+                      setFocusedAnnotationId(annotation.id);
+                      jumpToAnchor(annotation.pageNumber, annotation.anchor.geometry);
+                    }}
                   >
-                    SOURCE_1 · p.{activeContext.primarySource.pageNumber}
+                    <span>
+                      {annotation.type === "note" ? "Note" : "Highlight"} · p.
+                      {annotation.pageNumber}
+                    </span>
+                    <q>{annotation.anchor.quote.exact.slice(0, 120)}</q>
+                    {annotation.comment ? <em>{annotation.comment}</em> : null}
                   </button>
-                ) : null}
-              </div>
-            ))
-          )}
-          {isRunning && status ? (
-            <div className="research-ai-status">{status}</div>
-          ) : null}
+                  <button
+                    type="button"
+                    className="research-annotation-delete"
+                    onClick={() => removeAnnotation(annotation)}
+                    aria-label="Delete annotation"
+                  >
+                    <Trash2 size={13} />
+                  </button>
+                </article>
+              ))
+            )}
+          </section>
         </div>
 
-        {!ready ? (
-          <div className="research-ai-disabled">
-            <p>AI is not ready for Reader Mode.</p>
-            <button type="button" onClick={onOpenSettings}>
-              Open AI settings
-            </button>
+        <div
+          id="reader-pane-ask"
+          className="reader-pane"
+          role="tabpanel"
+          aria-labelledby="reader-tab-ask"
+          hidden={pane !== "ask"}
+        >
+          {activeContext ? (
+            <div className="research-context-chip">
+              <button
+                type="button"
+                className="research-context-main"
+                onClick={() =>
+                  jumpToAnchor(
+                    activeContext.primarySource.pageNumber,
+                    activeContext.primarySource.boundingRects,
+                  )
+                }
+              >
+                <span>
+                  {document.name} · p.{activeContext.primarySource.pageNumber}
+                </span>
+                <q>{activeContext.primarySource.textQuote.slice(0, 180)}</q>
+              </button>
+              <button
+                type="button"
+                className="research-context-remove"
+                onClick={() => setActiveContext(null)}
+                aria-label="Remove PDF context"
+              >
+                <X size={13} />
+              </button>
+            </div>
+          ) : (
+            <div className="research-assistant-empty">
+              <Search size={24} />
+              <p>
+                Select text in the PDF, then ask or explain from that exact passage.
+              </p>
+            </div>
+          )}
+
+          <div className="research-ai-messages">
+            {messages.length === 0 ? (
+              <p className="research-ai-hint">
+                AI answers stay visually separate from source text. Evidence chips jump
+                back to the PDF.
+              </p>
+            ) : (
+              messages.map((message) => (
+                <div key={message.id} className={`research-ai-message ${message.role}`}>
+                  <span>{message.role === "user" ? "You" : "AI"}</span>
+                  <p>{message.text || (message.pending ? "…" : "")}</p>
+                  {message.role === "assistant" && activeContext ? (
+                    <button
+                      type="button"
+                      className="research-evidence-link"
+                      onClick={() =>
+                        jumpToAnchor(
+                          activeContext.primarySource.pageNumber,
+                          activeContext.primarySource.boundingRects,
+                        )
+                      }
+                    >
+                      SOURCE_1 · p.{activeContext.primarySource.pageNumber}
+                    </button>
+                  ) : null}
+                </div>
+              ))
+            )}
+            {isRunning && status ? (
+              <div className="research-ai-status">{status}</div>
+            ) : null}
           </div>
-        ) : null}
 
-        <div className="research-question-box">
-          <textarea
-            ref={questionInputRef}
-            value={question}
-            onChange={(event) => setQuestion(event.target.value)}
-            placeholder={
-              activeContext
-                ? "Ask about this passage..."
-                : "Select source text first..."
-            }
-            disabled={!activeContext || !ready}
-            rows={3}
-          />
-          {isRunning ? (
-            <button type="button" onClick={abort}>
-              Stop
-            </button>
-          ) : (
-            <button
-              type="button"
-              onClick={submitQuestion}
+          {!ready ? (
+            <div className="research-ai-disabled">
+              <p>The AI assistant is not set up yet.</p>
+              <button type="button" onClick={onOpenSettings}>
+                Open AI settings
+              </button>
+            </div>
+          ) : null}
+
+          <div className="research-question-box">
+            <textarea
+              ref={questionInputRef}
+              value={question}
+              onChange={(event) => setQuestion(event.target.value)}
+              placeholder={
+                activeContext
+                  ? "Ask about this passage..."
+                  : "Select source text first..."
+              }
               disabled={!activeContext || !ready}
-            >
-              Ask
+              rows={3}
+            />
+            {isRunning ? (
+              <button type="button" onClick={abort}>
+                Stop
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={submitQuestion}
+                disabled={!activeContext || !ready}
+              >
+                Ask
+              </button>
+            )}
+          </div>
+          {messages.length ? (
+            <button type="button" className="reader-new-thread" onClick={reset}>
+              <RotateCcw size={12} aria-hidden="true" />
+              Start over
             </button>
-          )}
+          ) : null}
         </div>
 
-        <section className="research-annotation-list" aria-label="Annotations">
-          <h3>Annotations</h3>
-          {reviewExportStatus ? (
-            <p className="research-review-export-status">{reviewExportStatus}</p>
-          ) : null}
-          {annotations.length === 0 ? (
-            <p>No annotations yet.</p>
-          ) : (
-            annotations.map((annotation) => (
-              <article key={annotation.id}>
-                <button
-                  type="button"
-                  className="research-annotation-body"
-                  onClick={() => {
-                    setFocusedAnnotationId(annotation.id);
-                    jumpToAnchor(annotation.pageNumber, annotation.anchor.geometry);
-                  }}
-                >
-                  <span>
-                    {annotation.type === "note" ? "Note" : "Highlight"} · p.
-                    {annotation.pageNumber}
-                  </span>
-                  <q>{annotation.anchor.quote.exact.slice(0, 120)}</q>
-                  {annotation.comment ? <em>{annotation.comment}</em> : null}
-                </button>
-                <button
-                  type="button"
-                  className="research-annotation-delete"
-                  onClick={() => removeAnnotation(annotation)}
-                  aria-label="Delete annotation"
-                >
-                  <Trash2 size={13} />
-                </button>
-              </article>
-            ))
-          )}
-        </section>
+        <div
+          id="reader-pane-review"
+          className="reader-pane"
+          role="tabpanel"
+          aria-labelledby="reader-tab-review"
+          hidden={pane !== "review"}
+        >
+          <PdfReviewPane
+            key={document.id}
+            document={document}
+            data={data}
+            annotations={annotations}
+            config={config}
+            ready={ready}
+            onOpenSettings={onOpenSettings}
+          />
+        </div>
       </aside>
 
       {toolbar ? (
@@ -671,14 +805,6 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
           </button>
         </div>
       ) : null}
-
-      <div className="research-reader-footer">
-        <NotebookPen size={14} />
-        <span>
-          Reader Mode keeps external PDFs read-only. Highlights, notes, and AI context
-          are stored separately.
-        </span>
-      </div>
     </div>
   );
 };

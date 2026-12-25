@@ -71,6 +71,8 @@ export interface AgentContext {
   /** Compiles and scrolls the PDF preview to the figure under the cursor. */
   showFigure?: () => Promise<CompileSummary>;
   runChecks: (kind: string) => Promise<string>;
+  /** Adds the author's own check; returns its title, or null when refused. */
+  addCheck?: (rule: string) => string | null;
   insertCitation: (query: string) => Promise<string>;
   /**
    * Rank the project bibliography against a passage of prose and return source
@@ -261,6 +263,19 @@ export const agentToolSchemas: ToolSchema[] = [
     required: ["kind"],
   },
   {
+    name: "add_check",
+    description:
+      "Add the author's own check to LatexDo's Checks panel, where it is run on the paper like the built-in ones. Use it only when the user asks to add a check or to always check for something.",
+    params: {
+      rule: {
+        type: "string",
+        description:
+          "The rule the paper must follow, as one clear sentence, e.g. 'Every figure is explained in the text'.",
+      },
+    },
+    required: ["rule"],
+  },
+  {
     name: "insert_citation",
     description:
       "Search the project bibliography for a real reference matching a query. Returns bibliography keys and metadata; citation LaTeX syntax is chosen separately from the user's document style.",
@@ -327,6 +342,7 @@ export function availableAgentToolSchemas(caps: AgentToolCapabilities): ToolSche
       case "write_file":
       case "compile":
       case "run_checks":
+      case "add_check":
         return caps.hasProject && caps.access.projectFiles;
       case "insert_citation":
       case "recommend_citations":
@@ -372,7 +388,8 @@ export function unavailableToolMessage(
       toolName === "replace_in_file" ||
       toolName === "write_file" ||
       toolName === "compile" ||
-      toolName === "run_checks") &&
+      toolName === "run_checks" ||
+      toolName === "add_check") &&
     !caps.access.projectFiles
   ) {
     return "Project file tools are disabled in AI settings. Enable Project files access before asking me to inspect, compile, or write project files.";
@@ -696,6 +713,14 @@ export async function executeTool(
         if (!kind) return fail("Missing 'kind'.");
         const report = await ctx.runChecks(kind);
         return ok(report || "No issues found.");
+      }
+      case "add_check": {
+        const rule = argStr(args, "rule");
+        if (!rule.trim()) return fail("Missing 'rule'.");
+        const added = ctx.addCheck?.(rule) ?? null;
+        return added
+          ? ok(`Added "${added}" to the Checks panel. The author runs it there.`)
+          : fail("The check could not be added.");
       }
       case "insert_citation": {
         const query = argStr(args, "query");

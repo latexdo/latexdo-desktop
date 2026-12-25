@@ -31,6 +31,8 @@ export interface PaperReviewContext {
   previousReviews?: { reviewer?: string; comment: string; response?: string }[];
   /** The author's own notes left in Reviewer mode. */
   annotations?: { filePath: string; excerpt: string; comments: string[] }[];
+  /** The last AI review of this paper, to bring up to date. */
+  earlierReview?: { text: string; at: number; replies: string[] } | null;
   hasResearcherProfile?: boolean;
   /** Extra instructions typed by the person, e.g. "focus on the experiments". */
   focus?: string;
@@ -244,12 +246,31 @@ function annotationsSection(ctx: PaperReviewContext): string {
   return `\n\nNotes the author left in Reviewer mode (take them into account and say where you agree or disagree):\n${listed}`;
 }
 
+const day = (at: number) =>
+  new Date(at).toLocaleDateString("en", {
+    day: "numeric",
+    month: "long",
+    year: "numeric",
+  });
+
+function earlierReviewSection(ctx: PaperReviewContext): string {
+  const earlier = ctx.earlierReview;
+  if (!earlier?.text.trim()) return "";
+  const replies = earlier.replies
+    .slice(0, maxListed)
+    .map((reply) => `- ${clip(reply)}`)
+    .join("\n");
+  return `\n\nYour earlier review of this paper, from ${day(earlier.at)}:\n${earlier.text.trim().slice(0, 12_000)}${replies ? `\n\nThe author replied:\n${replies}` : ""}\n\nThis is an update. Read the files again as they are now, do not rely on the earlier text. Start the report with a section "### What changed since ${day(earlier.at)}": for each earlier issue say Solved, Partly solved or Still open, with evidence. In the rest, leave out what is solved and add what is new.`;
+}
+
 /** The full review instruction for the agent. */
 export function buildPaperReviewPrompt(ctx: PaperReviewContext): string {
   const focus = ctx.focus?.trim()
     ? `\n\nThe author asks you to focus on: ${clip(ctx.focus, 600)}`
     : "";
   return `Review this paper as an expert peer reviewer for the venue it targets, and write the report a demanding but fair senior reviewer would submit.
+
+Today is ${day(Date.now())}. Judge the paper as it is today; newer work than you know of may exist, so say when you are unsure that something is new.
 
 Context from LatexDo:
 ${settingsSection(ctx).join("\n")}
@@ -259,14 +280,18 @@ ${procedureSection(ctx).join("\n")}
 
 ${criteria}
 
-${groundingRules}${previousReviewsSection(ctx)}${annotationsSection(ctx)}${focus}
+${groundingRules}${previousReviewsSection(ctx)}${annotationsSection(ctx)}${earlierReviewSection(ctx)}${focus}
 
 ${reportFormat}`;
 }
 
 /** Chat-visible label for the request; the full prompt only goes to the model. */
-export function paperReviewDisplayText(ctx: Pick<PaperReviewContext, "focus">): string {
+export function paperReviewDisplayText(
+  ctx: Pick<PaperReviewContext, "focus" | "earlierReview">,
+): string {
   return ctx.focus?.trim()
     ? `Review this paper: ${ctx.focus.trim()}`
-    : "Review this paper";
+    : ctx.earlierReview
+      ? "Update the review of this paper"
+      : "Review this paper";
 }

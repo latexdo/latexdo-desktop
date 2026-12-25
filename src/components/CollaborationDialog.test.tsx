@@ -147,7 +147,7 @@ describe("CollaborationDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: "Create link" }));
     expect(props.onStartSharing).toHaveBeenLastCalledWith("internet");
     expect(screen.queryByRole("radio")).not.toBeInTheDocument();
-    expect(screen.getByPlaceholderText("Paste an invite to join")).toBeVisible();
+    expect(screen.getByPlaceholderText("Paste the link you received")).toBeVisible();
   });
 
   it("shows progress while the internet link starts and the reason when it fails", () => {
@@ -336,7 +336,7 @@ describe("CollaborationDialog", () => {
   it("sends people without a name to Profile instead of asking here", () => {
     const props = dialogProps({ displayName: "" });
     render(<CollaborationDialog {...props} />);
-    expect(screen.getByText(/see you as Guest/)).toBeVisible();
+    expect(screen.getByText("How others will see you")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Add your name" }));
     expect(props.onEditName).toHaveBeenCalledOnce();
   });

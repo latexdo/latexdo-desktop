@@ -19,6 +19,7 @@ import type { useAppSessionRestore } from "./useAppSessionRestore";
 import type { useAppPaperReview } from "./useAppPaperReview";
 import type { useAppViewLayout } from "./useAppViewLayout";
 import type { useAppMenuCommands } from "./useAppMenuCommands";
+import type { useAppChecks } from "./useAppChecks";
 import type { useAppPaperAgents } from "./useAppPaperAgents";
 import type { useAppDiscussion } from "./useAppDiscussion";
 
@@ -47,4 +48,4 @@ export type AppCtx22 = AppCtx21 & ReturnType<typeof useAppDiscussion>;
 export type AppCtx23 = AppCtx22 & ReturnType<typeof useAppPaperAgents>;
 
 /** Everything the App component's state hooks provide to its views. */
-export type AppCtx = AppCtx23;
+export type AppCtx = AppCtx23 & ReturnType<typeof useAppChecks>;

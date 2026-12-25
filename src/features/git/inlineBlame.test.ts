@@ -10,7 +10,6 @@ import {
   heatLevelCount,
   inlineBlameText,
   isUncommittedBlame,
-  unsavedChangesBlameText,
 } from "./inlineBlame";
 
 const now = new Date("2026-07-14T12:00:00.000Z");
@@ -114,12 +113,6 @@ describe("inlineBlameText", () => {
     expect(inlineBlameText(blame({ summary: "  " }), now)).toContain(
       "(no commit message)",
     );
-  });
-});
-
-describe("unsavedChangesBlameText", () => {
-  it("labels unsaved buffers", () => {
-    expect(unsavedChangesBlameText()).toBe("You • Unsaved changes");
   });
 });
 

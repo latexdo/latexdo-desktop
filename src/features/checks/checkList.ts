@@ -1,0 +1,239 @@
+// The checks an author sees before running anything, and how each one runs.
+import type { PaperCheckCategory } from "../../checks/runPaperChecks";
+import type { PaperSource } from "../../checks/paperSource";
+import type { Diagnostic } from "../../types";
+import {
+  askForJson,
+  field,
+  realQuote,
+  records,
+  untrusted,
+  type AgentRun,
+} from "../paperAgents/agentTools";
+import type { CheckFinding, CustomCheck } from "./checksStore";
+
+export interface BuiltInCheck {
+  id: string;
+  emoji: string;
+  title: string;
+  /** What it looks at, in one plain sentence. */
+  about: string;
+  /** Categories of the shared paper checks; the others run on their own. */
+  categories?: PaperCheckCategory[];
+}
+
+export const builtInChecks: BuiltInCheck[] = [
+  {
+    id: "compile",
+    emoji: "🍳",
+    title: "The paper compiles",
+    about: "Builds the PDF and looks for LaTeX errors.",
+  },
+  {
+    id: "leftovers",
+    emoji: "🧹",
+    title: "Nothing is left to write",
+    about: "Finds TODO notes, ?? marks, placeholder text and empty sections.",
+  },
+  {
+    id: "structure",
+    emoji: "🧱",
+    title: "Structure",
+    about: "Abstract, introduction, related work, results and repeated numbers.",
+    categories: ["Structure"],
+  },
+  {
+    id: "citations",
+    emoji: "📚",
+    title: "Citations and references",
+    about: "Missing keys, unused entries and incomplete references.",
+    categories: ["Citations"],
+  },
+  {
+    id: "venue",
+    emoji: "🏛️",
+    title: "Venue format",
+    about: "The template and sections your conference or journal expects.",
+    categories: ["Venue"],
+  },
+  {
+    id: "submission",
+    emoji: "📄",
+    title: "Length and PDF",
+    about: "Page, abstract and keyword limits, and problems in the build.",
+    categories: ["Submission"],
+  },
+  {
+    id: "acronyms",
+    emoji: "🔤",
+    title: "Acronyms",
+    about: "Each short form is explained once, before it is used.",
+    categories: ["Acronyms"],
+  },
+  {
+    id: "notation",
+    emoji: "➗",
+    title: "Notation",
+    about: "Symbols are defined and mean one thing.",
+    categories: ["Notation"],
+  },
+  {
+    id: "reproducibility",
+    emoji: "🔁",
+    title: "Data, code and linked results",
+    about: "Readers can find your data and code, and linked numbers are current.",
+    categories: ["Reproducibility", "Linked results"],
+  },
+];
+
+export function toFinding(diagnostic: Diagnostic): CheckFinding {
+  return {
+    message: diagnostic.title ?? diagnostic.message,
+    detail: diagnostic.detail,
+    suggestion: diagnostic.suggestion,
+    file: diagnostic.file,
+    line: diagnostic.line,
+  };
+}
+
+const leftovers: [RegExp, string][] = [
+  [/\\(?:todo|missingfigure|fixme)\b(?:\[[^\]]*\])?\{?/, "A \\todo note is still here"],
+  [/\b(?:TODO|FIXME|XXX|TBD|TBA)\b/, "An unfinished note is still here"],
+  [/(?<!\?)\?\?(?!\?)/, "?? marks a missing number or reference"],
+  [/\blorem ipsum\b/i, "Placeholder text is still here"],
+  [
+    /\\(?:cite[a-z]*|ref|cref|autoref|eqref)\*?(?:\[[^\]]*\])*\{\s*\}/i,
+    "A citation or reference is empty",
+  ],
+];
+
+/** What an author meant to come back to. Comments never reach the page. */
+export function findLeftovers(source: PaperSource): CheckFinding[] {
+  const lines = source.text.split("\n");
+  const start = lines.findIndex((line) => line.includes("\\begin{document}"));
+  const findings: CheckFinding[] = [];
+  let verbatim = false;
+  let heading: { title: string; index: number } | null = null;
+  const at = (index: number) => ({
+    file: source.origins[index]?.file,
+    line: source.origins[index]?.line,
+  });
+  lines.forEach((line, index) => {
+    if (index <= start) return;
+    if (/\\begin\{(?:verbatim|lstlisting|minted)\*?\}/.test(line)) verbatim = true;
+    if (/\\end\{(?:verbatim|lstlisting|minted)\*?\}/.test(line)) verbatim = false;
+    if (verbatim) {
+      heading = null;
+      return;
+    }
+    const plain = line.replace(/\\(?:url|href|path)\s*\{[^{}]*\}/g, "");
+    for (const [pattern, message] of leftovers) {
+      if (!pattern.test(plain)) continue;
+      findings.push({ message, detail: line.trim().slice(0, 160), ...at(index) });
+      break;
+    }
+    const section = /\\((?:sub){0,2})section\*?\s*(?:\[[^\]]*\])?\{([^{}]+)\}/.exec(
+      line,
+    );
+    const ends =
+      /\\(?:end\{document\}|bibliography\b|printbibliography|appendix\b)/.test(line);
+    if (heading && ((section && !section[1]) || ends)) {
+      findings.push({
+        message: `The section "${heading.title}" is empty`,
+        ...at(heading.index),
+      });
+      heading = null;
+    }
+    const rest = line
+      .replace(/\\(?:sub){0,2}section\*?\s*(?:\[[^\]]*\])?\{[^{}]*\}/, "")
+      .replace(/\\label\{[^{}]*\}/g, "")
+      .trim();
+    if (section) heading = section[1] || rest ? null : { title: section[2]!, index };
+    else if (rest) heading = null;
+  });
+  return findings;
+}
+
+const letters = (text: string) =>
+  text
+    .normalize("NFKC")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, "");
+
+/** The line a quote starts on; it may run over the lines after it. */
+export function placeOfQuote(
+  source: PaperSource,
+  quote: string,
+): { file?: string; line?: number } {
+  const wanted = letters(quote.split(/\.{3}|…/)[0]!).slice(0, 60);
+  if (wanted.length < 6) return {};
+  const lines = source.text.split("\n").map(letters);
+  const ends: number[] = [];
+  let length = 0;
+  for (const line of lines) ends.push((length += line.length));
+  const found = lines.join("").indexOf(wanted);
+  if (found < 0) return {};
+  const origin = source.origins[ends.findIndex((end) => end > found)];
+  return origin ? { file: origin.file, line: origin.line } : {};
+}
+
+/** One of the author's own checks, answered by the assistant with quotes. */
+export async function runCustomCheck(
+  check: CustomCheck,
+  source: PaperSource,
+  run: AgentRun,
+  limit: number,
+): Promise<CheckFinding[]> {
+  const parts: string[] = [];
+  for (let at = 0; at < source.text.length && parts.length < 12; at += limit)
+    parts.push(source.text.slice(at, at + limit));
+  const findings: CheckFinding[] = [];
+  for (const [index, part] of parts.entries()) {
+    const answer = await askForJson(
+      run,
+      `You check a LaTeX paper against ONE rule from its author. ${untrusted}
+Report only clear violations of that rule, never other problems. The text may be one part of a longer paper: do not report something as missing just because it is not in this part, unless this is the only part.
+Answer with one JSON object: {"problems":[{"quote":"exact words copied from the paper","problem":"what is wrong, one sentence","fix":"what to write or do instead, one sentence"}]}. Use an empty list when the rule is respected.`,
+      `Rule: ${check.instruction}\n\nPart ${index + 1} of ${parts.length}:\n${part}`,
+    );
+    if (!Array.isArray(answer.problems))
+      throw new Error("The assistant's answer could not be read. Try again.");
+    for (const item of records(answer.problems, 25)) {
+      const message = field(item.problem, 300);
+      if (!message) continue;
+      const quote = realQuote(item.quote, source.text);
+      // Words that are not in the paper are not evidence.
+      if (!quote && field(item.quote, 600)) continue;
+      findings.push({
+        message,
+        detail: quote ? `“${quote}”` : undefined,
+        suggestion: field(item.fix, 400) || undefined,
+        ...(quote ? placeOfQuote(source, quote) : {}),
+      });
+    }
+  }
+  return findings;
+}
+
+/** What the assistant is asked when the author presses "Fix with AI". */
+export function fixPrompt(
+  items: { title: string; findings: CheckFinding[] }[],
+): string {
+  const lines = items.flatMap(({ title, findings }) => [
+    `## ${title}`,
+    ...findings.slice(0, 40).map((finding) => {
+      const place = finding.file ? `${finding.file}:${finding.line ?? 1} ` : "";
+      const help = finding.suggestion ? ` Suggested: ${finding.suggestion}` : "";
+      return `- ${place}${finding.message}. ${finding.detail ?? ""}${help}`.trim();
+    }),
+  ]);
+  return `LatexDo's checks found the problems below in this paper. Fix them in the source files.
+
+Rules:
+- Read each place first. The checks can be wrong: when the text is fine as it is, leave it and say so.
+- Make the smallest change that solves the problem. Keep the author's meaning, voice, numbers, citations and labels.
+- Never invent results, references, names or facts. When a fix needs something only the author knows, change nothing there and ask.
+- When you are done, compile, then list what you changed and what is left for the author.
+
+${lines.join("\n")}`;
+}

@@ -1,23 +1,25 @@
 .paper-agents {
   position: fixed;
-  right: 20px;
-  bottom: 40px;
+  top: 50%;
+  left: 50%;
   z-index: 900;
   display: flex;
   flex-direction: column;
-  width: min(540px, calc(100vw - 40px));
-  height: min(720px, calc(100vh - 100px));
+  width: min(680px, calc(100vw - 40px));
+  height: min(760px, calc(100vh - 90px));
+  overflow: hidden;
   border: 1px solid var(--border-card);
-  border-radius: 12px;
+  border-radius: 18px;
   background: var(--bg-surface);
   color: var(--text-primary);
-  box-shadow: 0 12px 40px rgb(0 0 0 / 28%);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 30%);
   font-size: 13px;
+  transform: translate(-50%, -50%);
 }
 /* An experiment can run for hours; it stays in its corner beside this. */
-@media (min-width: 1080px) {
+@media (min-width: 1180px) {
   .paper-experiment ~ .paper-agents {
-    right: 476px;
+    left: calc(50% - 230px);
   }
 }
 .paper-agents > header {
@@ -288,4 +290,40 @@
   .paper-agents-busy > svg {
     animation: none;
   }
+}
+
+.paper-agents > header {
+  padding: 18px 20px 10px;
+}
+.paper-agents > header > div {
+  display: grid;
+  flex: 1;
+  gap: 3px;
+}
+.paper-agents > header h2 {
+  font-size: 18px;
+  letter-spacing: -0.01em;
+}
+.paper-agents > header small {
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+.paper-agents-tabs {
+  gap: 4px;
+  padding: 4px 16px 12px;
+}
+.paper-agents .paper-agents-tabs button {
+  display: flex;
+  align-items: center;
+  padding: 7px 12px;
+  border: 0;
+  border-radius: 999px;
+  gap: 6px;
+}
+.paper-agents .paper-agents-tabs button[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+.paper-agents-body {
+  padding: 18px 20px 20px;
 }

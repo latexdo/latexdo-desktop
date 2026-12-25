@@ -273,6 +273,11 @@ export function useAppReviewActions(ctx: AppCtx13) {
       editor.onDidChangeModelContent(() => {
         triggerCitationCompletionIfNeeded(editor);
       }),
+      editor.onDidPaste((event) => {
+        const model = editor.getModel();
+        if (!model || !activePathRef.current.endsWith(".tex")) return;
+        void ctx.addPreambleForPaste(editor, model.getValueInRange(event.range));
+      }),
       editor.onDidChangeModel(() => {
         setEditorCursorLine(editor.getPosition()?.lineNumber ?? null);
         inlineBlameDecorationsRef.current = [];
@@ -1102,6 +1107,11 @@ export function useAppReviewActions(ctx: AppCtx13) {
 
   const handleJumpToReviewSelection = useCallback(
     async (chat: ReviewChat) => {
+      // A review of the whole paper is about no passage in particular.
+      if (chat.kind === "paper") {
+        setActiveReviewChatId(chat.id);
+        return;
+      }
       const chatPath = normalizeRelativePath(chat.filePath);
       const entry = allProjectEntries.find(
         (e) => e.type === "file" && normalizeRelativePath(e.relativePath) === chatPath,

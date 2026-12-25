@@ -105,6 +105,7 @@ export type SidebarView =
   | "enterprise"
   | "discussion"
   | "history"
+  | "checks"
   | "reviews";
 
 export interface ActivationWorkspaceSnapshot {

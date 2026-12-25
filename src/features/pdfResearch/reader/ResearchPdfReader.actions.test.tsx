@@ -88,23 +88,23 @@ beforeEach(() => {
 });
 
 describe("asking about a passage", () => {
-  it("explains it from the toolbar and from the header", async () => {
+  it("explains it from the toolbar", async () => {
     open();
     fireEvent.click((await select()).getByRole("button", { name: "Explain" }));
     expect(agent.state.send).toHaveBeenCalledWith(
       expect.stringContaining("Attention is all you need."),
       { displayText: "Explain this passage" },
     );
-    fireEvent.click(top("Explain"));
-    expect(agent.state.send).toHaveBeenCalledTimes(2);
+    expect(screen.getByRole("tab", { name: /Ask AI/ })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
   it("sends a typed question, or a default one, and empties the box", async () => {
     open();
     fireEvent.click((await select()).getByRole("button", { name: "Ask" }));
     const box = screen.getByPlaceholderText("Ask about this passage...");
-    fireEvent.click(top("Ask"));
-    expect(box).toHaveFocus();
     fireEvent.change(box, { target: { value: "  Is it proven? " } });
     const ask = document.querySelector<HTMLElement>(".research-question-box button")!;
     fireEvent.click(ask);
@@ -164,7 +164,9 @@ describe("asking about a passage", () => {
     open(config as AiConfig, isDesktop);
     fireEvent.click((await select()).getByRole("button", { name: "Explain" }));
     expect(agent.state.send).toHaveBeenCalledTimes(ready ? 1 : 0);
-    expect(screen.queryByText("AI is not ready for Reader Mode.") === null).toBe(ready);
+    expect(screen.queryByText("The AI assistant is not set up yet.") === null).toBe(
+      ready,
+    );
   });
 });
 
@@ -181,17 +183,16 @@ describe("marking a passage", () => {
     expect(screen.getAllByRole("article")).toHaveLength(1);
   });
 
-  it("goes to an annotation from both lists, and deletes it for good", async () => {
+  it("goes to an annotation from the list, and deletes it for good", async () => {
     const { unmount } = open();
     fireEvent.click((await select()).getByRole("button", { name: "Highlight" }));
-    fireEvent.click(document.querySelector(".research-note-jump")!);
     fireEvent.click(document.querySelector(".research-annotation-body")!);
-    expect(scrolled).toHaveBeenCalledTimes(2);
+    expect(scrolled).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Delete annotation" }));
-    expect(screen.getByText("No annotations yet.")).toBeVisible();
+    expect(screen.getByText(/^Select text in the paper/)).toBeVisible();
     unmount();
     open();
-    expect(screen.getByText("No annotations yet.")).toBeVisible();
+    expect(screen.getByText(/^Select text in the paper/)).toBeVisible();
   });
 });
 
@@ -242,5 +243,29 @@ describe("the selection toolbar", () => {
     attempt({ ...base, toString: () => "   " });
     attempt({ ...base, toString: () => "Another window" });
     elsewhere.remove();
+  });
+});
+
+describe("the size of the paper", () => {
+  it("zooms with the buttons and stays within limits", () => {
+    open();
+    const value = () => document.querySelector(".reader-zoom-value")!.textContent;
+    const start = Number.parseInt(value()!, 10);
+    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
+    expect(value()).toBe(`${start + 10}%`);
+    for (let i = 0; i < 60; i += 1)
+      fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
+    expect(value()).toBe("30%");
+  });
+
+  it("zooms with a pinch or Ctrl and the wheel, inside the paper", () => {
+    open();
+    const value = () => document.querySelector(".reader-zoom-value")!.textContent;
+    const start = Number.parseInt(value()!, 10);
+    const surface = document.querySelector(".research-pdf-scroll")!;
+    fireEvent.wheel(surface, { ctrlKey: true, deltaY: -40 });
+    expect(value()).toBe(`${start + 10}%`);
+    fireEvent.wheel(surface, { deltaY: -40 });
+    expect(value()).toBe(`${start + 10}%`);
   });
 });

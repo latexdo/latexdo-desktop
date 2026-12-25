@@ -160,3 +160,69 @@
   font-size: 13px;
   text-transform: capitalize;
 }
+
+.account-avatar[data-look="male"] {
+  background: linear-gradient(140deg, #8fc7ff, #4b8fe2);
+}
+
+.account-avatar[data-look="female"] {
+  background: linear-gradient(140deg, #ffc2b0, #e2799a);
+}
+
+.account-avatar[data-look="undisclosed"] {
+  background: linear-gradient(140deg, #c5b8ff, #7f6fd6);
+}
+
+.account-avatar:is(
+  [data-look="male"],
+  [data-look="female"],
+  [data-look="undisclosed"]
+) {
+  font-size: 46px;
+}
+
+.account-avatar img {
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+.account-picture {
+  position: relative;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  cursor: pointer;
+}
+
+.account-picture:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 3px;
+}
+
+.account-picture-badge {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  display: grid;
+  width: 28px;
+  height: 28px;
+  box-sizing: border-box;
+  border: 2px solid var(--bg-surface);
+  border-radius: 50%;
+  background: var(--bg-button-secondary);
+  color: var(--text-primary);
+  place-items: center;
+}
+
+/* The same picture, small, in the activity bar. */
+.activity-button .account-avatar {
+  width: 26px;
+  height: 26px;
+}
+
+.activity-button .account-avatar:not([data-look="picture"]) {
+  font-size: 15px;
+}

@@ -222,3 +222,26 @@ describe("TikZ Run renders with LaTeX", () => {
     expect(compileTikz).not.toHaveBeenCalled();
   });
 });
+
+describe("pasting TikZ", () => {
+  const paste = (target: Element, text: string) =>
+    fireEvent.paste(target, { clipboardData: { getData: () => text } });
+
+  it("shows a figure pasted on the canvas, and wraps loose commands", async () => {
+    compileTikz.mockResolvedValue({ ok: false, errors: [], output: "", source: "" });
+    const { container } = render(<TikzCanvas />);
+    await act(
+      async () => void paste(container.firstElementChild!, "\\draw (0,0) -- (1,1);"),
+    );
+    expect(container.querySelector("textarea")!.value).toMatch(
+      /^\\begin\{tikzpicture\}[^]*\(0,0\) -- \(1,1\);[^]*\\end\{tikzpicture\}$/,
+    );
+  });
+
+  it("leaves other text alone", () => {
+    const { container } = render(<TikzCanvas />);
+    const before = container.querySelector("textarea")!.value;
+    paste(container.firstElementChild!, "Just a sentence.");
+    expect(container.querySelector("textarea")).toHaveValue(before);
+  });
+});

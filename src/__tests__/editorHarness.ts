@@ -183,6 +183,7 @@ export function createEditorHarness(
     "onDidChangeCursorSelection",
     "onDidChangeModelContent",
     "onDidChangeModel",
+    "onDidPaste",
     "onMouseDown",
     "onDidScrollChange",
   ])

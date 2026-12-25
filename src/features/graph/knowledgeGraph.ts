@@ -113,7 +113,7 @@ export function normalizeKnowledgeGraphParams(value: unknown): KnowledgeGraphPar
 
 export interface GraphNode {
   key: string;
-  /** Short human label, e.g. "Vaswani 2017". */
+  /** Short human label, e.g. "Author 2026". */
   label: string;
   title?: string;
   authors: string[];

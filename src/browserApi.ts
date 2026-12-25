@@ -1200,22 +1200,6 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
       throw browserUnavailable("Checking links");
     },
 
-    async hasHotcrpToken() {
-      return false;
-    },
-
-    async saveHotcrpToken() {
-      throw browserUnavailable("Uploading to HotCRP");
-    },
-
-    async checkHotcrpUpload() {
-      throw browserUnavailable("Uploading to HotCRP");
-    },
-
-    async uploadToHotcrp() {
-      throw browserUnavailable("Uploading to HotCRP");
-    },
-
     async openExperimentPaper() {
       throw new Error("Running an experiment needs the desktop app.");
     },

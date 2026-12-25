@@ -21,6 +21,7 @@ export function useAppPaperReview(ctx: AppCtx18) {
     const c = latest.current;
     const compileDiagnostics = c.compileResult?.diagnostics ?? [];
     const profile = c.aiConfig.profile;
+    const earlier = c.reviewChats.filter((chat) => chat.kind === "paper").at(-1);
     return {
       projectName: c.projectName,
       rootFile: c.rootFile,
@@ -56,11 +57,20 @@ export function useAppPaperReview(ctx: AppCtx18) {
           comment: item.reviewerComment,
           response: item.authorComment,
         })),
-      annotations: c.reviewChats.map((chat) => ({
-        filePath: chat.filePath,
-        excerpt: chat.selection.text,
-        comments: chat.comments.map((comment) => comment.text),
-      })),
+      annotations: c.reviewChats
+        .filter((chat) => chat.kind !== "paper")
+        .map((chat) => ({
+          filePath: chat.filePath,
+          excerpt: chat.selection.text,
+          comments: chat.comments.map((comment) => comment.text),
+        })),
+      earlierReview: earlier?.comments[0]
+        ? {
+            text: earlier.comments[0].text,
+            at: earlier.comments[0].timestamp,
+            replies: earlier.comments.slice(1).map((comment) => comment.text),
+          }
+        : null,
       hasResearcherProfile: Boolean(
         profile.includeInContext &&
         (profile.displayName || profile.affiliation || profile.papers.length),

@@ -15,17 +15,24 @@ function completeness(item: Item): number {
   );
 }
 
+function mostComplete(group: Item[]): Item {
+  return [...group].sort((a, b) => completeness(b) - completeness(a))[0];
+}
+
 /** Items that are the same paper, and a button to make them one. */
 export function DuplicatesView({
   groups,
   collections,
   busy,
   onMerge,
+  onMergeAll,
 }: {
   groups: Item[][];
   collections: Collection[];
   busy: boolean;
   onMerge: (keep: string, others: string[]) => void;
+  /** Merges every group into its most complete item. */
+  onMergeAll: (merges: { keep: string; others: string[] }[]) => void;
 }) {
   if (!groups.length)
     return (
@@ -34,17 +41,49 @@ export function DuplicatesView({
       </p>
     );
   return (
-    <ul className="reflib-duplicates" aria-label="Duplicates">
-      {groups.map((group) => (
-        <DuplicateGroup
-          key={group.map((item) => item.id).join()}
-          group={group}
-          collections={collections}
-          busy={busy}
-          onMerge={onMerge}
-        />
-      ))}
-    </ul>
+    <div className="reflib-duplicates-page">
+      <div className="reflib-duplicates-all">
+        <p>
+          {groups.length === 1
+            ? "One paper is here more than once."
+            : `${groups.length} papers are here more than once.`}{" "}
+          <span className="reflib-muted">
+            Merging keeps the most complete copy, with every file, tag and comment. The
+            other copies go to the trash.
+          </span>
+        </p>
+        <button
+          type="button"
+          className="reflib-button reflib-primary"
+          disabled={busy}
+          onClick={() =>
+            onMergeAll(
+              groups.map((group) => {
+                const keep = mostComplete(group).id;
+                return {
+                  keep,
+                  others: group.map((item) => item.id).filter((id) => id !== keep),
+                };
+              }),
+            )
+          }
+        >
+          <Merge size={14} aria-hidden="true" />{" "}
+          {busy ? "Merging…" : "Fix all duplicates"}
+        </button>
+      </div>
+      <ul className="reflib-duplicates" aria-label="Duplicates">
+        {groups.map((group) => (
+          <DuplicateGroup
+            key={group.map((item) => item.id).join()}
+            group={group}
+            collections={collections}
+            busy={busy}
+            onMerge={onMerge}
+          />
+        ))}
+      </ul>
+    </div>
   );
 }
 
@@ -59,7 +98,7 @@ function DuplicateGroup({
   busy: boolean;
   onMerge: (keep: string, others: string[]) => void;
 }) {
-  const best = [...group].sort((a, b) => completeness(b) - completeness(a))[0];
+  const best = mostComplete(group);
   const [keep, setKeep] = useState(best.id);
   return (
     <li className="reflib-card">

@@ -1,21 +1,18 @@
 /*
- * The Welcome tab: continue a recent project, start a new one, bring in
- * existing work, or begin from a template shown as the page it produces.
+ * The Welcome tab: start, open or review a paper, or continue a recent one.
+ * Templates and imports stay one click away.
  */
 
 import { useEffect, useState, type ReactNode } from "react";
 import {
-  BookOpenText,
-  ChevronRight,
+  ChevronDown,
   Code2,
-  FilePlus2,
   FileImage,
+  FilePlus2,
   FileUp,
   Folder,
-  FolderOpen,
   FolderPlus,
   Folders,
-  Plus,
   type LucideIcon,
 } from "lucide-react";
 import type { AppCtx } from "../app/appContext";
@@ -31,6 +28,9 @@ type LocalProject = Awaited<ReturnType<Window["latexdo"]["listLocalProjects"]>>[
 
 const maxRecent = 5;
 
+/** What the page keeps out of the way until it is asked for. */
+type Section = "templates" | "import";
+
 /** "2 days ago", in the largest unit that fits. */
 export function timeAgo(at: number, now = Date.now()): string {
   const minutes = Math.round((at - now) / 60_000);
@@ -42,11 +42,6 @@ export function timeAgo(at: number, now = Date.now()): string {
   if (days > -30) return format.format(days, "day");
   if (days > -365) return format.format(Math.round(days / 30), "month");
   return format.format(Math.round(days / 365), "year");
-}
-
-/** The folder a project is in: its own name is already shown. */
-function parentFolder(rootPath: string): string {
-  return rootPath.replace(/[\\/][^\\/]*[\\/]?$/, "") || rootPath;
 }
 
 function useRecentProjects(): LocalProject[] {
@@ -74,15 +69,15 @@ function useRecentProjects(): LocalProject[] {
 }
 
 function MainAction({
-  icon: Icon,
+  emoji,
   title,
-  children,
+  hint,
   primary = false,
   ...button
 }: {
-  icon: LucideIcon;
+  emoji: string;
   title: string;
-  children: ReactNode;
+  hint: string;
   primary?: boolean;
   onClick: () => void;
   disabled?: boolean;
@@ -91,11 +86,11 @@ function MainAction({
     <button
       type="button"
       className={`welcome-main-action ${primary ? "is-primary" : ""}`}
+      title={hint}
       {...button}
     >
-      <Icon size={20} aria-hidden="true" />
+      <span aria-hidden="true">{emoji}</span>
       <strong>{title}</strong>
-      <small>{children}</small>
     </button>
   );
 }
@@ -126,6 +121,7 @@ function RowAction({
 export function WelcomePage({ ctx }: { ctx: AppCtx }) {
   const isDesktop = window.latexdo.runtime === "desktop";
   const recent = useRecentProjects();
+  const [shown, setShown] = useState<Section | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
 
   const openRecent = async (project: LocalProject) => {
@@ -146,70 +142,71 @@ export function WelcomePage({ ctx }: { ctx: AppCtx }) {
 
   const openMyProjects = () => ctx.setOnlineProjectsOpen(true);
 
+  const toggle = (section: Section) =>
+    setShown((current) => (current === section ? null : section));
+
   return (
     <div className="welcome-page">
       <div className="welcome-content">
         <header className="welcome-header">
           <AppIcon className="welcome-brand" />
-          <div>
-            <h1>{productConfig.welcomeTitle}</h1>
+          <h1>{productConfig.welcomeTitle}</h1>
+          {productConfig.welcomeSubtitle ? (
             <p>{productConfig.welcomeSubtitle}</p>
-          </div>
+          ) : null}
         </header>
 
         {productConfig.commandCenterItems.length > 0 ? (
-          <section
+          <dl
             className="welcome-command-center"
-            aria-labelledby="welcome-command-title"
+            aria-label={productConfig.commandCenterTitle}
           >
-            <h2 id="welcome-command-title">{productConfig.commandCenterTitle}</h2>
-            <dl>
-              {productConfig.commandCenterItems.map((item) => (
-                <div key={item.label}>
-                  <dt>{item.label}</dt>
-                  <dd>
-                    <strong>{item.value}</strong>
-                    <small>{item.detail}</small>
-                  </dd>
-                </div>
-              ))}
-            </dl>
-          </section>
+            {productConfig.commandCenterItems.map((item) => (
+              <div key={item.label} title={item.detail}>
+                <dt>{item.label}</dt>
+                <dd>{item.value}</dd>
+              </div>
+            ))}
+          </dl>
         ) : null}
 
-        <section aria-labelledby="welcome-start">
-          <h2 id="welcome-start">Start</h2>
-          <div className="welcome-main-actions">
-            <MainAction
-              primary
-              icon={Plus}
-              title={productConfig.newProjectTitle}
-              onClick={() => void ctx.createProject()}
-            >
-              {productConfig.newProjectDescription}
-            </MainAction>
-            <MainAction
-              icon={FolderOpen}
-              title="Open Folder or Research Space"
-              onClick={() => void ctx.openProject()}
-            >
-              Any folder with your LaTeX files, or a .latexdo-space file
-            </MainAction>
-            <MainAction
-              icon={BookOpenText}
-              title="Review Paper"
-              disabled={ctx.paperReviewImporting}
-              onClick={() => void ctx.reviewPaper()}
-            >
-              Read, annotate, highlight, and ask AI about a PDF
-            </MainAction>
-          </div>
+        <section className="welcome-main-actions" aria-label="Start">
+          <MainAction
+            primary
+            emoji="✍️"
+            title={productConfig.newProjectTitle}
+            hint={productConfig.newProjectDescription}
+            onClick={() => void ctx.createProject()}
+          />
+          <MainAction
+            emoji="📂"
+            title="Open Folder"
+            hint="Any folder with your LaTeX files, or a Research Space"
+            onClick={() => void ctx.openProject()}
+          />
+          <MainAction
+            emoji="🧐"
+            title="Review Paper"
+            hint="Read a PDF, write notes and review it"
+            disabled={ctx.paperReviewImporting}
+            onClick={() => void ctx.reviewPaper()}
+          />
         </section>
 
-        <div className={`welcome-columns ${recent.length ? "has-recent" : ""}`}>
-          {recent.length ? (
-            <section aria-labelledby="welcome-recent">
+        {recent.length ? (
+          <section className="welcome-recent" aria-labelledby="welcome-recent">
+            <div className="welcome-recent-head">
               <h2 id="welcome-recent">Recent</h2>
+              <button
+                type="button"
+                className="welcome-all-projects"
+                title="Every project, local and online"
+                onClick={openMyProjects}
+              >
+                My projects
+              </button>
+            </div>
+            <div className="welcome-list">
               {recent.map((project) => (
                 <button
                   key={project.rootPath}
@@ -222,7 +219,6 @@ export function WelcomePage({ ctx }: { ctx: AppCtx }) {
                   <Folder size={17} aria-hidden="true" />
                   <span className="welcome-row-text">
                     <strong>{project.name}</strong>
-                    <small>{parentFolder(project.rootPath)}</small>
                   </span>
                   <span className="welcome-row-time">
                     {opening === project.rootPath
@@ -233,78 +229,90 @@ export function WelcomePage({ ctx }: { ctx: AppCtx }) {
                   </span>
                 </button>
               ))}
-              <button
-                type="button"
-                className="welcome-all-projects"
-                onClick={openMyProjects}
-              >
-                My projects, local and online
-                <ChevronRight size={14} aria-hidden="true" />
-              </button>
-            </section>
-          ) : null}
-
-          <section aria-labelledby="welcome-more">
-            <h2 id="welcome-more">Bring in or organize work</h2>
-            <div className="welcome-rows">
-              {isDesktop && !recent.length ? (
-                <RowAction icon={Folders} title="My projects" onClick={openMyProjects}>
-                  Local and shared online projects
-                </RowAction>
-              ) : null}
-              {ctx.hasVisibleProject ? (
-                <RowAction
-                  icon={FilePlus2}
-                  title="New File"
-                  onClick={() => ctx.openCreateDialog("file")}
-                >
-                  Add a .tex, .bib, or text file to this project
-                </RowAction>
-              ) : null}
-              <RowAction
-                icon={FileUp}
-                title="Import DOCX"
-                disabled={ctx.docxImporting}
-                onClick={() => void ctx.importDocx()}
-              >
-                Turn a Word document into LaTeX
-              </RowAction>
-              <RowAction
-                icon={Code2}
-                title="Import Markdown"
-                disabled={ctx.markdownImporting}
-                onClick={() => void ctx.importMarkdown()}
-              >
-                Turn a Markdown file into LaTeX
-              </RowAction>
-              <RowAction
-                icon={FileImage}
-                title="Convert PDF to LaTeX"
-                disabled={ctx.pdfImporting}
-                onClick={() => void ctx.importPdf()}
-              >
-                Rebuild editable LaTeX from a searchable PDF
-              </RowAction>
-              <RowAction
-                icon={FolderPlus}
-                title="New Research Space"
-                onClick={() => void ctx.createResearchSpace()}
-              >
-                Keep several papers, .bib files, and data together
-              </RowAction>
             </div>
           </section>
+        ) : null}
+
+        <div className="welcome-more">
+          <button
+            type="button"
+            aria-expanded={shown === "templates"}
+            onClick={() => toggle("templates")}
+          >
+            {productConfig.templateGalleryTitle}
+            <ChevronDown size={14} aria-hidden="true" />
+          </button>
+          <button
+            type="button"
+            aria-expanded={shown === "import"}
+            onClick={() => toggle("import")}
+          >
+            Import and more
+            <ChevronDown size={14} aria-hidden="true" />
+          </button>
         </div>
 
-        <section aria-labelledby="welcome-templates">
-          <h2 id="welcome-templates">{productConfig.templateGalleryTitle}</h2>
-          <div className="welcome-templates">
+        {shown === "import" ? (
+          <section className="welcome-list" aria-label="Import and more">
+            {isDesktop && !recent.length ? (
+              <RowAction icon={Folders} title="My projects" onClick={openMyProjects}>
+                Local and shared online projects
+              </RowAction>
+            ) : null}
+            {ctx.hasVisibleProject ? (
+              <RowAction
+                icon={FilePlus2}
+                title="New File"
+                onClick={() => ctx.openCreateDialog("file")}
+              >
+                In the open project
+              </RowAction>
+            ) : null}
+            <RowAction
+              icon={FileUp}
+              title="Import DOCX"
+              disabled={ctx.docxImporting}
+              onClick={() => void ctx.importDocx()}
+            >
+              Word to LaTeX
+            </RowAction>
+            <RowAction
+              icon={Code2}
+              title="Import Markdown"
+              disabled={ctx.markdownImporting}
+              onClick={() => void ctx.importMarkdown()}
+            >
+              Markdown to LaTeX
+            </RowAction>
+            <RowAction
+              icon={FileImage}
+              title="Convert PDF to LaTeX"
+              disabled={ctx.pdfImporting}
+              onClick={() => void ctx.importPdf()}
+            >
+              From a PDF with selectable text
+            </RowAction>
+            <RowAction
+              icon={FolderPlus}
+              title="New Research Space"
+              onClick={() => void ctx.createResearchSpace()}
+            >
+              Several papers together
+            </RowAction>
+          </section>
+        ) : null}
+
+        {shown === "templates" ? (
+          <section
+            className="welcome-templates"
+            aria-label={productConfig.templateGalleryTitle}
+          >
             {ctx.availableWelcomeTemplates.map((template) => (
               <button
                 key={template.id}
                 type="button"
                 className="welcome-template"
-                title={`Creates ${template.files}`}
+                title={template.summary}
                 disabled={ctx.templateCreating !== null}
                 onClick={() => void ctx.createProjectFromTemplate(template)}
               >
@@ -312,26 +320,16 @@ export function WelcomePage({ ctx }: { ctx: AppCtx }) {
                 <strong>
                   {ctx.templateCreating === template.id ? "Creating…" : template.name}
                 </strong>
-                <small>{template.summary}</small>
               </button>
             ))}
-          </div>
-        </section>
+          </section>
+        ) : null}
 
         <footer className="welcome-footer">
-          <span>
-            {productConfig.compileTip}{" "}
-            <kbd>{/mac/i.test(navigator.platform) ? "⌘" : "Ctrl"}</kbd> <kbd>Enter</kbd>
-          </span>
-          <span>
-            LatexDo is free and open source, built by a nonprofit.{" "}
-            <button
-              type="button"
-              onClick={() => ctx.openExternalLink(supportLatexDoUrl)}
-            >
-              Support it
-            </button>
-          </span>
+          Free and open source.{" "}
+          <button type="button" onClick={() => ctx.openExternalLink(supportLatexDoUrl)}>
+            Support it
+          </button>
         </footer>
       </div>
     </div>

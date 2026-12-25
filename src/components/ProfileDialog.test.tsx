@@ -298,4 +298,53 @@ describe("ProfileDialog", () => {
     fireEvent.click(find());
     expect(onFindPapers).toHaveBeenLastCalledWith("0000-0002-1825-0097");
   });
+
+  it("changes the account's look with the gender and an own picture", async () => {
+    const drawImage = vi.fn();
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn(async () => ({ width: 600, height: 400, close: vi.fn() })),
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      fillRect: vi.fn(),
+      drawImage,
+    } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(
+      "data:image/jpeg;base64,AAAA",
+    );
+    const onChange = vi.fn();
+    const props = { onChange, onClose: vi.fn() };
+    const { rerender } = render(<ProfileDialog profile={profile()} {...props} />);
+    const look = () =>
+      document.querySelector<HTMLElement>(".account-avatar")!.dataset.look;
+    expect(look()).toBe("plain");
+    fireEvent.change(screen.getByLabelText("Gender"), { target: { value: "female" } });
+    const chosen = onChange.mock.lastCall![0] as ResearcherProfile;
+    rerender(<ProfileDialog profile={chosen} {...props} />);
+    expect(look()).toBe("female");
+
+    const file = new File(["x"], "me.png", { type: "image/png" });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("Choose a profile picture"), {
+        target: { files: [file] },
+      });
+    });
+    // The middle square of the picture.
+    expect(drawImage.mock.lastCall!.slice(1, 5)).toEqual([100, 0, 400, 400]);
+    const pictured = onChange.mock.lastCall![0] as ResearcherProfile;
+    rerender(<ProfileDialog profile={pictured} {...props} />);
+    expect(look()).toBe("picture");
+    fireEvent.click(screen.getByRole("button", { name: "Remove picture" }));
+    expect((onChange.mock.lastCall![0] as ResearcherProfile).picture).toBeUndefined();
+
+    vi.mocked(createImageBitmap).mockRejectedValue(new Error("no"));
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("Choose a profile picture"), {
+        target: { files: [file] },
+      });
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(/not a picture/);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
 });

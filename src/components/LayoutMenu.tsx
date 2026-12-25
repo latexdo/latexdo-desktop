@@ -3,6 +3,7 @@ import {
   Check,
   Columns2,
   FileText,
+  Fullscreen,
   Maximize,
   PanelBottom,
   PanelLeft,
@@ -11,6 +12,7 @@ import {
   type LucideIcon,
 } from "lucide-react";
 import type { ViewLayoutMode } from "../app/useAppViewLayout";
+import { toggleFullScreen, useFullScreen } from "../features/layout/fullScreen";
 
 const isMac =
   typeof navigator !== "undefined" &&
@@ -144,6 +146,7 @@ export function LayoutOptions({
   menu = false,
   run = (action) => action(),
 }: LayoutMenuProps & { menu?: boolean; run?: (action: () => void) => void }) {
+  const fullScreen = useFullScreen();
   const toggleItem = (
     label: string,
     Icon: LucideIcon,
@@ -187,6 +190,13 @@ export function LayoutOptions({
         ))}
       </div>
       <hr />
+      {toggleItem(
+        "Full screen",
+        Fullscreen,
+        fullScreen,
+        () => void toggleFullScreen(),
+        isMac ? "⌃⌘F" : "F11",
+      )}
       {toggleItem("Focus mode", Maximize, focusMode, onToggleFocusMode, shortcut("↑"))}
       {toggleItem(
         "Sidebar",

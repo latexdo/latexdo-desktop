@@ -330,3 +330,20 @@ describe("profile normalisation edge cases", () => {
     ).toContain("- Untitled draft\n- Dated (2021)");
   });
 });
+
+describe("the account's look", () => {
+  it("keeps a picture and gender, but never tells the AI", () => {
+    const kept = normalizeResearcherProfile({
+      displayName: "Ada",
+      gender: "undisclosed",
+      picture: "data:image/jpeg;base64,AAAA",
+    });
+    expect(kept).toMatchObject({ gender: "undisclosed" });
+    expect(kept.picture).toBeDefined();
+    const told = buildResearchContext(kept)!;
+    expect(told).not.toMatch(/undisclosed|base64/);
+    const odd = normalizeResearcherProfile({ gender: "x", picture: "https://a.org/p" });
+    expect(odd.gender).toBeUndefined();
+    expect(odd.picture).toBeUndefined();
+  });
+});

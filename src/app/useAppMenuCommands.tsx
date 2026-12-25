@@ -28,6 +28,7 @@ const sidebarCommands: Record<string, SidebarView> = {
   "view.ai": "ai",
   "view.discussion": "discussion",
   "view.history": "history",
+  "view.checks": "checks",
 };
 
 const panelCommands: Record<string, PanelKind> = {
@@ -54,7 +55,6 @@ const paperAgentCommands: Record<string, PaperAgentTab> = {
   "tools.checkSubmission": "submission",
   "tools.checkArtifacts": "artifacts",
   "tools.paperVersions": "versions",
-  "tools.uploadHotcrp": "hotcrp",
 };
 
 const insertCommands: Record<string, LatexToolbarCommand> = {

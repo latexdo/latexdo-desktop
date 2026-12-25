@@ -606,11 +606,12 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
   const graphRequest = useRef(0);
 
   const refreshGraph = useCallback(
-    async (options: { limit?: number; refs?: string } = {}) => {
+    async (options: { limit?: number; refs?: string; quiet?: boolean } = {}) => {
       const project = latest.current.ctx.projectIdRef.current;
       if (!project || !window.latexdo.getGitGraph) return;
       const request = ++graphRequest.current;
-      setGraphLoading(true);
+      // After a commit or a fetch the graph updates without a turning icon.
+      if (!options.quiet) setGraphLoading(true);
       try {
         const result = await window.latexdo.getGitGraph(project, {
           limit: options.limit ?? graphLimit,
@@ -635,7 +636,7 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
   );
 
   useEffect(() => {
-    if (isRepoForGraph) void refreshGraph();
+    if (isRepoForGraph) void refreshGraph({ quiet: graphCommits.length > 0 });
     else {
       setGraphCommits([]);
       setGraphHasMore(false);
@@ -643,7 +644,7 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRepoForGraph, graphStatusKey, graphRefs]);
 
-  refreshGraphRef.current = () => refreshGraph();
+  refreshGraphRef.current = () => refreshGraph({ quiet: true });
 
   const loadMoreGraph = useCallback(() => {
     if (graphLoading) return;

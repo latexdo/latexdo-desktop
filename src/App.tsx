@@ -72,7 +72,9 @@ import { useFeatureTips } from "./features/onboarding/tips/useFeatureTips";
 import { FeatureTipCard } from "./features/onboarding/tips/FeatureTipCard";
 import { FollowInviteCard } from "./features/onboarding/tips/FollowInviteCard";
 import { followInvite } from "./features/onboarding/tips/followInvite";
+import { useAppChecks } from "./app/useAppChecks";
 import { useAppPaperAgents } from "./app/useAppPaperAgents";
+import { ChecksPanel } from "./features/checks/ChecksPanel";
 import { useAppDiscussion } from "./app/useAppDiscussion";
 import { DiscussionNotices, DiscussionPanel } from "./components/DiscussionPanel";
 import { SettingsShell } from "./components/SettingsShell";
@@ -151,7 +153,7 @@ export default function App() {
   const s21 = { ...s20, ...useAppMenuCommands(s20) };
   const s22 = { ...s21, ...useAppDiscussion(s21) };
   const s23 = { ...s22, ...useAppPaperAgents(s22) };
-  const ctx = s23;
+  const ctx = { ...s23, ...useAppChecks(s23) };
   const folderDrop = useFolderDrop(ctx);
   // "Did you know?" tips for features not used yet, at a quiet moment.
   const featureTips = useFeatureTips({
@@ -243,7 +245,6 @@ export default function App() {
     projectSearchLoading,
     rebuttalItems,
     refreshAiSystemCapabilities,
-    refreshGitData,
     refreshProject,
     rememberImportedLatexDoAiModel,
     resetSidebarWidth,
@@ -450,11 +451,13 @@ export default function App() {
                         ? "Enterprise"
                         : activeSidebar === "reviews"
                           ? "Reviews"
-                          : activeSidebar === "discussion"
-                            ? "Discussion"
-                            : activeSidebar === "history"
-                              ? "History"
-                              : "Extensions"}
+                          : activeSidebar === "checks"
+                            ? "Checks"
+                            : activeSidebar === "discussion"
+                              ? "Discussion"
+                              : activeSidebar === "history"
+                                ? "History"
+                                : "Extensions"}
                   </span>
                   <div>
                     {activeSidebar === "enterprise" ? (
@@ -554,6 +557,7 @@ export default function App() {
                               onInsertIntoTex={(chat) =>
                                 void handleInsertReviewChatIntoTex(chat)
                               }
+                              onReviewPaper={() => void ctx.reviewPaperWithAi()}
                             />
                           ) : (
                             <RebuttalSidebar
@@ -607,6 +611,12 @@ export default function App() {
                     onDeleteChat={(id) => void handleDeleteReviewChat(id)}
                     onJumpToSelection={handleJumpToReviewSelection}
                     onInsertIntoTex={(chat) => void handleInsertReviewChatIntoTex(chat)}
+                    onReviewPaper={() => void ctx.reviewPaperWithAi()}
+                  />
+                ) : activeSidebar === "checks" ? (
+                  <ChecksPanel
+                    tools={ctx.checksTools}
+                    onOpenTool={ctx.setPaperAgentTab}
                   />
                 ) : activeSidebar === "discussion" ? (
                   <DiscussionPanel

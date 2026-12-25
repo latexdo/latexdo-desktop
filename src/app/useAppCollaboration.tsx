@@ -23,7 +23,6 @@ import {
   blameByLine,
   buildBlameAnnotations,
   inlineBlameText,
-  unsavedChangesBlameText,
 } from "../features/git/inlineBlame";
 import {
   bookmarkLinesEqual,
@@ -491,11 +490,8 @@ export function useAppCollaboration(ctx: AppCtx08) {
       if (position && position.lineNumber <= model.getLineCount()) {
         const lineNumber = position.lineNumber;
         const blame = state.byLine.get(lineNumber);
-        const text = state.dirty
-          ? unsavedChangesBlameText()
-          : blame
-            ? inlineBlameText(blame, now)
-            : "";
+        // Nothing while typing: the lines no longer match the last commit.
+        const text = !state.dirty && blame ? inlineBlameText(blame, now) : "";
         if (text) {
           const column = model.getLineMaxColumn(lineNumber);
           inlineDecorations.push({

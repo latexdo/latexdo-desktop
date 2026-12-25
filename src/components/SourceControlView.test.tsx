@@ -85,27 +85,41 @@ describe("SourceControlView", () => {
     expect(props.onCommit).toHaveBeenCalledWith({ push: true });
   });
 
-  it("keeps Commit disabled on a clean branch and provides sync in the repository toolbar", () => {
+  it("turns Commit into Sync Changes when only commits are waiting", () => {
     const props = view({ upstream: "origin/main", ahead: 2, behind: 1 });
     const sync = screen.getByRole("button", { name: "Sync Changes" });
-    expect(sync).toHaveAttribute("title", "Sync 1 incoming and 2 outgoing commits");
-    expect(screen.getByRole("button", { name: "Commit" })).toBeDisabled();
-    expect(screen.getByRole("button", { name: "More commit actions" })).toBeEnabled();
+    expect(sync).toHaveAttribute("title", "Pull 1 and push 2 commits");
+    expect(sync).toHaveTextContent("Sync Changes 1↓ 2↑");
+    expect(screen.queryByRole("button", { name: "Commit" })).not.toBeInTheDocument();
     fireEvent.click(sync);
     expect(props.onAction).toHaveBeenCalledWith({ kind: "sync" });
   });
 
-  it("provides Publish Branch in the toolbar without an upstream", () => {
+  it("offers Publish Branch without an upstream", () => {
     const props = view({});
     fireEvent.click(screen.getByRole("button", { name: "Publish Branch" }));
     expect(props.onPublish).toHaveBeenCalled();
   });
 
-  it("keeps branch and pull actions accessible and prevents empty commits", () => {
+  it("keeps Commit disabled when there is nothing to commit, sync or publish", () => {
+    view({ upstream: "origin/main", ahead: 0, behind: 0 });
+    expect(screen.getByRole("button", { name: "Commit" })).toBeDisabled();
+    expect(screen.queryByRole("progressbar")).not.toBeInTheDocument();
+  });
+
+  it("shows a line of progress while Git works", () => {
+    view({ upstream: "origin/main", entries: [modified] }, { busy: "push" });
+    expect(screen.getByRole("progressbar", { name: "Git is working" })).toBeVisible();
+  });
+
+  it("keeps branch and pull in the menu and lets Commit ask for a message", () => {
     const props = view({ upstream: "origin/main", entries: [modified] });
-    fireEvent.click(screen.getByRole("button", { name: "Switch branch: main" }));
+    const more = screen.getByRole("button", { name: "More Source Control actions" });
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Checkout to…" }));
     expect(props.onPickBranch).toHaveBeenCalledOnce();
-    fireEvent.click(screen.getByRole("button", { name: "Pull changes" }));
+    fireEvent.click(more);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Pull" }));
     expect(props.onAction).toHaveBeenCalledWith({ kind: "pull" });
     // Without a message the button still answers: it asks for one.
     fireEvent.click(screen.getByRole("button", { name: "Commit" }));

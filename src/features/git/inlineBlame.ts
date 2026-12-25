@@ -117,10 +117,6 @@ export function inlineBlameText(line: GitBlameLine, now: Date): string {
   return `${line.author}, ${relative} • ${summary}`;
 }
 
-export function unsavedChangesBlameText(): string {
-  return "You • Unsaved changes";
-}
-
 export function fileBlameGutterText(line: GitBlameLine, now: Date): string {
   if (isUncommittedBlame(line)) {
     return `${"Uncommitted".padEnd(fileBlameAuthorMaxLength)} just now`;

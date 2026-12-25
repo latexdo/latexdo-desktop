@@ -737,6 +737,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Import and more" }));
     fireEvent.click(screen.getByRole("button", { name: /new research space/i }));
 
     await waitFor(() => {
@@ -967,9 +968,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    expect(
-      screen.getByRole("dialog", { name: /set up your latexdo workspace/i }),
-    ).toBeVisible();
+    expect(screen.getByRole("dialog", { name: /welcome to latexdo/i })).toBeVisible();
     expect(screen.queryByRole("dialog", { name: /terms and privacy/i })).toBeNull();
     expect(screen.getByRole("button", { name: /^continue$/i })).toBeDisabled();
 
@@ -1074,6 +1073,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Import and more" }));
     const welcomeImport = screen.getByText("Import DOCX").closest("button");
     expect(welcomeImport).not.toBeNull();
     fireEvent.click(welcomeImport as HTMLButtonElement);
@@ -1088,6 +1088,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Import and more" }));
     const welcomeImport = screen.getByText("Convert PDF to LaTeX").closest("button");
     expect(welcomeImport).not.toBeNull();
     fireEvent.click(welcomeImport as HTMLButtonElement);
@@ -1122,8 +1123,7 @@ describe("App critical UI controls", () => {
     await waitFor(() => {
       expect(api.importDocx).toHaveBeenCalledWith(undefined);
     });
-    expect(screen.getByText("Start")).toBeVisible();
-    expect(screen.getByText("Import DOCX")).toBeVisible();
+    expect(screen.getByText("What are you writing?")).toBeVisible();
     expect(screen.queryByText("No project is open")).not.toBeInTheDocument();
   });
 
@@ -1158,7 +1158,7 @@ describe("App critical UI controls", () => {
     const welcomeTab = screen.getByRole("tab", { name: "Welcome" });
     expect(welcomeTab).not.toBeNull();
     fireEvent.click(welcomeTab as HTMLElement);
-    expect(screen.getByText("Start")).toBeVisible();
+    expect(screen.getByText("What are you writing?")).toBeVisible();
 
     const closeWelcome = screen.getByRole("button", { name: "Close Welcome" });
     expect(closeWelcome).not.toBeNull();
@@ -1729,6 +1729,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Import and more" }));
     fireEvent.click(screen.getByText("Import DOCX").closest("button")!);
 
     await waitFor(() => {
@@ -1787,6 +1788,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Import and more" }));
     fireEvent.click(screen.getByText("Convert PDF to LaTeX").closest("button")!);
 
     await waitFor(() => {
@@ -1804,9 +1806,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    const reviewPaper = screen
-      .getByText("Read, annotate, highlight, and ask AI about a PDF")
-      .closest("button");
+    const reviewPaper = screen.getByText("Review Paper").closest("button");
     expect(reviewPaper).not.toBeNull();
     fireEvent.click(reviewPaper as HTMLButtonElement);
 
@@ -1855,11 +1855,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    fireEvent.click(
-      screen
-        .getByText("Read, annotate, highlight, and ask AI about a PDF")
-        .closest("button")!,
-    );
+    fireEvent.click(screen.getByText("Review Paper").closest("button")!);
 
     expect(api.createResearchSpace).not.toHaveBeenCalled();
     expect(api.chooseImportExternalFiles).not.toHaveBeenCalled();
@@ -2502,9 +2498,7 @@ describe("App critical UI controls", () => {
     fireEvent.click(await screen.findByRole("button", { name: /skip setup/i }));
     fireEvent.click(await screen.findByRole("button", { name: "Start writing" }));
     await waitFor(() =>
-      expect(
-        screen.queryByText("Set up your LatexDo workspace"),
-      ).not.toBeInTheDocument(),
+      expect(screen.queryByText("Welcome to LatexDo")).not.toBeInTheDocument(),
     );
     await openProjectFromWelcome();
     const editor = await screen.findByRole("textbox", { name: "mock editor" });
@@ -2616,16 +2610,14 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    expect(screen.getByText("Set up your LatexDo workspace")).toBeVisible();
+    expect(screen.getByText("Welcome to LatexDo")).toBeVisible();
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.getByText("Set up your LatexDo workspace")).toBeVisible();
+    expect(screen.getByText("Welcome to LatexDo")).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
     fireEvent.click(await screen.findByRole("button", { name: /skip setup/i }));
     await waitFor(() => {
-      expect(
-        screen.queryByText("Set up your LatexDo workspace"),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText("Welcome to LatexDo")).not.toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByTitle("AI assistant"));
@@ -2636,9 +2628,7 @@ describe("App critical UI controls", () => {
     expect(within(dialog).getByLabelText("Custom provider")).toHaveValue(
       `cloud:${defaultAiConfig.cloud.providerId}`,
     );
-    expect(
-      within(dialog).queryByText("Set up your LatexDo workspace"),
-    ).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("Welcome to LatexDo")).not.toBeInTheDocument();
   });
 
   it("opens API key and ORCID links through the app external URL API", async () => {
@@ -3285,6 +3275,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Start from a template" }));
     fireEvent.click(screen.getByRole("button", { name: /research paper/i }));
 
     await waitFor(() => {

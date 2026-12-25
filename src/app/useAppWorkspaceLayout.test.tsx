@@ -413,7 +413,8 @@ describe("Git refresh and working buffers", () => {
     await act(() => vi.advanceTimersByTimeAsync(1));
     expect(api.getGitStatus).toHaveBeenCalledWith("p");
     expect(api.getGitHistory).toHaveBeenCalledWith("p", "main.tex");
-    expect(h.state.gitLoading).toBe(false);
+    // In the background: nothing on screen may start turning.
+    expect(h.state.gitLoading).not.toBe(true);
   });
   it("refreshes diffs without remounting and ignores results after switching projects", async () => {
     const original = session();

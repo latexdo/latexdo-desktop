@@ -1,14 +1,17 @@
 import React from "react";
-import { FolderDown, UserRound } from "lucide-react";
+import { Camera, FolderDown } from "lucide-react";
 import type { ResearcherProfile } from "../features/ai/researcherProfile";
 import {
   generateScholarToken,
   tokenCodename,
   type AcademicTitle,
   type ExternalProviderConnection,
+  type Gender,
 } from "../features/ai/researcherProfile";
 import { fetchOrcidProfile, isValidOrcid } from "../features/ai/orcid";
+import { profilePictureFrom } from "../features/ai/profilePicture";
 import { AccountLibraries } from "./AccountLibraries";
+import { ProfileAvatar } from "./ProfileAvatar";
 import { Sheet } from "./Sheet";
 import "./ProfileDialog.css";
 
@@ -24,16 +27,22 @@ interface ProfileDialogProps {
   onOpenLibrary?: (libraryId: string) => void;
 }
 
-const academicTitleOptions: AcademicTitle[] = ["", "Dr", "Prof", "Prof. Dr", "Mx"];
+const academicTitleOptions: AcademicTitle[] = [
+  "",
+  "Dr",
+  "Prof",
+  "Prof. Dr",
+  "Mr",
+  "Ms",
+  "Mx",
+];
 
-function initials(name: string): string {
-  return name
-    .split(/[\s-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0].toUpperCase())
-    .join("");
-}
+const genderOptions: { value: Gender; label: string }[] = [
+  { value: "", label: "Not set" },
+  { value: "male", label: "Male" },
+  { value: "female", label: "Female" },
+  { value: "undisclosed", label: "Prefer not to disclose" },
+];
 
 /** The last path segment of an Overleaf Git link, used as the project's label. */
 function overleafProjectLabel(url: string): string {
@@ -59,6 +68,23 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({
   const [overleafUrl, setOverleafUrl] = React.useState("");
   const [importing, setImporting] = React.useState<string | null>(null);
   const [overleafMessage, setOverleafMessage] = React.useState("");
+
+  const pictureInput = React.useRef<HTMLInputElement>(null);
+  const [pictureProblem, setPictureProblem] = React.useState("");
+  const latest = React.useRef(profile);
+  latest.current = profile;
+  const choosePicture = async (file: File | undefined) => {
+    if (!file) return;
+    setPictureProblem("");
+    try {
+      const picture = await profilePictureFrom(file);
+      onChange({ ...latest.current, picture });
+    } catch (err) {
+      setPictureProblem(
+        err instanceof Error ? err.message : "The picture could not be used.",
+      );
+    }
+  };
 
   const patch = (part: Partial<ResearcherProfile>) => onChange({ ...profile, ...part });
 
@@ -176,9 +202,18 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({
           : "Kept on this computer. No sign-in needed."
       }
       picture={
-        <span className="account-avatar" aria-hidden="true">
-          {initials(name) || <UserRound strokeWidth={1.6} />}
-        </span>
+        <button
+          type="button"
+          className="account-picture"
+          aria-label="Change your picture"
+          title="Change your picture"
+          onClick={() => pictureInput.current?.click()}
+        >
+          <ProfileAvatar profile={profile} />
+          <span className="account-picture-badge" aria-hidden="true">
+            <Camera size={14} />
+          </span>
+        </button>
       }
       onClose={onClose}
       footer={
@@ -188,7 +223,36 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({
       }
     >
       <section className="sheet-group" aria-label="About you">
+        <input
+          ref={pictureInput}
+          type="file"
+          accept="image/*"
+          hidden
+          aria-label="Choose a profile picture"
+          onChange={(event) => {
+            const file = event.target.files?.[0];
+            event.target.value = "";
+            void choosePicture(file);
+          }}
+        />
+        {pictureProblem ? (
+          <p className="account-problem" role="alert">
+            {pictureProblem}
+          </p>
+        ) : null}
         <div className="sheet-rows">
+          {profile.picture ? (
+            <div className="sheet-row">
+              <span className="account-row-label">Picture</span>
+              <button
+                type="button"
+                className="sheet-link"
+                onClick={() => patch({ picture: undefined })}
+              >
+                Remove picture
+              </button>
+            </div>
+          ) : null}
           <label className="sheet-row">
             <span className="account-row-label">Name</span>
             <input
@@ -215,7 +279,28 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({
               ))}
             </select>
           </label>
+          <label className="sheet-row">
+            <span className="account-row-label">Gender</span>
+            <select
+              className="account-select"
+              aria-label="Gender"
+              value={profile.gender ?? ""}
+              onChange={(e) =>
+                patch({ gender: (e.target.value || undefined) as Gender | undefined })
+              }
+            >
+              {genderOptions.map(({ value, label }) => (
+                <option key={label} value={value}>
+                  {label}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
+        <p>
+          Your name appears on your comments. Your picture and gender only change how
+          your account looks on this computer: they are not sent to the AI.
+        </p>
       </section>
 
       {onOpenLibrary ? (

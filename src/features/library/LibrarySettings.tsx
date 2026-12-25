@@ -10,14 +10,14 @@ const keyPatterns: Array<{
   value: Settings["citationKeyPattern"];
   label: string;
 }> = [
-  { value: "authorYear", label: "Author and year (vaswani2017)" },
+  { value: "authorYear", label: "Author and year (author2026)" },
   {
     value: "authorYearTitle",
-    label: "Author, year and title word (vaswani2017Attention)",
+    label: "Author, year and title word (author2026Title)",
   },
   {
     value: "authorTitleYear",
-    label: "Author, title word and year (vaswaniAttention2017)",
+    label: "Author, title word and year (authorTitle2026)",
   },
 ];
 

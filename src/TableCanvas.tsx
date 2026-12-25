@@ -1,6 +1,7 @@
 import { NumberField } from "./components/NumberField";
 import { useState, useMemo, useRef, useEffect } from "react";
 import type { ClipboardEvent, KeyboardEvent, MouseEvent } from "react";
+import { CodePanelHandle } from "./components/CodePanelHandle";
 import "./canvasTools.css";
 import {
   AlignCenter,
@@ -784,6 +785,7 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
         </div>
       </div>
 
+      <CodePanelHandle />
       <div className="tikz-code-panel">
         <div className="tikz-code-header">
           <div className="tikz-code-title">

@@ -54,6 +54,8 @@ import {
 import { TikzRenderedPreview } from "./components/TikzRenderedPreview";
 import React from "react";
 import type { ReactElement } from "react";
+import { CodePanelHandle } from "./components/CodePanelHandle";
+import { containsTikz } from "./features/tikz/tikzSnippet";
 import "./canvasTools.css";
 
 const isMac = typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
@@ -299,6 +301,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
   const [parseError, setParseError] = useState<string | null>(null);
   const [render, setRender] = useState<TikzRenderState | null>(null);
   const renderRunRef = useRef(0);
+  const rootRef = useRef<HTMLDivElement>(null);
   const codeTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [contextMenu, setContextMenu] = useState<ShapeContextMenu | null>(null);
   const manualEditRef = useRef(false);
@@ -801,8 +804,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
   };
 
   // -- Run: draw the code on the canvas when it can, and render it with LaTeX --
-  const handleApplyCode = async () => {
-    const code = editableCode;
+  const handleApplyCode = async (code = editableCode) => {
     if (!code.trim()) {
       setParseError("Write or paste TikZ code first.");
       return;
@@ -857,6 +859,39 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
       canvasUpdated: canvasCanShow,
       unsupported: report.unsupported,
     });
+  };
+
+  /**
+   * Pasting TikZ anywhere in the tool shows it straight away. Over the canvas,
+   * or over code nobody wrote by hand, it replaces what was there; inside code
+   * being written it is an ordinary paste.
+   */
+  const handlePaste = (event: React.ClipboardEvent) => {
+    const text = event.clipboardData.getData("text/plain");
+    const inCode = event.target === codeTextareaRef.current;
+    if (!inCode && event.target instanceof HTMLInputElement) return;
+    const looksLikeTikz =
+      containsTikz(text) || /\\(?:draw|node|fill|path|filldraw)\b/.test(text);
+    if (!looksLikeTikz || (inCode && manualEditRef.current && editableCode.trim()))
+      return;
+    if (
+      !manualEditRef.current &&
+      shapes.length &&
+      !confirm("Replace your drawing with the pasted figure?")
+    ) {
+      event.preventDefault();
+      return;
+    }
+    event.preventDefault();
+    const pasted = text.replace(/\r\n?/g, "\n").trim();
+    // Loose commands need the picture around them.
+    const code = containsTikz(pasted)
+      ? pasted
+      : `\\begin{tikzpicture}\n${pasted}\n\\end{tikzpicture}`;
+    manualEditRef.current = true;
+    setCodeMode(code.includes("\\documentclass") ? "full" : "tikz");
+    setEditableCode(code);
+    void handleApplyCode(code);
   };
 
   const showCodeLine = (line: number) => {
@@ -971,6 +1006,12 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
     a.download = "tikz-drawing.tex";
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  // A paste goes to whatever has focus: after a click on the drawing, the tool.
+  const focusForPaste = (event: React.MouseEvent) => {
+    if (!(event.target instanceof SVGElement)) return;
+    if (!rootRef.current?.contains(document.activeElement)) rootRef.current?.focus();
   };
 
   const handleClear = () => {
@@ -1788,7 +1829,13 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
   };
 
   return (
-    <div className="tikz-canvas-root">
+    <div
+      className="tikz-canvas-root"
+      ref={rootRef}
+      tabIndex={-1}
+      onPaste={handlePaste}
+      onMouseUp={focusForPaste}
+    >
       {/* ===== LEFT: Drawing Area ===== */}
       <div className="tikz-draw-area">
         {/* Toolbar */}
@@ -2182,6 +2229,8 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
           </div>
         )}
       </div>
+
+      <CodePanelHandle />
 
       {/* ===== RIGHT: Code Panel ===== */}
       <div className="tikz-code-panel">

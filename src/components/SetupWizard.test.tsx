@@ -316,9 +316,7 @@ describe("SetupWizard", () => {
       />,
     );
 
-    expect(
-      screen.getByRole("dialog", { name: /set up your latexdo workspace/i }),
-    ).toBeVisible();
+    expect(screen.getByRole("dialog", { name: /welcome to latexdo/i })).toBeVisible();
     expect(screen.getByText("LatexDo Setup")).toBeVisible();
     expect(screen.getByRole("button", { name: /^continue$/i })).toBeDisabled();
     expect(screen.queryByRole("button", { name: /skip setup/i })).toBeNull();
@@ -412,7 +410,7 @@ describe("SetupWizard", () => {
     expect(screen.getByRole("radio", { name: "Forest Light" })).toBeVisible();
 
     continueSetup();
-    expect(screen.getByText("Do you want an AI assistant?")).toBeVisible();
+    expect(screen.getByText("Want an AI assistant?")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /Back/i }));
     expect(screen.getByText("Make LatexDo yours")).toBeVisible();
   });
@@ -432,7 +430,7 @@ describe("SetupWizard", () => {
       />,
     );
 
-    expect(screen.getByText("Set up your LatexDo workspace")).toBeVisible();
+    expect(screen.getByText("Welcome to LatexDo")).toBeVisible();
     continueSetup();
 
     fireEvent.change(screen.getByLabelText("First name"), {
@@ -608,7 +606,7 @@ describe("SetupWizard", () => {
 
     startSelectedInstall();
 
-    expect(await screen.findByText("Installing your selected setup")).toBeVisible();
+    expect(await screen.findByText("Getting things ready…")).toBeVisible();
     expect(await screen.findByText("Download failed")).toBeVisible();
     expect(screen.getByRole("button", { name: /Retry install/i })).toBeVisible();
   });
@@ -1063,7 +1061,7 @@ describe("SetupWizard", () => {
 
     startSelectedInstall();
 
-    expect(screen.getByText("Installing your selected setup")).toBeVisible();
+    expect(screen.getByText("Getting things ready…")).toBeVisible();
     const speechRow = screen
       .getByText("Local speech-to-text")
       .closest(".ai-wizard-install-row");
@@ -1104,7 +1102,7 @@ describe("SetupWizard", () => {
       screen.getByText("Local speech-to-text").closest(".ai-wizard-install-row"),
     ).toBe(speechRow);
     expect(within(speechRow as HTMLElement).getByText("Ready")).toBeVisible();
-    expect(screen.getByText(/Welcome to LatexDo!/)).toBeVisible();
+    expect(screen.getByText("LatexDo is ready")).toBeVisible();
   });
 
   it("installs the PDF builder itself when this computer has no TeX", async () => {

@@ -173,4 +173,29 @@ describe("ReviewSidebar", () => {
     expect(onAddComment).toHaveBeenCalledWith("chat-1", "Looks good");
     expect(input).toHaveValue("");
   });
+
+  it("puts the newest review of the paper first and brings it up to date", () => {
+    const paper = (id: string, day: number, text: string): ReviewChat => ({
+      ...chat,
+      id,
+      kind: "paper",
+      comments: [{ id, author: "LatexDo AI", text, timestamp: Date.UTC(2026, 0, day) }],
+    });
+    const onReviewPaper = vi.fn();
+    render(
+      <ReviewSidebar
+        chats={[paper("a", 1, "First"), chat, paper("b", 9, "### Summary")]}
+        onAddChat={vi.fn()}
+        onAddComment={vi.fn()}
+        onDeleteChat={vi.fn()}
+        onJumpToSelection={vi.fn()}
+        onInsertIntoTex={vi.fn()}
+        onReviewPaper={onReviewPaper}
+      />,
+    );
+    expect(screen.getByRole("heading", { name: "Summary" })).toBeVisible();
+    expect(screen.getByText("Earlier reviews (1)")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Update the review" }));
+    expect(onReviewPaper).toHaveBeenCalledOnce();
+  });
 });

@@ -1,0 +1,83 @@
+.preview-pane {
+  position: relative;
+  container: preview-pane / inline-size;
+}
+
+.preview-pane:fullscreen {
+  width: 100vw;
+  height: 100vh;
+}
+
+/* One row at every width: the slider must not make the buttons jump. */
+.preview-pane .preview-header {
+  flex-wrap: nowrap;
+  padding-block: 4px;
+}
+
+.preview-pane .preview-header > div:first-child {
+  flex: 1 1 0;
+}
+
+.preview-pane .preview-actions {
+  flex-wrap: nowrap;
+}
+
+@container preview-pane (max-width: 560px) {
+  .preview-header > div:first-child > span:last-child,
+  .preview-actions > span,
+  .preview-action-divider {
+    display: none;
+  }
+
+  .preview-pane .preview-header > div:first-child {
+    flex: none;
+  }
+
+  .preview-header .preview-actions {
+    gap: 1px;
+  }
+
+  .preview-header .pdf-theme-picker {
+    position: relative;
+    width: 24px;
+    height: 24px;
+    justify-content: center;
+  }
+
+  .preview-header .pdf-theme-picker select {
+    position: absolute;
+    width: 100%;
+    padding: 0;
+    inset: 0;
+    opacity: 0;
+  }
+}
+
+/* Narrower than the buttons: they scroll instead of being cut off. */
+@container preview-pane (max-width: 380px) {
+  .preview-header .preview-actions {
+    overflow-x: auto;
+    flex: 1 1 auto;
+    scrollbar-width: none;
+  }
+
+  .preview-header .preview-actions button {
+    flex: none;
+  }
+}
+
+.split-handle::after {
+  position: absolute;
+  content: "";
+  inset: 0 -4px;
+}
+
+.compile-button {
+  min-width: 62px;
+  justify-content: center;
+}
+
+.compile-button.compiling,
+.compile-button.compiling .compile-button-progress {
+  color: var(--text-primary);
+}
