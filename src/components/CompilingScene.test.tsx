@@ -7,16 +7,58 @@ import { CompilingScene, compilingStep } from "./CompilingScene";
 beforeEach(() => window.localStorage.clear());
 afterEach(() => vi.useRealTimers());
 
-it("cooks at once without a PDF, and only for long compiles over one", () => {
+const scene = (progress: number, compiling: boolean, hasPdf = true) => (
+  <CompilingScene progress={progress} compiling={compiling} hasPdf={hasPdf} />
+);
+const wait = (ms: number) => act(() => void vi.advanceTimersByTime(ms));
+
+it("fills the empty preview at once, and leaves when the first PDF is there", () => {
   vi.useFakeTimers();
-  const { unmount } = render(<CompilingScene progress={40} compact={false} />);
-  expect(screen.getByRole("status")).toHaveTextContent(compilingStep(40));
-  unmount();
-  render(<CompilingScene progress={0} compact />);
+  const { rerender } = render(scene(40, true, false));
+  const status = screen.getByRole("status");
+  expect(status).toHaveTextContent(compilingStep(40));
+  expect(status).not.toHaveClass("is-compact");
+  // The PDF arrives just before the compile is over.
+  rerender(scene(100, true));
+  rerender(scene(100, false));
+  expect(status).toHaveTextContent("Your PDF is ready");
+  expect(status).not.toHaveClass("is-compact");
+  wait(800);
   expect(screen.queryByRole("status")).toBeNull();
-  act(() => void vi.advanceTimersByTime(800));
-  expect(screen.getByRole("status")).toBeVisible();
   expect(compilingStep(100)).not.toBe(compilingStep(0));
+});
+
+it("shows a card over a PDF for a long compile, and says when it is ready", () => {
+  vi.useFakeTimers();
+  const { rerender } = render(scene(100, false));
+  expect(screen.queryByRole("status")).toBeNull();
+  rerender(scene(20, true));
+  expect(screen.queryByRole("status")).toBeNull();
+  wait(800);
+  expect(screen.getByRole("status")).toHaveClass("is-compact");
+  expect(screen.getByRole("status")).toHaveTextContent("Making your PDF");
+  rerender(scene(100, false));
+  expect(screen.getByRole("status")).toHaveTextContent("Your PDF is ready");
+  rerender(scene(0, true));
+  expect(screen.getByRole("status")).toHaveTextContent("Making your PDF");
+  rerender(scene(100, false));
+  wait(1600);
+  expect(screen.queryByRole("status")).toBeNull();
+});
+
+it("claims nothing for a failed or a very short compile", () => {
+  vi.useFakeTimers();
+  const { rerender } = render(scene(0, true));
+  wait(300);
+  rerender(scene(100, false));
+  expect(screen.queryByRole("status")).toBeNull();
+  rerender(scene(40, true));
+  wait(800);
+  rerender(scene(92, false));
+  expect(screen.queryByRole("status")).toBeNull();
+  rerender(scene(40, true, false));
+  rerender(scene(92, false, false));
+  expect(screen.queryByRole("status")).toBeNull();
 });
 
 it("resizes the code beside a canvas with the keyboard and remembers it", () => {

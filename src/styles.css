@@ -2822,11 +2822,13 @@ button {
   --pdf-page-filter: none;
   --pdf-paper-background: #fff;
   --pdf-stage-background: #282b32;
+  --pdf-stage-text: #eceef2;
 }
 .app-shell[data-pdf-theme="sepia"] {
   --pdf-page-filter: sepia(0.35) brightness(0.97);
   --pdf-paper-background: #f7eedb;
   --pdf-stage-background: #d8d0bf;
+  --pdf-stage-text: #3d3626;
 }
 /* Highlights darken white paper; on dark paper that would hide them. */
 .app-shell:is(

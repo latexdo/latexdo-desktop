@@ -591,9 +591,7 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
                 }}
               />
             </Suspense>
-          ) : compiling ? (
-            <CompilingScene progress={ctx.compileProgress} compact={false} />
-          ) : (
+          ) : compiling ? null : (
             <div className="preview-empty">
               <div className="paper-skeleton">
                 <div className="paper-title" />
@@ -612,9 +610,11 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
             </div>
           )}
         </div>
-        {compiling && pdfData ? (
-          <CompilingScene progress={ctx.compileProgress} compact />
-        ) : null}
+        <CompilingScene
+          progress={ctx.compileProgress}
+          compiling={compiling}
+          hasPdf={Boolean(pdfData)}
+        />
         {listening && pdfData ? (
           <ReadAloudBar readAloud={readAloud} onClose={() => setListening(false)} />
         ) : null}
