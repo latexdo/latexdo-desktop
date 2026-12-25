@@ -1,8 +1,8 @@
 import React from "react";
 import type { WhatsNewResult } from "../types";
 import { isMajorUpgrade } from "../features/pdf/updateFormatting";
+import { WhatsNewHighlights, whatsNewHighlightsMajor } from "./WhatsNewHighlights";
 import { WhatsNewModal } from "./WhatsNewModal";
-import { WhatsNewTour, whatsNewTourMajor } from "./WhatsNewTour";
 
 export interface WhatsNewProps {
   result: WhatsNewResult;
@@ -11,8 +11,8 @@ export interface WhatsNewProps {
 }
 
 /**
- * The slides for a new major version, and the list of changes for every other
- * update. Opened from the menu, the slides come first and lead to the list.
+ * The highlights of a new major version, and the list of changes for every other
+ * update. Opened from the menu, the highlights come first and lead to the list.
  */
 export const WhatsNew: React.FC<WhatsNewProps> = ({
   result,
@@ -21,16 +21,16 @@ export const WhatsNew: React.FC<WhatsNewProps> = ({
 }) => {
   const { fromVersion, toVersion } = result;
   const upgraded = isMajorUpgrade(fromVersion, toVersion);
-  const [tour, setTour] = React.useState(
-    Number.parseInt(toVersion, 10) === whatsNewTourMajor &&
+  const [highlights, setHighlights] = React.useState(
+    Number.parseInt(toVersion, 10) === whatsNewHighlightsMajor &&
       (upgraded || !result.shouldPresent),
   );
-  if (tour) {
+  if (highlights) {
     return (
-      <WhatsNewTour
-        fromVersion={upgraded ? fromVersion : null}
+      <WhatsNewHighlights
+        upgraded={upgraded}
         onClose={onClose}
-        onShowAll={() => setTour(false)}
+        onShowAll={() => setHighlights(false)}
       />
     );
   }
