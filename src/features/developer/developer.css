@@ -1,0 +1,190 @@
+/* The question before Developer Mode turns on. */
+.developer-picture {
+  display: grid;
+  width: 72px;
+  height: 72px;
+  border-radius: 17px;
+  background: linear-gradient(160deg, #6b7280, #374151);
+  color: #fff;
+  place-items: center;
+}
+
+.developer-facts {
+  display: grid;
+  padding: 0;
+  margin: 0 0 24px;
+  gap: 16px;
+  list-style: none;
+}
+
+.developer-facts li {
+  display: flex;
+  gap: 16px;
+}
+
+.developer-facts svg {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent);
+}
+
+.developer-facts p {
+  font-size: 13px;
+}
+
+/* What LatexDo is doing, live, over the corner of the window. */
+.developer-panel {
+  position: fixed;
+  z-index: 900;
+  display: flex;
+  overflow: hidden;
+  width: 340px;
+  max-width: calc(100vw - 32px);
+  height: 420px;
+  max-height: calc(100vh - 100px);
+  flex-direction: column;
+  border: 1px solid var(--border-dialog);
+  border-radius: 14px;
+  background: var(--bg-dialog);
+  box-shadow: 0 16px 48px rgb(0 0 0 / 28%);
+  color: var(--text-primary);
+  font-size: 12px;
+  inset: auto 16px 38px auto;
+}
+
+.developer-panel button {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  gap: 5px;
+}
+
+.developer-panel button:hover {
+  background: var(--bg-row-hover);
+  color: var(--text-primary);
+}
+
+.developer-panel button:focus-visible {
+  outline: 2px solid var(--border-focus);
+}
+
+.developer-panel > header {
+  display: flex;
+  align-items: center;
+  padding: 10px 8px 6px 14px;
+  gap: 4px;
+}
+
+.developer-panel > header strong {
+  margin-right: auto;
+  font-size: 13px;
+}
+
+.developer-note {
+  padding: 2px 8px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-size: 11px;
+}
+
+.developer-panel dl {
+  display: grid;
+  overflow: hidden;
+  flex: none;
+  border-radius: 10px;
+  margin: 0 12px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  grid-template-columns: 1fr 1fr;
+}
+
+.developer-panel dl > div {
+  padding: 8px 12px;
+}
+
+.developer-panel dt {
+  color: var(--text-secondary);
+  font-size: 11px;
+}
+
+.developer-panel dd {
+  margin: 0;
+  font-size: 17px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.developer-tools {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 12px 6px;
+}
+
+.developer-tools > div {
+  display: flex;
+  gap: 2px;
+}
+
+.developer-panel button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+.developer-panel ol,
+.developer-panel > p {
+  min-height: 0;
+  flex: 1;
+  padding: 0 14px;
+  margin: 0;
+  color: var(--text-secondary);
+  list-style: none;
+  overflow-y: auto;
+}
+
+.developer-panel li {
+  display: flex;
+  justify-content: space-between;
+  padding: 4px 0;
+  gap: 10px;
+}
+
+.developer-panel li code {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.developer-panel li span {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.developer-panel li[data-slow] span {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.developer-panel li[data-failed] span {
+  color: var(--danger);
+}
+
+.developer-panel > footer {
+  padding: 8px 14px 10px;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+/* Show Layout Borders. An outline takes no room, so nothing moves. */
+[data-developer-borders] body * {
+  outline: 1px solid color-mix(in srgb, var(--accent) 38%, transparent);
+  outline-offset: -1px;
+}

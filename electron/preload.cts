@@ -72,6 +72,9 @@ import type {
   ExperimentProgress,
   ExperimentRun,
 } from "./paperExperiment.js" with { "resolution-mode": "import" };
+import type { DeveloperReport, DeveloperState } from "./developerMode.js" with {
+  "resolution-mode": "import",
+};
 import type { LinkReport, WebText } from "./paperTools.js" with {
   "resolution-mode": "import",
 };
@@ -2391,6 +2394,28 @@ const api = {
   /** Restores one command's default keys, or all of them with null. */
   resetMenuShortcut: (id: string | null): Promise<MenuShortcut[]> =>
     ipcRenderer.invoke("app:reset-menu-shortcut", id),
+  /** Developer Mode: tools for people who build or test LatexDo. */
+  getDeveloperState: (): Promise<DeveloperState> =>
+    ipcRenderer.invoke("app:developer-state"),
+  setDeveloperMode: (enabled: boolean): Promise<DeveloperState> =>
+    ipcRenderer.invoke("app:developer-set", enabled),
+  getDeveloperReport: (): Promise<DeveloperReport> =>
+    ipcRenderer.invoke("app:developer-report"),
+  onDeveloperChanged: (callback: (state: DeveloperState) => void): (() => void) => {
+    const listener = (_event: unknown, state: DeveloperState) => callback(state);
+    ipcRenderer.on("app:developer-changed", listener);
+    return () => {
+      ipcRenderer.removeListener("app:developer-changed", listener);
+    };
+  },
+  /** The menu asks this window to show the question or the panel. */
+  onDeveloperOpen: (callback: (what: "consent" | "panel") => void): (() => void) => {
+    const listener = (_event: unknown, what: "consent" | "panel") => callback(what);
+    ipcRenderer.on("app:developer-open", listener);
+    return () => {
+      ipcRenderer.removeListener("app:developer-open", listener);
+    };
+  },
   /** Resolves with the next key press in this window. */
   recordMenuShortcut: (): Promise<MenuShortcutRecording> =>
     ipcRenderer.invoke("app:record-menu-shortcut"),

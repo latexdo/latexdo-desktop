@@ -36,6 +36,7 @@ import { normalizeRelativePath } from "./features/project/projectUtils";
 import { EnterpriseDashboard } from "./components/EnterpriseDashboard";
 import { ExtensionsSidebar } from "./components/ExtensionsSidebar";
 import { SetupWizard } from "./components/SetupWizard";
+import { DeveloperMode } from "./features/developer/DeveloperMode";
 import { LegalAcceptanceGate } from "./components/LegalAcceptanceGate";
 import { ProfileDialog } from "./components/ProfileDialog";
 import { WhatsNew } from "./components/WhatsNew";
@@ -697,6 +698,7 @@ export default function App() {
       <DiscussionNotices discussion={ctx.discussion} />
 
       <CrashReportPrompt />
+      <DeveloperMode />
 
       <footer
         className="statusbar"

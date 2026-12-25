@@ -56,6 +56,14 @@ export function onRequestBug(listener: typeof reportBug): void {
   reportBug = listener;
 }
 
+type RequestWatcher = (channel: string, ms: number, ok: boolean) => void;
+let requestWatcher: RequestWatcher | null = null;
+
+/** Follows every request by name and time while Developer Mode is on. */
+export function watchRequests(watcher: RequestWatcher | null): void {
+  requestWatcher = watcher;
+}
+
 function rethrow(channel: string, error: unknown): never {
   if (isProgrammingError(error)) reportBug(channel, error);
   throw error;
@@ -65,15 +73,30 @@ export const ipcMain = {
   handle(channel: string, listener: Parameters<IpcMain["handle"]>[1]): void {
     electronIpcMain.handle(channel, (event, ...args) => {
       if (!trustedSender(event)) throw new Error("Untrusted IPC sender.");
+      const startedAt = performance.now();
+      const done = (ok: boolean) =>
+        requestWatcher?.(channel, performance.now() - startedAt, ok);
       let result: unknown;
       try {
         result = listener(event, ...args);
       } catch (error) {
+        done(false);
         rethrow(channel, error);
       }
-      return result instanceof Promise
-        ? result.catch((error: unknown) => rethrow(channel, error))
-        : result;
+      if (!(result instanceof Promise)) {
+        done(true);
+        return result;
+      }
+      return result.then(
+        (value: unknown) => {
+          done(true);
+          return value;
+        },
+        (error: unknown) => {
+          done(false);
+          rethrow(channel, error);
+        },
+      );
     });
   },
   on(channel: string, listener: Parameters<IpcMain["on"]>[1]): void {

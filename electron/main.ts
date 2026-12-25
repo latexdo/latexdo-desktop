@@ -63,6 +63,7 @@ import { importDocxIntoProject } from "./docxImport.js";
 import { assertCanonicalCompileInside } from "./compileTrust.js";
 import { assertProjectPath } from "./projectPaths.js";
 import { ipcMain, onRequestBug, trustIpcRenderer } from "./trustedIpc.js";
+import { createDeveloperMode, developerOpenChannel } from "./developerMode.js";
 import {
   readLinkedResults,
   recordLinkedResults,
@@ -3534,7 +3535,21 @@ function recordMenuShortcut(contents: WebContents): Promise<MenuShortcutRecordin
   });
 }
 
+const developerModeFile = "developer-mode.json";
+const developerMode = createDeveloperMode({
+  save: (enabled) =>
+    atomicWriteUtf8(
+      userDataFilePath(developerModeFile),
+      JSON.stringify({ enabled, changedAt: new Date().toISOString() }),
+    ),
+  rebuildMenu: () => buildApplicationMenu(),
+  openInWindow: (what) => sendToFocusedWindow(developerOpenChannel, what),
+  reload: reloadWindow,
+  repositoryUrl: "https://github.com/latexdo/latexdo-desktop",
+});
+
 function buildApplicationMenu(): void {
+  const developerMenu = developerMode.menu();
   app.setAboutPanelOptions({
     applicationName: productName,
     copyright: "Copyright © 2026 LatexDo Association",
@@ -3988,53 +4003,34 @@ function buildApplicationMenu(): void {
         menuCommand("Browse Extensions", "view.extensions"),
         { type: "separator" },
         {
-          label: "Developer",
-          submenu: [
-            {
-              label: "Reload Window",
-              accelerator: "CmdOrCtrl+R",
-              click: () => reloadWindow(BrowserWindow.getFocusedWindow(), false),
-            },
-            {
-              label: "Force Reload Window",
-              accelerator: "Shift+CmdOrCtrl+R",
-              click: () => reloadWindow(BrowserWindow.getFocusedWindow(), true),
-            },
-            {
-              label: "Clear Cache and Reload",
-              click: () => {
-                const window = BrowserWindow.getFocusedWindow();
-                if (!window) return;
-                void window.webContents.session
-                  .clearCache()
-                  .finally(() => reloadWindow(window, true));
-              },
-            },
-            { role: "toggleDevTools", label: "Toggle Developer Tools" },
-            { type: "separator" },
-            {
-              label: "Memory and Processor Use…",
-              click: () => showProcessUse(),
-            },
-            {
-              label: "Copy Technical Details",
-              click: () => clipboard.writeText(technicalDetails()),
-            },
-            {
-              label: "Show App Data Folder",
-              click: () => void shell.openPath(app.getPath("userData")),
-            },
-            { type: "separator" },
-            {
-              label: "Source Code",
-              click: () =>
-                void shell.openExternal("https://github.com/latexdo/latexdo-desktop"),
-            },
-          ],
+          label: "Reload Window",
+          accelerator: "CmdOrCtrl+R",
+          click: () => reloadWindow(BrowserWindow.getFocusedWindow(), false),
         },
+        {
+          label: "Copy Technical Details",
+          click: () => clipboard.writeText(technicalDetails()),
+        },
+        ...(developerMenu
+          ? []
+          : [
+              {
+                label: "Developer Mode…",
+                click: () => sendToFocusedWindow(developerOpenChannel, "consent"),
+              },
+            ]),
       ],
     },
   );
+
+  // Like Safari's Develop menu, before Window and Help.
+  if (developerMenu) {
+    template.splice(
+      template.findIndex((menu) => menu.label === "Window"),
+      0,
+      developerMenu,
+    );
+  }
 
   applyShortcutOverrides(template);
   applicationMenuTemplate = template;
@@ -7047,23 +7043,6 @@ function technicalDetails(): string {
   ].join("\n");
 }
 
-/** How much each part of the app uses right now. */
-function showProcessUse(): void {
-  const metrics = app.getAppMetrics();
-  const megabytes = (kilobytes: number) => Math.round(kilobytes / 1024);
-  const total = metrics.reduce((sum, { memory }) => sum + memory.workingSetSize, 0);
-  void dialog.showMessageBox({
-    type: "info",
-    message: `${productName} uses ${megabytes(total)} MB of memory`,
-    detail: metrics
-      .map(
-        ({ type, name, memory, cpu }) =>
-          `${name ?? type}: ${megabytes(memory.workingSetSize)} MB, ${cpu.percentCPUUsage.toFixed(1)}% processor`,
-      )
-      .join("\n"),
-  });
-}
-
 function reloadWindow(window: BrowserWindow | null, ignoreCache: boolean): void {
   if (!window) return;
   const { webContents } = window;
@@ -7314,6 +7293,11 @@ async function startApp(): Promise<void> {
   shortcutOverrides = parseShortcutOverrides(
     await readUserDataJson<unknown>(shortcutOverridesFile),
   );
+  developerMode.restore(
+    (await readUserDataJson<{ enabled?: unknown }>(developerModeFile))?.enabled ===
+      true,
+  );
+  developerMode.registerIpc();
   buildApplicationMenu();
   console.log("[latexdo] app:menu-built");
   ipcMain.handle("project:reopen-last", async (event, ...rawArgs: unknown[]) => {

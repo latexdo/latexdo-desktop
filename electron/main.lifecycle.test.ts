@@ -172,6 +172,15 @@ describe("main process startup", () => {
     window.webContents.emit("did-finish-load");
     expect(close()).toBe(false);
 
+    // Tools that go deeper wait for Developer Mode.
+    expect(item("Force Reload Window")).toBeUndefined();
+    item("Developer Mode…").click();
+    expect(window.webContents.send).toHaveBeenCalledWith(
+      "app:developer-open",
+      "consent",
+    );
+    await boot.call("app:developer-set", true);
+    expect(item("Developer Mode…")).toBeUndefined();
     item("Force Reload Window").click();
     expect(close()).toBe(true);
     expect(reloadIgnoringCache).toHaveBeenCalledTimes(2);

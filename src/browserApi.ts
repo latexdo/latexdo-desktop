@@ -988,6 +988,19 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
       return { exported: false, notShared: true } as const;
     },
 
+    // Developer Mode belongs to the desktop app.
+    async getDeveloperState() {
+      return { enabled: false, borders: false, network: "normal", recording: false };
+    },
+    async setDeveloperMode() {
+      throw browserUnavailable("Developer Mode");
+    },
+    async getDeveloperReport() {
+      throw browserUnavailable("Developer Mode");
+    },
+    onDeveloperChanged: () => () => {},
+    onDeveloperOpen: () => () => {},
+
     async getMenuShortcuts() {
       // The web editor has no application menu.
       return [];
