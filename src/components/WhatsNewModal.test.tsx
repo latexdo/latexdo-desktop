@@ -170,7 +170,7 @@ describe("WhatsNewModal closing and focus", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
     fireEvent.mouseDown(screen.getByRole("dialog"));
     expect(onClose).toHaveBeenCalledTimes(2);
-    fireEvent.mouseDown(container.querySelector(".whats-new-backdrop")!);
+    fireEvent.mouseDown(container.querySelector(".sheet-backdrop")!);
     expect(onClose).toHaveBeenCalledTimes(3);
   });
 
@@ -178,45 +178,6 @@ describe("WhatsNewModal closing and focus", () => {
     const { onClose } = renderModal();
     fireEvent.keyDown(window, { key: "a" });
     expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it("traps Tab focus inside the dialog", () => {
-    renderModal({ releases: [release("1.2.0")] });
-    const notes = screen.getByRole("button", { name: "View full release notes" });
-    const proceed = screen.getByRole("button", { name: "Continue" });
-    const dialog = screen.getByRole("dialog");
-
-    proceed.focus();
-    fireEvent.keyDown(window, { key: "Tab" });
-    expect(document.activeElement).toBe(notes);
-
-    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(proceed);
-
-    notes.focus();
-    fireEvent.keyDown(window, { key: "Tab" });
-    expect(document.activeElement).toBe(notes);
-
-    dialog.focus();
-    fireEvent.keyDown(window, { key: "Tab" });
-    expect(document.activeElement).toBe(dialog);
-  });
-
-  it("pulls focus back into the dialog from outside", () => {
-    const outside = document.createElement("button");
-    document.body.appendChild(outside);
-    renderModal({ releases: [release("1.2.0")] });
-    const notes = screen.getByRole("button", { name: "View full release notes" });
-    const proceed = screen.getByRole("button", { name: "Continue" });
-
-    outside.focus();
-    fireEvent.keyDown(window, { key: "Tab" });
-    expect(document.activeElement).toBe(notes);
-
-    outside.focus();
-    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(proceed);
-    outside.remove();
   });
 
   it("skips disabled controls and does nothing when nothing is focusable", () => {

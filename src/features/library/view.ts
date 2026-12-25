@@ -19,6 +19,7 @@ import {
   type Collection,
   type Item,
   type ItemType,
+  type LibrarySnapshot,
 } from "../../../electron/library/types";
 
 /** Part of one library; the main one unless another is named. */
@@ -34,6 +35,44 @@ export function viewLibrary(view: View, collections: Collection[]): string {
       ? collections.find((entry) => entry.id === view.id)?.libraryId
       : view.library) ?? mainLibraryId
   );
+}
+
+/**
+ * The view to show once the library changed, by whoever: itself while what it
+ * shows is still there, and otherwise the nearest thing that is.
+ */
+export function existingView(
+  view: View,
+  before: LibrarySnapshot | null,
+  now: LibrarySnapshot,
+): View {
+  if (
+    view.kind === "collection" &&
+    now.collections.some((entry) => entry.id === view.id)
+  )
+    return view;
+  const library = viewLibrary(view, before?.collections ?? []);
+  if (!now.libraries.some((entry) => entry.id === library)) return { kind: "all" };
+  return view.kind === "collection" ? { kind: "all", library } : view;
+}
+
+const lastViewKey = "latexdo.library.last-view";
+
+/** Where the person was when the library was last open. */
+export function loadLastView(): View {
+  try {
+    const saved = JSON.parse(localStorage.getItem(lastViewKey) ?? "") as View;
+    if (saved.kind === "collection" && typeof saved.id === "string") return saved;
+    if (["all", "unfiled", "duplicates", "trash", "graph"].includes(saved.kind))
+      return saved;
+  } catch {
+    // Nothing kept yet, or not readable: start at the beginning.
+  }
+  return { kind: "all" };
+}
+
+export function saveLastView(view: View): void {
+  localStorage.setItem(lastViewKey, JSON.stringify(view));
 }
 
 export type ReadingStatus = "new" | "reading" | "finished";

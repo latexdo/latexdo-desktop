@@ -27,6 +27,7 @@ const library = {
 
 beforeEach(() => {
   vi.clearAllMocks();
+  localStorage.clear();
   snapshot = {
     libraries: [{ id: "MAIN2222", name: "My library" }],
     items: [item("AAAA2222", "Alpha"), item("BBBB3333", "Beta")],

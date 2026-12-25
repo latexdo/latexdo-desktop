@@ -1,16 +1,5 @@
 import React from "react";
-import {
-  AlertTriangle,
-  BookOpen,
-  Check,
-  Copy,
-  ExternalLink,
-  FolderDown,
-  LibraryBig,
-  Loader2,
-  RefreshCw,
-  X,
-} from "lucide-react";
+import { FolderDown, UserRound } from "lucide-react";
 import type { ResearcherProfile } from "../features/ai/researcherProfile";
 import {
   generateScholarToken,
@@ -19,6 +8,9 @@ import {
   type ExternalProviderConnection,
 } from "../features/ai/researcherProfile";
 import { fetchOrcidProfile, isValidOrcid } from "../features/ai/orcid";
+import { AccountLibraries } from "./AccountLibraries";
+import { Sheet } from "./Sheet";
+import "./ProfileDialog.css";
 
 interface ProfileDialogProps {
   profile: ResearcherProfile;
@@ -28,18 +20,19 @@ interface ProfileDialogProps {
   onImportOverleafProject?: (url: string) => Promise<void>;
   /** Looks the author up and brings their papers into the reference library. */
   onFindPapers?: (author: string) => void;
+  /** Shows one of the person's libraries; absent where there are none. */
+  onOpenLibrary?: (libraryId: string) => void;
 }
 
 const academicTitleOptions: AcademicTitle[] = ["", "Dr", "Prof", "Prof. Dr", "Mx"];
 
-function initials(name: string, fallback: string): string {
-  const words = (name.trim() || fallback).split(/[\s-]+/).filter(Boolean);
-  return (
-    words
-      .slice(0, 2)
-      .map((word) => word[0]?.toUpperCase() ?? "")
-      .join("") || "?"
-  );
+function initials(name: string): string {
+  return name
+    .split(/[\s-]+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((word) => word[0].toUpperCase())
+    .join("");
 }
 
 /** The last path segment of an Overleaf Git link, used as the project's label. */
@@ -54,6 +47,7 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({
   onOpenExternal,
   onImportOverleafProject,
   onFindPapers,
+  onOpenLibrary,
 }) => {
   const orcidLinked = profile.mode === "orcid" && Boolean(profile.orcidId);
   const [orcidOpen, setOrcidOpen] = React.useState(false);
@@ -61,23 +55,12 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({
   const [fetching, setFetching] = React.useState(false);
   const [error, setError] = React.useState("");
   const [copied, setCopied] = React.useState(false);
+  const [overleafOpen, setOverleafOpen] = React.useState(false);
   const [overleafUrl, setOverleafUrl] = React.useState("");
   const [importing, setImporting] = React.useState<string | null>(null);
   const [overleafMessage, setOverleafMessage] = React.useState("");
 
   const patch = (part: Partial<ResearcherProfile>) => onChange({ ...profile, ...part });
-
-  React.useEffect(() => {
-    const handleKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      onClose();
-    };
-
-    window.addEventListener("keydown", handleKeyDown, true);
-    return () => window.removeEventListener("keydown", handleKeyDown, true);
-  }, [onClose]);
 
   const codename = tokenCodename(profile.token);
   const overleafProjects = (profile.externalProviders ?? []).filter(
@@ -159,6 +142,7 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({
         ],
       });
       setOverleafUrl("");
+      setOverleafOpen(false);
       setOverleafMessage("Project imported and opened.");
     } catch (err) {
       setOverleafMessage(
@@ -176,192 +160,180 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({
       ),
     });
 
+  const name = profile.displayName.trim();
+  const author = profile.orcidId || name;
+
   return (
-    <div className="ai-wizard-overlay" onClick={onClose}>
-      <div
-        className="profile-dialog"
-        onClick={(e) => e.stopPropagation()}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Account"
-      >
-        <div className="profile-header">
-          <span className="profile-title">Account</span>
-          <button className="small-icon" onClick={onClose} title="Close">
-            <X size={16} />
-          </button>
+    <Sheet
+      label="Account"
+      className="account"
+      title={name ? [profile.title, name].filter(Boolean).join(" ") : "Your account"}
+      subtitle={
+        orcidLinked
+          ? `ORCID ${profile.orcidId} · ${profile.papers.length} paper${
+              profile.papers.length === 1 ? "" : "s"
+            }`
+          : "Kept on this computer. No sign-in needed."
+      }
+      picture={
+        <span className="account-avatar" aria-hidden="true">
+          {initials(name) || <UserRound strokeWidth={1.6} />}
+        </span>
+      }
+      onClose={onClose}
+      footer={
+        <button type="button" className="sheet-main" onClick={onClose}>
+          Done
+        </button>
+      }
+    >
+      <section className="sheet-group" aria-label="About you">
+        <div className="sheet-rows">
+          <label className="sheet-row">
+            <span className="account-row-label">Name</span>
+            <input
+              type="text"
+              className="account-input account-name"
+              aria-label="Your name"
+              placeholder="Your name"
+              value={profile.displayName}
+              onChange={(e) => patch({ displayName: e.target.value })}
+            />
+          </label>
+          <label className="sheet-row">
+            <span className="account-row-label">Title</span>
+            <select
+              className="account-select"
+              aria-label="Title"
+              value={profile.title}
+              onChange={(e) => patch({ title: e.target.value as AcademicTitle })}
+            >
+              {academicTitleOptions.map((title) => (
+                <option key={title || "none"} value={title}>
+                  {title || "None"}
+                </option>
+              ))}
+            </select>
+          </label>
         </div>
+      </section>
 
-        <div className="profile-card">
-          <span className="profile-avatar" aria-hidden="true">
-            {initials(profile.displayName, codename)}
-          </span>
-          <div className="profile-card-main">
-            <div className="profile-name-row">
-              <select
-                aria-label="Title"
-                value={profile.title}
-                onChange={(e) => patch({ title: e.target.value as AcademicTitle })}
-              >
-                {academicTitleOptions.map((title) => (
-                  <option key={title || "none"} value={title}>
-                    {title || "No title"}
-                  </option>
-                ))}
-              </select>
-              <input
-                type="text"
-                aria-label="Your name"
-                placeholder="Your name"
-                value={profile.displayName}
-                onChange={(e) => patch({ displayName: e.target.value })}
-              />
-            </div>
-            <span className="profile-card-sub">
-              {orcidLinked
-                ? `ORCID ${profile.orcidId} · ${profile.papers.length} paper${
-                    profile.papers.length === 1 ? "" : "s"
-                  }`
-                : "No ORCID record imported. Your work stays on this computer."}
-            </span>
-          </div>
-        </div>
+      {onOpenLibrary ? (
+        <AccountLibraries
+          onOpen={onOpenLibrary}
+          onFindPapers={onFindPapers && author ? () => onFindPapers(author) : undefined}
+        />
+      ) : null}
 
-        <div className="profile-rows">
-          {onFindPapers ? (
-            <div className="profile-row">
-              <span className="profile-row-icon" aria-hidden="true">
-                <LibraryBig size={15} />
-              </span>
-              <div className="profile-row-text">
-                <strong>My papers</strong>
-                <span>
-                  Your name is enough: LatexDo looks you up on OpenAlex and ORCID,
-                  brings your papers into your library and draws how they connect.
-                </span>
-              </div>
-              <button
-                type="button"
-                className="ai-wizard-primary"
-                disabled={!profile.displayName.trim() && !profile.orcidId}
-                onClick={() =>
-                  onFindPapers(profile.orcidId || profile.displayName.trim())
-                }
-              >
-                Find my papers
-              </button>
-            </div>
-          ) : null}
-          <div className="profile-row">
-            <span className="profile-row-icon orcid" aria-hidden="true">
+      <section className="sheet-group" aria-label="Bring in your work">
+        <h3>Bring in your work</h3>
+        <div className="sheet-rows">
+          <div className="sheet-row">
+            <span className="account-badge" aria-hidden="true">
               iD
             </span>
-            <div className="profile-row-text">
+            <span className="sheet-row-text">
               <strong>ORCID</strong>
-              <span>
+              <small>
                 {orcidLinked
                   ? "Public record imported. Ownership has not been verified."
-                  : "Import a public name and paper list for AI personalization. This does not sign you in."}
-              </span>
-            </div>
+                  : "Imports your public name and paper list. This does not sign you in."}
+              </small>
+            </span>
             {orcidLinked ? (
-              <div className="profile-row-actions">
+              <>
                 <button
                   type="button"
-                  className="ai-wizard-ghost"
+                  className="sheet-link"
                   onClick={() => void connectOrcid(profile.orcidId)}
                   disabled={fetching}
                 >
-                  {fetching ? (
-                    <Loader2 size={13} className="spin" />
-                  ) : (
-                    <RefreshCw size={13} />
-                  )}
-                  Refresh
+                  {fetching ? "Refreshing…" : "Refresh"}
                 </button>
-                <button type="button" className="ai-wizard-ghost" onClick={unlinkOrcid}>
-                  Remove record
+                <button type="button" className="sheet-link" onClick={unlinkOrcid}>
+                  Remove
                 </button>
-              </div>
+              </>
             ) : orcidOpen ? null : (
               <button
                 type="button"
-                className="ai-wizard-primary"
+                className="sheet-link"
+                aria-label="Import ORCID record"
                 onClick={() => setOrcidOpen(true)}
               >
-                Import ORCID record
+                Import…
               </button>
             )}
           </div>
-
           {!orcidLinked && orcidOpen ? (
-            <div className="profile-row-form">
-              <div className="profile-inline-form">
-                <input
-                  type="text"
-                  autoFocus
-                  aria-label="ORCID iD"
-                  placeholder="0000-0002-1825-0097"
-                  value={orcidInput}
-                  onChange={(e) => setOrcidInput(e.target.value)}
-                  onKeyDown={(e) => e.key === "Enter" && void connectOrcid()}
-                />
-                <button
-                  className="ai-wizard-primary"
-                  onClick={() => void connectOrcid()}
-                  disabled={fetching}
-                >
-                  {fetching ? <Loader2 size={13} className="spin" /> : null}
-                  {fetching ? "Importing…" : "Import record"}
-                </button>
-              </div>
+            <div className="sheet-row account-form">
+              <input
+                type="text"
+                className="account-input"
+                autoFocus
+                aria-label="ORCID iD"
+                placeholder="0000-0002-1825-0097"
+                value={orcidInput}
+                onChange={(e) => setOrcidInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && void connectOrcid()}
+              />
               <button
                 type="button"
-                className="cloud-form-link"
+                className="sheet-link"
+                onClick={() => void connectOrcid()}
+                disabled={fetching}
+              >
+                {fetching ? "Importing…" : "Import record"}
+              </button>
+              <button
+                type="button"
+                className="sheet-link"
+                title="Create an ORCID iD at orcid.org"
                 onClick={() => onOpenExternal?.("https://orcid.org/register")}
               >
-                <ExternalLink size={12} /> No ORCID yet? Create one at orcid.org
+                Get an iD
               </button>
             </div>
           ) : null}
-          {error ? (
-            <div className="cloud-form-error">
-              <AlertTriangle size={13} /> {error}
-            </div>
-          ) : null}
-
           {orcidLinked && profile.papers.length > 0 ? (
-            <details className="profile-papers">
-              <summary>
-                <BookOpen size={13} /> Show my {profile.papers.length} paper
+            <details className="account-papers">
+              <summary className="sheet-row">
+                Show my {profile.papers.length} paper
                 {profile.papers.length === 1 ? "" : "s"}
               </summary>
               <ul>
                 {profile.papers.map((paper, i) => (
                   <li key={i}>
                     {paper.title}
-                    {paper.year ? (
-                      <span className="profile-paper-year"> ({paper.year})</span>
-                    ) : null}
+                    {paper.year ? ` (${paper.year})` : null}
                   </li>
                 ))}
               </ul>
             </details>
           ) : null}
-
-          <div className="profile-row">
-            <span className="profile-row-icon overleaf" aria-hidden="true">
-              <FolderDown size={15} />
+          <div className="sheet-row">
+            <FolderDown size={20} strokeWidth={1.7} aria-hidden="true" />
+            <span className="sheet-row-text">
+              <strong>Overleaf</strong>
+              <small>Copies a project here, to work on it offline.</small>
             </span>
-            <div className="profile-row-text">
-              <strong>Import from Overleaf</strong>
-              <span>Paste a project’s Git link to work on it here, offline.</span>
-            </div>
+            {overleafOpen ? null : (
+              <button
+                type="button"
+                className="sheet-link"
+                aria-label="Import from Overleaf"
+                onClick={() => setOverleafOpen(true)}
+              >
+                Import…
+              </button>
+            )}
           </div>
-          <div className="profile-row-form">
-            <div className="profile-inline-form">
+          {overleafOpen ? (
+            <div className="sheet-row account-form">
               <input
                 type="url"
+                className="account-input"
+                autoFocus
                 aria-label="Overleaf Git link"
                 placeholder="https://git.overleaf.com/…"
                 value={overleafUrl}
@@ -369,90 +341,94 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({
                 onKeyDown={(e) => e.key === "Enter" && void importOverleaf(overleafUrl)}
               />
               <button
-                className="ai-wizard-primary"
+                type="button"
+                className="sheet-link"
                 onClick={() => void importOverleaf(overleafUrl)}
                 disabled={importing !== null || !overleafUrl.trim()}
               >
-                {importing === overleafUrl.trim() ? (
-                  <Loader2 size={13} className="spin" />
-                ) : null}
-                Import
+                {importing === overleafUrl.trim() ? "Importing…" : "Import"}
               </button>
             </div>
-            {overleafMessage ? (
-              <span className="profile-note">{overleafMessage}</span>
-            ) : null}
-            {overleafProjects.length > 0 ? (
-              <ul className="profile-projects">
-                {overleafProjects.map((connection) => {
-                  const url = connection.projectFetchUrl ?? "";
-                  return (
-                    <li key={url}>
-                      <span title={url}>{overleafProjectLabel(url)}</span>
-                      <button
-                        type="button"
-                        className="cloud-form-link"
-                        disabled={importing !== null}
-                        onClick={() => void importOverleaf(url)}
-                      >
-                        {importing === url ? (
-                          <Loader2 size={11} className="spin" />
-                        ) : null}
-                        Fetch again
-                      </button>
-                      <button
-                        type="button"
-                        className="cloud-form-link"
-                        onClick={() => forgetOverleafProject(url)}
-                      >
-                        Remove
-                      </button>
-                    </li>
-                  );
-                })}
-              </ul>
-            ) : null}
-          </div>
+          ) : null}
+          {overleafProjects.length > 0 ? (
+            <ul className="account-projects">
+              {overleafProjects.map((connection) => {
+                const url = connection.projectFetchUrl ?? "";
+                return (
+                  <li key={url} className="sheet-row">
+                    <span className="sheet-row-text" title={url}>
+                      <strong>{overleafProjectLabel(url)}</strong>
+                    </span>
+                    <button
+                      type="button"
+                      className="sheet-link"
+                      disabled={importing !== null}
+                      onClick={() => void importOverleaf(url)}
+                    >
+                      {importing === url ? "Fetching…" : "Fetch again"}
+                    </button>
+                    <button
+                      type="button"
+                      className="sheet-link"
+                      onClick={() => forgetOverleafProject(url)}
+                    >
+                      Remove
+                    </button>
+                  </li>
+                );
+              })}
+            </ul>
+          ) : null}
+        </div>
+        {error ? (
+          <p className="account-problem" role="alert">
+            {error}
+          </p>
+        ) : null}
+        {overleafMessage ? <p role="status">{overleafMessage}</p> : null}
+      </section>
 
-          <label className="profile-row profile-switch-row">
-            <div className="profile-row-text">
+      <section className="sheet-group" aria-label="Privacy">
+        <h3>Privacy</h3>
+        <div className="sheet-rows">
+          <label className="sheet-row">
+            <span className="sheet-row-text">
               <strong>Personalize the AI</strong>
-              <span>Let the assistant know your name and paper titles.</span>
-            </div>
+              <small>The assistant knows your name and paper titles.</small>
+            </span>
             <input
               type="checkbox"
               role="switch"
-              className="profile-switch"
+              className="account-switch"
               aria-label="Personalize the AI"
               checked={profile.includeInContext}
               onChange={(e) => patch({ includeInContext: e.target.checked })}
             />
           </label>
+          <div className="sheet-row">
+            <span className="sheet-row-text">
+              <strong>Anonymous ID</strong>
+              <code title={profile.token}>{codename}</code>
+            </span>
+            <button
+              type="button"
+              className="sheet-link"
+              onClick={() => void copyToken()}
+              aria-label="Copy anonymous ID"
+            >
+              {copied ? "Copied" : "Copy"}
+            </button>
+            <button
+              type="button"
+              className="sheet-link"
+              onClick={() => patch({ token: generateScholarToken() })}
+              aria-label="New anonymous ID"
+            >
+              New
+            </button>
+          </div>
         </div>
-
-        <div className="profile-footer">
-          <span>
-            Anonymous ID <code title={profile.token}>{codename}</code>
-          </span>
-          <button
-            type="button"
-            className="cloud-form-link"
-            onClick={() => void copyToken()}
-            aria-label="Copy anonymous ID"
-          >
-            {copied ? <Check size={11} /> : <Copy size={11} />}
-            {copied ? "Copied" : "Copy"}
-          </button>
-          <button
-            type="button"
-            className="cloud-form-link"
-            onClick={() => patch({ token: generateScholarToken() })}
-            aria-label="New anonymous ID"
-          >
-            <RefreshCw size={11} /> New
-          </button>
-        </div>
-      </div>
-    </div>
+      </section>
+    </Sheet>
   );
 };

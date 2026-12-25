@@ -30,9 +30,12 @@ import { errorText } from "./ui";
 import {
   collectionTree,
   descendants,
+  existingView,
   folderTrail,
   itemsDragType,
+  loadLastView,
   readableAttachment,
+  saveLastView,
   viewLibrary,
   visibleItems,
   type View,
@@ -43,6 +46,7 @@ import { useLibraryDrag, type Undo } from "./useLibraryDrag";
 import { LibraryPage } from "./LibraryPage";
 import { LibraryGraph } from "./LibraryGraph";
 import { onAuthorRequest, takeAuthorRequest } from "./authorRequest";
+import { onLibraryRequest, takeLibraryRequest } from "./libraryRequest";
 import {
   defaultKnowledgeGraphParams,
   type KnowledgeGraphParams,
@@ -107,7 +111,7 @@ export function ReferenceLibrary({
   pdfTheme?: PdfReadingTheme;
   onPdfThemeChange?: (theme: PdfReadingTheme) => void;
 }) {
-  const [view, setView] = useState<View>({ kind: "all" });
+  const [view, setView] = useState<View>(loadLastView);
   const [snapshot, setSnapshot] = useState<LibrarySnapshot | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [newCollection, setNewCollection] = useState<{
@@ -126,15 +130,24 @@ export function ReferenceLibrary({
   const springRef = useRef<ReturnType<typeof setTimeout>>(undefined);
   const [problem, setProblem] = useState("");
 
+  const snapshotRef = useRef<LibrarySnapshot | null>(null);
+  /** Takes in the library as it is now, whoever changed it. */
+  const receive = useCallback((next: LibrarySnapshot) => {
+    const before = snapshotRef.current;
+    snapshotRef.current = next;
+    setSnapshot(next);
+    setView((current) => existingView(current, before, next));
+  }, []);
   const refresh = useCallback(() => {
     void window.latexdo.library
       .snapshot()
       .then((next) => {
-        setSnapshot(next);
+        receive(next);
         setProblem("");
       })
       .catch((reason: unknown) => setProblem(errorText(reason)));
-  }, []);
+  }, [receive]);
+  useEffect(() => saveLastView(view), [view]);
 
   useEffect(() => {
     refresh();
@@ -153,7 +166,10 @@ export function ReferenceLibrary({
     setView((current) =>
       current.kind === "all" || current.kind === "graph"
         ? { kind: "all", library: current.library }
-        : { kind: "all" },
+        : {
+            kind: "all",
+            library: viewLibrary(current, snapshotRef.current?.collections ?? []),
+          },
     );
     setAuthorSearch((last) => ({ name, id: (last?.id ?? 0) + 1 }));
   }, []);
@@ -166,7 +182,27 @@ export function ReferenceLibrary({
     return onAuthorRequest(take);
   }, [searchAuthor]);
 
+  // A library chosen in the account window: shown, and unfolded in the list.
+  const libraryListRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const take = () => {
+      const id = takeLibraryRequest();
+      if (!id) return;
+      setReading(null);
+      setView({ kind: "all", library: id });
+      setClosed((current) => new Set([...current].filter((entry) => entry !== id)));
+    };
+    take();
+    return onLibraryRequest(take);
+  }, []);
+
   const collections = useMemo(() => snapshot?.collections ?? [], [snapshot]);
+  // With several libraries the one on show can be far down the list.
+  useEffect(() => {
+    libraryListRef.current
+      ?.querySelector('[aria-current="page"]')
+      ?.scrollIntoView?.({ block: "nearest" });
+  }, [view, snapshot]);
   const libraries: LibraryInfo[] = snapshot?.libraries ?? [
     { id: mainLibraryId, name: "My library" },
   ];
@@ -278,7 +314,7 @@ export function ReferenceLibrary({
     report("Downloading the PDF…");
     run(
       window.latexdo.library.keepPdfCopy(item.id, pdf.id).then(async (kept) => {
-        setSnapshot(await window.latexdo.library.snapshot());
+        receive(await window.latexdo.library.snapshot());
         setReading({ itemId: item.id, pdf: kept });
       }),
     );
@@ -344,7 +380,7 @@ export function ReferenceLibrary({
       libraryId,
     );
     if (ids.length) await window.latexdo.library.addToCollection(ids, made.id);
-    setSnapshot(await window.latexdo.library.snapshot());
+    receive(await window.latexdo.library.snapshot());
     // Shown in the list, whatever was folded away above it.
     setClosed((current) => {
       const next = new Set(current);
@@ -467,7 +503,7 @@ export function ReferenceLibrary({
             <Plus size={14} aria-hidden="true" />
           </button>
         </div>
-        <div className="reflib-libraries">
+        <div className="reflib-libraries" ref={libraryListRef}>
           {newLibrary ? (
             <NameField
               depth={0}

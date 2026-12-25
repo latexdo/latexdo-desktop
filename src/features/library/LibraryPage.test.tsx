@@ -529,14 +529,15 @@ describe("collections", () => {
     await click("Collapse Thesis");
     expect(screen.queryByRole("button", { name: "Chapter" })).toBeNull();
     view.unmount();
-    await open();
+    // Back where it was left.
+    render(<ReferenceLibrary active onCite={vi.fn()} />);
+    expect(await screen.findByRole("heading", { name: "Thesis" })).toBeVisible();
     expect(screen.queryByRole("button", { name: "Chapter" })).toBeNull();
     // Holding something over it opens it.
     fireEvent.dragEnter(folder("Thesis"));
     expect(
       await screen.findByRole("button", { name: "Chapter" }, { timeout: 2000 }),
     ).toBeVisible();
-    await click("Open the collection Thesis");
     await click("New collection");
     expect(screen.getByLabelText("New collection name")).toBeVisible();
   });

@@ -39,6 +39,7 @@ import {
   offerAuthorPapers,
   requestAuthorPapers,
 } from "./features/library/authorRequest";
+import { requestLibrary } from "./features/library/libraryRequest";
 import "./features/editor/nextEdit/nextEdit.css";
 import { useAppWorkspaceState } from "./app/useAppWorkspaceState";
 import { useAppPanelAndGitState } from "./app/useAppPanelAndGitState";
@@ -296,12 +297,18 @@ export default function App() {
   const openToolTabRef = useRef(ctx.openToolTab);
   openToolTabRef.current = ctx.openToolTab;
   /** The library is a file on this computer: the browser has none to fill. */
-  const findAuthorPapers = aiIsDesktop
+  // A browser has no library of its own.
+  const hasLibrary = window.latexdo?.runtime !== "browser";
+  const findAuthorPapers = hasLibrary
     ? (author: string) => {
         requestAuthorPapers(author);
         openToolTabRef.current(toolTabIds.referenceLibrary);
       }
     : undefined;
+  const openLibrary = (id: string) => {
+    requestLibrary(id);
+    openToolTabRef.current(toolTabIds.referenceLibrary);
+  };
   const chat = useMovableChat();
   const chatInPanel = sidebarVisible && activeSidebar === "ai" && !aiSidebarExpanded;
 
@@ -403,6 +410,14 @@ export default function App() {
               setProfileOpen(false);
               findAuthorPapers(author);
             })
+          }
+          onOpenLibrary={
+            hasLibrary
+              ? (id) => {
+                  setProfileOpen(false);
+                  openLibrary(id);
+                }
+              : undefined
           }
         />
       )}

@@ -45,7 +45,12 @@ function open(props: Partial<ComponentProps<typeof ProfileDialog>> = {}) {
   );
   return onChange;
 }
-const git = () => screen.getByPlaceholderText(/git\.overleaf\.com/i);
+/** The link's field, opened first when it is not there yet. */
+const git = () => {
+  const opener = screen.queryByRole("button", { name: "Import from Overleaf" });
+  if (opener) fireEvent.click(opener);
+  return screen.getByPlaceholderText(/git\.overleaf\.com/i);
+};
 const enter = (input: HTMLElement, value: string) => {
   fireEvent.change(input, { target: { value } });
   fireEvent.keyDown(input, { key: "a" });
@@ -103,10 +108,7 @@ describe("importing from Overleaf", () => {
 
 it("connects ORCID with Enter and explains a failure", async () => {
   const onChange = open();
-  const opener = screen
-    .queryAllByRole("button")
-    .find((button) => /orcid/i.test(button.textContent!));
-  if (opener) fireEvent.click(opener);
+  fireEvent.click(screen.getByRole("button", { name: "Import ORCID record" }));
   const input = () => screen.getByPlaceholderText(/0000-/);
   fetchOrcidProfile
     .mockRejectedValueOnce(new Error("ORCID is down"))

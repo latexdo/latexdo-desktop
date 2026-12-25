@@ -1,0 +1,162 @@
+/* The account, on the shared sheet. */
+.account-avatar {
+  display: grid;
+  width: 84px;
+  height: 84px;
+  border-radius: 50%;
+  background: linear-gradient(140deg, #789fff, #5079d4 55%, #3155a5);
+  color: #fff;
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  place-items: center;
+}
+
+/* No name yet: a person, not someone's initials. */
+.account-avatar svg {
+  width: 42px;
+  height: 42px;
+}
+
+.account .sheet-header {
+  margin-bottom: 26px;
+}
+
+.account-row-label {
+  flex: 1;
+}
+
+.sheet .account-input,
+.sheet .account-select {
+  min-width: 0;
+  height: 30px;
+  box-sizing: border-box;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background-color: transparent;
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.sheet .account-input {
+  flex: 1;
+  padding: 0 8px;
+}
+
+.sheet .account-name {
+  flex: 0 1 260px;
+  margin-inline-end: -8px;
+  text-align: end;
+}
+
+.sheet .account-select {
+  margin-inline-end: -4px;
+  color: var(--text-secondary);
+}
+
+.sheet .account-input:hover,
+.sheet .account-form .account-input {
+  border-color: var(--border-input);
+}
+
+.sheet .account-input:focus {
+  border-color: var(--border-focus);
+  background-color: var(--bg-input);
+  outline: none;
+}
+
+.account-badge {
+  display: grid;
+  width: 20px;
+  height: 20px;
+  flex: none;
+  border-radius: 50%;
+  background: #a6ce39;
+  color: #1c2a00;
+  font-size: 11px;
+  font-weight: 700;
+  place-items: center;
+}
+
+.account .sheet-link {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  margin-inline-end: -8px;
+  padding: 6px 8px;
+  gap: 5px;
+  white-space: nowrap;
+}
+
+.account .sheet-row small {
+  white-space: normal;
+}
+
+.account-projects {
+  max-height: 180px;
+  padding: 0;
+  margin: 0;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.account-papers summary {
+  color: var(--accent);
+  cursor: pointer;
+  font-weight: 500;
+}
+
+.account-papers ul {
+  max-height: 180px;
+  padding: 0;
+  margin: 0 14px 12px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.6;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.sheet .account-problem {
+  color: var(--error, #c4352b);
+}
+
+.account-switch {
+  position: relative;
+  width: 38px;
+  height: 23px;
+  flex: none;
+  margin: 0;
+  border-radius: 999px;
+  appearance: none;
+  background: var(--bg-scrollbar);
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--ease-out);
+}
+
+.account-switch::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  content: "";
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.account-switch:checked {
+  background: var(--accent-bg);
+}
+
+.account-switch:checked::after {
+  transform: translateX(15px);
+}
+
+.account code {
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-transform: capitalize;
+}

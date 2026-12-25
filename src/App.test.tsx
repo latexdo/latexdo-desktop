@@ -362,6 +362,15 @@ function installLatexDoMock(options?: {
     } satisfies UpdateInstallResult);
   const api = {
     runtime: "desktop",
+    library: {
+      snapshot: vi.fn().mockResolvedValue({
+        libraries: [{ id: "MAIN2222", name: "My library" }],
+        items: [],
+        collections: [],
+        storagePath: "",
+      }),
+      onChanged: vi.fn(() => () => undefined),
+    },
     openProject: vi.fn().mockResolvedValue(project),
     createProject: vi.fn().mockResolvedValue(project),
     createResearchSpace: vi.fn().mockResolvedValue(researchSpaceProject),
@@ -2680,7 +2689,7 @@ describe("App critical UI controls", () => {
     );
     fireEvent.click(
       within(profileDialog).getByRole("button", {
-        name: /Create one at orcid\.org/i,
+        name: "Get an iD",
       }),
     );
 
@@ -3213,6 +3222,26 @@ describe("App critical UI controls", () => {
 
     expect(await screen.findByText("saved question")).toBeVisible();
     expect(screen.getByText("saved answer")).toBeVisible();
+  });
+
+  it("opens a library from the account window", async () => {
+    const api = installLatexDoMock();
+    api.library.snapshot.mockResolvedValue({
+      libraries: [
+        { id: "MAIN2222", name: "My library" },
+        { id: "WWWW2222", name: "Work" },
+      ],
+      items: [],
+      collections: [],
+      storagePath: "",
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "Open account" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open Work" }));
+    expect(screen.queryByRole("dialog", { name: "Account" })).toBeNull();
+    expect(
+      await screen.findByRole("heading", { name: "Work" }, { timeout: 10_000 }),
+    ).toBeVisible();
   });
 
   it("opens the AI chat in a tab, keeps the draft, and moves it back", async () => {

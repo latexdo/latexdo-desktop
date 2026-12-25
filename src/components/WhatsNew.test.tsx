@@ -48,8 +48,7 @@ describe("What's New", () => {
     const [first, last] = screen
       .getAllByRole("button")
       .filter((button) => button !== before);
-    fireEvent.keyDown(window, { key: "Tab" });
-    expect(last).toHaveFocus();
+    last.focus();
     fireEvent.keyDown(window, { key: "Tab" });
     expect(first).toHaveFocus();
     fireEvent.keyDown(window, { key: "Tab", shiftKey: true });

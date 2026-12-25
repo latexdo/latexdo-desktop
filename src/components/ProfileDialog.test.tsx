@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResearcherProfile } from "../features/ai/researcherProfile";
 
@@ -93,7 +93,7 @@ describe("ProfileDialog", () => {
       expect.objectContaining({ includeInContext: false }),
     );
 
-    fireEvent.click(screen.getByTitle("Close"));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -125,7 +125,7 @@ describe("ProfileDialog", () => {
     expect(screen.queryByLabelText("ORCID iD")).toBeNull();
     expect(screen.getByText(/This does not sign you in/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Import ORCID record" }));
-    fireEvent.click(screen.getByRole("button", { name: /Create one at orcid\.org/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Get an iD" }));
     expect(onOpenExternal).toHaveBeenCalledWith("https://orcid.org/register");
 
     fireEvent.click(screen.getByRole("button", { name: "Import record" }));
@@ -176,7 +176,7 @@ describe("ProfileDialog", () => {
       expect(orcidMock.fetchOrcidProfile).toHaveBeenCalledWith("0000-0002-1825-0097");
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Remove record" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ mode: "anonymous", orcidId: "", papers: [] }),
     );
@@ -194,6 +194,7 @@ describe("ProfileDialog", () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "Import from Overleaf" }));
     fireEvent.change(screen.getByLabelText("Overleaf Git link"), {
       target: { value: "https://git.overleaf.com/abc123" },
     });
@@ -252,7 +253,30 @@ describe("ProfileDialog", () => {
     });
   });
 
-  it("finds the person's papers from their name, or better, their ORCID iD", () => {
+  it("greets the person by name and title", () => {
+    const show = (value: Partial<ResearcherProfile>) => (
+      <ProfileDialog profile={profile(value)} onChange={vi.fn()} onClose={vi.fn()} />
+    );
+    const { rerender, container } = render(show({}));
+    const avatar = () => container.querySelector(".account-avatar")!;
+    expect(screen.getByRole("heading", { name: "Your account" })).toBeVisible();
+    expect(avatar().querySelector("svg")).not.toBeNull();
+    // Nowhere to open a library: a browser has none.
+    expect(screen.queryByRole("region", { name: "Library" })).toBeNull();
+    rerender(show({ displayName: " Ada  Lovelace Byron ", title: "Dr" }));
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(
+      "Dr Ada Lovelace Byron",
+    );
+    expect(avatar()).toHaveTextContent("AL");
+  });
+
+  it("finds the person's papers from their name, or better, their ORCID iD", async () => {
+    window.latexdo = {
+      library: {
+        snapshot: async () => ({ libraries: [], items: [], collections: [] }),
+        onChanged: () => () => undefined,
+      },
+    } as unknown as typeof window.latexdo;
     const onFindPapers = vi.fn();
     const show = (value: ResearcherProfile) => (
       <ProfileDialog
@@ -260,9 +284,11 @@ describe("ProfileDialog", () => {
         onChange={vi.fn()}
         onClose={vi.fn()}
         onFindPapers={onFindPapers}
+        onOpenLibrary={vi.fn()}
       />
     );
     const { rerender } = render(show(profile()));
+    await act(async () => undefined);
     const find = () => screen.getByRole("button", { name: "Find my papers" });
     expect(find()).toBeDisabled();
     rerender(show(profile({ displayName: " Ada Doe " })));
