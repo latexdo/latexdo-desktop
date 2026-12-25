@@ -37,6 +37,7 @@ import { EnterpriseDashboard } from "./components/EnterpriseDashboard";
 import { ExtensionsSidebar } from "./components/ExtensionsSidebar";
 import { SetupWizard } from "./components/SetupWizard";
 import { DeveloperMode } from "./features/developer/DeveloperMode";
+import { SharingStatusWatcher } from "./features/sharingStatus/SharingStatus";
 import { LegalAcceptanceGate } from "./components/LegalAcceptanceGate";
 import { ProfileDialog } from "./components/ProfileDialog";
 import { WhatsNew } from "./components/WhatsNew";
@@ -699,6 +700,13 @@ export default function App() {
 
       <CrashReportPrompt />
       <DeveloperMode />
+      <SharingStatusWatcher
+        sharing={
+          ctx.collaborationState.enabled &&
+          ctx.collaborationState.host?.mode !== "local"
+        }
+        connection={ctx.liveConnection}
+      />
 
       <footer
         className="statusbar"

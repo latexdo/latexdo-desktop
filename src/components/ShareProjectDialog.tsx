@@ -18,6 +18,7 @@ import {
   X,
 } from "lucide-react";
 import { CollaboratorsList } from "./CollaboratorsList";
+import { SharingStatusLine } from "../features/sharingStatus/SharingStatus";
 import "./ShareProjectDialog.css";
 import { webLinkForInvite } from "../collaboration/webLink";
 import { PermissionManagement } from "./PermissionManagement";
@@ -644,6 +645,7 @@ export function ShareProjectDialog({
             </footer>
           </>
         ) : null}
+        <SharingStatusLine />
       </section>
     </div>
   );

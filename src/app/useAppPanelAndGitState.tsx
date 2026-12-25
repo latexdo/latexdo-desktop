@@ -120,6 +120,8 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     setCompileJobCount,
     compileProgress,
     setCompileProgress,
+    compilingInBackground,
+    setCompilingInBackground,
     compiling,
   } = useCompile();
   const [panelVisible, setPanelVisible] = useState(
@@ -787,6 +789,8 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     setCompileJobCount,
     compileProgress,
     setCompileProgress,
+    compilingInBackground,
+    setCompilingInBackground,
     compiling,
     panelVisible,
     setPanelVisible,

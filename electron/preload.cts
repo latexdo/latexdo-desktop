@@ -72,6 +72,9 @@ import type {
   ExperimentProgress,
   ExperimentRun,
 } from "./paperExperiment.js" with { "resolution-mode": "import" };
+import type { SharingStatus } from "./sharingStatus.js" with {
+  "resolution-mode": "import",
+};
 import type { CompileInsight } from "./compileInsight.js" with {
   "resolution-mode": "import",
 };
@@ -2413,6 +2416,9 @@ const api = {
   /** Opens a filled-in GitHub issue in the browser; nothing is sent. */
   openDeveloperProblemIssue: (id: string): Promise<void> =>
     ipcRenderer.invoke("app:developer-problem-issue", id),
+  /** What status.latexdo.org says about sharing. */
+  getSharingStatus: (): Promise<SharingStatus> =>
+    ipcRenderer.invoke("app:sharing-status"),
   getDeveloperCompiles: (): Promise<CompileInsight[]> =>
     ipcRenderer.invoke("app:developer-compiles"),
   onDeveloperChanged: (callback: (state: DeveloperState) => void): (() => void) => {

@@ -8,6 +8,7 @@ import { defaultSettings } from "../../features/settings/settings";
 import type { AppCtx } from "../appContext";
 import { CrashReportSettingsRow } from "../../components/CrashReportPrompt";
 import { DeveloperModeSettingsRow } from "../../features/developer/DeveloperMode";
+import { SharingStatusSettingsRow } from "../../features/sharingStatus/SharingStatus";
 import mitLicense from "../../../LICENSE?raw";
 
 export function renderSettingsSectionHeading11(ctx: AppCtx) {
@@ -336,6 +337,7 @@ export function renderSettingsSectionHeading12(ctx: AppCtx) {
           </button>
         </div>
       </div>
+      <SharingStatusSettingsRow />
       <CrashReportSettingsRow />
       <DeveloperModeSettingsRow />
     </>

@@ -5,27 +5,27 @@
   display: grid;
   align-content: center;
   background: var(--pdf-stage-background);
+  color: var(--pdf-stage-text);
+  gap: 14px;
   grid-area: 2 / 1;
   inset: 0;
   justify-items: center;
-  gap: 18px;
-  color: var(--pdf-stage-text);
-  pointer-events: none;
   text-align: center;
 }
 
+/* After the logo is full (0.6s), and seen full. */
 .compiling-scene.is-ready {
-  animation: compiling-leave 0.25s 0.5s ease-in forwards;
-}
-
-.is-ready .compiling-level {
-  transition-duration: 0.45s;
+  animation: compiling-leave 0.3s 0.85s ease-in forwards;
+  pointer-events: none;
 }
 
 .compiling-logo {
-  width: 148px;
-  overflow: visible;
-  filter: drop-shadow(0 14px 26px rgb(20 43 103 / 45%));
+  width: 164px;
+}
+
+.compiling-empty {
+  filter: grayscale(1);
+  opacity: 0.22;
 }
 
 /* Progress arrives in jumps; the level glides from one to the next. */
@@ -34,69 +34,12 @@
   transition: transform 0.9s cubic-bezier(0.3, 0.7, 0.3, 1);
 }
 
+.is-ready .compiling-level {
+  transition-duration: 0.6s;
+}
+
 .compiling-wave {
   animation: compiling-wave 2.8s linear infinite;
-}
-
-.compiling-wave.is-behind {
-  animation-direction: reverse;
-  animation-duration: 4.4s;
-  fill: #a9c1f7;
-}
-
-.compiling-writing {
-  fill: none;
-  stroke: #aebbd6;
-  stroke-linecap: round;
-}
-
-.compiling-writing .compiling-letter {
-  fill: #315db8;
-  stroke: none;
-}
-
-.compiling-writing.is-filled {
-  stroke: #fff;
-}
-
-.compiling-writing.is-filled .compiling-letter {
-  fill: #fff;
-}
-
-.compiling-symbols text {
-  animation: compiling-symbol 3.6s ease-in infinite;
-  fill: #fff;
-  font:
-    italic 74px Georgia,
-    serif;
-  opacity: 0;
-}
-
-.compiling-symbols text:nth-child(2) {
-  animation-delay: 1.2s;
-}
-
-.compiling-symbols text:nth-child(3) {
-  animation-delay: 2.4s;
-}
-
-.compiling-edge {
-  fill: none;
-  stroke: rgb(255 255 255 / 70%);
-  stroke-width: 10;
-}
-
-.compiling-shine {
-  fill: rgb(255 255 255 / 45%);
-  opacity: 0;
-}
-
-.is-ready .compiling-logo {
-  animation: compiling-ready 0.5s ease-out;
-}
-
-.is-ready .compiling-shine {
-  animation: compiling-shine 0.8s 0.15s ease-in-out;
 }
 
 .compiling-words {
@@ -115,82 +58,9 @@
   opacity: 0.75;
 }
 
-/* Over the previous PDF: a small card that leaves the paper readable. */
-.compiling-scene.is-compact {
-  display: flex;
-  align-items: center;
-  padding: 12px 18px 12px 12px;
-  border-radius: 14px;
-  animation: compiling-words 0.3s ease-out;
-  background: rgb(32 35 43 / 94%);
-  color: #eceef2;
-  box-shadow: 0 10px 30px rgb(0 0 0 / 35%);
-  gap: 12px;
-  inset: auto 16px 16px auto;
-  text-align: left;
-}
-
-.compiling-scene.is-compact.is-ready {
-  animation-delay: 1.2s;
-}
-
-.is-compact .compiling-logo {
-  width: 46px;
-  filter: none;
-}
-
-/* Too small to read there. */
-.is-compact .compiling-symbols {
-  display: none;
-}
-
-.is-compact .compiling-words strong {
-  font-size: 13px;
-}
-
-.is-compact .compiling-words span {
-  font-size: 12px;
-}
-
 @keyframes compiling-wave {
   to {
     transform: translateX(400px);
-  }
-}
-
-@keyframes compiling-symbol {
-  30% {
-    opacity: 0.5;
-  }
-
-  100% {
-    opacity: 0;
-    transform: translateY(-420px);
-  }
-}
-
-@keyframes compiling-ready {
-  45% {
-    transform: scale(1.12);
-  }
-}
-
-@keyframes compiling-shine {
-  from {
-    opacity: 1;
-    transform: translateX(200px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateX(1150px);
-  }
-}
-
-@keyframes compiling-leave {
-  to {
-    opacity: 0;
-    transform: translateY(6px);
   }
 }
 
@@ -198,6 +68,12 @@
   from {
     opacity: 0;
     transform: translateY(4px);
+  }
+}
+
+@keyframes compiling-leave {
+  to {
+    opacity: 0;
   }
 }
 

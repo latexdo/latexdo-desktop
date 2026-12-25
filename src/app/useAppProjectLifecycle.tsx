@@ -72,6 +72,7 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
     setActiveResearchSpace,
     setCompileJobCount,
     setCompileProgress,
+    setCompilingInBackground,
     setCompileResult,
     setDocuments,
     setGitBlameLines,
@@ -384,129 +385,138 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
 
   saveDocumentRef.current = saveDocument;
 
-  const compile = useCallback(async (): Promise<CompileResult | null> => {
-    const currentProject = projectIdRef.current;
-    if (!currentProject || hideProjectEntriesRef.current) {
-      setStatusMessage("Create or open a project before compiling.");
-      emitProductEvent({ type: "compile:failed" });
-      return null;
-    }
-
-    const compileRunId = compileRunIdRef.current + 1;
-    compileRunIdRef.current = compileRunId;
-    const activeCompileDocument = documentsRef.current.find(
-      (document) => document.path === activePathRef.current,
-    );
-    const asymptoteDocument =
-      activeCompileDocument && activeCompileDocument.name.endsWith(".asy")
-        ? activeCompileDocument
-        : null;
-    lastAutoCompileSignatureRef.current = buildAutoCompileSignature(
-      documentsRef.current,
-      currentProject,
-      rootFileRef.current,
-      engineRef.current,
-    );
-    setCompileJobCount((count) => count + 1);
-    setCompileProgress(0);
-    setStatusMessage(
-      asymptoteDocument
-        ? `Compiling ${pathForDisplay(asymptoteDocument.relativePath)} with Asymptote...`
-        : `Compiling ${pathForDisplay(rootFileRef.current)} in the background...`,
-    );
-    try {
-      const result = asymptoteDocument
-        ? await (async () => {
-            if (asymptoteDocument.content !== asymptoteDocument.savedContent) {
-              await writeProjectFile(
-                currentProject,
-                asymptoteDocument.relativePath,
-                asymptoteDocument.content,
-              );
-              setDocuments((current) => {
-                const nextDocuments = current.map((document) =>
-                  document.path === asymptoteDocument.path
-                    ? { ...document, savedContent: asymptoteDocument.content }
-                    : document,
-                );
-                documentsRef.current = nextDocuments;
-                return nextDocuments;
-              });
-            }
-            return window.latexdo.compileAsymptote({
-              projectId: currentProject,
-              relativePath: asymptoteDocument.relativePath,
-            });
-          })()
-        : await (async () => {
-            const dirtyDocuments = documentsRef.current.filter(
-              (document) => document.content !== document.savedContent,
-            );
-            await saveDocumentsForCompile(currentProject, dirtyDocuments);
-
-            return window.latexdo.compile({
-              projectId: currentProject,
-              rootFile: rootFileRef.current,
-              engine: engineRef.current,
-            });
-          })();
-
-      const isLatestCompile = compileRunId === compileRunIdRef.current;
-      if (isLatestCompile) {
-        setCompileResult(result);
-        if (result.ok) {
-          setCompileProgress(100);
-          emitProductEvent({ type: "compile:succeeded" });
-        } else {
-          emitProductEvent({ type: "compile:failed" });
-        }
+  const compile = useCallback(
+    async (options?: {
+      /** Started by itself while typing. */
+      background?: boolean;
+    }): Promise<CompileResult | null> => {
+      const currentProject = projectIdRef.current;
+      if (!currentProject || hideProjectEntriesRef.current) {
+        setStatusMessage("Create or open a project before compiling.");
+        emitProductEvent({ type: "compile:failed" });
+        return null;
       }
 
-      if (result.ok && result.pdfPath) {
-        const bytes = await window.latexdo.readPdf(currentProject, result.pdfPath);
+      const compileRunId = compileRunIdRef.current + 1;
+      compileRunIdRef.current = compileRunId;
+      const activeCompileDocument = documentsRef.current.find(
+        (document) => document.path === activePathRef.current,
+      );
+      const asymptoteDocument =
+        activeCompileDocument && activeCompileDocument.name.endsWith(".asy")
+          ? activeCompileDocument
+          : null;
+      lastAutoCompileSignatureRef.current = buildAutoCompileSignature(
+        documentsRef.current,
+        currentProject,
+        rootFileRef.current,
+        engineRef.current,
+      );
+      setCompileJobCount((count) => count + 1);
+      setCompileProgress(0);
+      setCompilingInBackground(options?.background === true);
+      setStatusMessage(
+        asymptoteDocument
+          ? `Compiling ${pathForDisplay(asymptoteDocument.relativePath)} with Asymptote...`
+          : `Compiling ${pathForDisplay(rootFileRef.current)} in the background...`,
+      );
+      try {
+        const result = asymptoteDocument
+          ? await (async () => {
+              if (asymptoteDocument.content !== asymptoteDocument.savedContent) {
+                await writeProjectFile(
+                  currentProject,
+                  asymptoteDocument.relativePath,
+                  asymptoteDocument.content,
+                );
+                setDocuments((current) => {
+                  const nextDocuments = current.map((document) =>
+                    document.path === asymptoteDocument.path
+                      ? { ...document, savedContent: asymptoteDocument.content }
+                      : document,
+                  );
+                  documentsRef.current = nextDocuments;
+                  return nextDocuments;
+                });
+              }
+              return window.latexdo.compileAsymptote({
+                projectId: currentProject,
+                relativePath: asymptoteDocument.relativePath,
+              });
+            })()
+          : await (async () => {
+              const dirtyDocuments = documentsRef.current.filter(
+                (document) => document.content !== document.savedContent,
+              );
+              await saveDocumentsForCompile(currentProject, dirtyDocuments);
+
+              return window.latexdo.compile({
+                projectId: currentProject,
+                rootFile: rootFileRef.current,
+                engine: engineRef.current,
+              });
+            })();
+
+        const isLatestCompile = compileRunId === compileRunIdRef.current;
         if (isLatestCompile) {
-          pdfPathRef.current = result.pdfPath;
-          setPdfData(new Uint8Array(bytes));
-          setPdfTarget(null);
-          setLastPdfLocation(null);
-          setPreviewVisible(true);
-          setStatusMessage(
-            asymptoteDocument
-              ? `Built ${pathForDisplay(asymptoteDocument.relativePath)} in ${formatDuration(
-                  result.durationMs,
-                )}`
-              : `Built successfully in ${formatDuration(result.durationMs)}`,
-          );
+          setCompileResult(result);
+          if (result.ok) {
+            setCompileProgress(100);
+            emitProductEvent({ type: "compile:succeeded" });
+          } else {
+            emitProductEvent({ type: "compile:failed" });
+          }
         }
-      } else {
-        if (isLatestCompile) {
+
+        if (result.ok && result.pdfPath) {
+          const bytes = await window.latexdo.readPdf(currentProject, result.pdfPath);
+          if (isLatestCompile) {
+            pdfPathRef.current = result.pdfPath;
+            setPdfData(new Uint8Array(bytes));
+            setPdfTarget(null);
+            setLastPdfLocation(null);
+            setPreviewVisible(true);
+            setStatusMessage(
+              asymptoteDocument
+                ? `Built ${pathForDisplay(asymptoteDocument.relativePath)} in ${formatDuration(
+                    result.durationMs,
+                  )}`
+                : `Built successfully in ${formatDuration(result.durationMs)}`,
+            );
+          }
+        } else {
+          if (isLatestCompile) {
+            pdfPathRef.current = "";
+            setPdfTarget(null);
+            setLastPdfLocation(null);
+            setPanelVisible(true);
+            setActivePanel(result.diagnostics.length ? "problems" : "output");
+            if (compilerSetupIssue(result)) {
+              setPanelHeight((height) => Math.max(height, 300));
+            }
+            setStatusMessage(result.error ?? "Compilation failed");
+          }
+        }
+        return result;
+      } catch (error) {
+        if (compileRunId === compileRunIdRef.current) {
           pdfPathRef.current = "";
           setPdfTarget(null);
           setLastPdfLocation(null);
           setPanelVisible(true);
-          setActivePanel(result.diagnostics.length ? "problems" : "output");
-          if (compilerSetupIssue(result)) {
-            setPanelHeight((height) => Math.max(height, 300));
-          }
-          setStatusMessage(result.error ?? "Compilation failed");
+          setActivePanel("output");
+          setStatusMessage(
+            error instanceof Error ? error.message : "Compilation failed",
+          );
+          emitProductEvent({ type: "compile:failed" });
         }
+        return null;
+      } finally {
+        setCompileJobCount((count) => Math.max(0, count - 1));
       }
-      return result;
-    } catch (error) {
-      if (compileRunId === compileRunIdRef.current) {
-        pdfPathRef.current = "";
-        setPdfTarget(null);
-        setLastPdfLocation(null);
-        setPanelVisible(true);
-        setActivePanel("output");
-        setStatusMessage(error instanceof Error ? error.message : "Compilation failed");
-        emitProductEvent({ type: "compile:failed" });
-      }
-      return null;
-    } finally {
-      setCompileJobCount((count) => Math.max(0, count - 1));
-    }
-  }, []);
+    },
+    [],
+  );
 
   const cancelCompile = useCallback(async () => {
     const currentProject = projectIdRef.current;
@@ -725,7 +735,7 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
 
     const timeout = window.setTimeout(() => {
       lastAutoCompileSignatureRef.current = autoCompileSignature;
-      void compile();
+      void compile({ background: true });
     }, 100);
 
     return () => {

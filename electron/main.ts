@@ -6,6 +6,7 @@ import {
   crashReporter as nativeCrashReporter,
   dialog,
   Menu,
+  net,
   nativeTheme,
   protocol,
   shell,
@@ -172,6 +173,7 @@ import { registerAiIpc } from "./ai/aiIpc.js";
 import { registerCloudSpeechIpc } from "./cloudSpeech.js";
 import { stopBundledSpeechServer } from "./voiceStt.js";
 import { fetchOrcidProfile } from "./orcid.js";
+import { fetchSharingStatus, statusPageUrl } from "./sharingStatus.js";
 import { listProject } from "./projectTree.js";
 import {
   createDiagnosticReporter,
@@ -324,7 +326,7 @@ const externalUrlHosts = new Set([
   "www.doi.org",
   "www.orcid.org",
 ]);
-for (const configuredExternalUrl of [downloadsPageUrl, privacyInfoUrl]) {
+for (const configuredExternalUrl of [downloadsPageUrl, privacyInfoUrl, statusPageUrl]) {
   const host = safeUrlHost(configuredExternalUrl);
   if (host) externalUrlHosts.add(host);
 }
@@ -3983,6 +3985,10 @@ function buildApplicationMenu(): void {
           },
         },
         { type: "separator" },
+        {
+          label: "Sharing Status",
+          click: () => void shell.openExternal(statusPageUrl),
+        },
         {
           label: "Report an Issue",
           click: () => {
@@ -8780,6 +8786,10 @@ async function startApp(): Promise<void> {
       throw new Error("Unsupported external URL.");
     }
     await shell.openExternal(url);
+  });
+  ipcMain.handle("app:sharing-status", async (_event, ...rawArgs: unknown[]) => {
+    expectIpcArgs("app:sharing-status", rawArgs, 0);
+    return fetchSharingStatus((input, init) => net.fetch(String(input), init));
   });
   ipcMain.handle("app:renderer-diagnostic", async (_event, ...rawArgs: unknown[]) => {
     const channel = "app:renderer-diagnostic";

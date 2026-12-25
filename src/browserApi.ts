@@ -1004,6 +1004,9 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
     async openDeveloperProblemIssue() {
       throw browserUnavailable("Developer Mode");
     },
+    async getSharingStatus() {
+      return "unknown";
+    },
     async getDeveloperCompiles() {
       return [];
     },

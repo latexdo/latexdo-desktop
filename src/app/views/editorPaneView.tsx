@@ -614,6 +614,7 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
           progress={ctx.compileProgress}
           compiling={compiling}
           hasPdf={Boolean(pdfData)}
+          background={ctx.compilingInBackground}
         />
         {listening && pdfData ? (
           <ReadAloudBar readAloud={readAloud} onClose={() => setListening(false)} />

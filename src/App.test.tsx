@@ -5104,6 +5104,7 @@ describe("App critical UI controls", () => {
         ],
         "About": [
           "LatexDo updates",
+          "Sharing status",
         ],
         "Acronym Manager": [
           "Enable acronym manager",
