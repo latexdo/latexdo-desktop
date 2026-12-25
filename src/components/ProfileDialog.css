@@ -4,7 +4,12 @@
   width: 84px;
   height: 84px;
   border-radius: 50%;
-  background: linear-gradient(140deg, #789fff, #5079d4 55%, #3155a5);
+  background: linear-gradient(
+    140deg,
+    color-mix(in srgb, var(--accent-fill) 65%, #fff),
+    var(--accent-fill) 55%,
+    color-mix(in srgb, var(--accent-fill) 75%, #000)
+  );
   color: #fff;
   font-size: 32px;
   font-weight: 600;

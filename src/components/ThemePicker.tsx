@@ -1,4 +1,5 @@
 import { colorThemeOptions, type ColorTheme } from "../features/settings/settings";
+import { ColorChoice, type ColorSettings } from "./ColorChoice";
 
 export type ThemeAppearance = "light" | "dark";
 
@@ -7,39 +8,66 @@ interface ThemePickerProps {
   /** What the app shows now, so the matching card is the selected one. */
   appearance: ThemeAppearance;
   onChoose: (theme: ColorTheme, appearance: ThemeAppearance) => void;
+  colors: ColorSettings;
+  onColors: (part: Partial<ColorSettings>) => void;
 }
 
+type Look = { theme: ColorTheme; look: ThemeAppearance; name: string; kind: string };
+
+const looks: Look[] = [
+  { theme: "graphite", look: "dark", name: "Black", kind: "Dark" },
+  { theme: "graphite", look: "light", name: "White", kind: "Light" },
+  { theme: "glass", look: "dark", name: "Glass", kind: "Dark" },
+  { theme: "glass", look: "light", name: "Glass", kind: "Light" },
+];
+
 /**
- * Every theme in both its light and dark look, each card painted in its own
- * colors. Settings and setup both use it, so they always offer the same choice.
+ * Black, white and glass, then the color. An older theme (Midnight, Forest,
+ * Sepia) is offered only to those who have it. Settings and setup both use it.
  */
-export function ThemePicker({ colorTheme, appearance, onChoose }: ThemePickerProps) {
+export function ThemePicker({
+  colorTheme,
+  appearance,
+  onChoose,
+  colors,
+  onColors,
+}: ThemePickerProps) {
+  const older = looks.some(({ theme }) => theme === colorTheme)
+    ? []
+    : (["dark", "light"] as const).map((look) => ({
+        theme: colorTheme,
+        look,
+        name: colorThemeOptions.find(({ id }) => id === colorTheme)!.name,
+        kind: look === "dark" ? "Dark" : "Light",
+      }));
   return (
-    <div className="theme-grid" role="radiogroup" aria-label="Application theme">
-      {(["dark", "light"] as const).flatMap((look) =>
-        colorThemeOptions.map((theme) => {
-          const [background, accent, text] = theme.swatches[look];
-          const selected = colorTheme === theme.id && appearance === look;
-          const lookName = look === "dark" ? "Dark" : "Light";
+    <div className="theme-picker">
+      <div className="theme-grid" role="radiogroup" aria-label="Application theme">
+        {[...looks, ...older].map(({ theme, look, name, kind }) => {
+          const option = colorThemeOptions.find(({ id }) => id === theme)!;
+          const [background, accent, text] = option.swatches[look];
+          const selected = colorTheme === theme && appearance === look;
           return (
             <button
-              key={`${theme.id}-${look}`}
+              key={`${theme}-${look}`}
               type="button"
               className={`theme-choice ${selected ? "active" : ""}`}
-              style={{ background, color: text }}
-              onClick={() => onChoose(theme.id, look)}
+              data-theme-card={`${theme}-${look}`}
+              style={{ backgroundColor: background, color: text }}
+              onClick={() => onChoose(theme, look)}
               role="radio"
               aria-checked={selected}
-              aria-label={`${theme.name} ${lookName}`}
-              title={theme.description}
+              aria-label={theme === "graphite" ? name : `${name} ${kind}`}
+              title={option.description}
             >
               <span className="theme-choice-accent" style={{ background: accent }} />
-              <strong>{theme.name}</strong>
-              <small>{lookName}</small>
+              <strong>{name}</strong>
+              <small>{kind}</small>
             </button>
           );
-        }),
-      )}
+        })}
+      </div>
+      <ColorChoice settings={colors} onChange={onColors} />
     </div>
   );
 }

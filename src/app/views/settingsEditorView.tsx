@@ -212,6 +212,8 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
           onChoose={(colorTheme, appearanceMode) =>
             setSettings((current) => ({ ...current, colorTheme, appearanceMode }))
           }
+          colors={settings}
+          onColors={(part) => setSettings((current) => ({ ...current, ...part }))}
         />
       </div>
 

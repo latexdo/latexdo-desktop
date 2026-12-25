@@ -138,6 +138,7 @@ describe("isolated desktop bridge", () => {
     ["getGitBlame", "git:blame", ["local", "main.tex", { kind: "working" }]],
     ["revealGitFile", "git:reveal-file", ["local", "main.tex"]],
     ["setUnreadBadge", "app:set-unread-badge", [2]],
+    ["setAppIcon", "app:set-icon", [null]],
     ["getCrashReports", "crash-reports:settings", []],
     ["setCrashReportMode", "crash-reports:set-mode", ["ask"]],
     ["sendCrashReport", "crash-reports:send", ["id", "note"]],

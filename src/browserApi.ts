@@ -948,6 +948,10 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
       },
     }),
 
+    async setAppIcon() {
+      // The browser tab's icon is changed on the page itself.
+    },
+
     async setUnreadBadge() {
       // A browser tab has no app icon to badge.
     },

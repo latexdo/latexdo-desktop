@@ -4781,14 +4781,51 @@ describe("App critical UI controls", () => {
     await openSettingsPage("General");
     const shell = document.querySelector<HTMLElement>("[data-theme]")!;
     for (const [look, theme, appearance] of [
-      ["Midnight Dark", "midnight", "dark"],
-      ["Forest Light", "forest", "light"],
-      ["Sepia Dark", "sepia", "dark"],
-      ["Graphite Light", "graphite", "light"],
+      ["Black", "graphite", "dark"],
+      ["Glass Light", "glass", "light"],
+      ["Glass Dark", "glass", "dark"],
+      ["White", "graphite", "light"],
     ]) {
       fireEvent.click(screen.getByRole("radio", { name: look }));
       expect(shell.dataset).toMatchObject({ theme, appearance });
     }
+  });
+
+  it.each([
+    "setting customColors: keeps three colors of one's own",
+    "setting colorSlot: recolors the app with one of them",
+    "setting colorIcon: recolors the logo too",
+  ])("%s", async () => {
+    installLatexDoMock();
+    render(<App />);
+    await openSettingsPage("General");
+    const shell = document.querySelector<HTMLElement>("[data-theme]")!;
+    const fill = () => shell.style.getPropertyValue("--accent-fill");
+    const logo = () => document.querySelector<HTMLImageElement>("img.app-mark")!.src;
+    const blueLogo = logo();
+    expect(fill()).toBe("");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Create my color 2" }));
+    const green = fill();
+    expect(green).toMatch(/^#/);
+    const greenLogo = logo();
+    expect(greenLogo).not.toBe(blueLogo);
+
+    fireEvent.click(screen.getByRole("radio", { name: "Create my color 3" }));
+    fireEvent.change(screen.getByLabelText("Code"), { target: { value: "#AA0033" } });
+    expect(fill()).toBe("#aa0033");
+    fireEvent.click(screen.getByLabelText("Use it on the LatexDo icon too"));
+    expect(logo()).toBe(blueLogo);
+    fireEvent.click(screen.getByLabelText("Use it on the LatexDo icon too"));
+
+    fireEvent.click(screen.getByRole("radio", { name: "My color 2" }));
+    expect(fill()).toBe(green);
+    expect(logo()).toBe(greenLogo);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(fill()).toBe("");
+    expect(logo()).toBe(blueLogo);
+    expect(screen.getByRole("radio", { name: "Create my color 2" })).toBeVisible();
+    expect(screen.getByRole("radio", { name: "My color 3" })).toBeVisible();
   });
 
   it("setting pdfReadingTheme: recolors PDF pages", async () => {
@@ -5234,10 +5271,9 @@ describe("App critical UI controls", () => {
         ],
         "General": [
           "Theme",
-          "Graphite",
-          "Midnight",
-          "Forest",
-          "Sepia",
+          "Black",
+          "White",
+          "Glass",
           "PDF reading theme",
           "Workspace layout",
           "Default compiler",

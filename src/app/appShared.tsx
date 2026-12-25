@@ -1,7 +1,7 @@
 import type * as Monaco from "monaco-editor";
 import { AlertTriangle, CircleCheck, Download, ExternalLink } from "lucide-react";
 import { lazy, useEffect, useState, type MutableRefObject } from "react";
-import appIconUrl from "../../build/icon.svg";
+import { useAppIconUrl } from "./appIcon";
 import {
   loadAiConfig,
   aiConfigStorageKey,
@@ -1078,7 +1078,7 @@ export function getNearbyCitationContext(
 export function AppIcon({ className }: { className?: string }) {
   return (
     <img
-      src={appIconUrl}
+      src={useAppIconUrl()}
       className={["app-icon", className].filter(Boolean).join(" ")}
       alt=""
       aria-hidden="true"

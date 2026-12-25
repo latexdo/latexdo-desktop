@@ -27,6 +27,7 @@ import {
   type ColorTheme,
 } from "../features/settings/settings";
 import { ThemePicker, type ThemeAppearance } from "./ThemePicker";
+import type { ColorSettings } from "./ColorChoice";
 import { SetupAccessibilityStep } from "../features/accessibility/SetupAccessibilityStep";
 import type {
   AccessibilityKey,
@@ -108,6 +109,8 @@ interface SetupWizardProps {
   /** The theme and look the app shows now, marked as chosen. */
   colorTheme?: ColorTheme;
   appearance?: ThemeAppearance;
+  colors?: ColorSettings;
+  onColors?: (part: Partial<ColorSettings>) => void;
   accessibility?: AccessibilitySettings;
   onAccessibilityChange?: (key: AccessibilityKey, on: boolean) => void;
   onComplete: (config: AiConfig) => void;
@@ -386,6 +389,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   onApplyTheme,
   colorTheme = defaultSettings.colorTheme,
   appearance = "light",
+  colors = defaultSettings,
+  onColors = () => {},
   accessibility = defaultSettings,
   onAccessibilityChange = () => {},
   onComplete,
@@ -1361,6 +1366,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   colorTheme={colorTheme}
                   appearance={appearance}
                   onChoose={onApplyTheme}
+                  colors={colors}
+                  onColors={onColors}
                 />
               </div>
             )}

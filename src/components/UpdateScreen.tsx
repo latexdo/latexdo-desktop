@@ -6,7 +6,7 @@
  */
 
 import React from "react";
-import appIconUrl from "../../build/icon.svg";
+import { useAppIconUrl } from "../app/appIcon";
 import "./UpdateScreen.css";
 
 export function UpdateScreen() {
@@ -16,6 +16,7 @@ export function UpdateScreen() {
     seconds: number;
     version: string | null;
   } | null>(null);
+  const appIconUrl = useAppIconUrl();
   const screenRef = React.useRef<HTMLDivElement>(null);
   const open = state !== null;
 

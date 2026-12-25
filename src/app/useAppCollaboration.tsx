@@ -1,3 +1,5 @@
+import { chosenColor } from "../features/settings/customColor";
+import { customEditorTheme } from "./editorThemes";
 import { languageFor } from "../features/project/projectUtils";
 import type * as Monaco from "monaco-editor";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -766,11 +768,15 @@ export function useAppCollaboration(ctx: AppCtx08) {
     [],
   );
 
-  const editorTheme = monacoThemeFor(
-    settings.colorTheme,
-    resolvedAppearance,
-    settings.highContrast,
-  );
+  const editorTheme =
+    chosenColor(settings) && !settings.highContrast
+      ? customEditorTheme
+      : monacoThemeFor(
+          // Glass is around the page; the page itself is graphite.
+          settings.colorTheme === "glass" ? "graphite" : settings.colorTheme,
+          resolvedAppearance,
+          settings.highContrast,
+        );
 
   useEffect(
     () => () => {

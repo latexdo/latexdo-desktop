@@ -7,6 +7,7 @@ import {
   dialog,
   Menu,
   net,
+  nativeImage,
   nativeTheme,
   protocol,
   shell,
@@ -256,6 +257,8 @@ const devUserDataPath = isDevelopment ? envString("LATEXDO_DEV_USER_DATA") : und
 const devClearRuntimeCache =
   isDevelopment && envString("LATEXDO_DEV_CLEAR_RUNTIME_CACHE") === "1";
 const appIconPath = path.join(currentDirectory, "..", "build", "icon.png");
+/** The icon in the person's own color; null for LatexDo's. */
+let chosenAppIcon: Electron.NativeImage | null = null;
 // Null in development and for builds made before build stamping existed.
 const buildInfo = readBuildInfo(currentDirectory);
 const executableProductName = path.basename(process.execPath).replace(/\.exe$/i, "");
@@ -6408,7 +6411,7 @@ function createWindow(
     minWidth: 980,
     minHeight: 680,
     title: productName,
-    icon: appIconPath,
+    icon: chosenAppIcon ?? appIconPath,
     titleBarStyle: "hiddenInset",
     backgroundColor: "#111318",
     webPreferences: {
@@ -8722,6 +8725,28 @@ async function startApp(): Promise<void> {
       throw new Error("Invalid badge count.");
     }
     app.setBadgeCount(Math.min(rawCount, 9999));
+  });
+  // The icon in the person's own color, for as long as LatexDo runs.
+  ipcMain.handle("app:set-icon", async (_event, ...rawArgs: unknown[]) => {
+    const [picture] = expectIpcArgs("app:set-icon", rawArgs, 1);
+    if (
+      picture !== null &&
+      (typeof picture !== "string" ||
+        picture.length > 2_000_000 ||
+        !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(picture))
+    ) {
+      throw new Error("Invalid app icon.");
+    }
+    const icon = picture === null ? null : nativeImage.createFromDataURL(picture);
+    if (icon?.isEmpty()) throw new Error("Invalid app icon.");
+    chosenAppIcon = icon;
+    if (process.platform === "darwin") {
+      app.dock?.setIcon(icon ?? appIconPath);
+      return;
+    }
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.setIcon(icon ?? appIconPath);
+    }
   });
   // Without this, closing any window later would finish the abandoned quit, or
   // turn into the abandoned reload.

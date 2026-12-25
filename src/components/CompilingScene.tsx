@@ -1,5 +1,5 @@
 import { useEffect, useId, useState, type CSSProperties } from "react";
-import appIconUrl from "../../build/icon.svg";
+import { useAppIconUrl } from "../app/appIcon";
 import "./CompilingScene.css";
 
 const steps = [
@@ -23,6 +23,7 @@ const wave = `M-400 0${"q100-44 200 0t200 0".repeat(4)}V1200H-400Z`;
 /** The LatexDo logo itself, pale at first, coming in from the bottom. */
 function FillingLogo({ percent }: { percent: number }) {
   const id = useId();
+  const appIconUrl = useAppIconUrl();
   // From just above the bottom edge to over the top one, waves included.
   const level = { "--level": `${930 - percent * 9.3}px` } as CSSProperties;
   return (

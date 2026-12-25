@@ -5798,6 +5798,18 @@ button {
   }
 }
 
+.theme-picker {
+  display: grid;
+  gap: 16px;
+}
+
+.theme-choice[data-theme-card^="glass"] {
+  background-image:
+    radial-gradient(90% 120% at 0% 0%, rgb(82 130 240 / 60%), transparent),
+    radial-gradient(80% 120% at 100% 100%, rgb(226 112 200 / 45%), transparent),
+    radial-gradient(70% 90% at 100% 0%, rgb(45 212 191 / 40%), transparent);
+}
+
 /* Each card is drawn in its own theme's colors, so it previews the look. */
 .theme-choice {
   display: grid;

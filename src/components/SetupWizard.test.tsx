@@ -439,7 +439,7 @@ describe("SetupWizard", () => {
 
     continueSetup();
     expect(screen.queryByLabelText("First name")).toBeNull();
-    expect(screen.getByRole("radio", { name: "Forest Light" })).toBeVisible();
+    expect(screen.getByRole("radio", { name: "Glass Light" })).toBeVisible();
 
     continueSetup();
     expect(screen.getByText("Want an AI assistant?")).toBeVisible();
@@ -472,12 +472,12 @@ describe("SetupWizard", () => {
 
     continueSetup();
 
-    // The same picker as Settings: every theme in light and dark, white first chosen.
+    // The same picker as Settings: black, white and glass, white first chosen.
     const themes = screen.getByRole("radiogroup", { name: "Application theme" });
-    expect(within(themes).getAllByRole("radio")).toHaveLength(8);
-    expect(within(themes).getByRole("radio", { name: "Graphite Light" })).toBeChecked();
-    fireEvent.click(within(themes).getByRole("radio", { name: "Forest Dark" }));
-    expect(onApplyTheme).toHaveBeenCalledWith("forest", "dark");
+    expect(within(themes).getAllByRole("radio")).toHaveLength(4);
+    expect(within(themes).getByRole("radio", { name: "White" })).toBeChecked();
+    fireEvent.click(within(themes).getByRole("radio", { name: "Glass Dark" }));
+    expect(onApplyTheme).toHaveBeenCalledWith("glass", "dark");
     continueSetup();
 
     expect(screen.getByText(/Needs the LatexDo desktop app/i)).toBeVisible();

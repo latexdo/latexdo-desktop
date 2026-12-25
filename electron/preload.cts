@@ -2390,6 +2390,9 @@ const api = {
   /** Shows the number of unread discussion messages on the app icon. */
   setUnreadBadge: (count: number): Promise<void> =>
     ipcRenderer.invoke("app:set-unread-badge", count),
+  /** Shows this PNG (a data URL) as the app icon while LatexDo runs; null for its own. */
+  setAppIcon: (picture: string | null): Promise<void> =>
+    ipcRenderer.invoke("app:set-icon", picture),
   /** A save failed, so the window stays open: the quit it was part of is off. */
   closeCancelled: (): Promise<void> => ipcRenderer.invoke("app:close-cancelled"),
   checkForUpdates: (): Promise<UpdateCheckResult> =>

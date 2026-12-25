@@ -1,3 +1,4 @@
+import { useCustomColor } from "./app/useCustomColor";
 import { useRef } from "react";
 import { uiLocale } from "./uiLocale";
 import { WordCountDialog } from "./components/WordCountDialog";
@@ -333,6 +334,7 @@ export default function App() {
     requestLibrary(id);
     openToolTabRef.current(toolTabIds.referenceLibrary);
   };
+  const colorStyle = useCustomColor(settings, resolvedAppearance);
   const chat = useMovableChat();
   const chatInPanel = sidebarVisible && activeSidebar === "ai" && !aiSidebarExpanded;
 
@@ -344,6 +346,8 @@ export default function App() {
         if (Array.from(event.dataTransfer.types).includes("Files"))
           event.preventDefault();
       }}
+      style={colorStyle}
+      data-own-color={colorStyle ? "" : undefined}
       data-theme={settings.colorTheme}
       data-pdf-theme={settings.pdfReadingTheme}
       data-appearance={settings.appearanceMode}
@@ -385,6 +389,8 @@ export default function App() {
             setSettings((current) => ({ ...current, colorTheme, appearanceMode }))
           }
           colorTheme={settings.colorTheme}
+          colors={settings}
+          onColors={(part) => setSettings((current) => ({ ...current, ...part }))}
           appearance={resolvedAppearance}
           accessibility={settings}
           onAccessibilityChange={(key, on) =>

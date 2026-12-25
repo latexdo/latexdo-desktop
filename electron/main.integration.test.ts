@@ -138,6 +138,12 @@ vi.mock("electron", async () => {
     },
     Menu: { buildFromTemplate: native.menu, setApplicationMenu: vi.fn() },
     nativeTheme: {},
+    nativeImage: {
+      createFromDataURL: (url: string) => ({
+        url,
+        isEmpty: () => url.endsWith("AAAA"),
+      }),
+    },
     protocol: { registerSchemesAsPrivileged: vi.fn(), handle: native.protocol },
     shell: {
       openExternal: native.external,
@@ -1780,6 +1786,16 @@ describe("signed update feed checks", () => {
     expect(native.badge).toHaveBeenLastCalledWith(9999);
     await expect(call("app:set-unread-badge", -1)).rejects.toThrow("Invalid badge");
     await expect(call("app:set-unread-badge", "3")).rejects.toThrow("Invalid badge");
+  });
+  it("shows a colored app icon, and refuses anything that is not a picture", async () => {
+    const picture = "data:image/png;base64,iVBORw0KGgo=";
+    await call("app:set-icon", picture);
+    await call("app:set-icon", null);
+    for (const wrong of ["/etc/passwd", "data:image/svg+xml;base64,AAAA", 3])
+      await expect(call("app:set-icon", wrong)).rejects.toThrow("Invalid app icon");
+    await expect(call("app:set-icon", "data:image/png;base64,AAAA")).rejects.toThrow(
+      "Invalid app icon",
+    );
   });
   it("accepts a valid feed, stores rollback protection and uses manual download when no installer matches", async () => {
     const payload = feed();

@@ -105,7 +105,12 @@ export function watchTerminalTheme(
   const observer = new MutationObserver(onChange);
   observer.observe(shell, {
     attributes: true,
-    attributeFilter: ["data-theme", "data-appearance", "data-resolved-appearance"],
+    attributeFilter: [
+      "data-theme",
+      "data-appearance",
+      "data-resolved-appearance",
+      "style",
+    ],
   });
   return () => observer.disconnect();
 }

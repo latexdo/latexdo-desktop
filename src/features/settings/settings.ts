@@ -17,7 +17,7 @@ import {
   type KnowledgeGraphParams,
 } from "../graph/knowledgeGraph";
 
-export type ColorTheme = "graphite" | "midnight" | "forest" | "sepia";
+export type ColorTheme = "graphite" | "glass" | "midnight" | "forest" | "sepia";
 export type BookmarkStore = Record<string, number[]>;
 
 export interface WelcomeTemplate {
@@ -46,7 +46,16 @@ export const colorThemeOptions: {
     name: "Graphite",
     description: "Neutral grays with crisp blue accents.",
     swatches: {
-      light: ["#f6f8fd", "#2f6fdb", "#1f2937"],
+      light: ["#ebedf1", "#2a63c8", "#1f2937"],
+      dark: ["#15181e", "#729bf0", "#e0e4eb"],
+    },
+  },
+  {
+    id: "glass",
+    name: "Glass",
+    description: "See-through panels over a soft wash of your color.",
+    swatches: {
+      light: ["#ebedf1", "#2a63c8", "#1f2937"],
       dark: ["#15181e", "#729bf0", "#e0e4eb"],
     },
   },
@@ -55,7 +64,7 @@ export const colorThemeOptions: {
     name: "Midnight",
     description: "Cool navy tones for long writing sessions.",
     swatches: {
-      light: ["#f3f8ff", "#2458c8", "#1b2a41"],
+      light: ["#e6edf7", "#2458c8", "#1b2a41"],
       dark: ["#0b1424", "#5fa8ff", "#dce8f8"],
     },
   },
@@ -64,7 +73,7 @@ export const colorThemeOptions: {
     name: "Forest",
     description: "Calm greens with strong text contrast.",
     swatches: {
-      light: ["#f4f8f5", "#2f8f6b", "#1f2a24"],
+      light: ["#e8eeea", "#23704f", "#1f2a24"],
       dark: ["#111a16", "#65c28f", "#e1ebe5"],
     },
   },
@@ -73,7 +82,7 @@ export const colorThemeOptions: {
     name: "Sepia",
     description: "Warm, low-glare tones for reading dense drafts.",
     swatches: {
-      light: ["#faf5ec", "#a06a26", "#2e261c"],
+      light: ["#f1eadd", "#85561a", "#2e261c"],
       dark: ["#1b1510", "#d69a5b", "#eee4d4"],
     },
   },
@@ -671,6 +680,12 @@ export interface AppSettings {
   legalAcceptedAt: string;
   legalPolicyVersion: string;
   colorTheme: ColorTheme;
+  /** The person's own colors, "#rrggbb"; an empty place is "". */
+  customColors: string[];
+  /** Which of them is used, from 1; 0 is LatexDo's blue. */
+  colorSlot: number;
+  /** The color is also used on the app icon. */
+  colorIcon: boolean;
   appearanceMode: AppearanceMode;
   pdfReadingTheme: PdfReadingTheme;
   defaultEngine: Engine;
@@ -828,6 +843,9 @@ export const defaultSettings: AppSettings = {
   legalAcceptedAt: "",
   legalPolicyVersion,
   colorTheme: "graphite",
+  customColors: [],
+  colorSlot: 0,
+  colorIcon: true,
   // New users start on the white theme; anyone who chose a look keeps it.
   appearanceMode: "light",
   pdfReadingTheme: "original",
@@ -1247,6 +1265,20 @@ function readSavedSettings(): AppSettings {
         : typeof saved.colorTheme === "string" && saved.colorTheme in retiredLightThemes
           ? retiredLightThemes[saved.colorTheme]
           : defaultSettings.colorTheme,
+      customColors: Array.isArray(saved.customColors)
+        ? saved.customColors
+            .slice(0, 3)
+            .map((color: unknown) =>
+              typeof color === "string" && /^#[0-9a-f]{6}$/.test(color) ? color : "",
+            )
+        : defaultSettings.customColors,
+      colorSlot: [0, 1, 2, 3].includes(saved.colorSlot as number)
+        ? (saved.colorSlot as number)
+        : defaultSettings.colorSlot,
+      colorIcon:
+        typeof saved.colorIcon === "boolean"
+          ? saved.colorIcon
+          : defaultSettings.colorIcon,
       appearanceMode:
         typeof saved.colorTheme === "string" && saved.colorTheme in retiredLightThemes
           ? "light"

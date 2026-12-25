@@ -219,6 +219,7 @@ describe("browser capabilities are explicit", () => {
       ["cancelLinkedResultsRun", false],
       ["takeJoinRequest", null],
       ["setUnreadBadge", undefined],
+      ["setAppIcon", undefined],
     ] as const)
       expect(await ask(method), method).toEqual(expected);
     expect(await ask("setMenuShortcut")).toMatchObject({ ok: false });

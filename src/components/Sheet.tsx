@@ -1,5 +1,5 @@
 import React from "react";
-import appIconUrl from "../../build/icon.svg";
+import { useAppIconUrl } from "../app/appIcon";
 import "./Sheet.css";
 
 const focusable = ":is(a[href], button, input, select, summary):not(:disabled)";
@@ -35,6 +35,7 @@ export const Sheet: React.FC<SheetProps> = ({
   children,
 }) => {
   const titleId = React.useId();
+  const appIconUrl = useAppIconUrl();
   const dialogRef = React.useRef<HTMLElement | null>(null);
   // Read during the first render: autoFocus moves the focus before effects run.
   const previousFocus = React.useRef(document.activeElement as HTMLElement | null);

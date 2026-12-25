@@ -135,7 +135,6 @@ function setup(overrides = {}) {
       "setShareDialogOpen",
       "setStatusMessage",
       "setWelcomeOpen",
-      "settings",
     ],
     ["loadProject", "requireLegalAcceptance", "saveDocument"],
   );

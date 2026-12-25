@@ -87,8 +87,8 @@
   --focus-ring: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
 
   /* Semantic surfaces (light, dark) ---------------------------------------- */
-  --surface-window: light-dark(#f3f6fb, #111318);
-  --surface-canvas: light-dark(#f6f8fd, #15181e);
+  --surface-window: light-dark(#e7eaee, #111318);
+  --surface-canvas: light-dark(#ebedf1, #15181e);
   --surface-raised: light-dark(#f8fafc, #191c22);
   --surface-raised-hover: light-dark(#eef3f8, #1c2127);
   --surface-overlay: light-dark(#fafbfe, #1b1f26);
@@ -99,20 +99,20 @@
   /* Semantic text (light, dark) -------------------------------------------- */
   --color-text-primary: light-dark(#1f2937, #e0e4eb);
   --color-text-secondary: light-dark(#374151, #bdc2cb);
-  --color-text-tertiary: light-dark(#667085, #8d939e);
-  --color-text-quaternary: light-dark(#7b8493, #727985);
-  --color-text-placeholder: light-dark(#a0a8b4, #4f5663);
+  --color-text-tertiary: light-dark(#5a6577, #8d939e);
+  --color-text-quaternary: light-dark(#667085, #727985);
+  --color-text-placeholder: light-dark(#8b94a2, #4f5663);
   --color-on-accent: #ffffff;
   --color-heading: light-dark(#111827, #d7dde6);
-  --color-soft: light-dark(#6b7280, #858e9c);
+  --color-soft: light-dark(#5e6675, #858e9c);
 
   /* Semantics separators (light, dark) ------------------------------------- */
-  --separator-strong: light-dark(#d7dee8, #292d35);
-  --separator-subtle: light-dark(#e6eaf1, #252931);
-  --separator-input: light-dark(#cbd5e1, #343944);
-  --separator-card: light-dark(#d9e1ec, #2e343f);
+  --separator-strong: light-dark(#ccd3dd, #292d35);
+  --separator-subtle: light-dark(#dadfe7, #252931);
+  --separator-input: light-dark(#c0c9d6, #343944);
+  --separator-card: light-dark(#ced6e1, #2e343f);
   --separator-overlay: light-dark(#b8c4d4, #3a414e);
-  --separator-activity: light-dark(#dfe6ef, #262a31);
+  --separator-activity: light-dark(#d4dbe5, #262a31);
 
   /* Selection -------------------------------------------------------------- */
   --selection-bg: light-dark(#dce8fb, rgb(66 109 155 / 32%));
@@ -182,7 +182,7 @@
   --bg-drop-target: color-mix(in srgb, var(--accent) 16%, transparent);
   --bg-badge: var(--status-destructive-bg);
   --bg-badge-soft: var(--accent-soft);
-  --editor-bg: light-dark(#f6f8fd, #15181e);
+  --editor-bg: light-dark(#ebedf1, #15181e);
   --editor-chrome-bg: color-mix(in srgb, var(--editor-bg) 92%, var(--surface-chrome));
   --editor-control-bg: color-mix(in srgb, var(--editor-bg) 82%, var(--surface-field));
   --editor-control-hover: color-mix(
@@ -229,8 +229,8 @@
   --success: var(--status-success);
   --info: var(--status-info);
 
-  --theme-tint: light-dark(#f3f6fb, #111318);
-  --accent: light-dark(#2f6fdb, #729bf0);
+  --theme-tint: light-dark(#e7eaee, #111318);
+  --accent: light-dark(#2a63c8, #729bf0);
   /* Behind white text, so darker than the accent where that is pale. */
   --accent-fill: light-dark(#2f6fdb, #3d6fd8);
 
@@ -261,9 +261,9 @@
 /* Theme personalities --------------------------------------------------------
    Each theme contributes an accent and a barely-there atmosphere tint for the
    document canvas. Everything else is owned by the appearance system.       */
-.app-shell[data-theme="graphite"] {
-  --accent: light-dark(#2f6fdb, #729bf0);
-  --theme-tint: light-dark(#f3f6fb, #111318);
+.app-shell:is([data-theme="graphite"], [data-theme="glass"]) {
+  --accent: light-dark(#2a63c8, #729bf0);
+  --theme-tint: light-dark(#e7eaee, #111318);
   --accent-fill: light-dark(#2f6fdb, #3d6fd8);
 }
 
@@ -274,27 +274,33 @@
 }
 
 .app-shell[data-theme="forest"] {
-  --accent: light-dark(#2f8f6b, #65c28f);
+  --accent: light-dark(#23704f, #65c28f);
   --theme-tint: light-dark(#f2f7f3, #0f1a15);
   --accent-fill: light-dark(#277a5b, #2b7d58);
 }
 
 .app-shell[data-theme="sepia"] {
-  --accent: light-dark(#a06a26, #d69a5b);
+  --accent: light-dark(#85561a, #d69a5b);
   --theme-tint: light-dark(#fbf5ec, #191309);
   --accent-fill: light-dark(#94601f, #99652c);
 }
 
-.app-shell[data-theme="graphite"][data-resolved-appearance="light"] {
-  --editor-bg: #f6f8fd;
+.app-shell:is(
+    [data-theme="graphite"],
+    [data-theme="glass"]
+  )[data-resolved-appearance="light"] {
+  --editor-bg: #ebedf1;
 }
 
-.app-shell[data-theme="graphite"][data-resolved-appearance="dark"] {
+.app-shell:is(
+    [data-theme="graphite"],
+    [data-theme="glass"]
+  )[data-resolved-appearance="dark"] {
   --editor-bg: #15181e;
 }
 
 .app-shell[data-theme="midnight"][data-resolved-appearance="light"] {
-  --editor-bg: #f3f8ff;
+  --editor-bg: #e6edf7;
 }
 
 .app-shell[data-theme="midnight"][data-resolved-appearance="dark"] {
@@ -302,7 +308,7 @@
 }
 
 .app-shell[data-theme="forest"][data-resolved-appearance="light"] {
-  --editor-bg: #f4f8f5;
+  --editor-bg: #e8eeea;
 }
 
 .app-shell[data-theme="forest"][data-resolved-appearance="dark"] {
@@ -310,7 +316,7 @@
 }
 
 .app-shell[data-theme="sepia"][data-resolved-appearance="light"] {
-  --editor-bg: #faf5ec;
+  --editor-bg: #f1eadd;
 }
 
 .app-shell[data-theme="sepia"][data-resolved-appearance="dark"] {
@@ -350,7 +356,26 @@
   --surface-overlay: color-mix(in srgb, var(--editor-bg) 55%, #ffffff);
   --surface-elevated: var(--surface-overlay);
   --surface-field: color-mix(in srgb, var(--editor-bg) 40%, #ffffff);
+}
 
+/* Dark surfaces do the same once the page has a color of the person's own. */
+.app-shell[data-own-color][data-resolved-appearance="dark"] {
+  --surface-window: color-mix(in srgb, var(--editor-bg) 88%, #000000);
+  --surface-canvas: var(--editor-bg);
+  --surface-chrome: var(--editor-bg);
+  --surface-raised: color-mix(in srgb, var(--editor-bg) 97%, #ffffff);
+  --surface-raised-hover: color-mix(in srgb, var(--editor-bg) 93%, #ffffff);
+  --surface-overlay: color-mix(in srgb, var(--editor-bg) 96%, #ffffff);
+  --surface-elevated: var(--surface-overlay);
+  --surface-field: color-mix(in srgb, var(--editor-bg) 92%, #ffffff);
+}
+
+.app-shell[data-own-color] {
+  --bg-tree-row-active: var(--selection-bg);
+  --bg-row-active: var(--selection-bg);
+}
+
+.app-shell:is([data-resolved-appearance="light"], [data-own-color]) {
   --bg-root: var(--surface-window);
   --bg-app: var(--surface-window);
   --bg-canvas: var(--surface-canvas);
@@ -379,6 +404,58 @@
   --editor-control-bg: var(--surface-field);
   --editor-control-hover: var(--surface-raised-hover);
   --editor-border: color-mix(in srgb, var(--editor-bg) 70%, var(--border-default));
+}
+
+/* Glass: a soft wash of the color behind see-through panels. The page being
+   written on stays solid, so reading and writing are as easy as elsewhere. */
+.app-shell[data-theme="glass"] {
+  --glass: color-mix(in srgb, var(--editor-bg) 58%, transparent);
+  --glass-window: color-mix(in srgb, var(--surface-overlay) 80%, transparent);
+  background:
+    radial-gradient(
+      60% 70% at 0% 0%,
+      color-mix(in srgb, var(--accent) 48%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      55% 65% at 18% 100%,
+      color-mix(in oklch, var(--accent) 42%, #e879c6 22%),
+      transparent
+    ),
+    radial-gradient(
+      60% 60% at 100% 0%,
+      color-mix(in oklch, var(--accent) 30%, #2dd4bf 22%),
+      transparent
+    ),
+    var(--bg-root);
+}
+
+.app-shell[data-theme="glass"]
+  :is(.titlebar, .activity-bar, .sidebar, .document-tabs, .statusbar) {
+  border-color: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+.app-shell[data-theme="glass"] > .titlebar,
+.app-shell[data-theme="glass"] .activity-bar,
+.app-shell[data-theme="glass"] .workbench > .sidebar {
+  background: var(--glass);
+}
+
+.app-shell[data-theme="glass"] .workbench > .sidebar {
+  --bg-sidebar: transparent;
+}
+
+.app-shell[data-theme="glass"]
+  :is(.settings-shell, .sheet, .ai-wizard, .command-palette) {
+  background: var(--glass-window);
+  backdrop-filter: blur(28px) saturate(170%);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .app-shell[data-theme="glass"] {
+    --glass: var(--editor-bg);
+    --glass-window: var(--surface-overlay);
+  }
 }
 
 @media (max-width: 1100px) {
