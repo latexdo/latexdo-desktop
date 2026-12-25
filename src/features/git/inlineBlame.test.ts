@@ -3,7 +3,6 @@ import type { GitBlameLine } from "../../types";
 import {
   blameByLine,
   blameHeatLevel,
-  blameHoverMarkdown,
   buildBlameAnnotations,
   fileBlameAuthorMaxLength,
   formatBlameRelativeTime,
@@ -113,31 +112,6 @@ describe("inlineBlameText", () => {
     expect(inlineBlameText(blame({ summary: "  " }), now)).toContain(
       "(no commit message)",
     );
-  });
-});
-
-describe("blameHoverMarkdown", () => {
-  it("includes author, times, hash and summary", () => {
-    const markdown = blameHoverMarkdown(blame(), now);
-    expect(markdown).toContain("Ada Lovelace");
-    expect(markdown).toContain("3 days ago");
-    expect(markdown).toContain("`a1b2c3d`");
-    expect(markdown).toContain("Improve the preamble");
-  });
-
-  it("escapes markdown in author and summary", () => {
-    const markdown = blameHoverMarkdown(
-      blame({ author: "Eve *bold*", summary: "[link](x) `code`" }),
-      now,
-    );
-    expect(markdown).toContain("\\*bold\\*");
-    expect(markdown).toContain("\\[link\\]");
-    expect(markdown).not.toContain("[link](x)");
-  });
-
-  it("describes uncommitted lines", () => {
-    const markdown = blameHoverMarkdown(blame({ hash: "0".repeat(40) }), now);
-    expect(markdown).toContain("Uncommitted changes");
   });
 });
 

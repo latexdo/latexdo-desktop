@@ -79,45 +79,56 @@ export function PaperAgentsPanel({
 
   return (
     <section className="paper-agents" aria-labelledby="paper-agents-title">
-      <header>
-        <div>
-          <h2 id="paper-agents-title">Prepare your paper</h2>
-          <small>{paperAgentTabs.find(({ id }) => id === tab)?.about}</small>
+      <div className="paper-agents-side">
+        <h2 id="paper-agents-title">Prepare your paper</h2>
+        <div
+          className="paper-agents-tabs"
+          role="tablist"
+          aria-label="Paper checks"
+          aria-orientation="vertical"
+        >
+          {paperAgentTabs.map(({ id, label, icon: Icon, about }, index) => (
+            <button
+              key={id}
+              type="button"
+              role="tab"
+              id={`paper-agents-tab-${id}`}
+              aria-selected={tab === id}
+              aria-controls={`paper-agents-${id}`}
+              title={about}
+              tabIndex={tab === id ? 0 : -1}
+              onClick={() => onTab(id)}
+              onKeyDown={(event) => {
+                const step =
+                  event.key === "ArrowDown" || event.key === "ArrowRight"
+                    ? 1
+                    : event.key === "ArrowUp" || event.key === "ArrowLeft"
+                      ? -1
+                      : 0;
+                if (!step) return;
+                event.preventDefault();
+                const next =
+                  paperAgentTabs[
+                    (index + step + paperAgentTabs.length) % paperAgentTabs.length
+                  ]!.id;
+                onTab(next);
+                document.getElementById(`paper-agents-tab-${next}`)?.focus();
+              }}
+            >
+              <Icon size={16} strokeWidth={1.8} aria-hidden="true" />
+              {label}
+            </button>
+          ))}
         </div>
-        <button type="button" aria-label="Close" onClick={onClose}>
-          <X size={16} />
-        </button>
-      </header>
-      <div className="paper-agents-tabs" role="tablist" aria-label="Paper checks">
-        {paperAgentTabs.map(({ id, label, icon: Icon, about }, index) => (
-          <button
-            key={id}
-            type="button"
-            role="tab"
-            id={`paper-agents-tab-${id}`}
-            aria-selected={tab === id}
-            aria-controls={`paper-agents-${id}`}
-            title={about}
-            tabIndex={tab === id ? 0 : -1}
-            onClick={() => onTab(id)}
-            onKeyDown={(event) => {
-              const step =
-                event.key === "ArrowRight" ? 1 : event.key === "ArrowLeft" ? -1 : 0;
-              if (!step) return;
-              event.preventDefault();
-              const next =
-                paperAgentTabs[
-                  (index + step + paperAgentTabs.length) % paperAgentTabs.length
-                ]!.id;
-              onTab(next);
-              document.getElementById(`paper-agents-tab-${next}`)?.focus();
-            }}
-          >
-            <Icon size={14} aria-hidden="true" />
-            {label}
-          </button>
-        ))}
       </div>
+      <button
+        type="button"
+        className="paper-agents-close"
+        aria-label="Close"
+        onClick={onClose}
+      >
+        <X size={16} />
+      </button>
       {paperAgentTabs.map(({ id }) =>
         opened.has(id) ? (
           <div

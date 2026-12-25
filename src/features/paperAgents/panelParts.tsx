@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { LoaderCircle } from "lucide-react";
+import { LoaderCircle, Sparkles, type LucideIcon } from "lucide-react";
 import type { PaperSource } from "../../checks/paperSource";
 import type { CitationEntry } from "../../latex/latexIndex";
 import type { AiConfig } from "../ai/aiConfig";
@@ -37,19 +37,41 @@ export function Badge({ tone, children }: { tone: Tone; children: ReactNode }) {
   );
 }
 
+/** What a page does, in the way the account window presents itself. */
+export function Intro({
+  icon: Icon,
+  title,
+  children,
+}: {
+  icon: LucideIcon;
+  title: string;
+  children: ReactNode;
+}) {
+  return (
+    <header className="paper-agents-intro">
+      <span aria-hidden="true">
+        <Icon size={30} strokeWidth={1.6} />
+      </span>
+      <h3>{title}</h3>
+      <p>{children}</p>
+    </header>
+  );
+}
+
 export function AiNotice({ host }: { host: PaperAgentsHost }) {
   if (host.aiProblem) {
     return (
-      <p role="alert">
-        {host.aiProblem}{" "}
+      <div className="paper-agents-setup">
+        <Sparkles size={20} strokeWidth={1.7} aria-hidden="true" />
+        <span>{host.aiProblem}</span>
         <button type="button" onClick={host.openAiSettings}>
           AI Settings
         </button>
-      </p>
+      </div>
     );
   }
   return (
-    <small>
+    <small className="paper-agents-note">
       {host.aiConfig.provider === "cloud"
         ? "Parts of your paper are sent to your AI provider."
         : "This runs on your computer. A small local model makes more mistakes."}

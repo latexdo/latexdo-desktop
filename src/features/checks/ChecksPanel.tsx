@@ -6,26 +6,30 @@ import {
   CircleX,
   Lightbulb,
   ListChecks,
+  LoaderCircle,
   type LucideIcon,
-  Play,
   Plus,
-  RotateCw,
-  Search,
   Sparkles,
-  Square,
-  Trash2,
   TriangleAlert,
-  Wrench,
 } from "lucide-react";
+import type { Diagnostic } from "../../types";
 import type { PaperAgentsHost } from "../paperAgents/panelParts";
 import { paperAgentTabs, type PaperAgentTab } from "../paperAgents/PaperAgentsPanel";
-import { builtInChecks } from "./checkList";
+import { builtInChecks, writingCheck } from "./checkList";
+import {
+  alwaysOn,
+  checkFor,
+  findingKey,
+  resultOf,
+  type CheckResult,
+} from "./checkProblems";
 import {
   addCustomCheck,
   changeChecks,
+  dismissFinding,
   removeCustomCheck,
+  restoreFinding,
   type CheckFinding,
-  type CheckOutcome,
   type ProjectChecks,
 } from "./checksStore";
 import "./ChecksPanel.css";
@@ -35,6 +39,10 @@ export interface ChecksTools {
   checks: ProjectChecks;
   /** Mark of the paper as it is now; empty while it is not known yet. */
   paper: string;
+  /** What Problems shows now. */
+  live: Diagnostic[];
+  /** Whether grammar checking is on. */
+  writing: boolean;
   running: { id: string; done: number; total: number } | null;
   run(ids: string[]): Promise<void>;
   stop(): void;
@@ -46,20 +54,91 @@ interface Row {
   icon: LucideIcon;
   title: string;
   about: string;
+  doing: string;
   own: boolean;
+  result: CheckResult;
 }
 
 const plural = (count: number, word: string) =>
   `${count} ${word}${count === 1 ? "" : "s"}`;
 
-function resultText(outcome: CheckOutcome | undefined, stale: boolean): string {
-  if (!outcome) return "Not checked yet";
-  if (outcome.state === "broken") return "Could not run";
-  const text =
-    outcome.state === "passed"
-      ? "All good"
-      : `${plural(outcome.findings.length, "thing")} to look at`;
-  return stale ? `${text} · paper changed since` : text;
+/** "1 problem, 2 warnings" */
+function countText(findings: CheckFinding[]): string {
+  const errors = findings.filter(({ severity }) => severity === "error").length;
+  const warnings = findings.length - errors;
+  return [
+    errors ? plural(errors, "problem") : "",
+    warnings ? plural(warnings, "warning") : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
+function resultText({ state, findings, dismissed, stale }: CheckResult): string {
+  if (state === "new") return "Not checked yet";
+  if (state === "broken") return "Could not run";
+  return [
+    state === "passed" ? "All good" : countText(findings),
+    dismissed.length ? `${dismissed.length} dismissed` : "",
+    stale ? "paper changed since" : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+function Mark({ result }: { result: CheckResult }) {
+  if (result.state === "new") return null;
+  if (result.state === "passed") return <CircleCheck size={16} />;
+  if (result.state === "broken") return <CircleX size={16} />;
+  return result.findings.some(({ severity }) => severity === "error") ? (
+    <CircleX size={16} />
+  ) : (
+    <TriangleAlert size={16} />
+  );
+}
+
+const setSkipped = (projectId: string, id: string, skipped: boolean) =>
+  changeChecks(projectId, (current) => ({
+    ...current,
+    off: [...current.off.filter((item) => item !== id), ...(skipped ? [id] : [])],
+  }));
+
+function Finding({
+  finding,
+  host,
+  onDismiss,
+}: {
+  finding: CheckFinding;
+  host: PaperAgentsHost;
+  onDismiss?: () => void;
+}) {
+  return (
+    <li data-severity={finding.severity ?? "warning"}>
+      <strong>{finding.message}</strong>
+      {finding.detail ? <p>{finding.detail}</p> : null}
+      {finding.suggestion ? (
+        <p className="check-hint">
+          <Lightbulb size={13} aria-hidden="true" /> {finding.suggestion}
+        </p>
+      ) : null}
+      <div>
+        {finding.file && finding.line ? (
+          <button
+            type="button"
+            className="check-link"
+            onClick={() => host.openPlace(finding.file!, finding.line!)}
+          >
+            {finding.file}, line {finding.line}
+          </button>
+        ) : null}
+        {onDismiss ? (
+          <button type="button" className="check-dismiss" onClick={onDismiss}>
+            Dismiss
+          </button>
+        ) : null}
+      </div>
+    </li>
+  );
 }
 
 function CheckRow({
@@ -73,84 +152,83 @@ function CheckRow({
   open: boolean;
   onToggle: () => void;
 }) {
-  const { checks, host, paper, running } = tools;
-  const outcome = checks.outcomes[row.id];
+  const { host, running } = tools;
+  const { result } = row;
+  const { findings, dismissed } = result;
   const isRunning = running?.id === row.id;
-  const wanted = !checks.off.includes(row.id);
-  const stale = Boolean(outcome && paper && outcome.paper !== paper);
-  const state = isRunning ? "running" : (outcome?.state ?? "new");
+  const state = isRunning
+    ? "running"
+    : result.state === "problems" &&
+        findings.some(({ severity }) => severity === "error")
+      ? "errors"
+      : result.state;
   return (
-    <li className="check-row" data-state={state} data-stale={stale || undefined}>
-      <div className="check-head">
-        <input
-          type="checkbox"
-          checked={wanted}
-          disabled={Boolean(running)}
-          aria-label={`Include ${row.title}`}
-          title={wanted ? "Included in Run Checks" : "Left out of Run Checks"}
-          onChange={() =>
-            changeChecks(host.projectId, (current) => ({
-              ...current,
-              off: wanted
-                ? [...current.off, row.id]
-                : current.off.filter((id) => id !== row.id),
-            }))
-          }
-        />
-        <button
-          type="button"
-          className="check-name"
-          aria-expanded={open}
-          onClick={onToggle}
-        >
-          <span className="check-icon" aria-hidden="true">
-            {isRunning ? <Search size={16} /> : <row.icon size={16} />}
-          </span>
-          <span>
-            <strong>{row.title}</strong>
-            <small>
-              {isRunning ? "This check is running…" : resultText(outcome, stale)}
-            </small>
-          </span>
-          <span className="check-mark" aria-hidden="true">
-            {isRunning || !outcome ? null : outcome.state === "passed" ? (
-              <Check size={15} />
-            ) : outcome.state === "problems" ? (
-              <TriangleAlert size={15} />
-            ) : (
-              <CircleX size={15} />
-            )}
-          </span>
-          <ChevronRight size={14} aria-hidden="true" />
-        </button>
-      </div>
+    <li className="check-row" data-state={state} data-stale={result.stale || undefined}>
+      <button
+        type="button"
+        className="check-name"
+        aria-expanded={open}
+        onClick={onToggle}
+      >
+        <span className="check-icon" aria-hidden="true">
+          <row.icon size={16} />
+        </span>
+        <span>
+          <strong>{row.title}</strong>
+          <small>{isRunning ? `${row.doing}…` : resultText(result)}</small>
+        </span>
+        <span className="check-mark" aria-hidden="true">
+          {isRunning ? (
+            <LoaderCircle size={16} className="spin" />
+          ) : (
+            <Mark result={result} />
+          )}
+        </span>
+        <ChevronRight size={14} aria-hidden="true" />
+      </button>
       {open ? (
         <div className="check-body">
           <p>{row.about}</p>
-          {outcome?.state === "broken" ? <p role="alert">{outcome.reason}</p> : null}
-          {outcome?.findings.length ? (
+          {result.reason ? <p role="alert">{result.reason}</p> : null}
+          {findings.length ? (
             <ul className="check-findings">
-              {outcome.findings.map((finding, index) => (
-                <li key={index}>
-                  <strong>{finding.message}</strong>
-                  {finding.detail ? <p>{finding.detail}</p> : null}
-                  {finding.suggestion ? (
-                    <p className="check-hint">
-                      <Lightbulb size={13} aria-hidden="true" /> {finding.suggestion}
-                    </p>
-                  ) : null}
-                  {finding.file && finding.line ? (
+              {findings.map((finding, index) => (
+                <Finding
+                  key={index}
+                  finding={finding}
+                  host={host}
+                  onDismiss={
+                    alwaysOn(row.id)
+                      ? undefined
+                      : () =>
+                          dismissFinding(host.projectId, {
+                            check: row.id,
+                            key: findingKey(finding),
+                            finding,
+                          })
+                  }
+                />
+              ))}
+            </ul>
+          ) : null}
+          {dismissed.length ? (
+            <details className="check-dismissed">
+              <summary>{dismissed.length} dismissed</summary>
+              <ul>
+                {dismissed.map((item) => (
+                  <li key={item.key}>
+                    <span>{item.finding.message}</span>
                     <button
                       type="button"
                       className="check-link"
-                      onClick={() => host.openPlace(finding.file!, finding.line!)}
+                      onClick={() => restoreFinding(host.projectId, item)}
                     >
-                      {finding.file}, line {finding.line}
+                      Bring Back
                     </button>
-                  ) : null}
-                </li>
-              ))}
-            </ul>
+                  </li>
+                ))}
+              </ul>
+            </details>
           ) : null}
           <div className="check-actions">
             <button
@@ -158,18 +236,14 @@ function CheckRow({
               disabled={Boolean(running)}
               onClick={() => void tools.run([row.id])}
             >
-              <RotateCw size={12} aria-hidden="true" />
-              {outcome ? "Check again" : "Run this check"}
+              {result.state === "new" ? "Run This Check" : "Check Again"}
             </button>
-            {outcome?.findings.length ? (
+            {findings.length ? (
               <button
                 type="button"
                 disabled={Boolean(running)}
-                onClick={() =>
-                  void tools.fix([{ title: row.title, findings: outcome.findings }])
-                }
+                onClick={() => void tools.fix([{ title: row.title, findings }])}
               >
-                <Wrench size={12} aria-hidden="true" />
                 Fix with AI
               </button>
             ) : null}
@@ -180,14 +254,59 @@ function CheckRow({
                 disabled={Boolean(running)}
                 onClick={() => removeCustomCheck(host.projectId, row.id)}
               >
-                <Trash2 size={12} aria-hidden="true" />
                 Remove
               </button>
-            ) : null}
+            ) : alwaysOn(row.id) ? null : (
+              <button
+                type="button"
+                title="Leaves this check out, and its warnings with it"
+                disabled={Boolean(running)}
+                onClick={() => setSkipped(host.projectId, row.id, true)}
+              >
+                Skip
+              </button>
+            )}
           </div>
         </div>
       ) : null}
     </li>
+  );
+}
+
+/** How far the checks are, around what matters most right now. */
+function Ring({ done, total, busy }: { done: number; total: number; busy: boolean }) {
+  // One check has no steps to count: it turns until it is done.
+  const turning = busy && total === 1;
+  const share = turning ? 25 : total ? (done / total) * 100 : 0;
+  return (
+    <span
+      className="checks-ring"
+      data-turning={turning || undefined}
+      role="progressbar"
+      aria-label="Checks done"
+      aria-valuemin={0}
+      aria-valuemax={total}
+      aria-valuenow={turning ? undefined : done}
+    >
+      <svg viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx="24" cy="24" r="21" pathLength="100" />
+        <circle
+          cx="24"
+          cy="24"
+          r="21"
+          pathLength="100"
+          strokeDasharray={`${share} 100`}
+          opacity={share ? 1 : 0}
+        />
+      </svg>
+      <span aria-hidden="true">
+        {turning ? null : total > 0 && done === total ? (
+          <Check size={22} strokeWidth={2.4} />
+        ) : (
+          `${done}/${total}`
+        )}
+      </span>
+    </span>
   );
 }
 
@@ -221,27 +340,34 @@ export function ChecksPanel({
       </div>
     );
 
-  const { checks, host, paper, running } = tools;
-  const rows: Row[] = [
-    ...builtInChecks.map((check) => ({ ...check, own: false })),
+  const { checks, host, live, paper, running } = tools;
+  const all: Row[] = [
+    ...builtInChecks,
+    ...(tools.writing || live.some((item) => checkFor(item) === writingCheck.id)
+      ? [writingCheck]
+      : []),
     ...checks.custom.map((check) => ({
       id: check.id,
       icon: Sparkles,
       title: check.title,
       about: `Your own check, read by the AI: ${check.instruction}`,
-      own: true,
+      doing: "The AI is reading your paper",
     })),
-  ];
-  const wanted = rows.filter((row) => !checks.off.includes(row.id));
-  const current = (row: Row) => {
-    const outcome = checks.outcomes[row.id];
-    return outcome && (!paper || outcome.paper === paper) ? outcome : null;
-  };
-  const passed = wanted.filter((row) => current(row)?.state === "passed").length;
-  const problems = wanted.filter((row) => checks.outcomes[row.id]?.findings.length);
-  const finished = wanted.length > 0 && passed === wanted.length;
-  const progress = running ? running.done : passed;
-  const total = running ? running.total : wanted.length;
+  ].map((check) => ({
+    ...check,
+    own: checks.custom.some(({ id }) => id === check.id),
+    result: resultOf(checks, check.id, live, paper),
+  }));
+  const isSkipped = ({ id }: Row) => !alwaysOn(id) && checks.off.includes(id);
+  const rows = all.filter((row) => !isSkipped(row));
+  const skipped = all.filter(isSkipped);
+  const passed = rows.filter(
+    ({ result }) => result.state === "passed" && !result.stale,
+  ).length;
+  const problems = rows.filter(({ result }) => result.findings.length);
+  const finished = passed === rows.length;
+  const started = rows.some(({ result }) => result.state !== "new");
+  const current = rows.find(({ id }) => id === runningId);
 
   const add = () => {
     const added = addCustomCheck(host.projectId, wish);
@@ -257,74 +383,65 @@ export function ChecksPanel({
   return (
     <div className="checks-panel" ref={listRef}>
       <section className="checks-summary" data-done={finished || undefined}>
-        <span className="checks-face" aria-hidden="true">
-          {running ? (
-            <Search size={28} strokeWidth={1.6} />
-          ) : finished ? (
-            <CircleCheck size={28} strokeWidth={1.6} />
-          ) : (
-            <ListChecks size={28} strokeWidth={1.6} />
-          )}
-        </span>
+        <Ring
+          done={running ? running.done : passed}
+          total={running ? running.total : rows.length}
+          busy={Boolean(running)}
+        />
         <div role="status">
           <strong>
             {running
-              ? "Checking your paper"
+              ? running.total === 1 && current
+                ? current.title
+                : "Checking your paper"
               : finished
                 ? "Your paper is ready"
-                : `${passed} of ${wanted.length} done`}
+                : problems.length
+                  ? countText(problems.flatMap(({ result }) => result.findings))
+                  : started
+                    ? `${passed} of ${rows.length} checks passed`
+                    : "Check your paper"}
           </strong>
           <small>
             {running
-              ? `${rows.find((row) => row.id === running.id)?.title ?? "Check"} · ${running.done + 1} of ${running.total}`
+              ? `${current?.doing ?? "Checking"}…`
               : finished
-                ? "Every check you chose is fine."
-                : "This is what will be checked. Untick what you do not need."}
+                ? "Every check is green, and no warning is left."
+                : problems.length
+                  ? "Fix each one, or dismiss what does not matter."
+                  : "Compile makes the PDF. Checks go further, through every rule and warning."}
           </small>
         </div>
-        <i
-          role="progressbar"
-          aria-label="Checks done"
-          aria-valuemin={0}
-          aria-valuemax={total}
-          aria-valuenow={progress}
-        >
-          <b style={{ width: `${total ? (progress / total) * 100 : 0}%` }} />
-        </i>
-        <div className="checks-buttons">
-          {running ? (
-            <button type="button" onClick={tools.stop}>
-              <Square size={12} aria-hidden="true" />
-              Stop
-            </button>
-          ) : (
+        {running ? (
+          <button type="button" className="checks-stop" onClick={tools.stop}>
+            Stop
+          </button>
+        ) : (
+          <div className="checks-buttons">
             <button
               type="button"
               className="checks-primary"
-              disabled={!wanted.length}
-              onClick={() => void tools.run(wanted.map((row) => row.id))}
+              onClick={() => void tools.run(rows.map((row) => row.id))}
             >
-              <Play size={12} aria-hidden="true" />
-              Run {plural(wanted.length, "check")}
+              {started ? "Check Again" : `Run ${plural(rows.length, "Check")}`}
             </button>
-          )}
-          {!running && problems.length ? (
-            <button
-              type="button"
-              onClick={() =>
-                void tools.fix(
-                  problems.map((row) => ({
-                    title: row.title,
-                    findings: checks.outcomes[row.id]!.findings,
-                  })),
-                )
-              }
-            >
-              <Wrench size={12} aria-hidden="true" />
-              Fix all with AI
-            </button>
-          ) : null}
-        </div>
+            {problems.length ? (
+              <button
+                type="button"
+                onClick={() =>
+                  void tools.fix(
+                    problems.map(({ title, result }) => ({
+                      title,
+                      findings: result.findings,
+                    })),
+                  )
+                }
+              >
+                Fix All with AI
+              </button>
+            ) : null}
+          </div>
+        )}
       </section>
 
       <ul className="checks-list" aria-label="Checks">
@@ -338,6 +455,31 @@ export function ChecksPanel({
           />
         ))}
       </ul>
+
+      {skipped.length ? (
+        <section className="checks-skipped" aria-labelledby="checks-skipped-title">
+          <h3 id="checks-skipped-title">Skipped</h3>
+          <ul className="checks-list">
+            {skipped.map((row) => (
+              <li key={row.id} className="check-row">
+                <span className="check-icon" aria-hidden="true">
+                  <row.icon size={16} />
+                </span>
+                <span>{row.title}</span>
+                <button
+                  type="button"
+                  className="check-link"
+                  aria-label={`Use ${row.title} again`}
+                  disabled={Boolean(running)}
+                  onClick={() => setSkipped(host.projectId, row.id, false)}
+                >
+                  Use Again
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
 
       <form
         className="checks-add"

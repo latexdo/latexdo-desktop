@@ -45,7 +45,6 @@ function setup(overrides: Record<string, any> = {}) {
     pdfPathRef: { current: "/p/main.pdf" },
     editorActionDisposablesRef: { current: [] },
     editorBlameDisposablesRef: { current: [] },
-    blameHoverDisposablesRef: { current: [] },
     ...overrides,
     then: undefined,
   };

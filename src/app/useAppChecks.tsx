@@ -2,10 +2,13 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import {
   builtInChecks,
   findLeftovers,
+  findMissingParts,
   fixPrompt,
   runCustomCheck,
-  toFinding,
+  writingCheck,
 } from "../features/checks/checkList";
+import { toFinding } from "../features/checks/checkProblems";
+import { buildProofreadingRequest } from "../features/proofreading/proofreading";
 import {
   changeChecks,
   paperMark,
@@ -23,6 +26,7 @@ import {
   newExperimentRequestId,
 } from "../features/paperExperiment/askAssistant";
 import type { AppSettings } from "../features/settings/settings";
+import type { CompileResult } from "../types";
 import type { AppCtx23 } from "./appContext";
 
 /** Which setting switches each group of paper checks on. */
@@ -99,11 +103,18 @@ export function useAppChecks(ctx: AppCtx23) {
       isStopped: () => task.stopped,
     };
 
+    // Two checks look at the build; the paper is built once for both.
+    let built: CompileResult | null = null;
+    const build = async () => {
+      built ??= (await latest.current.compile()) ?? null;
+      if (!built) throw new Error("The paper could not be compiled.");
+      return built;
+    };
+
     const findingsOf = async (id: string): Promise<CheckFinding[]> => {
       const c = latest.current;
       if (id === "compile") {
-        const result = await c.compile();
-        if (!result) throw new Error("The paper could not be compiled.");
+        const result = await build();
         const errors = result.diagnostics.filter(
           (item) => item.severity === "error" && !item.isCascade,
         );
@@ -112,6 +123,27 @@ export function useAppChecks(ctx: AppCtx23) {
         return result.diagnostics.length
           ? result.diagnostics.slice(0, 5).map(toFinding)
           : [{ message: "The paper does not compile. See Output for the reason." }];
+      }
+      if (id === "warnings") {
+        const result = await build();
+        if (!result.ok)
+          throw new Error("The paper has to compile first: LaTeX stopped too early.");
+        return result.diagnostics
+          .filter((item) => item.severity === "warning")
+          .map(toFinding);
+      }
+      if (id === "writing") {
+        const open = c.activeTextDocument;
+        if (!open || !/\.tex$/i.test(open.name))
+          throw new Error("Open a .tex file of your paper to check its writing.");
+        const request = buildProofreadingRequest(open.content, 0);
+        const result = await window.latexdo.proofreadDocument(
+          open.relativePath,
+          request.content,
+          request.options,
+        );
+        if (result.error) throw new Error(result.error);
+        return result.diagnostics.map(toFinding);
       }
       if (id === "leftovers") return findLeftovers(await host.readSource());
       const own = readChecks(project).custom.find((check) => check.id === id);
@@ -139,7 +171,10 @@ export function useAppChecks(ctx: AppCtx23) {
       );
       if (!found) throw new Error("No LaTeX file could be read.");
       if (problem) throw problem;
-      return found.map(toFinding);
+      return [
+        ...(id === "structure" ? findMissingParts(await host.readSource()) : []),
+        ...found.map(toFinding),
+      ];
     };
 
     try {
@@ -161,6 +196,7 @@ export function useAppChecks(ctx: AppCtx23) {
         setPaper(mark);
         changeChecks(project, (current) =>
           // An own check can be removed while it runs.
+          id === writingCheck.id ||
           builtInChecks.some((item) => item.id === id) ||
           current.custom.some((item) => item.id === id)
             ? {
@@ -207,7 +243,17 @@ export function useAppChecks(ctx: AppCtx23) {
   );
 
   const tools: ChecksTools | null = ctx.paperAgentsHost
-    ? { host: ctx.paperAgentsHost, checks, paper, running, run, stop, fix }
+    ? {
+        host: ctx.paperAgentsHost,
+        checks,
+        paper,
+        live: ctx.diagnostics,
+        writing: ctx.proofreadingSettings?.enabled === true,
+        running,
+        run,
+        stop,
+        fix,
+      }
     : null;
   return { checksTools: tools };
 }

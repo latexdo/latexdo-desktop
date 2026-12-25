@@ -71,7 +71,6 @@ function mount(overrides: Record<string, any> = {}) {
     activePathRef: { current: document.path },
     documentsRef: { current: [document] },
     editorBlameStateRef: { current: { dirty: false, byLine: new Map() } },
-    blameHoverDisposablesRef: { current: [] },
     editorActionDisposablesRef: { current: [] },
     editorBlameDisposablesRef: { current: [] },
     ...overrides,
@@ -182,14 +181,26 @@ describe("hovering over the source", () => {
       subject: "Explain the abstract",
       date: "2026-01-02T00:00:00Z",
     });
-    const hover = (line: number, model = h.model): any =>
-      hovers[0](model, new monaco.Position(line, 2), {} as any);
-    expect(JSON.stringify(hover(4).contents)).toContain("Ada Example");
-    expect(hover(5)).toBeNull();
-    const other = monaco.editor.createModel("other", "latex");
-    expect(hover(4, other)).toBeNull();
+    const pointed: unknown[] = [];
+    const listen = (event: Event) => pointed.push((event as CustomEvent).detail.target);
+    window.addEventListener("latexdo:blame-card", listen);
+    const text = document.createElement("span");
+    const name = document.createElement("span");
+    name.className = "git-inline-blame";
+    const move = (element: Element, lineNumber: number) =>
+      h.listeners.onMouseMove({ target: { element, position: { lineNumber } } });
+    move(text, 4);
+    move(name, 5);
+    expect(pointed).toEqual([]);
+    move(name, 4);
+    move(name, 4);
+    expect(pointed).toMatchObject([{ blame: { author: "Ada Example" } }]);
+    move(text, 4);
+    expect(pointed.at(-1)).toBeNull();
     h.ctx.editorBlameStateRef.current.dirty = true;
-    expect(hover(4)).toBeNull();
+    move(name, 4);
+    expect(pointed).toHaveLength(2);
+    window.removeEventListener("latexdo:blame-card", listen);
   });
 
   it("counts the words of the section under the pointer", () => {

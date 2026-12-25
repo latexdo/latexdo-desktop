@@ -36,6 +36,7 @@ import { normalizeRelativePath } from "./features/project/projectUtils";
 import { EnterpriseDashboard } from "./components/EnterpriseDashboard";
 import { ExtensionsSidebar } from "./components/ExtensionsSidebar";
 import { SetupWizard } from "./components/SetupWizard";
+import { BlameCard } from "./features/git/BlameCard";
 import { DeveloperMode } from "./features/developer/DeveloperMode";
 import { SharingStatusWatcher } from "./features/sharingStatus/SharingStatus";
 import { LegalAcceptanceGate } from "./components/LegalAcceptanceGate";
@@ -700,6 +701,12 @@ export default function App() {
 
       <CrashReportPrompt />
       <DeveloperMode />
+      <BlameCard
+        onShowChanges={(hash) => {
+          const file = ctx.activeTextDocument?.relativePath;
+          if (file) void ctx.openGitCommitRevisionDiff(hash, file);
+        }}
+      />
       <SharingStatusWatcher
         sharing={
           ctx.collaborationState.enabled &&

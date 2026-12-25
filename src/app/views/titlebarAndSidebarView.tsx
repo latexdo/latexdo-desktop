@@ -1,4 +1,7 @@
-import { DeveloperBadge } from "../../features/developer/DeveloperMode";
+import {
+  DeveloperBadge,
+  DeveloperButton,
+} from "../../features/developer/DeveloperMode";
 import { ProfileAvatar } from "../../components/ProfileAvatar";
 import { AiIcon } from "../../components/AiIcon";
 import "./activityBar.css";
@@ -87,6 +90,7 @@ export function renderTitlebar(ctx: AppCtx) {
         </span>
       </div>
       <div className="title-actions">
+        <DeveloperButton />
         {/* These act on the open project. An invite is opened from My projects. */}
         {projectId && rootFile ? (
           <button

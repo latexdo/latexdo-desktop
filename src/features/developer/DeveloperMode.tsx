@@ -5,15 +5,32 @@
  */
 
 import { useCallback, useEffect, useState } from "react";
-import { Eye, Hammer, HardDrive, ShieldAlert, ToggleRight } from "lucide-react";
+import {
+  ChevronRight,
+  Eye,
+  Hammer,
+  HardDrive,
+  ShieldAlert,
+  ToggleRight,
+} from "lucide-react";
 import { Sheet } from "../../components/Sheet";
 import { notify } from "../notifications/notifications";
-import { DeveloperPanel } from "./DeveloperPanel";
+import { DeveloperPanel, developerTabs, type DeveloperTab } from "./DeveloperPanel";
 import { ElementPicker } from "./DeveloperTools";
 import { useDeveloperState } from "./developerParts";
 import "./developer.css";
 
 const askEvent = "latexdo:ask-developer-mode";
+const toggleEvent = "latexdo:toggle-developer-panel";
+const welcomedKey = "latexdo.developer.welcomed.v1";
+
+function wasWelcomed(): boolean {
+  try {
+    return window.localStorage.getItem(welcomedKey) === "yes";
+  } catch {
+    return true;
+  }
+}
 
 function changeMode(enabled: boolean): Promise<boolean> {
   return window.latexdo.setDeveloperMode(enabled).then(
@@ -50,7 +67,13 @@ const facts = [
   },
 ];
 
-function DeveloperConsent({ onClose }: { onClose: () => void }) {
+function DeveloperConsent({
+  onClose,
+  onDone,
+}: {
+  onClose: () => void;
+  onDone: () => void;
+}) {
   const [understood, setUnderstood] = useState(false);
   const [busy, setBusy] = useState(false);
   return (
@@ -73,7 +96,7 @@ function DeveloperConsent({ onClose }: { onClose: () => void }) {
             onClick={() => {
               setBusy(true);
               void changeMode(true).then((done) => {
-                if (done) onClose();
+                if (done) onDone();
                 else setBusy(false);
               });
             }}
@@ -111,24 +134,92 @@ function DeveloperConsent({ onClose }: { onClose: () => void }) {
   );
 }
 
+/** What there is, and where: each row opens its page. */
+function DeveloperWelcome({
+  onOpen,
+  onClose,
+}: {
+  onOpen: (tab: DeveloperTab) => void;
+  onClose: () => void;
+}) {
+  return (
+    <Sheet
+      title="Developer Mode is on"
+      subtitle="Your tools are behind the Developer button at the top of the window."
+      picture={
+        <span className="developer-picture" aria-hidden="true">
+          <Hammer size={34} strokeWidth={1.6} />
+        </span>
+      }
+      className="developer-consent"
+      onClose={onClose}
+      footer={
+        <button type="button" className="sheet-main" autoFocus onClick={onClose}>
+          Done
+        </button>
+      }
+    >
+      <div className="sheet-group">
+        <div className="sheet-rows">
+          {(Object.keys(developerTabs) as DeveloperTab[]).map((id) => {
+            const { label, about, icon: Icon } = developerTabs[id];
+            return (
+              <button
+                key={id}
+                type="button"
+                className="sheet-row"
+                onClick={() => onOpen(id)}
+              >
+                <Icon size={20} strokeWidth={1.7} aria-hidden="true" />
+                <span className="sheet-row-text">
+                  <strong>{label}</strong>
+                  <small>{about}</small>
+                </span>
+                <ChevronRight size={16} className="sheet-chevron" aria-hidden="true" />
+              </button>
+            );
+          })}
+        </div>
+      </div>
+    </Sheet>
+  );
+}
+
 export function DeveloperMode() {
   const state = useDeveloperState();
   const [asking, setAsking] = useState(false);
   const [panel, setPanel] = useState(false);
+  const [tab, setTab] = useState<DeveloperTab>("activity");
+  const [welcome, setWelcome] = useState(false);
   const [inspecting, setInspecting] = useState(false);
   const stopInspecting = useCallback(() => setInspecting(false), []);
   const enabled = state?.enabled === true;
   const borders = state?.borders === true;
   const closeConsent = useCallback(() => setAsking(false), []);
 
+  const closeWelcome = useCallback(() => {
+    setWelcome(false);
+    try {
+      window.localStorage.setItem(welcomedKey, "yes");
+    } catch {
+      // It is shown again next time.
+    }
+  }, []);
+
   useEffect(() => {
     const ask = () => setAsking(true);
+    // The first time, what there is comes before the tools themselves.
+    const open = () => (wasWelcomed() ? setPanel(true) : setWelcome(true));
+    const toggle = () =>
+      wasWelcomed() ? setPanel((shown) => !shown) : setWelcome(true);
     window.addEventListener(askEvent, ask);
+    window.addEventListener(toggleEvent, toggle);
     const stop = window.latexdo?.onDeveloperOpen?.((what) =>
-      what === "panel" ? setPanel(true) : ask(),
+      what === "panel" ? open() : ask(),
     );
     return () => {
       window.removeEventListener(askEvent, ask);
+      window.removeEventListener(toggleEvent, toggle);
       stop?.();
     };
   }, []);
@@ -142,15 +233,36 @@ export function DeveloperMode() {
   useEffect(() => {
     if (enabled) return;
     setPanel(false);
+    setWelcome(false);
     setInspecting(false);
   }, [enabled]);
 
   return (
     <>
-      {asking && state && !enabled ? <DeveloperConsent onClose={closeConsent} /> : null}
+      {asking && state && !enabled ? (
+        <DeveloperConsent
+          onClose={closeConsent}
+          onDone={() => {
+            setAsking(false);
+            setWelcome(true);
+          }}
+        />
+      ) : null}
+      {enabled && welcome ? (
+        <DeveloperWelcome
+          onClose={closeWelcome}
+          onOpen={(id) => {
+            closeWelcome();
+            setTab(id);
+            setPanel(true);
+          }}
+        />
+      ) : null}
       {enabled && panel ? (
         <DeveloperPanel
           state={state}
+          tab={tab}
+          onTab={setTab}
           onClose={() => setPanel(false)}
           onInspect={() => setInspecting(true)}
         />
@@ -172,6 +284,22 @@ export function DeveloperBadge() {
     >
       <Hammer strokeWidth={2.4} aria-hidden="true" />
     </span>
+  );
+}
+
+/** At the top of the window, for as long as Developer Mode is on. */
+export function DeveloperButton() {
+  if (!useDeveloperState()?.enabled) return null;
+  return (
+    <button
+      type="button"
+      className="title-history-button"
+      title="Show or hide the Developer panel"
+      onClick={() => window.dispatchEvent(new Event(toggleEvent))}
+    >
+      <Hammer size={15} aria-hidden="true" />
+      <span>Developer</span>
+    </button>
   );
 }
 

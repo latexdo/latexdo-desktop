@@ -2,6 +2,8 @@ import { CircleAlert, Command, LoaderCircle, TerminalSquare, X } from "lucide-re
 import { Suspense } from "react";
 import { TerminalPanel, ToolchainSetupCard } from "../appShared";
 import { ProblemsPanel } from "../../components/ProblemsPanel";
+import { checkFor, findingKey, toFinding } from "../../features/checks/checkProblems";
+import { dismissFinding } from "../../features/checks/checksStore";
 import type { AppCtx } from "../appContext";
 
 export function renderPanelTabs(ctx: AppCtx) {
@@ -54,6 +56,7 @@ export function renderPanelPane(ctx: AppCtx) {
     diagnostics,
     openDiagnostic,
     openExternalLink,
+    projectId,
     rootFile,
   } = ctx;
   const activeCompilerSetupIssue = ctx.activeCompilerSetupIssue!;
@@ -80,6 +83,20 @@ export function renderPanelPane(ctx: AppCtx) {
             void applyLatexDiagnosticFix(diagnostic, fix)
           }
           onApplyReplacement={applyDiagnosticReplacement}
+          onDismiss={
+            projectId
+              ? (diagnostic) => {
+                  const finding = toFinding(diagnostic);
+                  dismissFinding(projectId, {
+                    check: checkFor(diagnostic),
+                    key: findingKey(finding),
+                    finding,
+                  });
+                }
+              : undefined
+          }
+          dismissed={ctx.dismissedProblems}
+          onShowDismissed={() => ctx.openSidebar("checks")}
         />
       )}
     </section>

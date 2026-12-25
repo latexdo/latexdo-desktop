@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { Diagnostic, DiagnosticFix } from "../types";
 import { diagnosticHeadline } from "../features/editor/diagnostics";
+import { alwaysOn, checkFor } from "../features/checks/checkProblems";
 import { pathForDisplay } from "../pathDisplay";
 
 interface ProblemsPanelProps {
@@ -20,6 +21,10 @@ interface ProblemsPanelProps {
   onOpen(diagnostic: Diagnostic): void;
   onApplyFix(diagnostic: Diagnostic, fix: DiagnosticFix): void;
   onApplyReplacement(diagnostic: Diagnostic): void;
+  /** Hides one problem for good; it can be brought back in Checks. */
+  onDismiss?(diagnostic: Diagnostic): void;
+  dismissed?: number;
+  onShowDismissed?(): void;
 }
 
 export function diagnosticCategory(diagnostic: Diagnostic): string {
@@ -64,6 +69,9 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
   onOpen,
   onApplyFix,
   onApplyReplacement,
+  onDismiss,
+  dismissed = 0,
+  onShowDismissed,
 }) => {
   const [query, setQuery] = React.useState("");
   const [severity, setSeverity] = React.useState<SeverityFilter>("all");
@@ -117,11 +125,19 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
     });
   }, [diagnostics, query, severity, category, rootFile]);
 
+  const dismissedLink =
+    dismissed && onShowDismissed ? (
+      <button type="button" className="problems-dismissed" onClick={onShowDismissed}>
+        {dismissed} dismissed in Checks
+      </button>
+    ) : null;
+
   if (!diagnostics.length) {
     return (
       <div className="panel-empty">
         <CircleCheck size={16} />
         No problems found
+        {dismissedLink}
       </div>
     );
   }
@@ -180,6 +196,7 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
             ))}
           </select>
         ) : null}
+        {dismissedLink}
       </div>
 
       <div className="problems-list" role="tree" aria-label="Problems">
@@ -210,6 +227,7 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
                     const fixes = diagnostic.fixes ?? [];
                     const replacement = diagnostic.replacements?.[0];
                     const summary = diagnosticSummary(diagnostic);
+                    const dismissable = onDismiss && !alwaysOn(checkFor(diagnostic));
                     const showMessage =
                       summary !== diagnostic.message &&
                       diagnosticCategory(diagnostic) === "LaTeX";
@@ -268,7 +286,7 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
                                 {diagnostic.suggestion}
                               </p>
                             ) : null}
-                            {replacement || fixes.length ? (
+                            {replacement || fixes.length || dismissable ? (
                               <div className="problems-actions">
                                 {fixes.map((fix) => (
                                   <button
@@ -287,6 +305,15 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
                                     onClick={() => onApplyReplacement(diagnostic)}
                                   >
                                     Replace with “{replacement}”
+                                  </button>
+                                ) : null}
+                                {dismissable ? (
+                                  <button
+                                    type="button"
+                                    className="sidebar-mini-action"
+                                    onClick={() => onDismiss(diagnostic)}
+                                  >
+                                    Dismiss
                                   </button>
                                 ) : null}
                               </div>

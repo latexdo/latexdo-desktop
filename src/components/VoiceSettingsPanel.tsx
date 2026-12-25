@@ -6,10 +6,12 @@
 
 import React from "react";
 import type { AiConfig } from "../features/ai/aiConfig";
-import { LocalSpeechInstallCard } from "./LocalSpeechInstallCard";
 import { createTranscriptCleanup } from "../features/voice/transcriptCleanup";
 import { useVoiceSettings } from "../features/voice/useVoiceSettings";
-import { useLocalSpeechInstall } from "../features/voice/useLocalSpeechInstall";
+import {
+  formatDownloadSize,
+  useLocalSpeechInstall,
+} from "../features/voice/useLocalSpeechInstall";
 import { Check, Cloud, Laptop, PlugZap } from "lucide-react";
 import {
   detectLocalTranscriptionServers,
@@ -20,6 +22,7 @@ import {
   normalizeVoiceSettings,
   type VoiceSettings,
 } from "../features/voice/voiceSettings";
+import "./VoiceSettingsPanel.css";
 
 interface VoiceSettingsPanelProps {
   settings: VoiceSettings;
@@ -78,15 +81,11 @@ export const VoiceSettingsPanel: React.FC<VoiceSettingsPanelProps> = ({
   const local = settings.sttMode === "local";
   const customServer =
     settings.sttBaseUrl.replace(/\/$/, "") !== defaultLocalTranscriptionBaseUrl;
-  const phase = localSpeech.state.phase;
-  const localStatus =
-    phase === "installed"
-      ? "Installed"
-      : phase === "installing"
-        ? "Installing…"
-        : phase === "missing" || phase === "failed"
-          ? "Not installed"
-          : null;
+  const speech = localSpeech.state;
+  const downloadSize =
+    speech.phase === "missing" || speech.phase === "failed"
+      ? formatDownloadSize(speech.downloadBytes)
+      : "";
 
   return (
     <div className="voice-settings-panel">
@@ -95,59 +94,67 @@ export const VoiceSettingsPanel: React.FC<VoiceSettingsPanelProps> = ({
       </div>
 
       <div className="voice-settings-group">
-        <span className="voice-settings-label" id="voice-engine-label">
-          Speech recognition
-        </span>
-        <div
-          className="voice-settings-choices"
-          role="group"
-          aria-labelledby="voice-engine-label"
-        >
-          <button
-            type="button"
-            className={`voice-settings-choice${local ? " active" : ""}`}
-            aria-pressed={local}
-            onClick={() => !local && save({ sttMode: "local" })}
-          >
-            <Laptop size={18} aria-hidden="true" />
-            <span className="voice-settings-choice-text">
-              <strong>
-                On this computer
-                {localStatus && !customServer ? (
-                  <em className={phase === "installed" ? "ok" : undefined}>
-                    {phase === "installed" ? (
-                      <Check size={11} aria-hidden="true" />
-                    ) : null}
-                    {localStatus}
-                  </em>
-                ) : null}
-              </strong>
-              <small>
-                Private and works offline. Your voice never leaves this computer.
-              </small>
-            </span>
-          </button>
-          <button
-            type="button"
-            className={`voice-settings-choice${!local ? " active" : ""}`}
-            aria-pressed={!local}
-            onClick={() => local && save({ sttMode: "openai" })}
-          >
-            <Cloud size={18} aria-hidden="true" />
-            <span className="voice-settings-choice-text">
-              <strong>OpenAI</strong>
-              <small>
-                Fast on any computer. Recordings are sent to OpenAI with your API key.
-              </small>
-            </span>
-          </button>
-        </div>
-
-        {local && !customServer && phase !== "installed" ? (
-          <LocalSpeechInstallCard
-            state={localSpeech.state}
-            onInstall={() => void localSpeech.install()}
-          />
+        <ul className="voice-engines" aria-label="Speech recognition">
+          <li>
+            <button
+              type="button"
+              className="voice-engine"
+              aria-pressed={local}
+              onClick={() => !local && save({ sttMode: "local" })}
+            >
+              <Laptop size={20} strokeWidth={1.7} aria-hidden="true" />
+              <span>
+                <strong>On This Computer</strong>
+                <small>Private, and works without internet.</small>
+              </span>
+              <Check size={17} className="voice-engine-tick" aria-hidden="true" />
+            </button>
+            {customServer ? null : speech.phase === "installing" ? (
+              <span
+                className="voice-engine-progress"
+                role="status"
+                title={speech.message}
+              >
+                {speech.percent === null ? "Installing…" : `${speech.percent}%`}
+                <i aria-hidden="true">
+                  <b style={{ width: `${speech.percent ?? 8}%` }} />
+                </i>
+              </span>
+            ) : speech.phase === "missing" || speech.phase === "failed" ? (
+              <button
+                type="button"
+                className="voice-engine-install"
+                title={downloadSize ? `Downloads ${downloadSize}` : undefined}
+                onClick={() => {
+                  if (!local) save({ sttMode: "local" });
+                  void localSpeech.install();
+                }}
+              >
+                {speech.phase === "failed" ? "Try Again" : "Install"}
+                {downloadSize ? ` · ${downloadSize}` : ""}
+              </button>
+            ) : null}
+          </li>
+          <li>
+            <button
+              type="button"
+              className="voice-engine"
+              aria-pressed={!local}
+              onClick={() => local && save({ sttMode: "openai" })}
+            >
+              <Cloud size={20} strokeWidth={1.7} aria-hidden="true" />
+              <span>
+                <strong>OpenAI</strong>
+                <small>Fast. Sends your recording to OpenAI with your API key.</small>
+              </span>
+              <Check size={17} className="voice-engine-tick" aria-hidden="true" />
+            </button>
+          </li>
+        </ul>
+        {speech.phase === "failed" && !customServer ? (
+          <p className="voice-engine-problem" role="alert">
+            It could not be installed: {speech.error}
+          </p>
         ) : null}
 
         {!local ? (

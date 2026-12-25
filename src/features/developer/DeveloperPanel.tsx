@@ -376,27 +376,54 @@ function Compiles({ version }: { version: number | undefined }) {
   );
 }
 
-const tabs = {
-  activity: { label: "Activity", icon: ActivityIcon },
-  problems: { label: "Problems", icon: TriangleAlert },
-  compile: { label: "Compile", icon: FileCode2 },
-  network: { label: "Network", icon: Globe },
-  console: { label: "Console", icon: SquareTerminal },
-  tryOut: { label: "Try Out", icon: FlaskConical },
+export const developerTabs = {
+  activity: {
+    label: "Activity",
+    about: "What LatexDo is doing right now",
+    icon: ActivityIcon,
+  },
+  problems: {
+    label: "Problems",
+    about: "Errors and freezes, ready to report",
+    icon: TriangleAlert,
+  },
+  compile: {
+    label: "Compile",
+    about: "Where the time goes, and which engine is fastest",
+    icon: FileCode2,
+  },
+  network: {
+    label: "Network",
+    about: "Which servers are contacted, and why",
+    icon: Globe,
+  },
+  console: {
+    label: "Console",
+    about: "Messages from the app, as they come",
+    icon: SquareTerminal,
+  },
+  tryOut: {
+    label: "Try Out",
+    about: "Color blindness, bad Wi-Fi, a slow computer",
+    icon: FlaskConical,
+  },
 };
-type Tab = keyof typeof tabs;
+export type DeveloperTab = keyof typeof developerTabs;
 
 export function DeveloperPanel({
   state,
+  tab,
+  onTab,
   onClose,
   onInspect,
 }: {
   state: DeveloperState;
+  tab: DeveloperTab;
+  onTab: (tab: DeveloperTab) => void;
   onClose: () => void;
   onInspect: () => void;
 }) {
   const [paused, setPaused] = useState(false);
-  const [tab, setTab] = useState<Tab>("activity");
   const [report, setReport] = useState<DeveloperReport | null>(null);
 
   useEffect(() => {
@@ -440,14 +467,14 @@ export function DeveloperPanel({
         </button>
       </header>
       <nav aria-label="Developer panel sections">
-        {(Object.keys(tabs) as Tab[]).map((id) => {
-          const { label, icon: Icon } = tabs[id];
+        {(Object.keys(developerTabs) as DeveloperTab[]).map((id) => {
+          const { label, icon: Icon } = developerTabs[id];
           return (
             <button
               key={id}
               type="button"
               aria-pressed={tab === id}
-              onClick={() => setTab(id)}
+              onClick={() => onTab(id)}
             >
               <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
               {label}

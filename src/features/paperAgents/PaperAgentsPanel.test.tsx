@@ -274,8 +274,8 @@ it("reads the rules from a call and checks the paper against them", async () => 
       }),
     );
   render(<Panel first="submission" />);
-  type("Address of the call for papers", "https://conf.org/cfp");
-  type("Track or kind of paper", "research");
+  type("Call for papers", "https://conf.org/cfp");
+  type("Track", "research");
   await click("Read the Rules");
   expect(await screen.findByText("ICSE 2027")).toBeTruthy();
   expect(screen.getByLabelText<HTMLInputElement>("Page limit").value).toBe("5");

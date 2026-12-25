@@ -1,3 +1,4 @@
+import { Database } from "lucide-react";
 import { useState } from "react";
 import type { LinkReport } from "../../../electron/paperTools";
 import {
@@ -13,6 +14,7 @@ import {
   WebLink,
   type PaperAgentsHost,
   type Tone,
+  Intro,
 } from "./panelParts";
 import { useAgentTask } from "./useAgentTask";
 
@@ -53,10 +55,10 @@ export function ArtifactsTab({ host }: { host: PaperAgentsHost }) {
 
   return (
     <>
-      <p>
-        Opens every data and code link in your paper and looks at what a reader finds
-        there: files, a README, a license, dependencies, a permanent archive.
-      </p>
+      <Intro icon={Database} title="Test your data and code">
+        Opens every link in your paper and looks for what a reader needs: files, a
+        README, a license, a permanent archive.
+      </Intro>
       <div className="paper-agents-actions">
         <button
           type="button"
@@ -70,7 +72,7 @@ export function ArtifactsTab({ host }: { host: PaperAgentsHost }) {
           Run the Code…
         </button>
       </div>
-      <small>
+      <small className="paper-agents-note">
         This shows what is available, not that it works. Run the Code builds it in
         Docker and compares its results with the paper.
       </small>

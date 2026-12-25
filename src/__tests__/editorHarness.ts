@@ -185,6 +185,8 @@ export function createEditorHarness(
     "onDidChangeModel",
     "onDidPaste",
     "onMouseDown",
+    "onMouseMove",
+    "onMouseLeave",
     "onDidScrollChange",
   ])
     editor[name] = vi.fn((fn: (...args: any[]) => void) => {

@@ -2,7 +2,9 @@ import { act, fireEvent, render, renderHook, screen } from "@testing-library/rea
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChecksPanel, type ChecksTools } from "../features/checks/ChecksPanel";
 import {
+  builtInChecks,
   findLeftovers,
+  findMissingParts,
   placeOfQuote,
   runCustomCheck,
 } from "../features/checks/checkList";
@@ -13,6 +15,8 @@ import {
   parseChecks,
   readChecks,
 } from "../features/checks/checksStore";
+import { isHidden } from "../features/checks/checkProblems";
+import type { Diagnostic } from "../types";
 import type { PaperAgentsHost } from "../features/paperAgents/panelParts";
 import type { AppCtx23 } from "./appContext";
 import { useAppChecks } from "./useAppChecks";
@@ -21,7 +25,8 @@ const source = (text: string) => ({
   text,
   origins: text.split("\n").map((_, index) => ({ file: "main.tex", line: index + 1 })),
 });
-const paper = "\\begin{document}\nWe show that it works.\n\\end{document}";
+const paper =
+  "\\title{A}\\begin{abstract}B\\end{abstract}\\begin{document}\nWe show that it works.\n\\end{document}";
 
 function setup(values: Record<string, unknown> = {}) {
   const host = {
@@ -37,6 +42,7 @@ function setup(values: Record<string, unknown> = {}) {
     sidebarVisible: true,
     activeSidebar: "checks",
     documents: [],
+    diagnostics: [],
     activeTextDocument: null,
     compile: vi.fn(async () => ({ ok: true, diagnostics: [] as unknown[] })),
     checkPaper: vi.fn(async (..._args: unknown[]) => [] as unknown[]),
@@ -100,6 +106,38 @@ describe("running the checks", () => {
     ctx.compile.mockResolvedValueOnce({ ok: false, diagnostics: [] });
     await runAll(tools(), ["compile"]);
     expect(outcome("compile").state).toBe("problems");
+  });
+
+  it("builds once for the errors and the warnings", async () => {
+    const { ctx, tools } = setup();
+    ctx.compile.mockResolvedValue({
+      ok: true,
+      diagnostics: [
+        { message: "Too wide", severity: "warning", file: "a.tex", line: 1 },
+      ],
+    });
+    await runAll(tools(), ["compile", "warnings"]);
+    expect(ctx.compile).toHaveBeenCalledOnce();
+    expect(outcome("compile").state).toBe("passed");
+    expect(outcome("warnings").findings).toHaveLength(1);
+    ctx.compile.mockResolvedValue({ ok: false, diagnostics: [] });
+    await runAll(tools(), ["warnings"]);
+    expect(outcome("warnings").state).toBe("broken");
+  });
+
+  it("reads the writing of the open file only", async () => {
+    const proofreadDocument = vi.fn(async () => ({
+      diagnostics: [{ message: "Typo", severity: "warning", source: "proofread" }],
+    }));
+    window.latexdo = { proofreadDocument } as unknown as typeof window.latexdo;
+    const { ctx, hook, tools } = setup();
+    await runAll(tools(), ["writing"]);
+    expect(outcome("writing").state).toBe("broken");
+    const open = { name: "a.tex", relativePath: "a.tex", content: "A text." };
+    hook.rerender({ ...ctx, activeTextDocument: open as never });
+    await runAll(tools(), ["writing"]);
+    expect(proofreadDocument).toHaveBeenCalledWith("a.tex", "A text.", undefined);
+    expect(outcome("writing").findings).toMatchObject([{ message: "Typo" }]);
   });
 
   it("stops at once, without writing the check that was running", async () => {
@@ -183,6 +221,8 @@ describe("the list of checks", () => {
       } as unknown as PaperAgentsHost,
       checks: readChecks("p1"),
       paper: "now",
+      live: [],
+      writing: false,
       running: null,
       run: vi.fn(async () => {}),
       stop: vi.fn(),
@@ -196,14 +236,18 @@ describe("the list of checks", () => {
     changeChecks("p1", (checks) => ({ ...checks, off: ["venue"] }));
     const { tools } = show();
     expect(screen.getAllByText("Not checked yet")).toHaveLength(9);
-    fireEvent.click(screen.getByRole("button", { name: "Run 8 checks" }));
+    expect(screen.getByText("Skipped")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Run 9 Checks" }));
     expect(tools.run).toHaveBeenCalledWith(expect.not.arrayContaining(["venue"]));
+    fireEvent.click(screen.getByRole("button", { name: "Use Venue format again" }));
+    expect(readChecks("p1").off).toEqual([]);
   });
 
   it("says which check is running and can stop", () => {
     const { tools } = show({ running: { id: "citations", done: 3, total: 9 } });
-    expect(screen.getByText("This check is running…")).toBeVisible();
-    expect(screen.getByText("Citations and references · 4 of 9")).toBeVisible();
+    expect(screen.getByText("Checking your paper")).toBeVisible();
+    expect(screen.getAllByText("Following every citation…")).toHaveLength(2);
+    expect(screen.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "3");
     fireEvent.click(screen.getByRole("button", { name: "Stop" }));
     expect(tools.stop).toHaveBeenCalledOnce();
   });
@@ -217,8 +261,58 @@ describe("the list of checks", () => {
       },
     }));
     show();
-    expect(screen.getByText("1 of 9 done")).toBeVisible();
+    expect(screen.getByText("1 of 10 checks passed")).toBeVisible();
     expect(screen.getByText("All good · paper changed since")).toBeVisible();
+  });
+
+  it("is ready only when Problems is empty too", () => {
+    const warning = (message: string, more = {}) =>
+      ({ message, severity: "warning", file: "a.tex", line: 4, ...more }) as Diagnostic;
+    changeChecks("p1", (checks) => ({
+      ...checks,
+      outcomes: Object.fromEntries(
+        builtInChecks.map(({ id }) => [
+          id,
+          { state: "passed" as const, findings: [], at: 1, paper: "now" },
+        ]),
+      ),
+    }));
+    const all = [
+      warning("Overfull box at lines 4--5"),
+      warning("No abstract", { category: "Structure" }),
+    ];
+    const left = () => all.filter((item) => !isHidden(item, readChecks("p1")));
+    const { unmount } = show({ live: left() });
+    expect(screen.getByText("2 warnings")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /No LaTeX warnings/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
+    unmount();
+    // The same warning, after lines were added above it.
+    all[0] = warning("Overfull box at lines 9--10", { line: 9 });
+    expect(left()).toHaveLength(1);
+    changeChecks("p1", (checks) => ({ ...checks, off: ["structure"] }));
+    expect(left()).toEqual([]);
+    show({ checks: readChecks("p1"), live: left() });
+    expect(screen.getByText("Your paper is ready")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /1 dismissed/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Bring Back" }));
+    expect(left()).toHaveLength(1);
+  });
+
+  it("never hides an error that stops the PDF", () => {
+    const error = { message: "Undefined", severity: "error", file: "a.tex", line: 1 };
+    changeChecks("p1", (checks) => ({
+      ...checks,
+      off: ["compile"],
+      dismissed: [
+        {
+          check: "compile",
+          key: "a.tex|Undefined|",
+          finding: { message: "Undefined" },
+        },
+      ],
+    }));
+    expect(isHidden(error as Diagnostic, readChecks("p1"))).toBe(false);
   });
 
   it("adds an own check once", () => {
@@ -255,6 +349,18 @@ describe("reading the paper", () => {
     expect(findLeftovers(source(text)).map(({ line }) => line)).toEqual([3, 6, 11, 12]);
   });
 
+  it("notices a missing title or abstract, but not in a letter", () => {
+    const missing = (text: string) =>
+      findMissingParts(source(text)).map(({ message }) => message);
+    expect(missing("\\documentclass{article}")).toEqual([
+      "The paper has no title",
+      "The paper has no abstract",
+    ]);
+    expect(missing("\\title[S]{Long}\n\\begin{abstract}")).toEqual([]);
+    expect(missing("\\icmltitle{A}\\abstract{B}")).toEqual([]);
+    expect(missing("\\documentclass[11pt]{letter}")).toEqual([]);
+  });
+
   it("keeps only answers whose words are in the paper", async () => {
     const text = source("Line one.\nWe obviously\nwin always.");
     expect(placeOfQuote(text, "obviously win")).toEqual({ file: "main.tex", line: 2 });
@@ -277,6 +383,11 @@ describe("reading the paper", () => {
 
   it("survives damaged storage", () => {
     for (const raw of [null, "x", "[]", '{"off":3,"custom":[{}],"outcomes":{"a":1}}'])
-      expect(parseChecks(raw)).toEqual({ off: [], custom: [], outcomes: {} });
+      expect(parseChecks(raw)).toEqual({
+        off: [],
+        custom: [],
+        outcomes: {},
+        dismissed: [],
+      });
   });
 });

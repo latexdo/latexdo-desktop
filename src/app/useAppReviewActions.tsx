@@ -53,7 +53,7 @@ function openFindFromEditor(
 }
 import { AiSemanticNextEditPredictor } from "../features/editor/nextEdit/semanticPredictor";
 import { installMonacoNextEdit } from "../features/editor/nextEdit/monacoNextEditAdapter";
-import { blameHoverMarkdown } from "../features/git/inlineBlame";
+import { pointAtBlame } from "../features/git/BlameCard";
 import {
   flattenEntries,
   languageFor,
@@ -82,7 +82,6 @@ export function useAppReviewActions(ctx: AppCtx13) {
     applyLatexPrettier,
     applyLatexToolbarCommand,
     askAiAboutSelection,
-    blameHoverDisposablesRef,
     cancelReformulation,
     citationSearchPopupRef,
     compile,
@@ -299,35 +298,29 @@ export function useAppReviewActions(ctx: AppCtx13) {
     if (citationSearchBlurDisposable) {
       editorBlameDisposablesRef.current.push(citationSearchBlurDisposable);
     }
-    for (const disposable of blameHoverDisposablesRef.current) {
-      disposable.dispose();
-    }
-    blameHoverDisposablesRef.current = [
-      "latex",
-      "bibtex",
-      "asymptote",
-      "markdown",
-      "json",
-      "plaintext",
-    ].map((language) =>
-      monaco.languages.registerHoverProvider(language, {
-        provideHover: (model, position) => {
-          if (editorRef.current?.getModel() !== model) return null;
-          const state = editorBlameStateRef.current;
-          if (state.dirty) return null;
-          const blame = state.byLine.get(position.lineNumber);
-          if (!blame) return null;
-          return {
-            range: new monaco.Range(
-              position.lineNumber,
-              1,
-              position.lineNumber,
-              model.getLineMaxColumn(position.lineNumber),
-            ),
-            contents: [{ value: blameHoverMarkdown(blame, new Date()) }],
-          };
-        },
+    // Only the name itself opens the card, never the text of the paper.
+    let pointedLine = 0;
+    const leaveBlame = (atOnce = false) => {
+      if (pointedLine || atOnce) pointAtBlame(null, atOnce);
+      pointedLine = 0;
+    };
+    editorBlameDisposablesRef.current.push(
+      editor.onMouseMove((event) => {
+        const name = event.target.element?.closest(
+          ".git-inline-blame, .git-blame-gutter",
+        );
+        const line = event.target.position?.lineNumber ?? 0;
+        const state = editorBlameStateRef.current;
+        const blame = name && !state.dirty ? state.byLine.get(line) : undefined;
+        if (!name || !blame) return leaveBlame();
+        if (line === pointedLine) return;
+        pointedLine = line;
+        const { left, top, bottom } = name.getBoundingClientRect();
+        pointAtBlame({ blame, place: { left, top, bottom } });
       }),
+      editor.onMouseLeave(() => leaveBlame()),
+      editor.onDidScrollChange(() => leaveBlame(true)),
+      editor.onDidChangeModelContent(() => leaveBlame(true)),
     );
     editorActionDisposablesRef.current = [
       monaco.languages.registerHoverProvider("latex", {

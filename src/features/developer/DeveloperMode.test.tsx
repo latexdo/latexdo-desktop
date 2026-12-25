@@ -10,6 +10,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeveloperState } from "../../../electron/developerMode";
 import {
   DeveloperBadge,
+  DeveloperButton,
   DeveloperMode,
   DeveloperModeSettingsRow,
 } from "./DeveloperMode";
@@ -54,6 +55,7 @@ const tell = (state: DeveloperState) =>
 const original = window.latexdo;
 
 beforeEach(() => {
+  window.localStorage.setItem("latexdo.developer.welcomed.v1", "yes");
   vi.clearAllMocks();
   window.latexdo = api as never;
   api.getDeveloperState.mockResolvedValue(off);
@@ -316,6 +318,30 @@ describe("Developer Mode in the window", () => {
       expect(api.inspectDeveloperElement).toHaveBeenCalledWith(10, 20),
     );
     expect(describeElement(panel.getByText("Color vision"))).toContain("<TryOut>");
+  });
+
+  it("shows what there is once, and opens the chosen page", async () => {
+    window.localStorage.clear();
+    render(
+      <>
+        <DeveloperButton />
+        <DeveloperMode />
+      </>,
+    );
+    await act(async () => undefined);
+    expect(screen.queryByRole("button", { name: "Developer" })).toBeNull();
+    tell({ ...off, enabled: true });
+    const button = screen.getByRole("button", { name: "Developer" });
+    fireEvent.click(button);
+    expect(screen.getByRole("dialog", { name: "Developer Mode is on" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /^Try Out/ }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("Color vision")).toBeVisible();
+    fireEvent.click(button);
+    expect(screen.queryByText("Color vision")).toBeNull();
+    fireEvent.click(button);
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(screen.getByText("Color vision")).toBeVisible();
   });
 
   it("marks the profile picture only while it is on", async () => {

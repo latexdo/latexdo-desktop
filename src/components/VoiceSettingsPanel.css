@@ -1,0 +1,132 @@
+/* Two ways to listen, on one card: a tick marks the one in use. */
+.voice-engines {
+  overflow: hidden;
+  padding: 0;
+  border-radius: 10px;
+  margin: 0;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  list-style: none;
+}
+
+.voice-engines > li {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding-right: 14px;
+  gap: 12px;
+}
+
+.voice-engines > li + li::before {
+  position: absolute;
+  top: 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  content: "";
+  inset-inline: 46px 0;
+}
+
+.voice-engine {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-items: center;
+  padding: 11px 0 11px 14px;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  gap: 12px;
+  text-align: left;
+}
+
+.voice-engine:focus-visible {
+  border-radius: 10px;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.voice-engine > svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.voice-engine > span {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 1px;
+}
+
+.voice-engine strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.voice-engine small,
+.voice-engine-problem {
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.voice-engine > .voice-engine-tick {
+  color: var(--accent);
+}
+
+.voice-engine[aria-pressed="false"] > .voice-engine-tick {
+  visibility: hidden;
+}
+
+.voice-engine-install {
+  flex: none;
+  padding: 5px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.voice-engine-install:hover {
+  background: color-mix(in srgb, var(--accent) 22%, transparent);
+}
+
+.voice-engine-install:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.voice-engine-progress {
+  display: grid;
+  width: 96px;
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+  gap: 5px;
+  text-align: right;
+}
+
+.voice-engine-progress i {
+  overflow: hidden;
+  height: 4px;
+  border-radius: 2px;
+  background: color-mix(in srgb, var(--text-primary) 12%, transparent);
+}
+
+.voice-engine-progress b {
+  display: block;
+  height: 100%;
+  border-radius: 2px;
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+
+.voice-engine-problem {
+  margin: 0 14px;
+  color: var(--danger);
+}

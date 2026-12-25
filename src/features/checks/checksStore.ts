@@ -8,6 +8,9 @@ export interface CheckFinding {
   suggestion?: string;
   file?: string;
   line?: number;
+  severity?: "error" | "warning";
+  /** What stays the same when the paper around it changes. */
+  key?: string;
 }
 
 export interface CheckOutcome {
@@ -32,10 +35,19 @@ export interface ProjectChecks {
   off: string[];
   custom: CustomCheck[];
   outcomes: Record<string, CheckOutcome>;
+  /** Single problems the author does not want to see again. */
+  dismissed: DismissedFinding[];
+}
+
+export interface DismissedFinding {
+  check: string;
+  key: string;
+  finding: CheckFinding;
 }
 
 export const maxCustomChecks = 30;
-const empty: ProjectChecks = { off: [], custom: [], outcomes: {} };
+const maxDismissed = 500;
+const empty: ProjectChecks = { off: [], custom: [], outcomes: {}, dismissed: [] };
 const cache = new Map<string, ProjectChecks>();
 const listeners = new Set<() => void>();
 const keyFor = (projectId: string) => `latexdo.checks.v1.${projectId}`;
@@ -87,6 +99,14 @@ export function parseChecks(raw: string | null): ProjectChecks {
       )
       .slice(0, maxCustomChecks),
     outcomes,
+    dismissed: (Array.isArray(value.dismissed) ? value.dismissed : []).filter(
+      (item): item is DismissedFinding =>
+        isRecord(item) &&
+        typeof item.check === "string" &&
+        typeof item.key === "string" &&
+        isRecord(item.finding) &&
+        typeof item.finding.message === "string",
+    ),
   };
 }
 
@@ -149,8 +169,29 @@ export function removeCustomCheck(projectId: string, id: string): void {
       off: checks.off.filter((item) => item !== id),
       custom: checks.custom.filter((item) => item.id !== id),
       outcomes,
+      dismissed: checks.dismissed.filter((item) => item.check !== id),
     };
   });
+}
+
+export function dismissFinding(projectId: string, item: DismissedFinding): void {
+  restoreFinding(projectId, item);
+  changeChecks(projectId, (checks) => ({
+    ...checks,
+    dismissed: [...checks.dismissed, item].slice(-maxDismissed),
+  }));
+}
+
+export function restoreFinding(
+  projectId: string,
+  { check, key }: Pick<DismissedFinding, "check" | "key">,
+): void {
+  changeChecks(projectId, (checks) => ({
+    ...checks,
+    dismissed: checks.dismissed.filter(
+      (item) => item.check !== check || item.key !== key,
+    ),
+  }));
 }
 
 /** For tests: forget what was read from storage. */

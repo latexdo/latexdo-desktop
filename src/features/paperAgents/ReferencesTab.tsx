@@ -1,7 +1,14 @@
+import { Compass } from "lucide-react";
 import { useEffect, useState } from "react";
 import { mergeOnlinePapers } from "../citations/citationAssistant";
 import { searchCrossref, searchOpenAlex } from "../scholarly/scholarlyClient";
-import { AiNotice, TaskState, WebLink, type PaperAgentsHost } from "./panelParts";
+import {
+  AiNotice,
+  TaskState,
+  WebLink,
+  type PaperAgentsHost,
+  Intro,
+} from "./panelParts";
 import { findReferences, type SuggestedReference } from "./referenceFinder";
 import { useAgentTask } from "./useAgentTask";
 
@@ -65,18 +72,20 @@ export function ReferencesTab({
 
   return (
     <>
-      <p>
-        Looks for related papers you do not cite yet. Every result is a real record from
-        OpenAlex or Crossref.
-      </p>
-      <label htmlFor="paper-agents-focus">Look for something in particular</label>
-      <textarea
-        id="paper-agents-focus"
-        rows={3}
-        value={focus}
-        placeholder="Optional: a topic, or a sentence that needs a reference"
-        onChange={(event) => setFocus(event.target.value)}
-      />
+      <Intro icon={Compass} title="Find missing papers">
+        Related papers you do not cite yet. Every result is a real record from OpenAlex
+        or Crossref.
+      </Intro>
+      <div className="paper-agents-fields">
+        <label htmlFor="paper-agents-focus">Look for something in particular</label>
+        <textarea
+          id="paper-agents-focus"
+          rows={3}
+          value={focus}
+          placeholder="Optional: a topic, or a sentence that needs a reference"
+          onChange={(event) => setFocus(event.target.value)}
+        />
+      </div>
       <AiNotice host={host} />
       <div className="paper-agents-actions">
         <button

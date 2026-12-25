@@ -1,3 +1,5 @@
+import { isHidden } from "../features/checks/checkProblems";
+import { useProjectChecks } from "../features/checks/checksStore";
 import { countLatexWords, type LatexWordCount } from "../latex/wordCount";
 import type * as Monaco from "monaco-editor";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -375,7 +377,6 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
   const fileBlameDecorationsRef = useRef<string[]>([]);
   const editorBlameFetchSeqRef = useRef(0);
   const editorBlameDisposablesRef = useRef<Monaco.IDisposable[]>([]);
-  const blameHoverDisposablesRef = useRef<Monaco.IDisposable[]>([]);
   const collaborationBindingRef = useRef<MonacoCollaborationBinding | null>(null);
   const collaborationBindingRequestIdRef = useRef(0);
   const nextEditAdapterRef = useRef<MonacoNextEditAdapter | null>(null);
@@ -583,7 +584,7 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     ],
   );
   // One list for everything the app found.
-  const diagnostics = useMemo(
+  const allDiagnostics = useMemo(
     () => [
       ...compileDiagnostics,
       ...(proofreadingResult?.diagnostics ?? []),
@@ -597,6 +598,13 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
       pdfComplianceDiagnostics,
     ],
   );
+  // What the author dismissed in Checks is gone everywhere.
+  const projectChecks = useProjectChecks(projectId);
+  const diagnostics = useMemo(
+    () => allDiagnostics.filter((item) => !isHidden(item, projectChecks)),
+    [allDiagnostics, projectChecks],
+  );
+  const dismissedProblems = allDiagnostics.length - diagnostics.length;
   const errors = diagnostics.filter(
     (diagnostic) => diagnostic.severity === "error",
   ).length;
@@ -998,7 +1006,6 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     fileBlameDecorationsRef,
     editorBlameFetchSeqRef,
     editorBlameDisposablesRef,
-    blameHoverDisposablesRef,
     collaborationBindingRef,
     collaborationBindingRequestIdRef,
     nextEditAdapterRef,
@@ -1034,6 +1041,7 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     shareButtonTitle,
     shareButtonDisabled,
     diagnostics,
+    dismissedProblems,
     errors,
     warnings,
     primaryDiagnostic,

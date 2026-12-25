@@ -1,3 +1,4 @@
+import { Ruler } from "lucide-react";
 import { useState } from "react";
 import {
   AiNotice,
@@ -8,6 +9,7 @@ import {
   TaskState,
   type PaperAgentsHost,
   type Tone,
+  Intro,
 } from "./panelParts";
 import { readPdfText } from "./pdfText";
 import {
@@ -124,33 +126,34 @@ export function SubmissionTab({ host }: { host: PaperAgentsHost }) {
 
   return (
     <>
-      <p>
-        Reads the rules from a call for papers, then checks your paper and its PDF
-        against them.
-      </p>
-      <label htmlFor="paper-agents-call">Address of the call for papers</label>
-      <input
-        id="paper-agents-call"
-        value={form.address}
-        placeholder="https://conference.org/2027/call-for-papers"
-        onChange={(event) => change({ address: event.target.value })}
-      />
-      <label htmlFor="paper-agents-track">Track or kind of paper</label>
-      <input
-        id="paper-agents-track"
-        value={form.track}
-        placeholder="Optional: research track, short paper"
-        onChange={(event) => change({ track: event.target.value })}
-      />
-      <details>
-        <summary>Paste the rules instead</summary>
-        <textarea
-          aria-label="Text of the call for papers"
-          rows={5}
-          value={pasted}
-          onChange={(event) => setPasted(event.target.value)}
+      <Intro icon={Ruler} title="Follow the rules">
+        Reads a call for papers, then checks your paper and its PDF against it.
+      </Intro>
+      <div className="paper-agents-fields">
+        <label htmlFor="paper-agents-call">Call for papers</label>
+        <input
+          id="paper-agents-call"
+          value={form.address}
+          placeholder="conference.org/2027/call-for-papers"
+          onChange={(event) => change({ address: event.target.value })}
         />
-      </details>
+        <label htmlFor="paper-agents-track">Track</label>
+        <input
+          id="paper-agents-track"
+          value={form.track}
+          placeholder="Optional, such as short paper"
+          onChange={(event) => change({ track: event.target.value })}
+        />
+        <details>
+          <summary>Paste the text instead</summary>
+          <textarea
+            aria-label="Text of the call for papers"
+            rows={5}
+            value={pasted}
+            onChange={(event) => setPasted(event.target.value)}
+          />
+        </details>
+      </div>
       <AiNotice host={host} />
       <div className="paper-agents-actions">
         <button

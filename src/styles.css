@@ -11980,9 +11980,12 @@ button {
 
 .git-inline-blame {
   color: var(--text-dim);
+  cursor: default;
   opacity: 0.7;
-  font-style: italic;
-  pointer-events: none;
+}
+
+.git-inline-blame:hover {
+  opacity: 1;
 }
 
 .git-blame-gutter {
@@ -15014,78 +15017,6 @@ button {
   flex-direction: column;
   gap: 8px;
   margin: 6px 0 4px;
-}
-.voice-settings-label {
-  color: var(--text-primary);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.voice-settings-choices {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 8px;
-}
-.voice-settings-choice {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 11px 12px;
-  border: 1px solid var(--border-default);
-  border-radius: 10px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  text-align: left;
-  transition:
-    border-color 0.15s ease,
-    background 0.15s ease;
-}
-.voice-settings-choice:hover {
-  border-color: var(--border-hover);
-}
-.voice-settings-choice.active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.voice-settings-choice > svg {
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-.voice-settings-choice-text {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
-}
-.voice-settings-choice-text strong {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 600;
-}
-.voice-settings-choice-text em {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--bg-badge);
-  color: var(--text-muted);
-  font-size: 10.5px;
-  font-style: normal;
-  font-weight: 600;
-}
-.voice-settings-choice-text em.ok {
-  color: var(--success, #22a06b);
-}
-.voice-settings-choice-text small {
-  color: var(--text-muted);
-  font-size: 11.5px;
-  line-height: 1.4;
 }
 .voice-settings-advanced {
   margin-top: 6px;
@@ -21457,9 +21388,12 @@ button {
 
 .git-inline-blame {
   color: var(--text-dim);
+  cursor: default;
   opacity: 0.7;
-  font-style: italic;
-  pointer-events: none;
+}
+
+.git-inline-blame:hover {
+  opacity: 1;
 }
 
 .git-blame-gutter {
@@ -24610,78 +24544,6 @@ button {
   flex-direction: column;
   gap: 8px;
   margin: 6px 0 4px;
-}
-.voice-settings-label {
-  color: var(--text-primary);
-  font-size: 12.5px;
-  font-weight: 600;
-}
-.voice-settings-choices {
-  display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
-  gap: 8px;
-}
-.voice-settings-choice {
-  display: flex;
-  align-items: flex-start;
-  gap: 10px;
-  padding: 11px 12px;
-  border: 1px solid var(--border-default);
-  border-radius: 10px;
-  background: transparent;
-  color: var(--text-muted);
-  cursor: pointer;
-  text-align: left;
-  transition:
-    border-color 0.15s ease,
-    background 0.15s ease;
-}
-.voice-settings-choice:hover {
-  border-color: var(--border-hover);
-}
-.voice-settings-choice.active {
-  border-color: var(--accent);
-  background: var(--accent-soft);
-  color: var(--accent);
-}
-.voice-settings-choice > svg {
-  flex-shrink: 0;
-  margin-top: 1px;
-}
-.voice-settings-choice-text {
-  display: flex;
-  min-width: 0;
-  flex-direction: column;
-  gap: 3px;
-}
-.voice-settings-choice-text strong {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px;
-  color: var(--text-primary);
-  font-size: 13px;
-  font-weight: 600;
-}
-.voice-settings-choice-text em {
-  display: inline-flex;
-  align-items: center;
-  gap: 3px;
-  padding: 1px 7px;
-  border-radius: 999px;
-  background: var(--bg-badge);
-  color: var(--text-muted);
-  font-size: 10.5px;
-  font-style: normal;
-  font-weight: 600;
-}
-.voice-settings-choice-text em.ok {
-  color: var(--success, #22a06b);
-}
-.voice-settings-choice-text small {
-  color: var(--text-muted);
-  font-size: 11.5px;
-  line-height: 1.4;
 }
 .voice-settings-advanced {
   margin-top: 6px;
@@ -28817,15 +28679,6 @@ body.pane-resizing .preview-pane > * {
 
 /* Status chips inside a card ("Installed", "Downloading…"): neutral by
    default, green once ready. Never the red of notification badges. */
-.voice-settings-choice-text em {
-  background: color-mix(in srgb, var(--text-muted) 16%, transparent);
-  color: var(--text-secondary);
-}
-
-.voice-settings-choice-text em.ok {
-  background: color-mix(in srgb, var(--success) 16%, transparent);
-  color: var(--success);
-}
 
 /* Sending before an AI is set up: a calm note above the composer. */
 .ai-send-blocked {

@@ -1,3 +1,4 @@
+import { Link2 } from "lucide-react";
 import { useMemo, useState } from "react";
 import { checkClaims, collectClaims, type CheckedClaim } from "./claimCheck";
 import { readCitedSource } from "./citedSource";
@@ -8,6 +9,7 @@ import {
   TaskState,
   type PaperAgentsHost,
   type Tone,
+  Intro,
 } from "./panelParts";
 import { textLimit, useAgentTask } from "./useAgentTask";
 
@@ -74,10 +76,10 @@ export function ClaimsTab({
 
   return (
     <>
-      <p>
-        Reads the papers you cite and checks that they say what you write about them. It
-        uses the PDFs in your library first, then open copies, then abstracts.
-      </p>
+      <Intro icon={Link2} title="Check your citations">
+        Do the papers you cite really say what you write? LatexDo reads your library
+        first, then open copies, then abstracts.
+      </Intro>
       <AiNotice host={host} />
       <div className="paper-agents-actions">
         <button

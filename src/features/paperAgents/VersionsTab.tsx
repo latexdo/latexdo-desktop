@@ -1,7 +1,8 @@
+import { Tag } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import type { PaperVersion } from "../../../electron/paperVersions";
 import { uiLocale } from "../../uiLocale";
-import type { PaperAgentsHost } from "./panelParts";
+import { Intro, type PaperAgentsHost } from "./panelParts";
 import { errorText } from "./useAgentTask";
 
 const ideas = ["Submitted", "After rebuttal", "Camera-ready"];
@@ -76,10 +77,10 @@ export function VersionsTab({ host }: { host: PaperAgentsHost }) {
 
   return (
     <>
-      <p>
+      <Intro icon={Tag} title="Keep a version">
         Give the paper as it is now a name, such as “Submitted”, and come back to it
         later. Each version is a Git tag.
-      </p>
+      </Intro>
       {tracked === false ? (
         <div className="paper-agents-actions">
           <button
@@ -105,29 +106,33 @@ export function VersionsTab({ host }: { host: PaperAgentsHost }) {
             if (tag && !busy) void create();
           }}
         >
-          <label htmlFor="paper-agents-version">Name</label>
-          <input
-            id="paper-agents-version"
-            value={name}
-            maxLength={100}
-            list="paper-agents-version-ideas"
-            placeholder="Submitted to ICSE 2027"
-            onChange={(event) => setName(event.target.value)}
-          />
-          <datalist id="paper-agents-version-ideas">
-            {ideas.map((idea) => (
-              <option key={idea} value={idea} />
-            ))}
-          </datalist>
-          <label htmlFor="paper-agents-notes">Notes</label>
-          <textarea
-            id="paper-agents-notes"
-            rows={3}
-            value={notes}
-            placeholder="Optional: what changed since the last version"
-            onChange={(event) => setNotes(event.target.value)}
-          />
-          <small>Saves and commits every change in the project folder first.</small>
+          <div className="paper-agents-fields">
+            <label htmlFor="paper-agents-version">Name</label>
+            <input
+              id="paper-agents-version"
+              value={name}
+              maxLength={100}
+              list="paper-agents-version-ideas"
+              placeholder="Submitted to ICSE 2027"
+              onChange={(event) => setName(event.target.value)}
+            />
+            <datalist id="paper-agents-version-ideas">
+              {ideas.map((idea) => (
+                <option key={idea} value={idea} />
+              ))}
+            </datalist>
+            <label htmlFor="paper-agents-notes">Notes</label>
+            <textarea
+              id="paper-agents-notes"
+              rows={3}
+              value={notes}
+              placeholder="Optional: what changed since the last version"
+              onChange={(event) => setNotes(event.target.value)}
+            />
+          </div>
+          <small className="paper-agents-note">
+            Saves and commits every change in the project folder first.
+          </small>
           <div className="paper-agents-actions">
             <button
               type="submit"

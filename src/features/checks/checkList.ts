@@ -10,10 +10,11 @@ import {
   type LucideIcon,
   RefreshCw,
   Sigma,
+  SpellCheck,
+  TriangleAlert,
 } from "lucide-react";
 import type { PaperCheckCategory } from "../../checks/runPaperChecks";
 import type { PaperSource } from "../../checks/paperSource";
-import type { Diagnostic } from "../../types";
 import {
   askForJson,
   field,
@@ -30,6 +31,8 @@ export interface BuiltInCheck {
   title: string;
   /** What it looks at, in one plain sentence. */
   about: string;
+  /** What is happening while it runs. */
+  doing: string;
   /** Categories of the shared paper checks; the others run on their own. */
   categories?: PaperCheckCategory[];
 }
@@ -40,18 +43,29 @@ export const builtInChecks: BuiltInCheck[] = [
     icon: Hammer,
     title: "The paper compiles",
     about: "Builds the PDF and looks for LaTeX errors.",
+    doing: "Building the PDF",
+  },
+  {
+    id: "warnings",
+    icon: TriangleAlert,
+    title: "No LaTeX warnings",
+    about:
+      "Lines that are too wide, missing references and all else LaTeX warns about.",
+    doing: "Reading what LaTeX reported",
   },
   {
     id: "leftovers",
     icon: ListTodo,
     title: "Nothing is left to write",
     about: "Finds TODO notes, ?? marks, placeholder text and empty sections.",
+    doing: "Looking for notes and gaps",
   },
   {
     id: "structure",
     icon: ListTree,
     title: "Structure",
     about: "Abstract, introduction, related work, results and repeated numbers.",
+    doing: "Reading the sections",
     categories: ["Structure"],
   },
   {
@@ -59,6 +73,7 @@ export const builtInChecks: BuiltInCheck[] = [
     icon: LibraryBig,
     title: "Citations and references",
     about: "Missing keys, unused entries and incomplete references.",
+    doing: "Following every citation",
     categories: ["Citations"],
   },
   {
@@ -66,6 +81,7 @@ export const builtInChecks: BuiltInCheck[] = [
     icon: Landmark,
     title: "Venue format",
     about: "The template and sections your conference or journal expects.",
+    doing: "Comparing with the venue",
     categories: ["Venue"],
   },
   {
@@ -73,6 +89,7 @@ export const builtInChecks: BuiltInCheck[] = [
     icon: FileText,
     title: "Length and PDF",
     about: "Page, abstract and keyword limits, and problems in the build.",
+    doing: "Measuring the pages",
     categories: ["Submission"],
   },
   {
@@ -80,6 +97,7 @@ export const builtInChecks: BuiltInCheck[] = [
     icon: CaseSensitive,
     title: "Acronyms",
     about: "Each short form is explained once, before it is used.",
+    doing: "Looking up short forms",
     categories: ["Acronyms"],
   },
   {
@@ -87,6 +105,7 @@ export const builtInChecks: BuiltInCheck[] = [
     icon: Sigma,
     title: "Notation",
     about: "Symbols are defined and mean one thing.",
+    doing: "Comparing symbols",
     categories: ["Notation"],
   },
   {
@@ -94,18 +113,38 @@ export const builtInChecks: BuiltInCheck[] = [
     icon: RefreshCw,
     title: "Data, code and linked results",
     about: "Readers can find your data and code, and linked numbers are current.",
+    doing: "Looking for data and code",
     categories: ["Reproducibility", "Linked results"],
   },
 ];
 
-export function toFinding(diagnostic: Diagnostic): CheckFinding {
-  return {
-    message: diagnostic.title ?? diagnostic.message,
-    detail: diagnostic.detail,
-    suggestion: diagnostic.suggestion,
-    file: diagnostic.file,
-    line: diagnostic.line,
-  };
+/** Only where grammar checking is on: it sends the open file to its service. */
+export const writingCheck: BuiltInCheck = {
+  id: "writing",
+  icon: SpellCheck,
+  title: "Writing",
+  about: "Grammar and style in the file that is open.",
+  doing: "Reading your sentences",
+};
+
+/** What every paper has. The live checks only judge what is already there. */
+export function findMissingParts(source: PaperSource): CheckFinding[] {
+  const { text } = source;
+  const kind = /\\documentclass\s*(?:\[[^\]]*\])?\s*\{([^}]*)\}/.exec(text)?.[1] ?? "";
+  if (/letter|beamer|standalone|book|report|thesis|poster|cv/i.test(kind)) return [];
+  const missing = (name: string, suggestion: string): CheckFinding => ({
+    message: `The paper has no ${name}`,
+    suggestion,
+    ...source.origins[0],
+  });
+  return [
+    ...(/\\[a-z]*title\*?\s*(?:\[[^\]]*\])?\s*\{/i.test(text)
+      ? []
+      : [missing("title", "Add \\title{…} and \\maketitle.")]),
+    ...(/\\begin\s*\{[a-z]*abstract\*?\}|\\[a-z]*abstract\s*\{/i.test(text)
+      ? []
+      : [missing("abstract", "Add one with \\begin{abstract} … \\end{abstract}.")]),
+  ];
 }
 
 const leftovers: [RegExp, string][] = [
@@ -219,6 +258,8 @@ Answer with one JSON object: {"problems":[{"quote":"exact words copied from the 
       findings.push({
         message,
         detail: quote ? `“${quote}”` : undefined,
+        // The assistant words it differently each time; the quote stays.
+        key: quote ? `quote|${quote}` : undefined,
         suggestion: field(item.fix, 400) || undefined,
         ...(quote ? placeOfQuote(source, quote) : {}),
       });
