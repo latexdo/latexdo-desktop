@@ -5179,8 +5179,6 @@ describe("App critical UI controls", () => {
           "Researcher profile",
           "Intelligent completion",
           "Clean up what I say",
-          "Server address",
-          "Model name",
           "Ask before the assistant edits files",
         ],
         "About": [

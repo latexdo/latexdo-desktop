@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { creatorName } from "../../../electron/library/text";
 import type { Item } from "../../../electron/library/types";
 import { KnowledgeGraphView } from "../../components/KnowledgeGraphView";
@@ -7,8 +7,9 @@ import {
   buildKnowledgeGraph,
   type KnowledgeGraphParams,
 } from "../graph/knowledgeGraph";
+import { defaultGraphViewState } from "../graph/graphWorkspace";
 import { errorText } from "./ui";
-import { year } from "./view";
+import { readableAttachment, year } from "./view";
 
 /** A library item in the words the graph and the paper search use. */
 export function graphEntry(item: Item): CitationEntry {
@@ -44,7 +45,12 @@ export function LibraryGraph({
   params,
   onParamsChange,
   onCite,
+  selected,
   onShowAll,
+  onShowList,
+  onShowItem,
+  onRead,
+  onOpenPaperGraph,
   onFindPapers,
   onProblem,
   onToast,
@@ -58,6 +64,13 @@ export function LibraryGraph({
   onCite?: (items: Item[]) => Promise<void>;
   /** From a collection's graph to the whole library's. */
   onShowAll?: () => void;
+  /** The paper it opens on. */
+  selected?: string;
+  onShowList: () => void;
+  onShowItem: (item: Item) => void;
+  onRead: (item: Item) => void;
+  /** To the graph of the paper being written; absent without one. */
+  onOpenPaperGraph?: () => void;
   onFindPapers: () => void;
   onProblem: (message: string) => void;
   onToast: (message: string) => void;
@@ -72,14 +85,42 @@ export function LibraryGraph({
     [entries],
   );
   const target = useMemo(() => [name], [name]);
+  const itemOf = (key: string) =>
+    items.find((entry) => (entry.citationKey || entry.id) === key);
+  const [viewState, setViewState] = useState(() => {
+    const item = items.find((entry) => entry.id === selected);
+    return {
+      ...defaultGraphViewState,
+      selectedKey: item ? item.citationKey || item.id : null,
+    };
+  });
   const cite = (key: string) => {
-    const item = items.find((entry) => (entry.citationKey || entry.id) === key);
+    const item = itemOf(key);
     if (item)
       void onCite?.([item]).catch((reason: unknown) => onProblem(errorText(reason)));
   };
   return (
     <KnowledgeGraphView
       graph={graph}
+      viewState={viewState}
+      onViewStateChange={setViewState}
+      onSwitchScope={onOpenPaperGraph}
+      savedPapers={{
+        find: (key) => {
+          const item = itemOf(key);
+          if (!item) return undefined;
+          const pdf = readableAttachment(item);
+          return { pdf: !pdf ? null : pdf.kind === "link" ? "link" : "kept" };
+        },
+        onRead: (key) => {
+          const item = itemOf(key);
+          if (item) onRead(item);
+        },
+        onShow: (key) => {
+          const item = itemOf(key);
+          if (item) onShowItem(item);
+        },
+      }}
       params={params}
       onParamsChange={onParamsChange}
       entriesByKey={entriesByKey}
@@ -91,8 +132,9 @@ export function LibraryGraph({
       }}
       onOpenExternal={(url) => void window.latexdo.openExternalUrl(url)}
       library={{
-        title: `Knowledge graph · ${name}`,
+        title: name,
         onShowAll,
+        onShowList,
         empty: (
           <>
             <strong>No papers here yet</strong>

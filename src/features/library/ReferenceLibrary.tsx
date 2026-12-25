@@ -14,7 +14,6 @@ import {
   Pencil,
   Plus,
   Trash2,
-  Waypoints,
 } from "lucide-react";
 import {
   mainLibraryId,
@@ -46,7 +45,11 @@ import { useLibraryDrag, type Undo } from "./useLibraryDrag";
 import { LibraryPage } from "./LibraryPage";
 import { LibraryGraph } from "./LibraryGraph";
 import { onAuthorRequest, takeAuthorRequest } from "./authorRequest";
-import { onLibraryRequest, takeLibraryRequest } from "./libraryRequest";
+import {
+  onLibraryRequest,
+  takeLibraryRequest,
+  type LibraryRequest,
+} from "./libraryRequest";
 import {
   defaultKnowledgeGraphParams,
   type KnowledgeGraphParams,
@@ -65,7 +68,16 @@ function loadClosedFolders(): Set<string> {
   }
 }
 
-function sameView(a: View, b: View) {
+/** A graph is another way to look at a list: the same place in the sidebar. */
+const listOf = (view: View): View =>
+  view.kind !== "graph"
+    ? view
+    : view.collection
+      ? { kind: "collection", id: view.collection }
+      : { kind: "all", library: view.library };
+
+function sameView(shown: View, b: View) {
+  const a = listOf(shown);
   return (
     a.kind === b.kind &&
     (a.kind === "collection"
@@ -89,6 +101,7 @@ export function ReferenceLibrary({
   ownName,
   graphParams = defaultKnowledgeGraphParams,
   onGraphParamsChange = () => undefined,
+  onOpenPaperGraph,
   pdfTheme = "original",
   onPdfThemeChange,
 }: {
@@ -107,6 +120,8 @@ export function ReferenceLibrary({
   /** What links papers in the graph, shared with the project's graph. */
   graphParams?: KnowledgeGraphParams;
   onGraphParamsChange?: (params: KnowledgeGraphParams) => void;
+  /** Shows the graph of the paper being written; absent without a project. */
+  onOpenPaperGraph?: () => void;
   /** The background PDFs are read on, shared with the paper's preview. */
   pdfTheme?: PdfReadingTheme;
   onPdfThemeChange?: (theme: PdfReadingTheme) => void;
@@ -154,10 +169,28 @@ export function ReferenceLibrary({
     return window.latexdo.library.onChanged(refresh);
   }, [refresh]);
 
-  const open = (next: View) => {
+  /** The paper to have selected in the list or the graph that opens. */
+  const [focus, setFocus] = useState<{ itemId: string; id: number }>();
+  const open = (next: View, itemId?: string) => {
     setReading(null);
+    setFocus((last) => (itemId ? { itemId, id: (last?.id ?? 0) + 1 } : undefined));
     setView(next);
   };
+  /** From the sidebar: whoever looks at a graph gets the next one as a graph. */
+  const openPlace = (next: View) =>
+    open(
+      view.kind !== "graph"
+        ? next
+        : next.kind === "all"
+          ? { kind: "graph", library: next.library }
+          : next.kind === "collection"
+            ? {
+                kind: "graph",
+                library: viewLibrary(next, collections),
+                collection: next.id,
+              }
+            : next,
+    );
 
   // "Find my papers", asked for elsewhere in LatexDo.
   const [authorSearch, setAuthorSearch] = useState<{ name: string; id: number }>();
@@ -182,15 +215,33 @@ export function ReferenceLibrary({
     return onAuthorRequest(take);
   }, [searchAuthor]);
 
-  // A library chosen in the account window: shown, and unfolded in the list.
+  // Something of the library asked for elsewhere: the account window, the
+  // graph of the paper. A library is also unfolded in the list.
   const libraryListRef = useRef<HTMLDivElement>(null);
+  const showRequest = useRef<(request: LibraryRequest) => void>(() => undefined);
+  showRequest.current = (request) => {
+    if (request.show === "graph") return open({ kind: "graph" });
+    if (request.show === "library") {
+      open({ kind: "all", library: request.id });
+      setClosed(
+        (current) => new Set([...current].filter((entry) => entry !== request.id)),
+      );
+      return;
+    }
+    run(
+      window.latexdo.library.snapshot().then((next) => {
+        receive(next);
+        const item = next.items.find((entry) => entry.id === request.id);
+        if (!item) return;
+        open({ kind: "all", library: item.libraryId }, item.id);
+        if (request.show === "pdf") read(item);
+      }),
+    );
+  };
   useEffect(() => {
     const take = () => {
-      const id = takeLibraryRequest();
-      if (!id) return;
-      setReading(null);
-      setView({ kind: "all", library: id });
-      setClosed((current) => new Set([...current].filter((entry) => entry !== id)));
+      const request = takeLibraryRequest();
+      if (request) showRequest.current(request);
     };
     take();
     return onLibraryRequest(take);
@@ -354,7 +405,7 @@ export function ReferenceLibrary({
         type="button"
         className={`reflib-nav-item ${active ? "reflib-active" : ""}`}
         aria-current={active ? "page" : undefined}
-        onClick={() => open(target)}
+        onClick={() => openPlace(target)}
         {...drag.target(target)}
       >
         <Icon size={16} aria-hidden="true" />
@@ -642,7 +693,7 @@ export function ReferenceLibrary({
                               className={`reflib-nav-item ${active ? "reflib-active" : ""}`}
                               aria-current={active ? "page" : undefined}
                               title={collection.name}
-                              onClick={() => open(target)}
+                              onClick={() => openPlace(target)}
                               onDoubleClick={() => setRenaming(collection.id)}
                             >
                               <span className="reflib-folder-icon">
@@ -687,11 +738,6 @@ export function ReferenceLibrary({
                       onNew={(ids) => startFolder(null, entry.id, ids)}
                     />
                     {navButton(
-                      { kind: "graph", library: entry.id },
-                      "Knowledge graph",
-                      Waypoints,
-                    )}
-                    {navButton(
                       { kind: "unfiled", library: entry.id },
                       "Unfiled",
                       Inbox,
@@ -731,7 +777,12 @@ export function ReferenceLibrary({
           />
         ) : view.kind === "graph" && snapshot && !problem ? (
           <LibraryGraph
-            key={graphCollection?.id ?? library}
+            key={`${graphCollection?.id ?? library}:${focus?.id ?? 0}`}
+            selected={focus?.itemId}
+            onShowList={() => open(listOf(view))}
+            onShowItem={(item) => open(listOf(view), item.id)}
+            onRead={read}
+            onOpenPaperGraph={onOpenPaperGraph}
             items={graphItems}
             name={
               graphCollection?.name ??
@@ -759,6 +810,7 @@ export function ReferenceLibrary({
             onCite={onCite}
             onAskAi={onAskAi}
             onOpen={open}
+            focus={focus}
             onNewFolder={(ids) => startFolder(null, library, ids)}
             onFill={setFilling}
             onMenu={showMenu}

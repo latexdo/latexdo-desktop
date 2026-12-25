@@ -214,3 +214,58 @@
   color: var(--text-muted);
   opacity: 0.6;
 }
+
+/* One clear way forward; going back or skipping stays quiet beside it. */
+.ai-wizard .ai-wizard-footer {
+  padding: 16px 28px 24px;
+}
+
+.ai-wizard .ai-wizard-footer .ai-wizard-primary,
+.ai-wizard .ai-wizard-footer .ai-wizard-ghost {
+  height: 42px;
+  border: 0;
+  border-radius: 999px;
+  font-size: 14.5px;
+  transition:
+    background-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.ai-wizard .ai-wizard-footer .ai-wizard-primary {
+  min-width: 156px;
+  padding: 0 20px 0 26px;
+  font-weight: 600;
+  gap: 5px;
+}
+
+.ai-wizard .ai-wizard-footer .ai-wizard-ghost {
+  min-width: 0;
+  padding: 0 16px;
+  font-weight: 500;
+  gap: 3px;
+}
+
+.ai-wizard .ai-wizard-footer .setup-back {
+  padding-left: 9px;
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.ai-wizard .ai-wizard-footer .ai-wizard-ghost:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  color: var(--text-primary);
+}
+
+.ai-wizard .ai-wizard-footer button:active:not(:disabled) {
+  transform: scale(0.97);
+}
+
+.ai-wizard .ai-wizard-footer button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .ai-wizard .ai-wizard-footer button {
+    transition: none;
+  }
+}

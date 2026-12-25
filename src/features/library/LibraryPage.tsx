@@ -19,6 +19,7 @@ import {
   FolderPlus,
   Import,
   Link2,
+  List,
   Paperclip,
   Plus,
   Quote,
@@ -120,6 +121,7 @@ export function LibraryPage({
   onCite,
   onAskAi,
   onOpen,
+  focus,
   onNewFolder,
   onFill,
   onMenu,
@@ -142,7 +144,9 @@ export function LibraryPage({
   onCite?: (items: Item[]) => Promise<void>;
   /** Opens the AI chat, ready to work on the library. */
   onAskAi?: () => void;
-  onOpen: (view: View) => void;
+  onOpen: (view: View, itemId?: string) => void;
+  /** The paper to select; a new `id` for each request. */
+  focus?: { itemId: string; id: number };
   /** Starts a collection, with these papers in it. */
   onNewFolder: (ids: string[]) => void;
   /** Picks papers of the library for a collection. */
@@ -220,6 +224,23 @@ export function LibraryPage({
     setTag(null);
     setStatus(null);
   }, [view]);
+
+  // A paper asked for elsewhere: selected, and in sight.
+  const listRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!focus) return;
+    setSearch("");
+    setSelected([focus.itemId]);
+    setAnchor(focus.itemId);
+    const timer = setTimeout(
+      () =>
+        listRef.current
+          ?.querySelector('[aria-selected="true"]')
+          ?.scrollIntoView?.({ block: "center" }),
+      60,
+    );
+    return () => clearTimeout(timer);
+  }, [focus]);
 
   // Items that left the view (trashed, removed) are no longer selected.
   useEffect(() => {
@@ -502,6 +523,27 @@ export function LibraryPage({
             </span>
           )}
         </div>
+        {view.kind === "all" || view.kind === "collection" ? (
+          <div className="reflib-looks" role="group" aria-label="Show as">
+            <button type="button" aria-pressed="true" title="The papers in a table">
+              <List size={14} aria-hidden="true" /> List
+            </button>
+            <button
+              type="button"
+              aria-pressed="false"
+              title="Knowledge graph: how these papers are connected"
+              onClick={() =>
+                onOpen({
+                  kind: "graph",
+                  library: libraryId,
+                  collection: collectionId ?? undefined,
+                })
+              }
+            >
+              <Waypoints size={14} aria-hidden="true" /> Graph
+            </button>
+          </div>
+        ) : null}
         <div className="reflib-toolbar" role="toolbar" aria-label="Library actions">
           {!trash ? (
             <>
@@ -587,18 +629,6 @@ export function LibraryPage({
                   label="New collection"
                   hint="A folder for papers that belong together"
                   onClick={() => onNewFolder([])}
-                />
-                <IconButton
-                  icon={Waypoints}
-                  label="Knowledge graph"
-                  hint="How these papers are connected"
-                  onClick={() =>
-                    onOpen({
-                      kind: "graph",
-                      library: libraryId,
-                      collection: collectionId ?? undefined,
-                    })
-                  }
                 />
                 {duplicates.length && view.kind !== "duplicates" ? (
                   <IconButton
@@ -964,7 +994,7 @@ export function LibraryPage({
           // Nothing to show details of: the message gets the whole width.
           data-empty={(snapshot && !list.length) || undefined}
         >
-          <section className="reflib-item-list-pane" aria-label="Items">
+          <section className="reflib-item-list-pane" aria-label="Items" ref={listRef}>
             {tags.length ? (
               <div
                 className="reflib-tag-filter"
@@ -1174,6 +1204,16 @@ export function LibraryPage({
                 libraries={libraries}
                 inTrash={trash}
                 onRead={onRead}
+                onShowInGraph={() =>
+                  onOpen(
+                    {
+                      kind: "graph",
+                      library: libraryId,
+                      collection: collectionId ?? undefined,
+                    },
+                    single.id,
+                  )
+                }
                 onCheck={checks.check}
                 onMoveTo={(target) => drag.moveItems([single.id], null, false, target)}
                 onCite={onCite}

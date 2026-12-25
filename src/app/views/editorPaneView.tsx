@@ -745,6 +745,7 @@ export function renderToolTabs(ctx: AppCtx) {
           onPdfThemeChange={(pdfReadingTheme) =>
             ctx.setSettings((current) => ({ ...current, pdfReadingTheme }))
           }
+          onOpenPaperGraph={projectId ? ctx.openKnowledgeGraph : undefined}
           onAskAi={ctx.aiIsDesktop ? () => void askAiAboutLibrary(ctx) : undefined}
           projectBibliography={citationProjectFiles
             .filter((file) => file.path.endsWith(".bib"))

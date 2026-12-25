@@ -232,3 +232,139 @@
   cursor: default;
   opacity: 0.45;
 }
+
+/* The name, the search and the pages in one column; the page beside it. */
+.settings-shell {
+  position: relative;
+}
+
+.settings-shell .settings-body {
+  border-top: 0;
+}
+
+.settings-shell .settings-close {
+  position: absolute;
+  z-index: 2;
+  top: 14px;
+  right: 18px;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(
+    in srgb,
+    var(--text-primary) 8%,
+    var(--bg-dialog, var(--bg-surface))
+  );
+}
+
+.settings-side {
+  display: flex;
+  width: 240px;
+  min-height: 0;
+  flex: none;
+  flex-direction: column;
+  border-right: 1px solid var(--border-dialog);
+  background: color-mix(in srgb, var(--text-primary) 3%, transparent);
+}
+
+.settings-side > h2 {
+  padding: 20px 18px 0;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.018em;
+}
+
+.settings-side .settings-search {
+  flex-wrap: wrap;
+  padding: 0 10px;
+  border-color: transparent;
+  border-radius: 9px;
+  margin: 12px 12px 4px;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  column-gap: 7px;
+}
+
+.settings-side .settings-search:focus-within {
+  border-color: var(--accent);
+}
+
+.settings-side .settings-search input {
+  height: 32px;
+}
+
+.settings-side .settings-search-count {
+  flex-basis: 100%;
+  padding: 0 0 7px 22px;
+}
+
+.settings-side .settings-nav {
+  min-height: 0;
+  flex: 1;
+  padding: 10px 10px 18px;
+  border-right: 0;
+}
+
+.settings-shell .settings-nav-item {
+  padding: 5px 8px;
+  border-radius: 8px;
+  gap: 10px;
+}
+
+.settings-shell .settings-nav-item.active {
+  box-shadow: none;
+  font-weight: 600;
+}
+
+/* Each page has its own color, so it is found again at a glance. */
+.settings-shell .settings-nav-item .settings-page-icon {
+  width: 24px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--page-color, #5b6472);
+  color: #fff;
+  font-size: 14px;
+}
+
+.settings-page-icon[data-page="accessibility"],
+.settings-page-icon[data-page="doctor"] {
+  --page-color: #2563eb;
+}
+
+.settings-page-icon[data-page="ai"],
+.settings-page-icon[data-page="acronym"] {
+  --page-color: #7c3aed;
+}
+
+.settings-page-icon[data-page="language"],
+.settings-page-icon[data-page="reproducibility"] {
+  --page-color: #0f766e;
+}
+
+.settings-page-icon[data-page="library"],
+.settings-page-icon[data-page="structure"] {
+  --page-color: #b45309;
+}
+
+.settings-page-icon[data-page="conference"],
+.settings-page-icon[data-page="notation"] {
+  --page-color: #be185d;
+}
+
+.settings-page-icon[data-page="citation"],
+.settings-page-icon[data-page="pdf"] {
+  --page-color: #c2410c;
+}
+
+.settings-shell .settings-page-title {
+  padding-right: 40px;
+}
+
+@media (max-width: 720px) {
+  .settings-side {
+    width: auto;
+    border-right: 0;
+  }
+}

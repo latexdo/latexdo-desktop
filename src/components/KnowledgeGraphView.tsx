@@ -1,28 +1,21 @@
 import { AiIcon } from "./AiIcon";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
-  Calendar,
   Check,
   Circle,
   CircleCheck,
   Compass,
-  Copy,
-  ExternalLink,
   FileText,
   Globe2,
-  Landmark,
   Library,
-  Lightbulb,
+  List,
   Link2,
-  type LucideIcon,
   Maximize,
   Minus,
   Plus,
-  Quote,
   RefreshCw,
   RotateCcw,
   Search,
-  UserRound,
   Waypoints,
   X,
 } from "lucide-react";
@@ -48,6 +41,7 @@ import {
   type GraphViewState,
   type GraphViewFilter,
 } from "../features/graph/graphWorkspace";
+import { GraphPaperCard, RelationIcon, type GraphLibrary } from "./GraphPaperCard";
 import "./knowledgeGraph.css";
 
 interface KnowledgeGraphViewProps {
@@ -58,7 +52,13 @@ interface KnowledgeGraphViewProps {
     empty: React.ReactNode;
     /** Leaves a collection's graph for the whole library's. */
     onShowAll?: () => void;
+    /** Back to the same papers as a list. */
+    onShowList?: () => void;
   };
+  /** The person's own library: to read, show or save the papers of this graph. */
+  savedPapers?: GraphLibrary;
+  /** The graph of the paper, and that of the library: one click apart. */
+  onSwitchScope?: () => void;
   filter?: GraphViewFilter;
   viewState?: GraphViewState;
   onViewStateChange?: (state: GraphViewState) => void;
@@ -99,37 +99,12 @@ const relationOrder: EdgeRelation[] = [
   "title-similarity",
 ];
 
-const relationIcons: Record<EdgeRelation, LucideIcon> = {
-  "shared-author": UserRound,
-  "shared-venue": Landmark,
-  "shared-year": Calendar,
-  "title-similarity": Lightbulb,
-};
-
-function RelationIcon({ relation }: { relation: EdgeRelation }) {
-  const Icon = relationIcons[relation];
-  return <Icon size={13} aria-hidden="true" />;
-}
-
 /** What each kind of link counts for: read in words rather than numbers. */
 const importanceLevels = [
   { label: "Low", factor: 0.5 },
   { label: "Normal", factor: 1 },
   { label: "High", factor: 2 },
 ];
-
-/** "Smith, Jane and Doe, John" as people write it: "Jane Smith, John Doe". */
-export function readableAuthors(author: string): string {
-  return author
-    .split(/\s+and\s+/i)
-    .map((person) => {
-      const plain = person.replace(/[{}]/g, "").trim();
-      const [family, ...given] = plain.split(/\s*,\s*/);
-      return given.length ? `${given.join(" ")} ${family}` : plain;
-    })
-    .filter(Boolean)
-    .join(", ");
-}
 
 /** Papers finding each other, drawn while the search is running. */
 function SearchingAnimation({ message }: { message: string }) {
@@ -223,6 +198,8 @@ const searchable = (text: string) =>
 
 export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   library,
+  savedPapers,
+  onSwitchScope,
   graph,
   filter,
   viewState,
@@ -621,14 +598,6 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     });
   };
 
-  const [showAllNeighbors, setShowAllNeighbors] = useState(false);
-  const selectedDoi = selectedEntry?.doi?.replace(/^https?:\/\/(dx\.)?doi\.org\//i, "");
-  const selectedLink = selectedDoi
-    ? `https://doi.org/${selectedDoi}`
-    : /^https?:\/\//i.test(selectedEntry?.url ?? "")
-      ? selectedEntry!.url!
-      : "";
-
   const openLink = (url: string) => {
     if (onOpenExternal) onOpenExternal(url);
     else window.open(url, "_blank", "noopener,noreferrer");
@@ -672,7 +641,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   return (
     <div className="kg-view">
       <header className="kg-header">
-        <h2 title={library?.title}>{library?.title ?? "Research library"}</h2>
+        <h2 title={library?.title}>{library?.title ?? "Knowledge graph"}</h2>
         {!onlineDiscovery ? (
           <div className="kg-toolbar">
             <div className="kg-search">
@@ -759,7 +728,44 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
             ) : null}
           </div>
         ) : null}
+        {onSwitchScope ? (
+          <div className="kg-scope" role="group" aria-label="Papers of">
+            {[false, true].map((ofLibrary) => (
+              <button
+                key={String(ofLibrary)}
+                type="button"
+                aria-pressed={Boolean(library) === ofLibrary}
+                title={
+                  ofLibrary
+                    ? "Every paper you saved, for all your projects"
+                    : "The references of the paper you are writing"
+                }
+                onClick={() => {
+                  if (Boolean(library) !== ofLibrary) onSwitchScope();
+                }}
+              >
+                {ofLibrary ? (
+                  <Library size={14} aria-hidden="true" />
+                ) : (
+                  <FileText size={14} aria-hidden="true" />
+                )}
+                {ofLibrary ? "My library" : "This paper"}
+              </button>
+            ))}
+          </div>
+        ) : null}
         <div className="kg-view-switch" role="group" aria-label="Library view">
+          {library?.onShowList ? (
+            <button
+              type="button"
+              aria-pressed={false}
+              aria-label="List"
+              title="List: the same papers in a table"
+              onClick={library.onShowList}
+            >
+              <List size={15} />
+            </button>
+          ) : null}
           <button
             type="button"
             aria-pressed={!onlineDiscovery}
@@ -1285,154 +1291,22 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
           ) : null}
 
           {selectedNode && !showControls ? (
-            <aside className="kg-inspector" aria-label="Paper details">
-              <div className="kg-inspector-head">
-                <span className="kg-paper-kind">
-                  {library ? (
-                    <FileText size={13} aria-hidden="true" />
-                  ) : selectedNode.cited ? (
-                    <CircleCheck size={13} aria-hidden="true" />
-                  ) : (
-                    <Circle size={13} aria-hidden="true" />
-                  )}
-                  {library
-                    ? "Paper"
-                    : selectedNode.cited
-                      ? "Cited in your text"
-                      : "Not cited yet"}
-                </span>
-                <button
-                  type="button"
-                  className="kg-icon"
-                  onClick={() => setSelectedKey(null)}
-                  aria-label="Close"
-                >
-                  <X size={14} />
-                </button>
-              </div>
-              <div className="kg-inspector-body">
-                <h3 className="kg-title">{selectedNode.title || selectedNode.label}</h3>
-                {selectedEntry?.author ? (
-                  <p className="kg-paper-authors">
-                    {readableAuthors(selectedEntry.author)}
-                  </p>
-                ) : null}
-                {selectedNode.year || selectedNode.venue ? (
-                  <p className="kg-paper-where">
-                    {selectedNode.venue ? <span>{selectedNode.venue}</span> : null}
-                    {selectedNode.year ? <span>{selectedNode.year}</span> : null}
-                  </p>
-                ) : null}
-                <div className="kg-paper-actions">
-                  <button
-                    type="button"
-                    className="kg-cite-btn"
-                    onClick={() => onInsertCitation?.(selectedNode.key)}
-                    disabled={!onInsertCitation}
-                    title={
-                      onInsertCitation
-                        ? "Writes the citation where your cursor is"
-                        : "Open a LaTeX document to insert a citation"
-                    }
-                  >
-                    <Quote size={13} /> Insert citation
-                  </button>
-                  {selectedLink ? (
-                    <button
-                      type="button"
-                      className="kg-icon-btn"
-                      aria-label="Open this paper"
-                      title="Open this paper in your browser"
-                      onClick={() => openLink(selectedLink)}
-                    >
-                      <ExternalLink size={14} />
-                    </button>
-                  ) : null}
-                  <button
-                    type="button"
-                    className="kg-icon-btn"
-                    aria-label="Copy citation key"
-                    title={`Copy the citation key: ${selectedNode.key}`}
-                    onClick={() =>
-                      void navigator.clipboard?.writeText(selectedNode.key)
-                    }
-                  >
-                    <Copy size={14} />
-                  </button>
-                </div>
-                {selectedEntry?.abstract ? (
-                  <details className="kg-paper-abstract">
-                    <summary>Abstract</summary>
-                    <p>{selectedEntry.abstract}</p>
-                  </details>
-                ) : null}
-
-                <div className="kg-neighbors">
-                  <span className="kg-neighbors-head">
-                    {selectedNeighbors.length
-                      ? `Connected to ${selectedNeighbors.length} ${selectedNeighbors.length === 1 ? "paper" : "papers"}`
-                      : "Connections"}
-                  </span>
-                  {selectedNeighbors.length === 0 ? (
-                    <p className="kg-muted">
-                      Nothing links this paper to the others yet.{" "}
-                      <button
-                        type="button"
-                        className="kg-text-btn"
-                        onClick={() => {
-                          setSelectedKey(null);
-                          setShowControls(true);
-                        }}
-                      >
-                        Change what links papers
-                      </button>
-                    </p>
-                  ) : (
-                    selectedNeighbors
-                      .slice(0, showAllNeighbors ? undefined : 8)
-                      .map(({ key, edge }) => {
-                        const neighbor = graph.nodes.find((n) => n.key === key);
-                        return (
-                          <button
-                            type="button"
-                            key={key}
-                            className="kg-neighbor"
-                            onClick={() => setSelectedKey(key)}
-                          >
-                            <span className="kg-neighbor-label">
-                              {neighbor?.label ?? key}
-                            </span>
-                            {neighbor?.title ? (
-                              <span className="kg-neighbor-title">
-                                {neighbor.title}
-                              </span>
-                            ) : null}
-                            <span className="kg-neighbor-why">
-                              {edge.relations.map((relation) => (
-                                <span key={relation}>
-                                  <RelationIcon relation={relation} />
-                                  {edgeRelationLabels[relation]}
-                                </span>
-                              ))}
-                            </span>
-                          </button>
-                        );
-                      })
-                  )}
-                  {selectedNeighbors.length > 8 ? (
-                    <button
-                      type="button"
-                      className="kg-text-btn"
-                      onClick={() => setShowAllNeighbors(!showAllNeighbors)}
-                    >
-                      {showAllNeighbors
-                        ? "Show fewer"
-                        : `Show all ${selectedNeighbors.length}`}
-                    </button>
-                  ) : null}
-                </div>
-              </div>
-            </aside>
+            <GraphPaperCard
+              key={selectedNode.key}
+              node={selectedNode}
+              entry={selectedEntry}
+              nodes={graph.nodes}
+              neighbors={selectedNeighbors}
+              ownLibrary={Boolean(library)}
+              library={savedPapers}
+              onInsertCitation={onInsertCitation}
+              onOpen={openLink}
+              onSelect={setSelectedKey}
+              onChangeLinks={() => {
+                setSelectedKey(null);
+                setShowControls(true);
+              }}
+            />
           ) : null}
         </div>
       ) : null}

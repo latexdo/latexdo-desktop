@@ -12,7 +12,15 @@ import {
   formatDownloadSize,
   useLocalSpeechInstall,
 } from "../features/voice/useLocalSpeechInstall";
-import { Check, Cloud, Laptop, PlugZap } from "lucide-react";
+import {
+  Check,
+  ChevronRight,
+  Cloud,
+  Laptop,
+  Radar,
+  RotateCcw,
+  Server,
+} from "lucide-react";
 import {
   detectLocalTranscriptionServers,
   type LocalTranscriptionServer,
@@ -199,41 +207,46 @@ export const VoiceSettingsPanel: React.FC<VoiceSettingsPanelProps> = ({
 
       {local ? (
         <details className="voice-settings-advanced" open={customServer || undefined}>
-          <summary>Advanced: use your own speech server</summary>
-          <p className="settings-hint compact">
-            For a speech server you run yourself, such as whisper.cpp or faster-whisper,
-            with an OpenAI-compatible API on this computer.
-          </p>
-
-          <label className="settings-row">
+          <summary>
+            <span className="voice-server-icon" aria-hidden="true">
+              <Server size={16} strokeWidth={1.8} />
+            </span>
             <span>
-              <strong>Server address</strong>
+              <strong>Use your own speech server</strong>
+              <small>For whisper.cpp, faster-whisper and others on this computer</small>
             </span>
-            <span className="voice-settings-inline">
-              <input
-                type="text"
-                aria-label="Speech server"
-                value={endpoint}
-                onChange={(e) => setEndpoint(e.target.value)}
-                onBlur={() =>
-                  endpoint !== settings.sttBaseUrl && save({ sttBaseUrl: endpoint })
-                }
-                placeholder={defaultLocalTranscriptionBaseUrl}
-                spellCheck={false}
-              />
-              <button
-                type="button"
-                className="dialog-cancel"
-                onClick={() => void runDetection()}
-                disabled={detecting}
-                title="Look for a speech server running on this computer"
-              >
-                <PlugZap size={13} />
-                {detecting ? "Finding…" : "Find"}
-              </button>
-            </span>
+            <ChevronRight size={16} className="voice-server-arrow" aria-hidden="true" />
+          </summary>
+          <label className="voice-server-field">
+            <span>Address</span>
+            <input
+              type="text"
+              aria-label="Speech server"
+              title="The server must offer an OpenAI-compatible API"
+              value={endpoint}
+              onChange={(e) => setEndpoint(e.target.value)}
+              onBlur={() =>
+                endpoint !== settings.sttBaseUrl && save({ sttBaseUrl: endpoint })
+              }
+              placeholder={defaultLocalTranscriptionBaseUrl}
+              spellCheck={false}
+            />
           </label>
-
+          <label className="voice-server-field">
+            <span>Model name</span>
+            <input
+              type="text"
+              aria-label="Speech model"
+              value={model}
+              onChange={(e) => setModel(e.target.value)}
+              onBlur={() =>
+                model !== settings.transcriptionModel &&
+                save({ transcriptionModel: model })
+              }
+              placeholder="whisper-large-v3"
+              spellCheck={false}
+            />
+          </label>
           {detected && detected.length > 0 ? (
             <div className="voice-settings-detected">
               {detected.map((server) => (
@@ -265,33 +278,26 @@ export const VoiceSettingsPanel: React.FC<VoiceSettingsPanelProps> = ({
             </p>
           ) : null}
 
-          <label className="settings-row">
-            <span>
-              <strong>Model name</strong>
-            </span>
-            <input
-              type="text"
-              aria-label="Speech model"
-              value={model}
-              onChange={(e) => setModel(e.target.value)}
-              onBlur={() =>
-                model !== settings.transcriptionModel &&
-                save({ transcriptionModel: model })
-              }
-              placeholder="whisper-large-v3"
-              spellCheck={false}
-            />
-          </label>
-
-          {customServer ? (
+          <div className="voice-server-actions">
             <button
               type="button"
-              className="dialog-cancel voice-settings-reset"
-              onClick={() => save({ sttBaseUrl: defaultLocalTranscriptionBaseUrl })}
+              onClick={() => void runDetection()}
+              disabled={detecting}
+              title="Look for a speech server running on this computer"
             >
-              Use LatexDo's built-in speech engine
+              <Radar size={14} aria-hidden="true" />
+              {detecting ? "Looking…" : "Find it for me"}
             </button>
-          ) : null}
+            {customServer ? (
+              <button
+                type="button"
+                onClick={() => save({ sttBaseUrl: defaultLocalTranscriptionBaseUrl })}
+              >
+                <RotateCcw size={14} aria-hidden="true" />
+                Use LatexDo's built-in speech engine
+              </button>
+            ) : null}
+          </div>
         </details>
       ) : null}
     </div>

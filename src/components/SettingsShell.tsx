@@ -1,5 +1,5 @@
 import React from "react";
-import { type LucideIcon, Search, Settings, X } from "lucide-react";
+import { type LucideIcon, Search, X } from "lucide-react";
 import "./SettingsShell.css";
 
 /*
@@ -185,79 +185,80 @@ export const SettingsShell: React.FC<SettingsShellProps> = ({
       aria-modal="false"
       aria-labelledby="settings-title"
     >
-      <div className="settings-header">
-        <div className="dialog-icon">
-          <Settings size={20} />
-        </div>
-        <div className="dialog-copy">
-          <h2 id="settings-title">Settings</h2>
-        </div>
-        <button
-          type="button"
-          className="settings-close"
-          onClick={onClose}
-          aria-label="Close settings"
-        >
-          <X size={17} />
-        </button>
-      </div>
-
-      <div className="settings-search">
-        <Search size={15} aria-hidden="true" />
-        <input
-          ref={searchRef}
-          type="search"
-          value={query}
-          placeholder="Search settings"
-          aria-label="Search settings"
-          onChange={(event) => setQuery(event.target.value)}
-          onKeyDown={(event) => {
-            if (event.key === "Escape" && query) {
-              event.stopPropagation();
-              setQuery("");
-            }
-          }}
-        />
-        {searching ? (
-          <span className="settings-search-count" role="status">
-            {totalMatches === 1 ? "1 setting found" : `${totalMatches} settings found`}
-          </span>
-        ) : null}
-      </div>
-
+      <button
+        type="button"
+        className="settings-close"
+        onClick={onClose}
+        aria-label="Close settings"
+      >
+        <X size={17} />
+      </button>
       <div className="settings-body">
-        <nav className="settings-nav" aria-label="Settings categories">
-          {groups.map((group) => (
-            <div key={group.name} className="settings-nav-group">
-              <div className="settings-nav-group-title">{group.name}</div>
-              {group.pages.map((page) => {
-                const count = matches.get(page.id) ?? 0;
-                const dimmed = searching && count === 0;
-                const isCurrent = !searching && page.id === current?.id;
-                return (
-                  <button
-                    key={page.id}
-                    type="button"
-                    className={`settings-tab settings-nav-item ${
-                      isCurrent ? "active" : ""
-                    } ${dimmed ? "dimmed" : ""}`}
-                    aria-current={isCurrent ? "page" : undefined}
-                    disabled={dimmed}
-                    onClick={() => choosePage(page.id)}
-                  >
-                    <span className="settings-page-icon" aria-hidden="true">
-                      <page.icon size="1em" strokeWidth={1.8} />
-                    </span>
-                    <span>{page.title}</span>
-                    {searching && count > 0 ? (
-                      <span className="settings-nav-count">{count}</span>
-                    ) : null}
-                  </button>
-                );
-              })}
-            </div>
-          ))}
-        </nav>
+        <aside className="settings-side">
+          <h2 id="settings-title">Settings</h2>
+          <div className="settings-search">
+            <Search size={15} aria-hidden="true" />
+            <input
+              ref={searchRef}
+              type="search"
+              value={query}
+              placeholder="Search settings"
+              aria-label="Search settings"
+              onChange={(event) => setQuery(event.target.value)}
+              onKeyDown={(event) => {
+                if (event.key === "Escape" && query) {
+                  event.stopPropagation();
+                  setQuery("");
+                }
+              }}
+            />
+            {searching ? (
+              <span className="settings-search-count" role="status">
+                {totalMatches === 1
+                  ? "1 setting found"
+                  : `${totalMatches} settings found`}
+              </span>
+            ) : null}
+          </div>
+          <nav className="settings-nav" aria-label="Settings categories">
+            {groups.map((group) => (
+              <div key={group.name} className="settings-nav-group">
+                {group.name ? (
+                  <div className="settings-nav-group-title">{group.name}</div>
+                ) : null}
+                {group.pages.map((page) => {
+                  const count = matches.get(page.id) ?? 0;
+                  const dimmed = searching && count === 0;
+                  const isCurrent = !searching && page.id === current?.id;
+                  return (
+                    <button
+                      key={page.id}
+                      type="button"
+                      className={`settings-tab settings-nav-item ${
+                        isCurrent ? "active" : ""
+                      } ${dimmed ? "dimmed" : ""}`}
+                      aria-current={isCurrent ? "page" : undefined}
+                      disabled={dimmed}
+                      onClick={() => choosePage(page.id)}
+                    >
+                      <span
+                        className="settings-page-icon"
+                        data-page={page.id}
+                        aria-hidden="true"
+                      >
+                        <page.icon size="1em" strokeWidth={1.8} />
+                      </span>
+                      <span>{page.title}</span>
+                      {searching && count > 0 ? (
+                        <span className="settings-nav-count">{count}</span>
+                      ) : null}
+                    </button>
+                  );
+                })}
+              </div>
+            ))}
+          </nav>
+        </aside>
 
         <div
           className={`settings-list ${searching ? "" : "settings-grouped"}`}
@@ -271,7 +272,11 @@ export const SettingsShell: React.FC<SettingsShellProps> = ({
               aria-label={page.title}
             >
               <h1 className="settings-page-title">
-                <span className="settings-page-icon" aria-hidden="true">
+                <span
+                  className="settings-page-icon"
+                  data-page={page.id}
+                  aria-hidden="true"
+                >
                   <page.icon size="1em" strokeWidth={1.8} />
                 </span>
                 {page.title}

@@ -1,3 +1,4 @@
+import { toolTabIds } from "../../features/workspace/toolTabs";
 import {
   Bookmark,
   BookOpenText,
@@ -24,7 +25,7 @@ import {
   X,
 } from "lucide-react";
 import { TableSizePicker } from "../../components/TableSizePicker";
-import { KnowledgeGraphView } from "../../components/KnowledgeGraphView";
+import { ProjectGraph } from "../../features/library/ProjectGraph";
 import { pathForDisplay } from "../../pathDisplay";
 import type { AppCtx } from "../appContext";
 import {
@@ -597,7 +598,13 @@ export function renderKnowledgeGraphTab(ctx: AppCtx) {
   } = ctx;
   return (
     <div className="knowledge-graph-tab" role="tabpanel" aria-label="Knowledge Graph">
-      <KnowledgeGraphView
+      <ProjectGraph
+        onOpenLibrary={
+          // A browser has no library of its own.
+          window.latexdo?.runtime === "browser"
+            ? undefined
+            : () => ctx.openToolTab(toolTabIds.referenceLibrary)
+        }
         graph={knowledgeGraph}
         params={knowledgeGraphParams}
         onParamsChange={setKnowledgeGraphParams}

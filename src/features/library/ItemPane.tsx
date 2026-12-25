@@ -18,6 +18,7 @@ import {
   Quote,
   RefreshCw,
   Trash2,
+  Waypoints,
   X,
 } from "lucide-react";
 import {
@@ -165,6 +166,7 @@ export function ItemPane({
   libraries,
   inTrash,
   onRead,
+  onShowInGraph,
   onCheck,
   onMoveTo,
   onCite,
@@ -176,6 +178,8 @@ export function ItemPane({
   libraries: LibraryInfo[];
   inTrash: boolean;
   onRead: (item: Item, attachmentId?: string) => void;
+  /** Shows what this paper is connected to. */
+  onShowInGraph?: () => void;
   /** Looks for the paper online and proposes its details. */
   onCheck: (item: Item, attachmentId?: string) => Promise<void>;
   onMoveTo: (libraryId: string) => void;
@@ -326,6 +330,14 @@ export function ItemPane({
               hint="Finds the published paper and proposes its details; nothing changes until you accept"
               onClick={() => void onCheck(item, localPdf?.id)}
             />
+            {onShowInGraph ? (
+              <IconButton
+                icon={Waypoints}
+                label="Show in graph"
+                hint="The papers this one is connected to"
+                onClick={onShowInGraph}
+              />
+            ) : null}
             {onCite ? (
               <IconButton
                 icon={Quote}

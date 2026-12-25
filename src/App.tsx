@@ -847,21 +847,21 @@ export default function App() {
                 id: "editor",
                 title: "General",
                 icon: Settings,
-                group: "LatexDo",
+                group: "",
                 content: renderSettingsSectionHeading(ctx),
               },
               {
                 id: "accessibility",
                 title: "Accessibility",
                 icon: Accessibility,
-                group: "LatexDo",
+                group: "",
                 content: renderAccessibilitySettings(ctx),
               },
               {
                 id: "ai",
                 title: "AI Assistant",
                 icon: Sparkles,
-                group: "LatexDo",
+                group: "",
                 content: (
                   <div className="ai-settings-panel">
                     <div className="settings-section-heading">

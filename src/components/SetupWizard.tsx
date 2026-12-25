@@ -1,9 +1,8 @@
 import { AiIcon } from "./AiIcon";
 import React from "react";
 import {
-  ArrowLeft,
-  ArrowRight,
   Check,
+  ChevronLeft,
   ChevronDown,
   ChevronRight,
   CircleCheck,
@@ -1981,11 +1980,11 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               {stepIndex > 0 &&
                 (step !== "install" || (installFailed && !installing)) && (
                   <button
-                    className="ai-wizard-ghost"
+                    className="ai-wizard-ghost setup-back"
                     onClick={goBack}
                     disabled={setupBusy}
                   >
-                    <ArrowLeft size={14} /> Back
+                    <ChevronLeft size={17} aria-hidden="true" /> Back
                   </button>
                 )}
             </div>
@@ -2012,7 +2011,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                         : "Choose an option first, or set up your API key."
                     }
                   >
-                    Continue <ArrowRight size={15} />
+                    Continue <ChevronRight size={17} aria-hidden="true" />
                   </button>
                 </>
               ) : step === "install" ? (
@@ -2051,7 +2050,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                       : ""
                   }
                 >
-                  Continue <ArrowRight size={15} />
+                  Continue <ChevronRight size={17} aria-hidden="true" />
                 </button>
               )}
             </div>

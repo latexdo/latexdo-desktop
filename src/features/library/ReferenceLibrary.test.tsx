@@ -2,7 +2,14 @@ import { act, fireEvent, render, screen, waitFor } from "@testing-library/react"
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sanitizeItem } from "../../../electron/library/store";
 import type { Item, LibrarySnapshot } from "../../../electron/library/types";
+import type { CitationEntry } from "../../latex/latexIndex";
+import {
+  buildKnowledgeGraph,
+  defaultKnowledgeGraphParams,
+} from "../graph/knowledgeGraph";
 import { requestAuthorPapers } from "./authorRequest";
+import { takeLibraryRequest } from "./libraryRequest";
+import { ProjectGraph } from "./ProjectGraph";
 import { ReferenceLibrary } from "./ReferenceLibrary";
 
 const item = (id: string, title: string): Item =>
@@ -186,9 +193,7 @@ describe("from a name to a knowledge graph", () => {
     expect(library.findAuthors).toHaveBeenCalledExactlyOnceWith("Ada Doe");
     await click("Add 2 papers");
 
-    expect(
-      await screen.findByRole("heading", { name: "Knowledge graph · Ada Doe" }),
-    ).toBeVisible();
+    expect(await screen.findByRole("heading", { name: "Ada Doe" })).toBeVisible();
     await waitFor(() => expect(nodes()).toHaveLength(2));
     expect(nodes()).toEqual(expect.arrayContaining(["Gamma", "Delta"]));
     expect(document.querySelectorAll(".kg-edge")).toHaveLength(1);
@@ -206,7 +211,7 @@ describe("from a name to a knowledge graph", () => {
     const onCite = vi.fn().mockResolvedValue(undefined);
     render(<ReferenceLibrary active onCite={onCite} />);
     await screen.findByText("Alpha");
-    fireEvent.click(screen.getAllByRole("button", { name: "Knowledge graph" })[0]);
+    await click("Graph");
     fireEvent.pointerDown(await screen.findByRole("button", { name: "Alpha" }));
     await click(/Insert citation/);
     expect(onCite).toHaveBeenCalledWith([snapshot.items[0]]);
@@ -216,5 +221,128 @@ describe("from a name to a knowledge graph", () => {
     await screen.findByText("No papers here yet");
     await click("Find my papers");
     expect(screen.getByLabelText("Author's name")).toBeVisible();
+  });
+});
+
+describe("the library, its graph and the graph of the paper", () => {
+  const click = async (name: string | RegExp) => {
+    fireEvent.click(screen.getByRole("button", { name }));
+    await act(async () => undefined);
+  };
+  const pick = async (name: string) => {
+    fireEvent.pointerDown(await screen.findByRole("button", { name }));
+    await act(async () => undefined);
+  };
+  const chosen = () =>
+    [...document.querySelectorAll('.reflib-item-row[aria-selected="true"]')].map(
+      (row) => row.textContent,
+    );
+
+  it("goes from a paper in the list to the graph and back", async () => {
+    render(<ReferenceLibrary active />);
+    fireEvent.click(await screen.findByText("Beta"));
+    await click("Show in graph");
+    expect(screen.getByRole("heading", { name: "Beta" })).toBeVisible();
+    // The same place in the sidebar, whichever way it is looked at.
+    expect(document.querySelector('[aria-current="page"]')).toHaveTextContent(
+      "My library",
+    );
+    await pick("Alpha");
+    await click("Show in list");
+    await waitFor(() => expect(chosen()).toHaveLength(1));
+    expect(chosen()[0]).toContain("Alpha");
+  });
+
+  const entry = (key: string, title: string, more = {}): CitationEntry => ({
+    key,
+    title,
+    type: "article",
+    year: "2020",
+    sourceFile: "a.bib",
+    ...more,
+  });
+  const showPaper = (entries: CitationEntry[], onOpenLibrary?: () => void) => {
+    const onOpenExternal = vi.fn();
+    render(
+      <ProjectGraph
+        graph={buildKnowledgeGraph(entries, [], defaultKnowledgeGraphParams)}
+        params={defaultKnowledgeGraphParams}
+        onParamsChange={vi.fn()}
+        entriesByKey={new Map(entries.map((item) => [item.key, item]))}
+        onOpenExternal={onOpenExternal}
+        onOpenLibrary={onOpenLibrary}
+      />,
+    );
+    return onOpenExternal;
+  };
+
+  it("opens the PDF of a cited paper from the library, whatever its key there", async () => {
+    snapshot.items = [
+      sanitizeItem({
+        id: "AAAA2222",
+        title: "A paper about coffee",
+        citationKey: "other",
+        date: "2020",
+        attachments: [
+          {
+            id: "PPPP2222",
+            kind: "file",
+            path: "/a.pdf",
+            title: "a",
+            contentType: "application/pdf",
+            source: "user",
+            addedAt: "2020-01-01T00:00:00Z",
+          },
+        ],
+      })!,
+    ];
+    const onOpenLibrary = vi.fn();
+    showPaper([entry("coffee", "A Paper about Coffee")], onOpenLibrary);
+    await act(async () => undefined);
+    await pick("A Paper about Coffee");
+    expect(screen.getByText("In your library")).toBeVisible();
+    await click("Read PDF");
+    expect(onOpenLibrary).toHaveBeenCalledOnce();
+    expect(takeLibraryRequest()).toEqual({ show: "pdf", id: "AAAA2222" });
+    await click("Show in library");
+    expect(takeLibraryRequest()).toEqual({ show: "item", id: "AAAA2222" });
+    await click("My library");
+    expect(takeLibraryRequest()).toEqual({ show: "graph" });
+  });
+
+  it("opens a paper on the web and saves it, by identifier or as it is", async () => {
+    const arxiv = entry("vas", "Attention is all you need", {
+      journal: "arXiv preprint arXiv:1706.03762",
+    });
+    const plain = entry("old", "An old report about nothing");
+    const onOpenExternal = showPaper([arxiv, plain], vi.fn());
+    await act(async () => undefined);
+    await pick("Attention is all you need");
+    await click("PDF on the web");
+    await click("Web page");
+    expect(onOpenExternal.mock.calls.flat()).toEqual([
+      "https://arxiv.org/pdf/1706.03762",
+      "https://arxiv.org/abs/1706.03762",
+    ]);
+    await click("Save to library");
+    expect(library.add).toHaveBeenCalledWith("arXiv:1706.03762", null);
+    expect(library.importText).not.toHaveBeenCalled();
+
+    await pick("An old report about nothing");
+    await click("Find on the web");
+    expect(onOpenExternal.mock.lastCall![0]).toContain("scholar?q=An%20old%20report");
+    library.importText.mockResolvedValue({ added: 0, duplicates: 0, failed: 1 });
+    await click("Save to library");
+    expect(library.importText.mock.lastCall![0]).toContain(
+      "title = {An old report about nothing}",
+    );
+    expect(screen.getByRole("alert")).toHaveTextContent("could not be saved");
+  });
+
+  it("stays on its own where there is no library", async () => {
+    showPaper([entry("coffee", "A Paper about Coffee")]);
+    await pick("A Paper about Coffee");
+    expect(library.snapshot).not.toHaveBeenCalled();
+    expect(screen.queryByRole("button", { name: /library/i })).toBeNull();
   });
 });
