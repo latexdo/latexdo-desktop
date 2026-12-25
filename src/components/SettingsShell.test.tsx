@@ -6,6 +6,7 @@ const pages: SettingsPage[] = [
   {
     id: "editor",
     title: "General",
+    emoji: "⚙️",
     group: "LatexDo",
     content: (
       <>
@@ -36,6 +37,7 @@ const pages: SettingsPage[] = [
   {
     id: "ai",
     title: "AI Assistant",
+    emoji: "✨",
     group: "LatexDo",
     content: (
       <div className="ai-settings-panel">
@@ -52,6 +54,7 @@ const pages: SettingsPage[] = [
   {
     id: "application",
     title: "Updates",
+    emoji: "ℹ️",
     group: "Application",
     content: (
       <label className="settings-row">
@@ -81,9 +84,11 @@ describe("SettingsShell", () => {
     const { onSelectPage, onClose } = renderShell();
     const nav = screen.getByRole("navigation", { name: "Settings categories" });
     expect(nav).toHaveTextContent(
-      "LatexDoGeneralAppearanceEditor and compilerAI AssistantApplicationUpdates",
+      "LatexDo⚙️GeneralAppearanceEditor and compiler✨AI AssistantApplicationℹ️Updates",
     );
-    expect(screen.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
+    const title = screen.getByRole("heading", { level: 1, name: "General" });
+    expect(title).toBeVisible();
+    expect(title).toHaveTextContent("⚙️");
     expect(screen.queryByText("Project files")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "General" })).toHaveAttribute(
       "aria-current",

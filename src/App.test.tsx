@@ -5082,9 +5082,9 @@ describe("App critical UI controls", () => {
     storeCompleteAiConfig();
     render(<App />);
     const dialog = await openSettingsPage("General");
-    const pages = [...dialog.querySelectorAll(".settings-nav-item")].map((item) =>
-      item.textContent!.trim(),
-    );
+    const pages = [
+      ...dialog.querySelectorAll(".settings-nav-item > .settings-emoji + span"),
+    ].map((item) => item.textContent!.trim());
     const controls: Record<string, string[]> = {};
     for (const page of pages) {
       await openSettingsPage(page);

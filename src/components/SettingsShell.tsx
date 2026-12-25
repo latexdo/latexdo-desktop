@@ -12,6 +12,8 @@ import "./SettingsShell.css";
 export interface SettingsPage {
   id: string;
   title: string;
+  /** A small picture of what the page is about, shown beside its title. */
+  emoji: string;
   /** The heading this page is listed under in the category list. */
   group: string;
   content: React.ReactNode;
@@ -313,6 +315,9 @@ export const SettingsShell: React.FC<SettingsShellProps> = ({
                       disabled={dimmed}
                       onClick={() => choosePage(page.id)}
                     >
+                      <span className="settings-emoji" aria-hidden="true">
+                        {page.emoji}
+                      </span>
                       <span>{page.title}</span>
                       {searching && count > 0 ? (
                         <span className="settings-nav-count">{count}</span>
@@ -362,7 +367,12 @@ export const SettingsShell: React.FC<SettingsShellProps> = ({
               data-settings-page={page.id}
               aria-label={page.title}
             >
-              <h1 className="settings-page-title">{page.title}</h1>
+              <h1 className="settings-page-title">
+                <span className="settings-emoji" aria-hidden="true">
+                  {page.emoji}
+                </span>
+                {page.title}
+              </h1>
               <div className="settings-page-body">{page.content}</div>
             </section>
           ))}

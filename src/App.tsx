@@ -791,12 +791,14 @@ export default function App() {
               {
                 id: "editor",
                 title: "General",
+                emoji: "⚙️",
                 group: "LatexDo",
                 content: renderSettingsSectionHeading(ctx),
               },
               {
                 id: "ai",
                 title: "AI Assistant",
+                emoji: "✨",
                 group: "LatexDo",
                 content: (
                   <div className="ai-settings-panel">
@@ -957,18 +959,21 @@ export default function App() {
               {
                 id: "language",
                 title: "Language",
+                emoji: "🌍",
                 group: "Writing",
                 content: renderSettingsSectionHeading2(ctx),
               },
               {
                 id: "library",
                 title: "Reference Library",
+                emoji: "📚",
                 group: "Writing",
                 content: <LibrarySettings />,
               },
               {
                 id: "conference",
                 title: "Conference Checker",
+                emoji: "🎓",
                 group: "Checks",
                 content: renderSettingsSectionHeading3(ctx),
               },
@@ -977,6 +982,7 @@ export default function App() {
                     {
                       id: "citation",
                       title: "Citation Assistant",
+                      emoji: "🔖",
                       group: "Checks",
                       content: renderSettingsSectionHeading4(ctx),
                     },
@@ -985,18 +991,21 @@ export default function App() {
               {
                 id: "structure",
                 title: "Structure Assistant",
+                emoji: "🧱",
                 group: "Checks",
                 content: renderSettingsSectionHeading5(ctx),
               },
               {
                 id: "reproducibility",
                 title: "Reproducibility",
+                emoji: "🧪",
                 group: "Checks",
                 content: renderSettingsSectionHeading6(ctx),
               },
               {
                 id: "acronym",
                 title: "Acronym Manager",
+                emoji: "🔤",
                 group: "Checks",
                 content: renderSettingsSectionHeading7(ctx),
               },
@@ -1005,6 +1014,7 @@ export default function App() {
                     {
                       id: "notation",
                       title: "Notation",
+                      emoji: "🧮",
                       group: "Checks",
                       content: renderSettingsSectionHeading10(ctx),
                     },
@@ -1013,12 +1023,14 @@ export default function App() {
               {
                 id: "pdf",
                 title: "PDF Compliance",
+                emoji: "📄",
                 group: "Checks",
                 content: renderSettingsSectionHeading11(ctx),
               },
               {
                 id: "doctor",
                 title: "Error Doctor",
+                emoji: "🩺",
                 group: "Build",
                 content: renderSettingsSectionHeading8(ctx),
               },
@@ -1027,6 +1039,7 @@ export default function App() {
                     {
                       id: "tikz",
                       title: "TikZ Converter",
+                      emoji: "📐",
                       group: "Tools",
                       content: renderSettingsSectionHeading9(ctx),
                     },
@@ -1035,6 +1048,7 @@ export default function App() {
               {
                 id: "application",
                 title: "About",
+                emoji: "ℹ️",
                 group: "Application",
                 content: renderSettingsSectionHeading12(ctx),
               },

@@ -108,6 +108,25 @@
   text-transform: none;
 }
 
+/* A small picture for each page, in its own column so the names line up. */
+.settings-shell .settings-nav-item .settings-emoji {
+  width: 20px;
+  flex: none;
+  font-size: 14px;
+  line-height: 1;
+  text-align: center;
+}
+
+.settings-shell .settings-nav-item .settings-emoji + span {
+  min-width: 0;
+  flex: 1;
+}
+
+.settings-shell .settings-page-title .settings-emoji {
+  margin-inline-end: 8px;
+  font-weight: 400;
+}
+
 .settings-shell .settings-list .ai-settings-panel {
   padding: 0;
   gap: 14px;
