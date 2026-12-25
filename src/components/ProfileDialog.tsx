@@ -1,3 +1,4 @@
+import { DeveloperBadge } from "../features/developer/DeveloperMode";
 import React from "react";
 import { Camera, FolderDown } from "lucide-react";
 import type { ResearcherProfile } from "../features/ai/researcherProfile";
@@ -210,6 +211,7 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({
           onClick={() => pictureInput.current?.click()}
         >
           <ProfileAvatar profile={profile} />
+          <DeveloperBadge />
           <span className="account-picture-badge" aria-hidden="true">
             <Camera size={14} />
           </span>

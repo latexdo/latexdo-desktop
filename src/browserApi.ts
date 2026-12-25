@@ -990,7 +990,15 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
 
     // Developer Mode belongs to the desktop app.
     async getDeveloperState() {
-      return { enabled: false, borders: false, network: "normal", recording: false };
+      return {
+        enabled: false,
+        borders: false,
+        network: "normal",
+        vision: "none",
+        slowComputer: false,
+        reducedMotion: false,
+        recording: false,
+      };
     },
     async setDeveloperMode() {
       throw browserUnavailable("Developer Mode");
@@ -1006,6 +1014,24 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
     },
     async getSharingStatus() {
       return "unknown";
+    },
+    async getDeveloperNetwork() {
+      return [];
+    },
+    async getDeveloperConsole() {
+      return [];
+    },
+    async clearDeveloperList() {
+      throw browserUnavailable("Developer Mode");
+    },
+    async changeDeveloperTrial() {
+      throw browserUnavailable("Developer Mode");
+    },
+    async inspectDeveloperElement() {
+      throw browserUnavailable("Developer Mode");
+    },
+    async compareDeveloperEngines() {
+      throw browserUnavailable("Developer Mode");
     },
     async getDeveloperCompiles() {
       return [];

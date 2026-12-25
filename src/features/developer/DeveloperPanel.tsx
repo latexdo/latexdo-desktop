@@ -1,23 +1,35 @@
-import { useEffect, useRef, useState, type ReactNode } from "react";
-import { Copy, Pause, Play, X } from "lucide-react";
+import { useEffect, useState } from "react";
 import {
+  Activity as ActivityIcon,
+  FileCode2,
+  FlaskConical,
+  Globe,
+  Pause,
+  Play,
+  SquareTerminal,
+  TriangleAlert,
+  X,
+} from "lucide-react";
+import {
+  describeCommand,
   describeCompile,
   describeSetup,
   type CompileInsight,
 } from "../../../electron/compileInsight";
-import type { DeveloperReport, DeveloperState } from "../../../electron/developerMode";
+import type {
+  DeveloperReport,
+  DeveloperState,
+  EngineResult,
+} from "../../../electron/developerMode";
 import { describeProblem, problemTypes } from "../../../electron/developerText";
 import type { RecordedProblem } from "../../../electron/problemLog";
+import { Console, Network, TryOut } from "./DeveloperTools";
+import { CopyButton, duration, Numbers, size, useLatest } from "./developerParts";
 
 type Filter = "all" | "slow" | "failed";
 const filters: Record<Filter, string> = { all: "All", slow: "Slow", failed: "Failed" };
 /** People notice a wait from about here. */
 const slowMs = 100;
-
-const duration = (ms: number) =>
-  ms < 1000
-    ? `${ms < 10 ? ms.toFixed(1) : Math.round(ms)} ms`
-    : `${(ms / 1000).toFixed(1)} s`;
 
 interface Frames {
   perSecond: number;
@@ -67,52 +79,6 @@ function useFrames(paused: boolean): Frames | null {
     };
   }, [paused]);
   return frames;
-}
-
-function CopyButton({
-  text,
-  children = "Copy",
-}: {
-  text: () => string;
-  children?: ReactNode;
-}) {
-  const [copied, setCopied] = useState(false);
-  const timer = useRef(0);
-  useEffect(() => () => window.clearTimeout(timer.current), []);
-  const copy = () =>
-    void navigator.clipboard.writeText(text()).then(
-      () => {
-        setCopied(true);
-        window.clearTimeout(timer.current);
-        timer.current = window.setTimeout(() => setCopied(false), 1500);
-      },
-      () => undefined,
-    );
-  return (
-    <button type="button" onClick={copy}>
-      <Copy size={13} aria-hidden="true" /> {copied ? "Copied" : children}
-    </button>
-  );
-}
-
-/** Asks again each time the app says there is something new. */
-function useLatest<T>(ask: () => Promise<T>, version: number | undefined): T | null {
-  const [value, setValue] = useState<T | null>(null);
-  const asking = useRef(ask);
-  useEffect(() => {
-    if (version === undefined) return;
-    let current = true;
-    void asking.current().then(
-      (next) => {
-        if (current) setValue(next);
-      },
-      () => undefined,
-    );
-    return () => {
-      current = false;
-    };
-  }, [version]);
-  return value;
 }
 
 /** What LatexDo is doing right now. Names and times only, never content. */
@@ -189,19 +155,6 @@ function Activity({
   );
 }
 
-function Numbers({ items }: { items: string[][] }) {
-  return (
-    <dl>
-      {items.map(([name, value]) => (
-        <div key={name}>
-          <dt>{name}</dt>
-          <dd>{value}</dd>
-        </div>
-      ))}
-    </dl>
-  );
-}
-
 const when = (iso: string) =>
   new Date(iso).toLocaleString(undefined, {
     month: "short",
@@ -257,10 +210,74 @@ function Problems({ version }: { version: number | undefined }) {
   );
 }
 
-const size = (bytes: number) =>
-  bytes < 1_000_000
-    ? `${Math.max(1, Math.round(bytes / 1000))} KB`
-    : `${(bytes / 1_000_000).toFixed(1)} MB`;
+const engineNames = { pdflatex: "pdfLaTeX", xelatex: "XeLaTeX", lualatex: "LuaLaTeX" };
+
+/** The same paper with each engine: the fastest one that works is worth knowing. */
+function Engines() {
+  const [results, setResults] = useState<EngineResult[] | null>(null);
+  const [busy, setBusy] = useState(false);
+  const [failed, setFailed] = useState("");
+  const longest = Math.max(1, ...(results ?? []).map(({ ms }) => ms));
+  const compare = () => {
+    setBusy(true);
+    setFailed("");
+    void window.latexdo
+      .compareDeveloperEngines()
+      .then(setResults, (error: unknown) =>
+        setFailed(
+          String(error instanceof Error ? error.message : error).replace(
+            /^.*Error: /,
+            "",
+          ),
+        ),
+      )
+      .finally(() => setBusy(false));
+  };
+  return (
+    <>
+      <h3>Which engine is best for this paper?</h3>
+      {results ? (
+        <ol aria-label="Engines">
+          {results.map(({ engine, ok, ms, pages, bytes }) => (
+            <li key={engine} className="developer-pass" data-failed={!ok || undefined}>
+              <code>{engineNames[engine]}</code>
+              <span>
+                {ok
+                  ? [
+                      duration(ms),
+                      pages === null
+                        ? ""
+                        : `${pages} ${pages === 1 ? "page" : "pages"}`,
+                      bytes ? size(bytes) : "",
+                    ]
+                      .filter(Boolean)
+                      .join(", ")
+                  : "does not work"}
+              </span>
+              <i
+                style={{ width: `${ok ? (ms / longest) * 100 : 0}%` }}
+                aria-hidden="true"
+              />
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      {failed ? <p role="alert">{failed}</p> : null}
+      <button
+        type="button"
+        className="developer-main"
+        disabled={busy}
+        onClick={compare}
+      >
+        {busy
+          ? "Compiling three times…"
+          : results
+            ? "Compare Again"
+            : "Compare Engines"}
+      </button>
+    </>
+  );
+}
 
 /** Where the time went the last times a paper was compiled. */
 function Compiles({ version }: { version: number | undefined }) {
@@ -305,6 +322,7 @@ function Compiles({ version }: { version: number | undefined }) {
             </li>
           ))}
         </ol>
+        <Engines />
         {shown.packages.length ? (
           <details>
             <summary>
@@ -352,20 +370,30 @@ function Compiles({ version }: { version: number | undefined }) {
       <footer className="developer-actions">
         <CopyButton text={() => describeCompile(shown)}>Copy Details</CopyButton>
         <CopyButton text={() => describeSetup(shown)}>Copy TeX Setup</CopyButton>
+        <CopyButton text={() => describeCommand(shown)}>Copy Command</CopyButton>
       </footer>
     </>
   );
 }
 
-const tabs = { activity: "Activity", problems: "Problems", compile: "Compile" };
+const tabs = {
+  activity: { label: "Activity", icon: ActivityIcon },
+  problems: { label: "Problems", icon: TriangleAlert },
+  compile: { label: "Compile", icon: FileCode2 },
+  network: { label: "Network", icon: Globe },
+  console: { label: "Console", icon: SquareTerminal },
+  tryOut: { label: "Try Out", icon: FlaskConical },
+};
 type Tab = keyof typeof tabs;
 
 export function DeveloperPanel({
   state,
   onClose,
+  onInspect,
 }: {
   state: DeveloperState;
   onClose: () => void;
+  onInspect: () => void;
 }) {
   const [paused, setPaused] = useState(false);
   const [tab, setTab] = useState<Tab>("activity");
@@ -412,24 +440,36 @@ export function DeveloperPanel({
         </button>
       </header>
       <nav aria-label="Developer panel sections">
-        {(Object.keys(tabs) as Tab[]).map((id) => (
-          <button
-            key={id}
-            type="button"
-            aria-pressed={tab === id}
-            onClick={() => setTab(id)}
-          >
-            {tabs[id]}
-          </button>
-        ))}
+        {(Object.keys(tabs) as Tab[]).map((id) => {
+          const { label, icon: Icon } = tabs[id];
+          return (
+            <button
+              key={id}
+              type="button"
+              aria-pressed={tab === id}
+              onClick={() => setTab(id)}
+            >
+              <Icon size={15} strokeWidth={1.8} aria-hidden="true" />
+              {label}
+            </button>
+          );
+        })}
       </nav>
-      {tab === "activity" ? (
-        <Activity report={report} paused={paused} />
-      ) : tab === "problems" ? (
-        <Problems version={report?.changes.problems} />
-      ) : (
-        <Compiles version={report?.changes.compiles} />
-      )}
+      <div className="developer-page">
+        {tab === "activity" ? (
+          <Activity report={report} paused={paused} />
+        ) : tab === "problems" ? (
+          <Problems version={report?.changes.problems} />
+        ) : tab === "compile" ? (
+          <Compiles version={report?.changes.compiles} />
+        ) : tab === "network" ? (
+          <Network version={report?.changes.network} />
+        ) : tab === "console" ? (
+          <Console version={report?.changes.console} />
+        ) : (
+          <TryOut state={state} onInspect={onInspect} />
+        )}
+      </div>
     </section>
   );
 }

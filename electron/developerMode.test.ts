@@ -18,6 +18,12 @@ const native = vi.hoisted(() => ({
   read: vi.fn(),
   write: vi.fn(),
   log: vi.fn(),
+  stat: vi.fn(),
+}));
+const webRequest = vi.hoisted(() => ({
+  onSendHeaders: vi.fn(),
+  onCompleted: vi.fn(),
+  onErrorOccurred: vi.fn(),
 }));
 vi.mock("electron", () => ({
   app: {
@@ -34,6 +40,7 @@ vi.mock("electron", () => ({
   },
   contentTracing: { startRecording: native.start, stopRecording: native.stop },
   dialog: { showSaveDialog: native.save, showMessageBox: native.message },
+  session: { defaultSession: { webRequest } },
   shell: {
     showItemInFolder: native.show,
     openPath: native.openPath,
@@ -46,6 +53,7 @@ vi.mock("node:fs/promises", () => {
     rm: native.rm,
     readFile: native.read,
     writeFile: native.write,
+    stat: native.stat,
   };
   return { ...files, default: files };
 });
@@ -69,7 +77,17 @@ const tools = {
   detach: vi.fn(() => void (attached = false)),
   sendCommand: vi.fn(async (_name: string, _options?: object) => undefined),
 };
-const contents = { send: vi.fn(), closeDevTools: vi.fn(), session, debugger: tools };
+const contents = {
+  on: vi.fn(),
+  once: vi.fn(),
+  off: vi.fn(),
+  inspectElement: vi.fn(),
+  getZoomFactor: () => 2,
+  send: vi.fn(),
+  closeDevTools: vi.fn(),
+  session,
+  debugger: tools,
+};
 const window = { isDestroyed: () => false, webContents: contents };
 const host = {
   save: vi.fn(async () => undefined),
@@ -81,6 +99,7 @@ const host = {
   technicalDetails: () => "LatexDo 2.0.0",
   environment: () => ({ appVersion: "2.0.0" }) as never,
   scrub: { homeDir: "/Users/ada", userName: "ada" },
+  compile: vi.fn(),
 };
 const crash = JSON.stringify({
   schemaVersion: 1,
@@ -147,15 +166,15 @@ describe("Developer Mode", () => {
     expect(url).not.toContain("ada");
     mode.problemRecorded();
     expect(await call("app:developer-report")).toMatchObject({
-      changes: { problems: 1, compiles: 0 },
+      changes: expect.objectContaining({ problems: 1, compiles: 0 }),
     });
   });
 
   it("follows compiles while on, and forgets them when turned off", async () => {
     const { mode, call } = setUp();
-    expect(mode.watchCompile("main.tex")).toBeNull();
+    expect(mode.watchCompile("main.tex", "/paper")).toBeNull();
     mode.restore(true);
-    const watched = mode.watchCompile("main.tex")!;
+    const watched = mode.watchCompile("main.tex", "/paper")!;
     watched.output("Run number 1 of rule 'pdflatex'\n");
     native.read.mockResolvedValue("Output written on main.pdf (3 pages, 9000 bytes).");
     const result = {
@@ -170,7 +189,7 @@ describe("Developer Mode", () => {
     expect(await call("app:developer-compiles")).toMatchObject([
       { file: "main.tex", ok: true, ms: 900, pages: 3, passes: [{ tool: "pdflatex" }] },
     ]);
-    const late = mode.watchCompile("main.tex")!;
+    const late = mode.watchCompile("main.tex", "/paper")!;
     await call("app:developer-set", false);
     await late.finish(result);
     await call("app:developer-set", true);
@@ -249,7 +268,7 @@ describe("Developer Mode", () => {
       );
     click("Slow");
     await network("slow");
-    expect(tools.sendCommand).toHaveBeenLastCalledWith(
+    expect(tools.sendCommand).toHaveBeenCalledWith(
       "Network.emulateNetworkConditions",
       expect.objectContaining({ offline: false, latency: 600 }),
     );
@@ -257,8 +276,8 @@ describe("Developer Mode", () => {
     await network("offline");
     expect(tools.attach).toHaveBeenCalledOnce();
     native.created!({}, window);
-    await vi.waitFor(() => expect(tools.sendCommand).toHaveBeenCalledTimes(6));
-    expect(tools.sendCommand).toHaveBeenLastCalledWith(
+    await vi.waitFor(() => expect(tools.sendCommand).toHaveBeenCalledTimes(15));
+    expect(tools.sendCommand).toHaveBeenCalledWith(
       "Network.emulateNetworkConditions",
       expect.objectContaining({ offline: true }),
     );
@@ -270,6 +289,9 @@ describe("Developer Mode", () => {
         borders: true,
         network: "offline",
         recording: true,
+        vision: "none",
+        slowComputer: false,
+        reducedMotion: false,
       }),
     );
     click("Turn Off Developer Mode");
@@ -285,7 +307,83 @@ describe("Developer Mode", () => {
       borders: false,
       network: "normal",
       recording: false,
+      vision: "none",
+      slowComputer: false,
+      reducedMotion: false,
     });
+  });
+
+  it("tries out only what it knows, and one change after the other", async () => {
+    const { mode, call } = setUp();
+    await expect(call("app:developer-change", {})).rejects.toThrow("off");
+    mode.restore(true);
+    for (const patch of [{ vision: "x" }, { enabled: false }, { toString: true }])
+      await expect(call("app:developer-change", patch)).rejects.toThrow("Invalid");
+    await Promise.all([
+      call("app:developer-change", { vision: "protanopia" }),
+      call("app:developer-change", { slowComputer: true, borders: true }),
+    ]);
+    expect(await call("app:developer-state")).toMatchObject({
+      vision: "protanopia",
+      slowComputer: true,
+      borders: true,
+    });
+    expect(tools.sendCommand).toHaveBeenCalledWith("Emulation.setCPUThrottlingRate", {
+      rate: 4,
+    });
+    await call("app:developer-change", { vision: "none", slowComputer: false });
+    expect(tools.detach).toHaveBeenCalledOnce();
+    tools.sendCommand.mockRejectedValueOnce(new Error("busy"));
+    await call("app:developer-change", { reducedMotion: true });
+    expect(native.message).toHaveBeenCalled();
+    expect(await call("app:developer-state")).toMatchObject({ reducedMotion: false });
+  });
+
+  it("compares the engines on the last paper and leaves no files", async () => {
+    const { mode, call } = setUp();
+    mode.restore(true);
+    const compare = () => call("app:developer-compare-engines");
+    await expect(compare()).rejects.toThrow("Compile your paper first");
+    mode.watchCompile("main.tex", "/paper");
+    native.read.mockResolvedValue("Output written on main.pdf (3 pages, 9000 bytes).");
+    native.stat.mockResolvedValue({ size: 9100 });
+    host.compile.mockImplementation(async (_project, _file, engine) =>
+      engine === "xelatex"
+        ? { ok: false, durationMs: 50, output: "", diagnostics: [] }
+        : { ok: true, durationMs: 100, output: "", pdfPath: `/${engine}/main.pdf` },
+    );
+    const first = compare();
+    await expect(compare()).rejects.toThrow("already");
+    expect(await first).toEqual([
+      { engine: "pdflatex", ok: true, ms: 100, pages: 3, bytes: 9100 },
+      { engine: "xelatex", ok: false, ms: 50, pages: null, bytes: null },
+      { engine: "lualatex", ok: true, ms: 100, pages: 3, bytes: 9100 },
+    ]);
+    expect(host.compile).toHaveBeenCalledWith("/paper", "main.tex", "pdflatex");
+    expect(native.rm.mock.calls.map(([folder]) => folder)).toEqual([
+      "/pdflatex",
+      "/lualatex",
+    ]);
+  });
+
+  it("lists contacts and messages, clears them, and inspects", async () => {
+    const { mode, call } = setUp();
+    mode.restore(true);
+    console.info("hello from the app");
+    expect(await call("app:developer-console")).toMatchObject([
+      { text: "hello from the app", where: "app", level: "info" },
+    ]);
+    await call("app:developer-clear", "console");
+    await call("app:developer-clear", "network");
+    expect(await call("app:developer-console")).toEqual([]);
+    expect(await call("app:developer-network")).toEqual([]);
+    await expect(call("app:developer-clear", "files")).rejects.toThrow("Invalid");
+    const inspect = native.handlers.get("app:developer-inspect")!;
+    await inspect({ sender: contents }, 10.4, 20);
+    expect(contents.inspectElement).toHaveBeenCalledWith(21, 40);
+    await expect(inspect({ sender: contents }, "1", 2)).rejects.toThrow("Invalid");
+    await call("app:developer-set", false);
+    expect(webRequest.onCompleted).toHaveBeenLastCalledWith(null);
   });
 
   it("saves a recording where the person chooses, and leaves no copy", async () => {

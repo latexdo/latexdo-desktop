@@ -1,3 +1,4 @@
+import { DeveloperBadge } from "../../features/developer/DeveloperMode";
 import { ProfileAvatar } from "../../components/ProfileAvatar";
 import { AiIcon } from "../../components/AiIcon";
 import "./activityBar.css";
@@ -365,6 +366,7 @@ export function renderActivityBar(ctx: AppCtx) {
             ) : (
               <User size={21} />
             )}
+            <DeveloperBadge />
           </button>
         </TipBeside>
         <TipBeside>

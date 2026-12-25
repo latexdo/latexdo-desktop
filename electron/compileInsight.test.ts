@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   createPassRecorder,
+  describeCommand,
   describeCompile,
   describeSetup,
   readCompileLog,
@@ -69,5 +70,16 @@ describe("compile insight", () => {
 
   it("survives a log with nothing in it", () => {
     expect(readCompileLog("")).toMatchObject({ engine: "", pages: null, packages: [] });
+  });
+
+  it("gives the command for a terminal, safely quoted", () => {
+    const compile = (file: string, tool: string) =>
+      describeCommand({ file, passes: [{ tool, ms: 1 }] } as never);
+    expect(compile("chapters/main.tex", "pdflatex")).toMatch(
+      /^latexmk -pdf .* main\.tex$/,
+    );
+    expect(compile("Ada's $(rm).tex", "xelatex")).toMatch(
+      /^latexmk -xelatex .* 'Ada'\\''s \$\(rm\)\.tex'$/,
+    );
   });
 });

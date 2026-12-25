@@ -9,10 +9,12 @@ import {
   BrowserWindow,
   contentTracing,
   dialog,
+  session,
   shell,
   type MenuItemConstructorOptions,
+  type WebContents,
 } from "electron";
-import { copyFile, readFile, rm, writeFile } from "node:fs/promises";
+import { copyFile, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
   createPassRecorder,
@@ -27,6 +29,12 @@ import {
   type CrashReportEnvironment,
   type ScrubOptions,
 } from "./crashReportTriage.js";
+import {
+  createConsoleWatch,
+  createNetworkWatch,
+  type ConsoleMessage,
+  type NetworkContact,
+} from "./developerWatch.js";
 import type { CompileResult } from "./types.js";
 import { ipcMain, watchRequests } from "./trustedIpc.js";
 
@@ -35,11 +43,27 @@ export const developerOpenChannel = "app:developer-open";
 
 export type DeveloperNetwork = "normal" | "slow" | "offline";
 
-export interface DeveloperState {
+/** How a reader with a color vision deficiency sees the window. */
+export type DeveloperVision =
+  | "none"
+  | "deuteranopia"
+  | "protanopia"
+  | "tritanopia"
+  | "achromatopsia";
+
+/** What can be tried out. Everything goes back when Developer Mode is off. */
+export interface DeveloperTrial {
+  network: DeveloperNetwork;
+  vision: DeveloperVision;
+  /** Four times slower than this computer. */
+  slowComputer: boolean;
+  reducedMotion: boolean;
+}
+
+export interface DeveloperState extends DeveloperTrial {
   enabled: boolean;
   /** Draws a line around every part of the window. */
   borders: boolean;
-  network: DeveloperNetwork;
   recording: boolean;
 }
 
@@ -59,16 +83,41 @@ export interface DeveloperReport {
   processor: number;
   requests: DeveloperRequest[];
   /** Grows with each problem and compile, so the panel knows to look again. */
-  changes: { problems: number; compiles: number };
+  changes: { problems: number; compiles: number; network: number; console: number };
+}
+
+export const comparedEngines = ["pdflatex", "xelatex", "lualatex"] as const;
+
+export interface EngineResult {
+  engine: (typeof comparedEngines)[number];
+  ok: boolean;
+  ms: number;
+  pages: number | null;
+  bytes: number | null;
 }
 
 const maxRequests = 200;
 const maxCompiles = 20;
+const untouched: DeveloperTrial = {
+  network: "normal",
+  vision: "none",
+  slowComputer: false,
+  reducedMotion: false,
+};
 const off: DeveloperState = {
   enabled: false,
   borders: false,
-  network: "normal",
   recording: false,
+  ...untouched,
+};
+const allowed: { [Key in keyof DeveloperTrial]: readonly DeveloperTrial[Key][] } & {
+  borders: readonly boolean[];
+} = {
+  network: ["normal", "slow", "offline"],
+  vision: ["none", "deuteranopia", "protanopia", "tritanopia", "achromatopsia"],
+  slowComputer: [true, false],
+  reducedMotion: [true, false],
+  borders: [true, false],
 };
 
 export interface DeveloperModeHost {
@@ -82,6 +131,11 @@ export interface DeveloperModeHost {
   technicalDetails(): string;
   environment(): CrashReportEnvironment;
   scrub: ScrubOptions;
+  compile(
+    project: string,
+    file: string,
+    engine: EngineResult["engine"],
+  ): Promise<CompileResult>;
 }
 
 export function createDeveloperMode(host: DeveloperModeHost) {
@@ -89,7 +143,12 @@ export function createDeveloperMode(host: DeveloperModeHost) {
   let requests: DeveloperRequest[] = [];
   let nextRequest = 1;
   let compiles: CompileInsight[] = [];
-  const changes = { problems: 0, compiles: 0 };
+  const changes = { problems: 0, compiles: 0, network: 0, console: 0 };
+  const network = createNetworkWatch(() => (changes.network += 1));
+  const messages = createConsoleWatch(() => (changes.console += 1));
+  /** Where the last compile was, to try the other engines on it. */
+  let lastCompile: { project: string; file: string } | null = null;
+  let comparing = false;
 
   const windows = () =>
     BrowserWindow.getAllWindows().filter((window) => !window.isDestroyed());
@@ -103,21 +162,39 @@ export function createDeveloperMode(host: DeveloperModeHost) {
 
   // As the browser's own developer tools do it: the session's emulation has
   // no effect on speed in Electron 43, only on being offline.
-  const applyNetwork = async (network: DeveloperNetwork, targets = windows()) => {
+  const applyTrial = async (trial: DeveloperTrial, targets = windows()) => {
+    const nothing = (Object.keys(untouched) as (keyof DeveloperTrial)[]).every(
+      (key) => trial[key] === untouched[key],
+    );
+    const normal = trial.network === "normal";
     for (const { webContents } of targets) {
       const { debugger: tools } = webContents;
-      if (network === "normal") {
+      if (nothing) {
         if (tools.isAttached()) tools.detach();
         continue;
       }
       if (!tools.isAttached()) tools.attach("1.3");
       await tools.sendCommand("Network.enable");
       await tools.sendCommand("Network.emulateNetworkConditions", {
-        offline: network === "offline",
-        // About what a train or a crowded conference offers.
-        latency: 600,
-        downloadThroughput: 50_000,
-        uploadThroughput: 20_000,
+        offline: trial.network === "offline",
+        // About what a train or a crowded conference offers; -1 is no limit.
+        latency: normal ? 0 : 600,
+        downloadThroughput: normal ? -1 : 50_000,
+        uploadThroughput: normal ? -1 : 20_000,
+      });
+      await tools.sendCommand("Emulation.setEmulatedVisionDeficiency", {
+        type: trial.vision,
+      });
+      await tools.sendCommand("Emulation.setCPUThrottlingRate", {
+        rate: trial.slowComputer ? 4 : 1,
+      });
+      await tools.sendCommand("Emulation.setEmulatedMedia", {
+        features: [
+          {
+            name: "prefers-reduced-motion",
+            value: trial.reducedMotion ? "reduce" : "",
+          },
+        ],
       });
     }
   };
@@ -125,6 +202,14 @@ export function createDeveloperMode(host: DeveloperModeHost) {
   const watch = (enabled: boolean) => {
     requests = [];
     compiles = [];
+    lastCompile = null;
+    if (enabled) {
+      network.start(session.defaultSession);
+      messages.start(windows().map(({ webContents }) => webContents));
+    } else {
+      network.stop();
+      messages.stop();
+    }
     watchRequests(
       enabled
         ? (name, ms, ok) => {
@@ -144,16 +229,59 @@ export function createDeveloperMode(host: DeveloperModeHost) {
       detail: error instanceof Error ? error.message : String(error),
     });
 
-  const setNetwork = async (network: DeveloperNetwork) => {
+  let trying: Promise<void> = Promise.resolve();
+  /** One change at a time, so that the last one chosen is the one in force. */
+  const change = (patch: Partial<DeveloperTrial & { borders: boolean }>) => {
+    trying = trying.then(async () => {
+      if (!state.enabled) return;
+      const next = { ...state, ...patch };
+      try {
+        await applyTrial(next);
+        // Turned off meanwhile: everything goes back.
+        if (!state.enabled) await applyTrial(untouched);
+        else update({ ...state, ...patch });
+      } catch (error) {
+        problem("That could not be changed.", error);
+        await applyTrial(state).catch(() => undefined);
+        host.rebuildMenu();
+      }
+    });
+    return trying;
+  };
+
+  const compareEngines = async (): Promise<EngineResult[]> => {
+    if (!lastCompile) throw new Error("Compile your paper first.");
+    if (comparing) throw new Error("The engines are already being compared.");
+    const { project, file } = lastCompile;
+    comparing = true;
     try {
-      await applyNetwork(network);
-      // Turned off meanwhile: the connection goes back to normal.
-      if (!state.enabled) await applyNetwork("normal");
-      else update({ ...state, network });
-    } catch (error) {
-      problem("The connection could not be changed.", error);
-      await applyNetwork(state.network).catch(() => undefined);
-      host.rebuildMenu();
+      const results: EngineResult[] = [];
+      // One after the other: together they would slow each other down.
+      for (const engine of comparedEngines) {
+        if (!state.enabled) break;
+        const result = await host.compile(project, file, engine);
+        const { pdfPath } = result;
+        const log = pdfPath
+          ? await readFile(pdfPath.replace(/\.pdf$/, ".log"), "latin1").catch(() => "")
+          : "";
+        const { pages, bytes } = readCompileLog(log || result.output);
+        const size = pdfPath ? await stat(pdfPath).catch(() => null) : null;
+        results.push({
+          engine,
+          ok: result.ok,
+          ms: result.durationMs,
+          pages,
+          bytes: size?.size ?? bytes,
+        });
+        // Only the numbers were wanted; the preview keeps its own PDF.
+        if (pdfPath)
+          await rm(path.dirname(pdfPath), { recursive: true, force: true }).catch(
+            () => undefined,
+          );
+      }
+      return results;
+    } finally {
+      comparing = false;
     }
   };
 
@@ -208,7 +336,8 @@ export function createDeveloperMode(host: DeveloperModeHost) {
     if (enabled === state.enabled) return state;
     await host.save(enabled);
     if (!enabled) {
-      if (state.network !== "normal") await applyNetwork("normal");
+      await trying;
+      await applyTrial(untouched);
       if (state.recording) void discardRecording().catch(() => undefined);
       for (const { webContents } of windows()) webContents.closeDevTools();
     }
@@ -318,7 +447,7 @@ export function createDeveloperMode(host: DeveloperModeHost) {
               label: "Show Layout Borders",
               type: "checkbox",
               checked: state.borders,
-              click: () => update({ ...state, borders: !state.borders }),
+              click: () => void change({ borders: !state.borders }),
             },
             {
               label: "Internet Connection",
@@ -332,8 +461,37 @@ export function createDeveloperMode(host: DeveloperModeHost) {
                 label,
                 type: "radio" as const,
                 checked: state.network === network,
-                click: () => void setNetwork(network),
+                click: () => void change({ network }),
               })),
+            },
+            {
+              label: "Color Vision",
+              submenu: (
+                [
+                  ["none", "Normal"],
+                  ["deuteranopia", "No Green (Deuteranopia)"],
+                  ["protanopia", "No Red (Protanopia)"],
+                  ["tritanopia", "No Blue (Tritanopia)"],
+                  ["achromatopsia", "No Color (Achromatopsia)"],
+                ] as const
+              ).map(([vision, label]) => ({
+                label,
+                type: "radio" as const,
+                checked: state.vision === vision,
+                click: () => void change({ vision }),
+              })),
+            },
+            {
+              label: "Slow Computer",
+              type: "checkbox",
+              checked: state.slowComputer,
+              click: () => void change({ slowComputer: !state.slowComputer }),
+            },
+            {
+              label: "Reduce Motion",
+              type: "checkbox",
+              checked: state.reducedMotion,
+              click: () => void change({ reducedMotion: !state.reducedMotion }),
             },
             {
               label: state.recording
@@ -377,8 +535,9 @@ export function createDeveloperMode(host: DeveloperModeHost) {
       changes.problems += 1;
     },
     /** Follows one compile; null while Developer Mode is off. */
-    watchCompile(file: string) {
+    watchCompile(file: string, project: string) {
       if (!state.enabled) return null;
+      lastCompile = { file, project };
       const startedAt = performance.now();
       const passes = createPassRecorder(startedAt);
       return {
@@ -415,10 +574,11 @@ export function createDeveloperMode(host: DeveloperModeHost) {
       watch(enabled);
     },
     registerIpc(): void {
-      // A window opened later gets the same connection.
+      // A window opened later is followed, and tried out, the same way.
       app.on("browser-window-created", (_event, window) => {
-        if (state.network !== "normal")
-          void applyNetwork(state.network, [window]).catch(() => undefined);
+        if (!state.enabled) return;
+        messages.watchWindow(window.webContents);
+        void applyTrial(state, [window]).catch(() => undefined);
       });
       ipcMain.handle("app:developer-state", async () => state);
       ipcMain.handle("app:developer-set", async (_event, enabled: unknown) => {
@@ -442,6 +602,48 @@ export function createDeveloperMode(host: DeveloperModeHost) {
       ipcMain.handle("app:developer-compiles", async () => {
         assertEnabled();
         return compiles;
+      });
+      ipcMain.handle("app:developer-network", async () => {
+        assertEnabled();
+        return network.list();
+      });
+      ipcMain.handle("app:developer-console", async () => {
+        assertEnabled();
+        return messages.list();
+      });
+      ipcMain.handle("app:developer-clear", async (_event, what: unknown) => {
+        assertEnabled();
+        if (what === "network") network.clear();
+        else if (what === "console") messages.clear();
+        else throw new Error("Invalid list.");
+      });
+      ipcMain.handle("app:developer-change", async (_event, patch: unknown) => {
+        assertEnabled();
+        const entries = Object.entries((patch ?? {}) as Record<string, unknown>);
+        for (const [key, value] of entries) {
+          const values = Object.hasOwn(allowed, key)
+            ? (allowed[key as keyof typeof allowed] as readonly unknown[])
+            : [];
+          if (!values.includes(value)) throw new Error("Invalid developer setting.");
+        }
+        await change(Object.fromEntries(entries));
+      });
+      ipcMain.handle(
+        "app:developer-inspect",
+        async ({ sender }: { sender: WebContents }, x: unknown, y: unknown) => {
+          assertEnabled();
+          if (!Number.isFinite(x) || !Number.isFinite(y))
+            throw new Error("Invalid place.");
+          const zoom = sender.getZoomFactor();
+          sender.inspectElement(
+            Math.round((x as number) * zoom),
+            Math.round((y as number) * zoom),
+          );
+        },
+      );
+      ipcMain.handle("app:developer-compare-engines", async () => {
+        assertEnabled();
+        return compareEngines();
       });
     },
   };

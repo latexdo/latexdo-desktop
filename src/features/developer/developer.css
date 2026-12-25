@@ -36,20 +36,28 @@
 .developer-panel {
   position: fixed;
   z-index: 900;
-  display: flex;
+  display: grid;
   overflow: hidden;
-  width: 380px;
+  width: 560px;
   max-width: calc(100vw - 32px);
-  height: 480px;
+  height: 500px;
   max-height: calc(100vh - 100px);
-  flex-direction: column;
   border: 1px solid var(--border-dialog);
   border-radius: 14px;
   background: var(--bg-dialog);
   box-shadow: 0 16px 48px rgb(0 0 0 / 28%);
   color: var(--text-primary);
   font-size: 12px;
+  grid-template: auto minmax(0, 1fr) / 128px minmax(0, 1fr);
   inset: auto 16px 38px auto;
+}
+
+.developer-page {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  padding-top: 10px;
 }
 
 .developer-panel button {
@@ -77,8 +85,10 @@
 .developer-panel > header {
   display: flex;
   align-items: center;
-  padding: 10px 8px 6px 14px;
+  padding: 8px 8px 8px 16px;
+  border-bottom: 1px solid color-mix(in srgb, var(--text-primary) 9%, transparent);
   gap: 4px;
+  grid-column: 1 / -1;
 }
 
 .developer-panel > header strong {
@@ -154,23 +164,19 @@
 }
 
 .developer-panel > nav {
-  display: grid;
-  flex: none;
-  padding: 2px;
-  border-radius: 8px;
-  margin: 0 12px 10px;
-  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
-  grid-template-columns: repeat(3, 1fr);
+  display: flex;
+  flex-direction: column;
+  padding: 10px 8px;
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+  gap: 2px;
 }
 
 .developer-panel > nav button {
-  justify-content: center;
+  padding: 7px 9px;
+  gap: 8px;
 }
 
 .developer-panel > nav button[aria-pressed="true"] {
-  background: var(--bg-dialog);
-  box-shadow: 0 1px 3px rgb(0 0 0 / 18%);
-  color: var(--text-primary);
   font-weight: 600;
 }
 
@@ -298,10 +304,178 @@
   color: var(--danger);
 }
 
-.developer-panel > footer {
+.developer-page > footer {
   padding: 8px 14px 10px;
   color: var(--text-muted);
   font-size: 11px;
+}
+
+.developer-panel .developer-main {
+  justify-content: center;
+  width: 100%;
+  padding: 7px 10px;
+  margin: 6px 0 12px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.developer-panel button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.developer-panel .developer-server {
+  display: grid;
+  padding: 8px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--text-primary) 9%, transparent);
+  gap: 1px 10px;
+  grid-template-columns: minmax(0, 1fr) auto;
+}
+
+.developer-server strong {
+  overflow: hidden;
+  color: var(--text-primary);
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.developer-server small {
+  font-size: 11px;
+}
+
+.developer-panel .developer-message {
+  display: grid;
+  padding: 5px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--text-primary) 7%, transparent);
+  gap: 1px;
+}
+
+.developer-message code {
+  color: var(--text-primary);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+  user-select: text;
+  white-space: pre-wrap;
+}
+
+.developer-panel .developer-message code {
+  overflow: visible;
+  text-overflow: clip;
+  white-space: pre-wrap;
+}
+
+.developer-message small {
+  font-size: 10.5px;
+}
+
+.developer-panel .developer-message[data-level="error"] code {
+  color: var(--danger);
+}
+
+.developer-panel .developer-message[data-level="warning"] code {
+  color: var(--warning);
+}
+
+.developer-try {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--text-primary) 9%, transparent);
+  gap: 14px;
+}
+
+.developer-try span {
+  display: grid;
+  gap: 2px;
+}
+
+.developer-try strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.developer-try small {
+  font-size: 11px;
+}
+
+.developer-try select {
+  max-width: 150px;
+  padding: 4px 6px;
+  border: 1px solid var(--border-dialog);
+  border-radius: 6px;
+  background: var(--bg-dialog);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.developer-panel .developer-try button {
+  flex: none;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+}
+
+/* Point at any part of the window. */
+.developer-picker {
+  position: fixed;
+  z-index: 10000;
+  cursor: crosshair;
+  inset: 0;
+}
+
+.developer-picker i {
+  position: fixed;
+  border: 1.5px solid var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.developer-picker output {
+  position: fixed;
+  overflow: hidden;
+  max-width: min(420px, 90vw);
+  padding: 5px 9px;
+  border-radius: 7px;
+  background: #1d2027;
+  color: #fff;
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* On the profile picture. */
+.developer-badge {
+  position: absolute;
+  top: 24px;
+  left: 26px;
+  display: grid;
+  width: 16px;
+  height: 16px;
+  box-sizing: content-box;
+  border: 2px solid var(--bg-activity-bar);
+  border-radius: 50%;
+  background: linear-gradient(160deg, #6b7280, #374151);
+  color: #fff;
+  place-items: center;
+}
+
+.developer-badge svg {
+  width: 10px;
+  height: 10px;
+}
+
+.account-picture .developer-badge {
+  top: -3px;
+  right: -3px;
+  left: auto;
+  width: 26px;
+  height: 26px;
+  border-color: var(--bg-surface);
+}
+
+.account-picture .developer-badge svg {
+  width: 15px;
+  height: 15px;
 }
 
 /* Show Layout Borders. An outline takes no room, so nothing moves. */

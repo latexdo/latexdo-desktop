@@ -270,6 +270,15 @@ export function electronModule() {
     },
     nativeTheme: {},
     protocol: { registerSchemesAsPrivileged: vi.fn(), handle: H.protocol },
+    session: {
+      defaultSession: {
+        webRequest: {
+          onSendHeaders: vi.fn(),
+          onCompleted: vi.fn(),
+          onErrorOccurred: vi.fn(),
+        },
+      },
+    },
     shell: {
       openExternal: H.external,
       showItemInFolder: H.showItemInFolder,

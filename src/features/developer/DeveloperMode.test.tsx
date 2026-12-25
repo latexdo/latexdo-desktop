@@ -8,13 +8,21 @@ import {
 } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeveloperState } from "../../../electron/developerMode";
-import { DeveloperMode, DeveloperModeSettingsRow } from "./DeveloperMode";
+import {
+  DeveloperBadge,
+  DeveloperMode,
+  DeveloperModeSettingsRow,
+} from "./DeveloperMode";
+import { describeElement, reasonFor } from "./DeveloperTools";
 
 const off: DeveloperState = {
   enabled: false,
   borders: false,
   network: "normal",
   recording: false,
+  vision: "none",
+  slowComputer: false,
+  reducedMotion: false,
 };
 const changed = new Set<(state: DeveloperState) => void>();
 let open: (what: "consent" | "panel") => void;
@@ -26,6 +34,12 @@ const api = {
   getDeveloperProblems: vi.fn(),
   openDeveloperProblemIssue: vi.fn(),
   getDeveloperCompiles: vi.fn(),
+  getDeveloperNetwork: vi.fn(),
+  getDeveloperConsole: vi.fn(),
+  clearDeveloperList: vi.fn(),
+  changeDeveloperTrial: vi.fn(),
+  inspectDeveloperElement: vi.fn(),
+  compareDeveloperEngines: vi.fn(),
   onDeveloperChanged: (listener: (state: DeveloperState) => void) => {
     changed.add(listener);
     return () => changed.delete(listener);
@@ -50,7 +64,7 @@ beforeEach(() => {
   api.getDeveloperReport.mockResolvedValue({
     memory: 321,
     processor: 7,
-    changes: { problems: 0, compiles: 0 },
+    changes: { problems: 0, compiles: 0, network: 0, console: 0 },
     requests: [
       { id: 1, name: "file:read", at: 0, ms: 2.34, ok: true },
       { id: 2, name: "latex:compile", at: 0, ms: 2300, ok: true },
@@ -215,9 +229,103 @@ describe("Developer Mode in the window", () => {
     expect(await panel.findByText("12 (45 KB)")).toBeInTheDocument();
     expect(panel.getByText("References changed")).toBeInTheDocument();
     expect(panel.getByText("2.17o")).toBeInTheDocument();
+    const done = { ok: true, pages: 12, bytes: 45_000 };
+    api.compareDeveloperEngines.mockResolvedValueOnce([
+      { ...done, engine: "pdflatex", ms: 900 },
+      { ...done, engine: "lualatex", ms: 2000, ok: false },
+    ]);
+    fireEvent.click(panel.getByRole("button", { name: "Compare Engines" }));
+    expect(await panel.findByText("900 ms, 12 pages, 45 KB")).toBeInTheDocument();
+    expect(panel.getByText("does not work")).toBeInTheDocument();
+    api.compareDeveloperEngines.mockRejectedValueOnce(
+      new Error("Error invoking remote method 'x': Error: Compile your paper first."),
+    );
+    fireEvent.click(panel.getByRole("button", { name: "Compare Again" }));
+    expect(await panel.findByRole("alert")).toHaveTextContent(
+      /^Compile your paper first\.$/,
+    );
     fireEvent.click(panel.getByRole("button", { name: /failed, 400 ms/ }));
     expect(panel.getByText("Failed after")).toBeInTheDocument();
     expect(panel.queryByText("1 package")).not.toBeInTheDocument();
+  });
+
+  it("groups the servers LatexDo contacts and says why", async () => {
+    const contact = { at: 0, method: "GET", status: 200, ms: 100 };
+    api.clearDeveloperList.mockResolvedValue(undefined);
+    api.getDeveloperNetwork.mockResolvedValue([
+      { ...contact, id: 1, host: "api.crossref.org" },
+      { ...contact, id: 2, host: "api.crossref.org", ms: 300 },
+      { ...contact, id: 3, host: "collab.latexdo.org", at: 5, status: null },
+    ]);
+    const panel = await openPanel();
+    fireEvent.click(panel.getByRole("button", { name: "Network" }));
+    await panel.findByText("api.crossref.org");
+    expect(panel.getAllByRole("listitem").map((item) => item.textContent)).toEqual([
+      expect.stringMatching(/^collab\.latexdo\.org1 failedSharing · once/),
+      expect.stringMatching(/^api\.crossref\.org200 msPapers and citations · 2 times/),
+    ]);
+    fireEvent.click(panel.getByRole("button", { name: "Clear" }));
+    expect(api.clearDeveloperList).toHaveBeenCalledWith("network");
+    expect(reasonFor("example.com")).toBe("Other");
+    expect(reasonFor("notlatexdo.org")).toBe("Other");
+  });
+
+  it("filters and searches the app's messages", async () => {
+    const message = { at: 0, where: "app", source: "" };
+    api.getDeveloperConsole.mockResolvedValue([
+      { ...message, id: 1, level: "info", text: "started" },
+      { ...message, id: 2, level: "error", text: "broken", source: "a.js:3" },
+    ]);
+    const panel = await openPanel();
+    fireEvent.click(panel.getByRole("button", { name: "Console" }));
+    expect(await panel.findByText("started")).toBeInTheDocument();
+    fireEvent.click(panel.getByRole("button", { name: "Errors" }));
+    expect(panel.queryByText("started")).not.toBeInTheDocument();
+    expect(panel.getByText(/a\.js:3/)).toBeInTheDocument();
+    fireEvent.change(panel.getByRole("searchbox"), { target: { value: "nothing" } });
+    expect(panel.getByText("No message matches.")).toBeInTheDocument();
+  });
+
+  it("tries things out and points at a part of the window", async () => {
+    api.changeDeveloperTrial.mockResolvedValue(undefined);
+    api.inspectDeveloperElement.mockResolvedValue(undefined);
+    const panel = await openPanel();
+    fireEvent.click(panel.getByRole("button", { name: "Try Out" }));
+    fireEvent.change(panel.getByLabelText(/Color vision/), {
+      target: { value: "deuteranopia" },
+    });
+    expect(api.changeDeveloperTrial).toHaveBeenLastCalledWith({
+      vision: "deuteranopia",
+    });
+    fireEvent.click(panel.getByLabelText(/Slow computer/));
+    expect(api.changeDeveloperTrial).toHaveBeenLastCalledWith({ slowComputer: true });
+    const pick = () => fireEvent.click(panel.getByRole("button", { name: "Choose…" }));
+    const picker = () => document.querySelector(".developer-picker");
+    pick();
+    fireEvent.keyDown(window, { key: "Escape" });
+    expect(picker()).toBeNull();
+    pick();
+    const target = document.createElement("button");
+    target.className = "send now later";
+    document.elementsFromPoint = () => [picker()!, target];
+    fireEvent.pointerMove(picker()!);
+    expect(picker()).toHaveTextContent("button.send.now 0 × 0");
+    fireEvent.click(picker()!, { clientX: 10, clientY: 20 });
+    expect(picker()).toBeNull();
+    await waitFor(() =>
+      expect(api.inspectDeveloperElement).toHaveBeenCalledWith(10, 20),
+    );
+    expect(describeElement(panel.getByText("Color vision"))).toContain("<TryOut>");
+  });
+
+  it("marks the profile picture only while it is on", async () => {
+    render(<DeveloperBadge />);
+    await act(async () => undefined);
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
+    tell({ ...off, enabled: true });
+    expect(screen.getByRole("img", { name: "Developer Mode is on" })).toBeVisible();
+    tell(off);
+    expect(screen.queryByRole("img")).not.toBeInTheDocument();
   });
 
   it("does not exist in the browser", () => {

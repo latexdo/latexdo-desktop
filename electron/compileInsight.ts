@@ -185,3 +185,13 @@ export function describeCompile(compile: CompileInsight): string {
     describeSetup(compile),
   ].join("\n");
 }
+
+/** The same compile from a terminal, in the folder of the paper. */
+export function describeCommand(compile: CompileInsight): string {
+  const flags: Record<string, string> = { xelatex: "-xelatex", lualatex: "-lualatex" };
+  const engine = compile.passes.map(({ tool }) => flags[tool]).find(Boolean) ?? "-pdf";
+  const file = compile.file.split(/[\\/]/).pop()!;
+  // Quoted for the shell: a paper can be called "Ada's paper.tex".
+  const quoted = /^[\w.-]+$/.test(file) ? file : `'${file.replaceAll("'", "'\\''")}'`;
+  return `latexmk ${engine} -g -synctex=1 -interaction=nonstopmode -file-line-error -halt-on-error ${quoted}`;
+}

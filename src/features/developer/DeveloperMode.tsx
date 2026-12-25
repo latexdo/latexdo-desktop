@@ -6,10 +6,11 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { Eye, Hammer, HardDrive, ShieldAlert, ToggleRight } from "lucide-react";
-import type { DeveloperState } from "../../../electron/developerMode";
 import { Sheet } from "../../components/Sheet";
 import { notify } from "../notifications/notifications";
 import { DeveloperPanel } from "./DeveloperPanel";
+import { ElementPicker } from "./DeveloperTools";
+import { useDeveloperState } from "./developerParts";
 import "./developer.css";
 
 const askEvent = "latexdo:ask-developer-mode";
@@ -24,32 +25,6 @@ function changeMode(enabled: boolean): Promise<boolean> {
       return false;
     },
   );
-}
-
-function useDeveloperState(): DeveloperState | null {
-  const [state, setState] = useState<DeveloperState | null>(null);
-  useEffect(() => {
-    const api = window.latexdo;
-    if (api?.runtime !== "desktop" || !api.getDeveloperState) return;
-    let current = true;
-    let heard = false;
-    const stop = api.onDeveloperChanged((next) => {
-      heard = true;
-      setState(next);
-    });
-    void api.getDeveloperState().then(
-      (first) => {
-        // A change that arrived meanwhile is newer.
-        if (current && !heard) setState(first);
-      },
-      () => undefined,
-    );
-    return () => {
-      current = false;
-      stop();
-    };
-  }, []);
-  return state;
 }
 
 const facts = [
@@ -140,6 +115,8 @@ export function DeveloperMode() {
   const state = useDeveloperState();
   const [asking, setAsking] = useState(false);
   const [panel, setPanel] = useState(false);
+  const [inspecting, setInspecting] = useState(false);
+  const stopInspecting = useCallback(() => setInspecting(false), []);
   const enabled = state?.enabled === true;
   const borders = state?.borders === true;
   const closeConsent = useCallback(() => setAsking(false), []);
@@ -163,16 +140,38 @@ export function DeveloperMode() {
 
   // Turned on again later, the panel waits until it is asked for.
   useEffect(() => {
-    if (!enabled) setPanel(false);
+    if (enabled) return;
+    setPanel(false);
+    setInspecting(false);
   }, [enabled]);
 
   return (
     <>
       {asking && state && !enabled ? <DeveloperConsent onClose={closeConsent} /> : null}
       {enabled && panel ? (
-        <DeveloperPanel state={state} onClose={() => setPanel(false)} />
+        <DeveloperPanel
+          state={state}
+          onClose={() => setPanel(false)}
+          onInspect={() => setInspecting(true)}
+        />
       ) : null}
+      {enabled && inspecting ? <ElementPicker onDone={stopInspecting} /> : null}
     </>
+  );
+}
+
+/** On the person's own picture, on their own computer only. */
+export function DeveloperBadge() {
+  if (!useDeveloperState()?.enabled) return null;
+  return (
+    <span
+      className="developer-badge"
+      role="img"
+      aria-label="Developer Mode is on"
+      title="Developer Mode is on"
+    >
+      <Hammer strokeWidth={2.4} aria-hidden="true" />
+    </span>
   );
 }
 

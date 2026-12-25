@@ -3552,6 +3552,8 @@ const developerMode = createDeveloperMode({
   technicalDetails,
   environment: () => crashReportEnvironment(app.getVersion(), buildInfo),
   scrub: crashReportScrubOptions(),
+  compile: (projectPath, rootFile, engine) =>
+    compileLatex({ projectPath, rootFile, engine }),
 });
 
 function buildApplicationMenu(): void {
@@ -8876,7 +8878,10 @@ async function startApp(): Promise<void> {
         throw new Error("Compile again once the linked results have been updated.");
       }
       await syncLinkedResultsTex(location.projectPath, atomicWriteUtf8);
-      const watched = developerMode.watchCompile(location.relativePath);
+      const watched = developerMode.watchCompile(
+        location.relativePath,
+        location.projectPath,
+      );
       const result = await compileLatex(
         {
           projectPath: location.projectPath,

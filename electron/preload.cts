@@ -81,6 +81,12 @@ import type { CompileInsight } from "./compileInsight.js" with {
 import type { RecordedProblem } from "./problemLog.js" with {
   "resolution-mode": "import",
 };
+import type { ConsoleMessage, NetworkContact } from "./developerWatch.js" with {
+  "resolution-mode": "import",
+};
+import type { DeveloperTrial, EngineResult } from "./developerMode.js" with {
+  "resolution-mode": "import",
+};
 import type { DeveloperReport, DeveloperState } from "./developerMode.js" with {
   "resolution-mode": "import",
 };
@@ -2419,6 +2425,21 @@ const api = {
   /** What status.latexdo.org says about sharing. */
   getSharingStatus: (): Promise<SharingStatus> =>
     ipcRenderer.invoke("app:sharing-status"),
+  getDeveloperNetwork: (): Promise<NetworkContact[]> =>
+    ipcRenderer.invoke("app:developer-network"),
+  getDeveloperConsole: (): Promise<ConsoleMessage[]> =>
+    ipcRenderer.invoke("app:developer-console"),
+  clearDeveloperList: (what: "network" | "console"): Promise<void> =>
+    ipcRenderer.invoke("app:developer-clear", what),
+  changeDeveloperTrial: (
+    patch: Partial<DeveloperTrial & { borders: boolean }>,
+  ): Promise<void> => ipcRenderer.invoke("app:developer-change", patch),
+  /** Opens the browser's tools on what is at this place in the window. */
+  inspectDeveloperElement: (x: number, y: number): Promise<void> =>
+    ipcRenderer.invoke("app:developer-inspect", x, y),
+  /** Compiles the last paper with each engine, one after the other. */
+  compareDeveloperEngines: (): Promise<EngineResult[]> =>
+    ipcRenderer.invoke("app:developer-compare-engines"),
   getDeveloperCompiles: (): Promise<CompileInsight[]> =>
     ipcRenderer.invoke("app:developer-compiles"),
   onDeveloperChanged: (callback: (state: DeveloperState) => void): (() => void) => {
