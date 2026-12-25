@@ -2,36 +2,27 @@ import { emitProductEvent } from "../../features/onboarding/core/ProductEvents";
 import { usePdfReviewMarkers } from "../../features/review/usePdfReviewMarkers";
 import { PdfThemePicker } from "../../components/PdfThemePicker";
 import { PdfWheelZoom } from "../../components/PdfWheelZoom";
-import { editorLineHeight, supportLatexDoUrl } from "../../features/settings/settings";
+import { editorLineHeight } from "../../features/settings/settings";
 import {
   ArrowLeftToLine,
   ArrowRightToLine,
-  BookOpenText,
   CircleCheck,
   CircleAlert,
-  Cloud,
   FileText,
   FileDiff,
-  Code2,
   Command,
   Download,
-  FilePlus2,
-  FileUp,
   FileImage,
-  FolderPlus,
-  FolderOpen,
   Headphones,
   LoaderCircle,
   Lock,
   MessageSquarePlus,
-  Plus,
   RotateCw,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
 import React, { Suspense } from "react";
 import { DEFAULT_SPLIT_PERCENT } from "../../features/layout/paneLayout";
-import { productConfig } from "../../productConfig";
 import TikzCanvas from "../../TikzCanvas";
 import TableCanvas from "../../TableCanvas";
 import { FigureToTikzConverter } from "../../components/FigureToTikzConverter";
@@ -49,6 +40,7 @@ import { askAiAboutLibrary } from "../askAiAboutLibrary";
 import { CitationManager } from "../../components/CitationManager";
 import { ProjectVisualEditor } from "../../components/visualEditor/ProjectVisualEditor";
 import { ResearchPdfReader } from "../../features/pdfResearch/reader/ResearchPdfReader";
+import { WelcomePage } from "../../components/WelcomePage";
 import { NotationManager } from "../../components/NotationManager";
 import { ExtensionDetailPanel } from "../../components/ExtensionsSidebar";
 import { pathForDisplay } from "../../pathDisplay";
@@ -69,196 +61,6 @@ import {
   renderKnowledgeGraphTab,
   renderSourceToolbar,
 } from "./sourceControlAndToolbarView";
-
-export function renderWelcomePage(ctx: AppCtx) {
-  const {
-    openExternalLink,
-    availableWelcomeTemplates,
-    createProject,
-    createProjectFromTemplate,
-    createResearchSpace,
-    docxImporting,
-    hasVisibleProject,
-    importDocx,
-    importMarkdown,
-    importPdf,
-    markdownImporting,
-    openCreateDialog,
-    openProject,
-    paperReviewImporting,
-    pdfImporting,
-    renderTemplateIcon,
-    reviewPaper,
-    templateCreating,
-  } = ctx;
-  return (
-    <div className="welcome-page">
-      <div className="welcome-hero">
-        <AppIcon className="welcome-brand" />
-        <div>
-          <p className="welcome-kicker">{productConfig.welcomeKicker}</p>
-          <h1>{productConfig.welcomeTitle}</h1>
-          <p>{productConfig.welcomeSubtitle}</p>
-        </div>
-      </div>
-
-      {productConfig.commandCenterItems.length > 0 ? (
-        <section
-          className="welcome-command-center"
-          aria-labelledby="welcome-command-title"
-        >
-          <h2 id="welcome-command-title">{productConfig.commandCenterTitle}</h2>
-          <div className="welcome-command-grid">
-            {productConfig.commandCenterItems.map((item) => (
-              <div className="welcome-command-item" key={item.label}>
-                <span>{item.label}</span>
-                <strong>{item.value}</strong>
-                <small>{item.detail}</small>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      <div className="welcome-grid">
-        <section className="welcome-section">
-          <h2>Start</h2>
-          {window.latexdo.runtime === "desktop" && (
-            <button
-              type="button"
-              className="welcome-action"
-              onClick={() => ctx.setOnlineProjectsOpen(true)}
-            >
-              <Cloud size={18} />
-              <span>
-                <strong>My projects</strong>
-                <small>Local and shared online projects</small>
-              </span>
-            </button>
-          )}
-          <button
-            className="welcome-action primary"
-            onClick={() => void reviewPaper()}
-            disabled={paperReviewImporting}
-          >
-            <BookOpenText size={18} />
-            <span>
-              <strong>Review Paper</strong>
-              <small>Read, annotate, highlight, and ask AI about a PDF</small>
-            </span>
-          </button>
-          <button
-            className="welcome-action primary"
-            onClick={() => void createProject()}
-          >
-            <Plus size={18} />
-            <span>
-              <strong>{productConfig.newProjectTitle}</strong>
-              <small>{productConfig.newProjectDescription}</small>
-            </span>
-          </button>
-          <button className="welcome-action" onClick={openProject}>
-            <FolderOpen size={18} />
-            <span>
-              <strong>Open Folder or Research Space</strong>
-              <small>
-                Open any folder with your LaTeX files, or a .latexdo-space file
-              </small>
-            </span>
-          </button>
-          <button className="welcome-action" onClick={() => void createResearchSpace()}>
-            <FolderPlus size={18} />
-            <span>
-              <strong>New Research Space</strong>
-              <small>Save multiple papers, shared .bib files, figures, and data</small>
-            </span>
-          </button>
-          {hasVisibleProject ? (
-            <button className="welcome-action" onClick={() => openCreateDialog("file")}>
-              <FilePlus2 size={18} />
-              <span>
-                <strong>New File</strong>
-                <small>Add a .tex, .bib, or text file to this project</small>
-              </span>
-            </button>
-          ) : null}
-          <button
-            className="welcome-action"
-            onClick={() => void importDocx()}
-            disabled={docxImporting}
-          >
-            <FileUp size={18} />
-            <span>
-              <strong>Import DOCX</strong>
-              <small>Convert a Word document into LaTeX and extracted media</small>
-            </span>
-          </button>
-          <button
-            className="welcome-action"
-            onClick={() => void importMarkdown()}
-            disabled={markdownImporting}
-          >
-            <Code2 size={18} />
-            <span>
-              <strong>Import Markdown</strong>
-              <small>Convert a Markdown file into LaTeX</small>
-            </span>
-          </button>
-          <button
-            className="welcome-action"
-            onClick={() => void importPdf()}
-            disabled={pdfImporting}
-          >
-            <FileImage size={18} />
-            <span>
-              <strong>Convert PDF to LaTeX</strong>
-              <small>Rebuild editable LaTeX from a searchable PDF</small>
-            </span>
-          </button>
-          <p className="welcome-support">
-            ♥ LatexDo is free and open source, built by a nonprofit.{" "}
-            <button type="button" onClick={() => openExternalLink(supportLatexDoUrl)}>
-              Support it
-            </button>
-          </p>
-        </section>
-        <section className="welcome-section welcome-template-section">
-          <h2>{productConfig.templateGalleryTitle}</h2>
-          <div className="welcome-template-grid">
-            {availableWelcomeTemplates.map((template) => (
-              <button
-                key={template.id}
-                type="button"
-                className="welcome-template-card"
-                onClick={() => void createProjectFromTemplate(template)}
-                disabled={templateCreating !== null}
-              >
-                <span className="welcome-template-icon">
-                  {renderTemplateIcon(template)}
-                </span>
-                <span className="welcome-template-copy">
-                  <strong>{template.name}</strong>
-                  <small>{template.summary}</small>
-                  <em>
-                    {templateCreating === template.id ? "Creating..." : template.files}
-                  </em>
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-      </div>
-
-      <div className="welcome-tip">
-        <Command size={14} />
-        <span>
-          {productConfig.compileTip}{" "}
-          <kbd>{/mac/i.test(navigator.platform) ? "⌘" : "Ctrl"}</kbd> <kbd>Enter</kbd>
-        </span>
-      </div>
-    </div>
-  );
-}
 
 export function renderAssetPreviewPane(ctx: AppCtx) {
   const { agentContext, aiConfig, aiIsDesktop, openAiSettings, pdfRotation, pdfScale } =
@@ -516,7 +318,7 @@ export function renderSourcePane(ctx: AppCtx) {
       {toolTabActive ? null : knowledgeGraphActive ? (
         renderKnowledgeGraphTab(ctx)
       ) : showWelcome ? (
-        renderWelcomePage(ctx)
+        <WelcomePage ctx={ctx} />
       ) : activeDocumentIsAssetPreview && activeDocument?.assetDataUrl ? (
         renderAssetPreviewPane(ctx)
       ) : activeDocument ? (

@@ -21,8 +21,8 @@ import {
   markAllNotificationsRead,
   notify,
   useNotifications,
-  loadNotificationMode,
-  notificationModeStorageKey,
+  saveNotificationMode,
+  useNotificationMode,
   type AppNotification,
   type NotificationMode,
   type NotificationSeverity,
@@ -104,15 +104,10 @@ function errorText(value: unknown): string {
 
 export function NotificationCenter() {
   const notifications = useNotifications();
-  const [mode, setMode] = React.useState<NotificationMode>(loadNotificationMode);
+  const mode = useNotificationMode();
   const changeMode = (next: NotificationMode) => {
-    setMode(next);
+    saveNotificationMode(next);
     setToastIds([]);
-    try {
-      localStorage.setItem(notificationModeStorageKey, next);
-    } catch {
-      /* Keep the session preference. */
-    }
   };
   const [open, setOpen] = React.useState(false);
   const [toastIds, setToastIds] = React.useState<number[]>([]);

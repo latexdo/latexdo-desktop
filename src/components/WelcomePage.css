@@ -1,0 +1,373 @@
+.welcome-page {
+  width: 100%;
+  height: 100%;
+  overflow: auto;
+  background: var(--bg-canvas);
+  container-type: inline-size;
+}
+
+.welcome-content {
+  display: grid;
+  width: min(1000px, 100%);
+  margin: 0 auto;
+  padding: 48px 40px 28px;
+  gap: 34px;
+}
+
+.welcome-content h2 {
+  margin: 0 0 10px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.welcome-content :is(button, a):focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.welcome-header {
+  display: flex;
+  align-items: center;
+  gap: 16px;
+}
+
+.welcome-brand {
+  width: 52px;
+  height: 52px;
+  flex: none;
+  border-radius: 13px;
+}
+
+.welcome-header h1 {
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 28px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.welcome-header p {
+  margin: 4px 0 0;
+  color: var(--text-muted);
+  font-size: 14px;
+  line-height: 1.45;
+}
+
+/* The three ways most people begin ------------------------------------------ */
+
+.welcome-main-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.welcome-main-action {
+  display: grid;
+  align-content: start;
+  padding: 16px;
+  border: 1px solid var(--border-card);
+  border-radius: 10px;
+  background: var(--bg-card);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  gap: 4px;
+  text-align: left;
+}
+
+.welcome-main-action > svg {
+  margin-bottom: 8px;
+  color: var(--accent);
+}
+
+.welcome-main-action strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.welcome-main-action small {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.welcome-main-action:hover:not(:disabled) {
+  border-color: var(--border-hover);
+  background: var(--bg-surface-hover);
+}
+
+.welcome-main-action.is-primary {
+  border-color: transparent;
+  background: var(--accent-fill);
+  color: var(--text-on-accent);
+}
+
+.welcome-main-action.is-primary :is(svg, small) {
+  color: inherit;
+}
+
+.welcome-main-action.is-primary:hover:not(:disabled) {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--accent-fill) 88%, black);
+}
+
+/* Recent projects, imports --------------------------------------------------- */
+
+.welcome-columns.has-recent {
+  display: grid;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  gap: 32px;
+}
+
+.welcome-columns:not(.has-recent) .welcome-rows {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  column-gap: 12px;
+}
+
+.welcome-columns h2 {
+  margin-bottom: 4px;
+}
+
+.welcome-row {
+  display: flex;
+  width: calc(100% + 20px);
+  min-width: 0;
+  align-items: center;
+  padding: 8px 10px;
+  border: 0;
+  border-radius: 7px;
+  margin-inline: -10px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  gap: 12px;
+  text-align: left;
+}
+
+.welcome-row:hover:not(:disabled) {
+  background: var(--bg-row-hover);
+}
+
+.welcome-row > svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.welcome-row-text {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+  gap: 2px;
+}
+
+.welcome-row-text :is(strong, small) {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.welcome-row-text strong {
+  font-size: 13px;
+  font-weight: 550;
+}
+
+.welcome-row-text small,
+.welcome-row-time {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.welcome-row-time {
+  flex: none;
+}
+
+.welcome-all-projects {
+  display: inline-flex;
+  align-items: center;
+  padding: 6px 0;
+  border: 0;
+  margin-top: 4px;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 550;
+  gap: 3px;
+}
+
+.welcome-all-projects:hover {
+  text-decoration: underline;
+}
+
+.welcome-page button:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+/* Templates, drawn as their pages --------------------------------------------- */
+
+.welcome-templates {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(230px, 1fr));
+  gap: 20px 16px;
+}
+
+.welcome-template {
+  display: grid;
+  align-content: start;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  gap: 3px;
+  text-align: left;
+}
+
+.welcome-template strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.welcome-template small {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.4;
+}
+
+.template-thumbnail {
+  display: block;
+  width: 100%;
+  border: 1px solid var(--border-card);
+  border-radius: 8px;
+  margin-bottom: 6px;
+  aspect-ratio: 2 / 1;
+  background: var(--accent-panel);
+  fill: light-dark(#c3cad6, #a9afba);
+}
+
+.template-thumbnail .page {
+  fill: light-dark(#ffffff, #e4e6ea);
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 18%));
+}
+
+.template-thumbnail .ink {
+  fill: #4a5262;
+}
+
+.template-thumbnail .accent {
+  fill: var(--accent-fill);
+}
+
+.template-thumbnail .tint {
+  fill: color-mix(in srgb, var(--accent-fill) 14%, white);
+}
+
+.welcome-template:hover:not(:disabled) .template-thumbnail {
+  border-color: var(--accent);
+}
+
+/* The Pro edition's summary ---------------------------------------------------- */
+
+.welcome-command-center dl {
+  display: grid;
+  margin: 0;
+  gap: 24px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.welcome-command-center dt {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.welcome-command-center dd {
+  display: grid;
+  margin: 2px 0 0;
+  gap: 3px;
+}
+
+.welcome-command-center strong {
+  color: var(--text-primary);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.welcome-command-center small {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.welcome-footer {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  padding-top: 16px;
+  border-top: 1px solid var(--border-subtle);
+  color: var(--text-muted);
+  font-size: 12px;
+  gap: 8px 24px;
+}
+
+.welcome-footer kbd {
+  padding: 1px 5px;
+  border: 1px solid var(--border-input);
+  border-radius: 4px;
+  background: var(--bg-input);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 11px;
+}
+
+.welcome-footer button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 600;
+}
+
+.welcome-footer button:hover {
+  text-decoration: underline;
+}
+
+/* The editor pane can be narrow in a wide window: measure the page itself. */
+@container (max-width: 680px) {
+  .welcome-content {
+    padding: 32px 24px 24px;
+  }
+
+  .welcome-main-actions,
+  .welcome-columns.has-recent,
+  .welcome-columns:not(.has-recent) .welcome-rows,
+  .welcome-command-center dl {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .welcome-main-action {
+    padding: 12px 14px;
+    column-gap: 14px;
+    grid-template-columns: auto minmax(0, 1fr);
+  }
+
+  .welcome-main-action > svg {
+    align-self: center;
+    margin: 0;
+    grid-row: span 2;
+  }
+
+  .welcome-templates {
+    grid-template-columns: repeat(auto-fill, minmax(150px, 1fr));
+  }
+}

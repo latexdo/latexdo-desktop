@@ -4,6 +4,7 @@ import {
   clearNotifications,
   getNotifications,
   notify,
+  useNotificationMode,
 } from "../features/notifications/notifications";
 import { NotificationCenter } from "./NotificationCenter";
 
@@ -13,6 +14,22 @@ beforeEach(() => {
 });
 
 describe("NotificationCenter", () => {
+  it("tells the unread badge at once when the mode changes", () => {
+    const Badge = () => <output>{useNotificationMode()}</output>;
+    render(
+      <>
+        <Badge />
+        <NotificationCenter />
+      </>,
+    );
+    expect(screen.getByText("reviewing")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    fireEvent.change(screen.getByLabelText("Mode"), {
+      target: { value: "do-not-disturb" },
+    });
+    expect(screen.getByText("do-not-disturb")).toBeVisible();
+  });
+
   it.each([
     ["do-not-disturb", false, false, false],
     ["writing", true, false, true],

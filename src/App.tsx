@@ -898,7 +898,7 @@ export default function App() {
                           Off by default. When on, grey AI text continues what you are
                           writing and the editor predicts repeat edits. Tab accepts,
                           ⌘/Ctrl+→ accepts one word, Esc hides it and ⌥/Alt+\ asks for a
-                          suggestion now. Plain word completion is under Editor.
+                          suggestion now. Plain word completion is under General.
                         </small>
                       </span>
                       <input

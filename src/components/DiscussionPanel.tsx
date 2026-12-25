@@ -1043,6 +1043,7 @@ export function DiscussionPanel({
     me,
     status,
     error,
+    offline,
     conversation,
     conversationMessages,
     openConversation,
@@ -1115,6 +1116,7 @@ export function DiscussionPanel({
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list) return;
+    restoreRef.current = null;
     setInfoFor(null);
     const divider = list.querySelector<HTMLElement>(".discussion-unread-divider");
     if (divider) {
@@ -1178,7 +1180,10 @@ export function DiscussionPanel({
   const requestOlder = () => {
     const list = listRef.current;
     if (list) restoreRef.current = { height: list.scrollHeight, top: list.scrollTop };
-    void loadOlder();
+    void loadOlder().then((added) => {
+      // Nothing came: the next message must not move the view.
+      if (!added) restoreRef.current = null;
+    });
   };
 
   const jumpTo = useCallback((id: string) => {
@@ -1511,7 +1516,9 @@ export function DiscussionPanel({
       {error && status === "ready" ? (
         <div className="discussion-offline" role="status">
           <AlertCircle size={12} aria-hidden="true" />
-          Reconnecting… messages you send will be retried.
+          {offline
+            ? "Reconnecting… a message that cannot be sent stays here with a Retry button."
+            : error}
         </div>
       ) : null}
 

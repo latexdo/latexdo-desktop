@@ -181,6 +181,8 @@ export function useDiscussion(options: UseDiscussionOptions) {
   const [receipts, setReceipts] = useState<Record<string, DiscussionReceipt>>({});
   const [status, setStatus] = useState<"idle" | "loading" | "ready" | "error">("idle");
   const [error, setError] = useState<string | null>(null);
+  /** The last fetch failed: what is shown may be behind. */
+  const [offline, setOffline] = useState(false);
   const [hasOlder, setHasOlder] = useState(false);
   const [loadingOlder, setLoadingOlder] = useState(false);
   const [conversation, setConversationState] = useState<ConversationKey>(everyone);
@@ -203,6 +205,8 @@ export function useDiscussion(options: UseDiscussionOptions) {
   const visibleRef = useRef(visible);
   const conversationRef = useRef(conversation);
   const loadedRef = useRef(false);
+  /** Counts resets, so a reply from before one is not mixed into what follows. */
+  const sessionRef = useRef(0);
   const fetchedSeqRef = useRef(0);
   const inFlightRef = useRef(false);
   const againRef = useRef(false);
@@ -254,6 +258,7 @@ export function useDiscussion(options: UseDiscussionOptions) {
   // A different project (or sharing turned off) starts from nothing.
   useEffect(() => {
     projectRef.current = projectId;
+    sessionRef.current += 1;
     loadedRef.current = false;
     fetchedSeqRef.current = 0;
     againRef.current = false;
@@ -275,6 +280,7 @@ export function useDiscussion(options: UseDiscussionOptions) {
     setUnreadAfter(null);
     setConversationState(everyone);
     setError(null);
+    setOffline(false);
     setStatus(projectId && enabled ? "loading" : "idle");
   }, [projectId, enabled]);
 
@@ -306,51 +312,61 @@ export function useDiscussion(options: UseDiscussionOptions) {
     openConversation(conversationRef.current);
   }, [openConversation, status, visible]);
 
-  const announce = useCallback((fresh: ChatMessage[]) => {
-    const meNow = meRef.current;
-    const created: DiscussionNotice[] = [];
-    for (const message of fresh) {
-      const key = conversationOf(message, meNow);
-      // Someone looking at that very conversation needs no notice.
-      if (visibleRef.current && conversationRef.current === key && windowIsFocused()) {
-        continue;
+  const announce = useCallback(
+    (fresh: ChatMessage[]) => {
+      const meNow = meRef.current;
+      const created: DiscussionNotice[] = [];
+      for (const message of fresh) {
+        const key = conversationOf(message, meNow);
+        // Someone looking at that very conversation needs no notice.
+        if (
+          visibleRef.current &&
+          conversationRef.current === key &&
+          windowIsFocused()
+        ) {
+          continue;
+        }
+        created.push({
+          id: message.id,
+          conversation: key,
+          senderId: message.from,
+          senderName: message.name || "Someone",
+          kind: noticeKind(message, meNow),
+          preview: previewText(message.body, 140),
+          at: message.createdAt,
+        });
       }
-      created.push({
-        id: message.id,
-        conversation: key,
-        senderId: message.from,
-        senderName: message.name || "Someone",
-        kind: noticeKind(message, meNow),
-        preview: previewText(message.body, 140),
-        at: message.createdAt,
-      });
-    }
-    if (!created.length) return;
-    for (const notice of created) {
-      const entry = notify(noticeText(notice), {
-        severity: "info",
-        source: "Discussion",
-      });
-      if (entry) historyRef.current.set(notice.id, entry.id);
-    }
-    const mode = loadNotificationMode();
-    const newestFirst = [...created]
-      .reverse()
-      .filter((notice) => discussionPopupAllowed(mode, notice.kind));
-    setNotices((current) =>
-      [...newestFirst, ...current]
-        .filter(
-          (notice, index, all) =>
-            all.findIndex((item) => item.id === notice.id) === index,
-        )
-        .slice(0, maxNotices),
-    );
-    // Also through the operating system, so it is seen outside this panel.
-    const latest = newestFirst[0];
-    if (latest) {
-      showSystemNotification(latest, () => onOpenRef.current?.(latest.conversation));
-    }
-  }, []);
+      if (!created.length) return;
+      for (const notice of created) {
+        const entry = notify(noticeText(notice), {
+          severity: "info",
+          source: "Discussion",
+        });
+        if (entry) historyRef.current.set(notice.id, entry.id);
+      }
+      const mode = loadNotificationMode();
+      const newestFirst = [...created]
+        .reverse()
+        .filter((notice) => discussionPopupAllowed(mode, notice.kind));
+      setNotices((current) =>
+        [...newestFirst, ...current]
+          .filter(
+            (notice, index, all) =>
+              all.findIndex((item) => item.id === notice.id) === index,
+          )
+          .slice(0, maxNotices),
+      );
+      // Also through the operating system, so it is seen outside this panel.
+      const latest = newestFirst[0];
+      if (latest) {
+        showSystemNotification(latest, () => {
+          openConversation(latest.conversation);
+          onOpenRef.current?.(latest.conversation);
+        });
+      }
+    },
+    [openConversation],
+  );
 
   // What an admin deleted must not live on in notices or the history.
   useEffect(() => {
@@ -409,6 +425,7 @@ export function useDiscussion(options: UseDiscussionOptions) {
       return;
     }
     inFlightRef.current = true;
+    const session = sessionRef.current;
     try {
       const first = !loadedRef.current;
       let after = fetchedSeqRef.current;
@@ -420,7 +437,7 @@ export function useDiscussion(options: UseDiscussionOptions) {
         after = Math.max(after, latestChangeSeq(pages.at(-1)!.messages));
         pages.push(await window.latexdo.getDiscussion(project, { after }));
       }
-      if (projectRef.current !== project) return;
+      if (sessionRef.current !== session) return;
       const last = pages.at(-1)!;
       fetchedSeqRef.current =
         first || !last.hasMore
@@ -443,6 +460,7 @@ export function useDiscussion(options: UseDiscussionOptions) {
       loadedRef.current = true;
       setStatus("ready");
       setError(null);
+      setOffline(false);
 
       const fresh = incoming.filter(
         (message) =>
@@ -455,8 +473,9 @@ export function useDiscussion(options: UseDiscussionOptions) {
       announce(fresh);
       reportDelivered(last.seq);
     } catch (caught) {
-      if (projectRef.current !== project) return;
+      if (sessionRef.current !== session) return;
       setError(errorMessage(caught));
+      setOffline(true);
       setStatus(loadedRef.current ? "ready" : "error");
     } finally {
       inFlightRef.current = false;
@@ -753,19 +772,23 @@ export function useDiscussion(options: UseDiscussionOptions) {
     [setMessagesNow],
   );
 
-  const loadOlder = useCallback(async () => {
+  /** False when nothing was added. */
+  const loadOlder = useCallback(async (): Promise<boolean> => {
     const project = projectRef.current;
+    const session = sessionRef.current;
     const before = oldestSeq(messagesRef.current);
-    if (!project || before === null || loadingOlder) return;
+    if (!project || before === null || loadingOlder) return false;
     setLoadingOlder(true);
     try {
       const page = await window.latexdo.getDiscussion(project, { before });
-      if (projectRef.current !== project) return;
+      if (sessionRef.current !== session) return false;
       for (const message of page.messages) notifiedRef.current.add(message.id);
       setMessagesNow((current) => mergeMessages(current, page.messages));
       setHasOlder(page.hasMore);
+      return page.messages.length > 0;
     } catch (caught) {
-      setError(errorMessage(caught));
+      if (sessionRef.current === session) setError(errorMessage(caught));
+      return false;
     } finally {
       setLoadingOlder(false);
     }
@@ -832,6 +855,7 @@ export function useDiscussion(options: UseDiscussionOptions) {
     me,
     status,
     error,
+    offline,
     messages,
     conversation,
     conversationMessages,

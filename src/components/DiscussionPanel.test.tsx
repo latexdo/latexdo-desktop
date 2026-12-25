@@ -64,6 +64,7 @@ function controller(
     me: "me",
     status: "ready",
     error: null,
+    offline: false,
     messages,
     conversation,
     conversationMessages: messages.filter((item) =>
@@ -85,7 +86,7 @@ function controller(
     totals: totalUnread(summaries),
     hasOlder: false,
     loadingOlder: false,
-    loadOlder: vi.fn(async () => undefined),
+    loadOlder: vi.fn(async () => true),
     send: vi.fn(),
     edit: vi.fn(async () => undefined),
     react: vi.fn(async () => undefined),
@@ -674,8 +675,14 @@ describe("DiscussionPanel", () => {
   });
 
   it("warns while reconnecting", () => {
-    render(<Harness discussion={controller({ error: "Blip" })} />);
+    const { rerender } = render(
+      <Harness discussion={controller({ error: "Blip", offline: true })} />,
+    );
     expect(screen.getByText(/Reconnecting/)).toBeInTheDocument();
+    // An action that was refused says why.
+    rerender(<Harness discussion={controller({ error: "Only an admin can." })} />);
+    expect(screen.getByText("Only an admin can.")).toBeInTheDocument();
+    expect(screen.queryByText(/Reconnecting/)).toBeNull();
   });
 });
 

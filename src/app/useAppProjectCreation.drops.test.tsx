@@ -1,6 +1,6 @@
 /* eslint-disable @typescript-eslint/no-explicit-any */
 // Dropping files into the editor, and templates that cannot be created.
-import { act, cleanup, render, renderHook } from "@testing-library/react";
+import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { welcomeTemplates } from "../features/settings/settings";
 import type { AppCtx09 } from "./appContext";
@@ -95,17 +95,6 @@ describe("dropping files into the editor", () => {
 });
 
 describe("templates", () => {
-  it("shows an icon for every template on the start page", () => {
-    const { result } = setup();
-    for (const template of welcomeTemplates) {
-      const { container, unmount } = render(
-        <>{result.current.renderTemplateIcon(template)}</>,
-      );
-      expect(container.querySelector("svg"), template.id).not.toBeNull();
-      unmount();
-    }
-  });
-
   it("does nothing when the folder choice is cancelled", async () => {
     api.createProject.mockResolvedValue(null);
     const { ctx, result } = setup();

@@ -21,7 +21,9 @@ vi.mock("../../components/ShareProjectDialog", () => ({
   },
 }));
 
-import { renderWelcomePage } from "./editorPaneView";
+import { WelcomePage, timeAgo } from "../../components/WelcomePage";
+import { getNotifications } from "../../features/notifications/notifications";
+import { welcomeTemplates } from "../../features/settings/settings";
 import { renderShareProjectDialog } from "./mainAreaAndAiSettingsView";
 import { renderFileTree, renderReviewFiles } from "./titlebarAndSidebarView";
 
@@ -57,7 +59,6 @@ describe("the welcome page", () => {
     const template = { id: "t", name: "Article", summary: "Plain", files: "1 file" };
     const ctx = makeCtx({
       availableWelcomeTemplates: [template],
-      renderTemplateIcon: () => null,
       hasVisibleProject: true,
       templateCreating: null,
       docxImporting: false,
@@ -65,7 +66,7 @@ describe("the welcome page", () => {
       paperReviewImporting: false,
       pdfImporting: false,
     });
-    render(renderWelcomePage(ctx));
+    render(<WelcomePage ctx={ctx} />);
     for (const [name, method, args] of [
       [/My projects/, "setOnlineProjectsOpen", [true]],
       [/Review Paper/, "reviewPaper", []],
@@ -88,12 +89,90 @@ describe("the welcome page", () => {
   it("offers local projects and new files only where they exist", () => {
     window.latexdo = { runtime: "browser" } as unknown as typeof window.latexdo;
     render(
-      renderWelcomePage(
-        makeCtx({ availableWelcomeTemplates: [], hasVisibleProject: false }),
-      ),
+      <WelcomePage
+        ctx={makeCtx({ availableWelcomeTemplates: [], hasVisibleProject: false })}
+      />,
     );
     expect(screen.queryByRole("button", { name: /My projects/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /New File/ })).toBeNull();
+  });
+});
+
+describe("recent projects on the welcome page", () => {
+  const recent = (name: string, lastOpened: number | null, available = true) => ({
+    name,
+    rootPath: `/papers/${name}`,
+    lastOpened,
+    available,
+  });
+  const show = (listLocalProjects: () => Promise<unknown>, values = {}) => {
+    window.latexdo = {
+      runtime: "desktop",
+      listLocalProjects,
+    } as unknown as typeof window.latexdo;
+    const ctx = makeCtx({
+      availableWelcomeTemplates: welcomeTemplates,
+      templateCreating: null,
+      ...values,
+    });
+    return { ctx, ...render(<WelcomePage ctx={ctx} />) };
+  };
+
+  it("lists the newest five that still exist and opens one", async () => {
+    const { ctx } = show(async () => [
+      recent("oldest", null),
+      ...[1, 2, 3, 4, 5].map((day) => recent(`p${day}`, day * 86_400_000)),
+      recent("moved", Date.now(), false),
+    ]);
+    const section = (await screen.findByText("Recent")).closest("section")!;
+    expect(
+      [...section.querySelectorAll(".welcome-row strong")].map(
+        (item) => item.textContent,
+      ),
+    ).toEqual(["p5", "p4", "p3", "p2", "p1"]);
+    await act(
+      async () => void fireEvent.click(screen.getByRole("button", { name: /^p4/ })),
+    );
+    expect(ctx.openLocalProjectFromLibrary).toHaveBeenCalledWith("/papers/p4");
+    fireEvent.click(screen.getByRole("button", { name: /My projects/ }));
+    expect(ctx.setOnlineProjectsOpen).toHaveBeenCalledWith(true);
+  });
+
+  it("says why a project did not open", async () => {
+    show(async () => [recent("thesis", 1)], {
+      openLocalProjectFromLibrary: async () => {
+        throw new Error("This project has moved.");
+      },
+    });
+    const row = await screen.findByRole("button", { name: /^thesis/ });
+    await act(async () => void fireEvent.click(row));
+    expect(getNotifications()[0]).toMatchObject({
+      severity: "error",
+      message: "Could not open thesis: This project has moved.",
+    });
+    expect(row).toBeEnabled();
+  });
+
+  it("offers everything else when the list cannot be read", async () => {
+    show(async () => Promise.reject(new Error("Damaged")));
+    await act(async () => undefined);
+    expect(screen.queryByText("Recent")).toBeNull();
+    expect(screen.getByRole("button", { name: /My projects/ })).toBeVisible();
+    // Every template is drawn.
+    expect(document.querySelectorAll(".template-thumbnail")).toHaveLength(
+      welcomeTemplates.length,
+    );
+  });
+
+  it("tells how long ago in the largest unit", () => {
+    const now = Date.UTC(2026, 11, 25);
+    const hour = 3_600_000;
+    expect(timeAgo(now + hour, now)).toBe("just now");
+    expect(timeAgo(now - hour / 2, now)).toMatch(/30/);
+    expect(timeAgo(now - 5 * hour, now)).toMatch(/5/);
+    expect(timeAgo(now - 72 * hour, now)).toMatch(/3/);
+    expect(timeAgo(now - 24 * 60 * hour, now)).toMatch(/2/);
+    expect(timeAgo(now - 24 * 365 * 3 * hour, now)).toMatch(/3/);
   });
 });
 

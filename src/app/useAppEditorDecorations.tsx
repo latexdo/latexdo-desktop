@@ -190,7 +190,11 @@ export function useAppEditorDecorations(ctx: AppCtx05) {
     [compile, openDocument, revealPendingSource],
   );
 
+  // Only the newest check may show its result, and none once checking is off.
+  const proofreadingRunRef = useRef(0);
   const runProofreading = useCallback(async () => {
+    const run = ++proofreadingRunRef.current;
+    const isCurrent = () => proofreadingRunRef.current === run;
     const document = documentsRef.current.find(
       (item) => item.path === activePathRef.current,
     );
@@ -218,6 +222,7 @@ export function useAppEditorDecorations(ctx: AppCtx05) {
         request.content,
         request.options,
       );
+      if (!isCurrent()) return result.error || result.output;
       setProofreadingResult(result);
       if (result.error) {
         setProofreadingError(result.error);
@@ -228,11 +233,12 @@ export function useAppEditorDecorations(ctx: AppCtx05) {
     } catch (error) {
       const message =
         error instanceof Error ? error.message : "Proofreading request failed";
+      if (!isCurrent()) return message;
       setProofreadingResult(null);
       setProofreadingError(message);
       return message;
     } finally {
-      setProofreadingLoading(false);
+      if (isCurrent()) setProofreadingLoading(false);
     }
   }, []);
 
@@ -242,6 +248,7 @@ export function useAppEditorDecorations(ctx: AppCtx05) {
       !supportsProofreading(activeTextDocument.name) ||
       !proofreadingSettings?.enabled
     ) {
+      proofreadingRunRef.current += 1;
       setProofreadingLoading(false);
       setProofreadingResult(null);
       return;

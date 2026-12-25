@@ -181,8 +181,6 @@ describe("project creation and file dialogs", () => {
     await h.result.current.createProjectFromTemplate(template);
     expect(api.writeFile).toHaveBeenCalledWith("p", "references.bib", "@book{a}");
     expect(h.ctx.setTemplateCreating).toHaveBeenLastCalledWith(null);
-    for (const t of welcomeTemplates)
-      expect(h.result.current.renderTemplateIcon(t)).toBeTruthy();
   });
   it("opens file/folder dialogs and submits both kinds", async () => {
     const h = setup();

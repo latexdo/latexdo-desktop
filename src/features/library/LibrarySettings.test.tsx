@@ -49,6 +49,20 @@ describe("library settings", () => {
     );
   });
 
+  it("keeps a change made before the last one was saved", async () => {
+    render(<LibrarySettings />);
+    const pdf = await screen.findByLabelText(/Look for a free PDF/);
+    await act(async () => {
+      fireEvent.click(pdf);
+      fireEvent.click(screen.getByLabelText(/Download a copy/));
+    });
+    expect(library.saveSettings).toHaveBeenLastCalledWith({
+      ...settings,
+      findPdfOnAdd: false,
+      pdfMode: "store",
+    });
+  });
+
   it("says when an address was not accepted", async () => {
     library.saveSettings.mockResolvedValue(state());
     render(<LibrarySettings />);

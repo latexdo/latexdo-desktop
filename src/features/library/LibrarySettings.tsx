@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type {
   LibrarySettings as Settings,
   LibrarySettingsState,
@@ -26,10 +26,14 @@ export function LibrarySettings() {
   const [state, setState] = useState<LibrarySettingsState | null>(null);
   const [email, setEmail] = useState("");
   const [message, setMessage] = useState("");
+  // Every save sends all settings: a change made before the last one was saved
+  // must include it, or it would undo it.
+  const latestRef = useRef<Settings | null>(null);
 
   useEffect(() => {
     const load = async () => {
       const next = await window.latexdo.library.getSettings();
+      latestRef.current = next.settings;
       setState(next);
       setEmail(next.settings.contactEmail);
     };
@@ -39,11 +43,12 @@ export function LibrarySettings() {
   if (!state) return <p role="status">{message}</p>;
   const { settings } = state;
   const save = async (changes: Partial<Settings>) => {
+    const wanted: Settings = { ...(latestRef.current ?? settings), ...changes };
+    latestRef.current = wanted;
     try {
-      const next = await window.latexdo.library.saveSettings({
-        ...settings,
-        ...changes,
-      });
+      const next = await window.latexdo.library.saveSettings(wanted);
+      // A newer change is on its way: its answer has this one too.
+      if (latestRef.current === wanted) latestRef.current = next.settings;
       setState(next);
       setMessage(
         changes.contactEmail !== undefined &&
@@ -52,6 +57,7 @@ export function LibrarySettings() {
           : "Saved.",
       );
     } catch (reason) {
+      if (latestRef.current === wanted) latestRef.current = settings;
       setMessage(errorText(reason));
     }
   };

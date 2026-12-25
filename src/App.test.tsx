@@ -4991,6 +4991,24 @@ describe("App critical UI controls", () => {
     });
   });
 
+  it("shows no grammar marks from a check that ends after it is turned off", async () => {
+    const api = installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    let answer!: (result: unknown) => void;
+    api.proofreadDocument.mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)) as never,
+    );
+    await act(async () => editorChangeHandlers.get(mainTex)!("This are wrong."));
+    await waitFor(() => expect(answer).toBeDefined(), { timeout: 3000 });
+    await flipSetting("Language", "Grammar and style checking");
+    await act(async () =>
+      answer({ diagnostics: [], output: "1 late suggestion", error: "" }),
+    );
+    expect(screen.queryByText("1 late suggestion")).toBeNull();
+    expect(screen.getByText(/Proofreading is disabled/)).toBeVisible();
+  });
+
   it("sends no text to the grammar service while it is off", async () => {
     const api = installLatexDoMock({
       proofreadingSettings: { ...defaultProofreadingSettings, enabled: false },

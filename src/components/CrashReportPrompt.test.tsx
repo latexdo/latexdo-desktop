@@ -181,4 +181,15 @@ describe("CrashReportSettingsRow", () => {
     fireEvent.change(select, { target: { value: "never" } });
     expect(api.setCrashReportMode).toHaveBeenCalledWith("never");
   });
+
+  it("does not show a choice that was not saved", async () => {
+    render(<CrashReportSettingsRow />);
+    const select = await screen.findByLabelText("Crash and bug reports");
+    api.setCrashReportMode.mockRejectedValueOnce(new Error("Disk full"));
+    await act(
+      async () => void fireEvent.change(select, { target: { value: "never" } }),
+    );
+    expect(select).toHaveValue("ask");
+    expect(getNotifications()[0].message).toContain("Disk full");
+  });
 });

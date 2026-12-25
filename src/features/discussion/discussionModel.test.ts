@@ -360,6 +360,12 @@ describe("composer", () => {
     expect(mentionsInText("Thanks @Ann Lee", chosen)).toEqual(["ann"]);
     expect(mentionsInText("x@Bob @Bob", chosen)).toEqual(["bob"]);
     expect(mentionsInText("x@Bob", chosen)).toEqual([]);
+    // One name inside another: only the person written is mentioned.
+    chosen.set("ann1", "Ann");
+    expect(mentionsInText("Thanks @Ann Lee", chosen)).toEqual(["ann"]);
+    expect(mentionsInText("@Ann, ask @Ann Lee", chosen)).toEqual(["ann", "ann1"]);
+    expect(mentionsInText("@Annabel @Bobby", chosen)).toEqual([]);
+    expect(mentionsInText("@Bob's idea", chosen)).toEqual(["bob"]);
   });
 
   it("makes message ids the server accepts", () => {

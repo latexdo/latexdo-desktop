@@ -19,6 +19,7 @@ const notificationModeValues: readonly NotificationMode[] = [
 ];
 
 export function loadNotificationMode(): NotificationMode {
+  if (sessionMode) return sessionMode;
   try {
     const saved = localStorage.getItem(notificationModeStorageKey);
     if (saved && (notificationModeValues as readonly string[]).includes(saved)) {
@@ -28,6 +29,36 @@ export function loadNotificationMode(): NotificationMode {
     /* Storage may be unavailable. */
   }
   return "reviewing";
+}
+
+const modeListeners = new Set<() => void>();
+/** Used when the choice cannot be stored: it still holds for this session. */
+let sessionMode: NotificationMode | null = null;
+
+export function saveNotificationMode(mode: NotificationMode): void {
+  try {
+    localStorage.setItem(notificationModeStorageKey, mode);
+    sessionMode = null;
+  } catch {
+    sessionMode = mode;
+  }
+  for (const listener of modeListeners) listener();
+}
+
+function subscribeNotificationMode(listener: () => void): () => void {
+  modeListeners.add(listener);
+  return () => {
+    modeListeners.delete(listener);
+  };
+}
+
+/** The current mode; the component updates as soon as it is changed. */
+export function useNotificationMode(): NotificationMode {
+  return useSyncExternalStore(
+    subscribeNotificationMode,
+    loadNotificationMode,
+    loadNotificationMode,
+  );
 }
 
 export interface AppNotification {

@@ -1,15 +1,3 @@
-import {
-  BookOpenText,
-  Box,
-  FilePlus2,
-  Lock,
-  MessageCircle,
-  MessageSquare,
-  Play,
-  Sigma,
-  Waypoints,
-  Table2,
-} from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
 import { isAlwaysOnCollaborationServer } from "../collaboration/collaborationApi";
 import { productConfig } from "../productConfig";
@@ -345,32 +333,6 @@ export function useAppProjectCreation(ctx: AppCtx09) {
     projectId,
     refreshProject,
   ]);
-
-  const renderTemplateIcon = (template: WelcomeTemplate) => {
-    switch (template.id) {
-      case "beamer":
-        return <Play size={17} />;
-      case "board-report":
-        return <Table2 size={17} />;
-      case "business-proposal":
-        return <Waypoints size={17} />;
-      case "policy-document":
-        return <Lock size={17} />;
-      case "technical-brief":
-        return <Box size={17} />;
-      case "letter":
-        return <MessageCircle size={17} />;
-      case "research":
-        return <BookOpenText size={17} />;
-      case "notes":
-        return <Sigma size={17} />;
-      case "response":
-        return <MessageSquare size={17} />;
-      case "article":
-      default:
-        return <FilePlus2 size={17} />;
-    }
-  };
 
   const openCreateDialog = (type: "file" | "folder") => {
     if (!projectId || hideProjectEntries) {
@@ -949,7 +911,6 @@ export function useAppProjectCreation(ctx: AppCtx09) {
     createProject,
     createResearchSpace,
     createProjectFromTemplate,
-    renderTemplateIcon,
     openCreateDialog,
     openCreateDialogInDirectory,
     submitCreate,

@@ -328,7 +328,13 @@ export function CrashReportSettingsRow() {
         onChange={(event) => {
           const next = event.target.value as keyof typeof modeLabels;
           setMode(next);
-          void api.setCrashReportMode(next).catch(() => undefined);
+          void api.setCrashReportMode(next).catch((error: unknown) => {
+            // Show what is really in force, not a choice that was not saved.
+            setMode((current) => (current === next ? mode : current));
+            notify(`Could not save the crash report choice: ${errorMessage(error)}`, {
+              severity: "error",
+            });
+          });
         }}
       >
         {Object.entries(modeLabels).map(([value, label]) => (

@@ -176,8 +176,7 @@
   /* --- Cards: they rise towards the pointer ------------------------------- */
 
   :is(
-    .welcome-template-card,
-    .welcome-action,
+    .welcome-main-action,
     .theme-choice,
     .voice-settings-choice,
     .ai-wizard-model,

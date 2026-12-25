@@ -12,7 +12,6 @@ export interface ProductConfig {
   shortName: string;
   documentTitle: string;
   aiName: string;
-  welcomeKicker: string;
   welcomeTitle: string;
   welcomeSubtitle: string;
   newProjectTitle: string;
@@ -37,12 +36,11 @@ const personalProductConfig: ProductConfig = {
   shortName: personalName,
   documentTitle: personalName,
   aiName: `${personalName} AI`,
-  welcomeKicker: "LaTeX workspace",
-  welcomeTitle: personalName,
-  welcomeSubtitle: "Start from a working LaTeX document. Compile locally.",
+  welcomeTitle: "What are you writing?",
+  welcomeSubtitle: "Start a paper, open a folder, or pick up where you left off.",
   newProjectTitle: "New LaTeX Project",
   newProjectDescription: "Create a project with a ready-to-build main.tex",
-  templateGalleryTitle: "Template gallery",
+  templateGalleryTitle: "Start from a template",
   commandCenterTitle: "",
   commandCenterItems: [],
   compileTip: "Compile anytime with",
@@ -56,7 +54,6 @@ const proProductConfig: ProductConfig = {
   shortName: proName,
   documentTitle: proName,
   aiName: `${proName} AI`,
-  welcomeKicker: "Business LaTeX workspace",
   welcomeTitle: proName,
   welcomeSubtitle:
     "Create client-ready proposals, board reports, policies, and audited technical deliverables in one company workspace.",
