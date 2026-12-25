@@ -157,10 +157,20 @@
   justify-items: center;
 }
 
+.ai-wizard .setup-name .account-picture {
+  margin-bottom: 6px;
+}
+
+.ai-wizard .setup-name .account-picture-badge {
+  right: 0;
+  bottom: 0;
+  width: 32px;
+  height: 32px;
+}
+
 .ai-wizard .setup-name .account-avatar {
   width: 104px;
   height: 104px;
-  margin-bottom: 6px;
   font-size: 40px;
 }
 
@@ -245,9 +255,72 @@
   gap: 3px;
 }
 
-.ai-wizard .ai-wizard-footer .setup-back {
-  padding-left: 9px;
-  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+/* Back and forward: an arrow is enough. */
+.ai-wizard .setup-arrow {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  color: var(--text-primary);
+  cursor: pointer;
+  place-items: center;
+  transition:
+    background-color 0.15s ease,
+    transform 0.15s ease;
+}
+
+.ai-wizard .setup-arrow:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-primary) 12%, transparent);
+}
+
+.ai-wizard .setup-arrow.setup-next {
+  background: var(--accent-bg);
+  color: #fff;
+}
+
+.ai-wizard .setup-arrow.setup-next:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-bg) 88%, #000);
+}
+
+.ai-wizard .setup-arrow:disabled {
+  cursor: default;
+  opacity: 0.4;
+}
+
+/* A choice that is there without asking for attention. */
+.ai-wizard .setup-link {
+  padding: 8px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+}
+
+.ai-wizard .setup-link:hover {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.ai-wizard .setup-link:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
+}
+
+.ai-wizard .ai-wizard-top {
+  position: relative;
+}
+
+.ai-wizard .setup-skip {
+  position: absolute;
+  top: 8px;
+  right: 14px;
+  color: var(--text-secondary);
+  font-size: 14px;
 }
 
 .ai-wizard .ai-wizard-footer .ai-wizard-ghost:hover:not(:disabled) {

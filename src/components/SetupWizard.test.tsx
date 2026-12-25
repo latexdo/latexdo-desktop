@@ -14,6 +14,7 @@ import type {
   SpeechInstallProgress,
 } from "../features/ai/aiTypes";
 import { legalPrivacyUrl, legalTermsUrl } from "../features/settings/settings";
+import * as profilePicture from "../features/ai/profilePicture";
 import { SetupWizard } from "./SetupWizard";
 
 const aiClientMock = vi.hoisted(() => ({
@@ -522,6 +523,61 @@ describe("SetupWizard", () => {
         }),
       ),
     );
+  });
+
+  it("moves with arrows, takes a picture and forgets both when staying anonymous", async () => {
+    let finishReading = (_picture: string) => {};
+    vi.spyOn(profilePicture, "profilePictureFrom").mockImplementation(
+      () => new Promise((resolve) => (finishReading = resolve)),
+    );
+    const picture = "data:image/jpeg;base64,AAAA";
+    const pickPicture = () =>
+      fireEvent.change(screen.getByLabelText("Choose a profile picture"), {
+        target: { files: [new File(["x"], "me.png", { type: "image/png" })] },
+      });
+    const onComplete = vi.fn();
+    render(
+      <SetupWizard
+        initialConfig={makeConfig()}
+        isDesktop
+        onApplyTheme={vi.fn()}
+        onComplete={onComplete}
+      />,
+    );
+    continueSetup();
+    expect(screen.getByRole("button", { name: "Back" })).toHaveTextContent(/^$/);
+    expect(screen.getByRole("button", { name: "Continue" })).toHaveTextContent(/^$/);
+    continueSetup();
+
+    // A name typed while the picture is still being read is kept.
+    pickPicture();
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Ada" } });
+    await act(async () => finishReading(picture));
+    expect(screen.getByLabelText("First name")).toHaveValue("Ada");
+    expect(document.querySelector(".account-avatar img")).toHaveAttribute(
+      "src",
+      picture,
+    );
+
+    // A picture that is ready only after leaving anonymously is not used.
+    pickPicture();
+    fireEvent.click(screen.getByRole("button", { name: "Stay anonymous" }));
+    expect(screen.getByRole("heading", { name: "Choose your theme" })).toBeVisible();
+    await act(async () => finishReading(picture));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByLabelText("First name")).toHaveValue("");
+    expect(document.querySelector(".account-avatar img")).toBeNull();
+
+    pickPicture();
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Ada" } });
+    await act(async () => finishReading(picture));
+    fireEvent.click(screen.getByRole("button", { name: "Skip setup" }));
+    await completeReadyStep();
+    await waitFor(() => expect(onComplete).toHaveBeenCalled());
+    expect(onComplete.mock.lastCall![0].profile).toMatchObject({
+      displayName: "Ada",
+      picture,
+    });
   });
 
   it("saves only a simple local profile from onboarding", async () => {

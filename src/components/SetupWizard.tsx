@@ -66,7 +66,7 @@ import type {
 } from "../features/ai/aiTypes";
 import { CloudProviderForm } from "./CloudProviderForm";
 import { AppIcon } from "../app/appShared";
-import { ProfileAvatar } from "./ProfileAvatar";
+import { ProfilePicturePicker } from "./ProfilePicturePicker";
 import "./ProfileDialog.css";
 import "./SetupWizard.css";
 
@@ -546,6 +546,16 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
       updateKnownProfile({ displayName: displayNameFromParts(next) });
       return next;
     });
+  };
+
+  const [pictureProblem, setPictureProblem] = React.useState("");
+
+  /** No name and no picture: others see a guest. */
+  const stayAnonymous = () => {
+    setProfileNameParts({ firstName: "", lastName: "" });
+    updateKnownProfile({ displayName: "", picture: undefined });
+    setPictureProblem("");
+    goNext();
   };
 
   const continueFromIntro = () => {
@@ -1226,6 +1236,18 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               );
             })}
           </ol>
+          {step === "accessibility" || step === "name" || step === "theme" ? (
+            <button
+              type="button"
+              className="setup-link setup-skip"
+              onClick={skipSetup}
+              disabled={setupBusy}
+              aria-label="Skip setup"
+              title="Nothing is downloaded. You can add the assistant, dictation and PDF builder later."
+            >
+              Skip
+            </button>
+          ) : null}
         </div>
 
         <div className="ai-wizard-main">
@@ -1278,14 +1300,24 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
 
             {step === "name" && (
               <div className="ai-wizard-section setup-personalize setup-name">
-                <ProfileAvatar
+                <ProfilePicturePicker
                   profile={{
                     ...config.profile,
                     displayName: displayNameFromParts(profileNameParts),
                   }}
+                  onPick={(picture) => updateKnownProfile({ picture })}
+                  onProblem={setPictureProblem}
                 />
                 <h2 id="ai-wizard-title">What is your name?</h2>
-                <p className="ai-wizard-lead">Optional. You can add it later.</p>
+                {pictureProblem ? (
+                  <p className="ai-wizard-lead" role="alert">
+                    {pictureProblem}
+                  </p>
+                ) : (
+                  <p className="ai-wizard-lead">
+                    People you share a paper with will see it.
+                  </p>
+                )}
                 <div className="setup-name-fields">
                   <label>
                     <span>First name</span>
@@ -1315,6 +1347,9 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                     />
                   </label>
                 </div>
+                <button type="button" className="setup-link" onClick={stayAnonymous}>
+                  Stay anonymous
+                </button>
               </div>
             )}
 
@@ -1980,29 +2015,21 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               {stepIndex > 0 &&
                 (step !== "install" || (installFailed && !installing)) && (
                   <button
-                    className="ai-wizard-ghost setup-back"
+                    className="setup-arrow"
                     onClick={goBack}
                     disabled={setupBusy}
+                    aria-label="Back"
                   >
-                    <ChevronLeft size={17} aria-hidden="true" /> Back
+                    <ChevronLeft size={22} aria-hidden="true" />
                   </button>
                 )}
             </div>
             <div className="ai-wizard-footer-right">
-              {(step === "accessibility" || step === "name" || step === "theme") && (
-                <button
-                  className="ai-wizard-ghost"
-                  onClick={skipSetup}
-                  disabled={setupBusy}
-                  title="Nothing is downloaded. You can add the assistant, dictation and PDF builder later."
-                >
-                  Skip setup
-                </button>
-              )}
               {step === "model" ? (
                 <>
                   <button
-                    className="ai-wizard-primary"
+                    className="setup-arrow setup-next"
+                    aria-label="Continue"
                     onClick={finish}
                     disabled={!canContinueFromModel || setupBusy}
                     title={
@@ -2011,7 +2038,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                         : "Choose an option first, or set up your API key."
                     }
                   >
-                    Continue <ChevronRight size={17} aria-hidden="true" />
+                    <ChevronRight size={22} aria-hidden="true" />
                   </button>
                 </>
               ) : step === "install" ? (
@@ -2041,7 +2068,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                 </button>
               ) : (
                 <button
-                  className="ai-wizard-primary"
+                  className="setup-arrow setup-next"
+                  aria-label="Continue"
                   onClick={step === "welcome" ? continueFromIntro : goNext}
                   disabled={(step === "welcome" && !legalReady) || setupBusy}
                   title={
@@ -2050,7 +2078,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                       : ""
                   }
                 >
-                  Continue <ChevronRight size={17} aria-hidden="true" />
+                  <ChevronRight size={22} aria-hidden="true" />
                 </button>
               )}
             </div>

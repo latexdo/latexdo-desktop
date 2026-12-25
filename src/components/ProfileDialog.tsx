@@ -1,6 +1,6 @@
 import { DeveloperBadge } from "../features/developer/DeveloperMode";
 import React from "react";
-import { Camera, FolderDown } from "lucide-react";
+import { FolderDown } from "lucide-react";
 import type { ResearcherProfile } from "../features/ai/researcherProfile";
 import {
   generateScholarToken,
@@ -10,9 +10,8 @@ import {
   type Gender,
 } from "../features/ai/researcherProfile";
 import { fetchOrcidProfile, isValidOrcid } from "../features/ai/orcid";
-import { profilePictureFrom } from "../features/ai/profilePicture";
 import { AccountLibraries } from "./AccountLibraries";
-import { ProfileAvatar } from "./ProfileAvatar";
+import { ProfilePicturePicker } from "./ProfilePicturePicker";
 import { Sheet } from "./Sheet";
 import "./ProfileDialog.css";
 
@@ -70,22 +69,7 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({
   const [importing, setImporting] = React.useState<string | null>(null);
   const [overleafMessage, setOverleafMessage] = React.useState("");
 
-  const pictureInput = React.useRef<HTMLInputElement>(null);
   const [pictureProblem, setPictureProblem] = React.useState("");
-  const latest = React.useRef(profile);
-  latest.current = profile;
-  const choosePicture = async (file: File | undefined) => {
-    if (!file) return;
-    setPictureProblem("");
-    try {
-      const picture = await profilePictureFrom(file);
-      onChange({ ...latest.current, picture });
-    } catch (err) {
-      setPictureProblem(
-        err instanceof Error ? err.message : "The picture could not be used.",
-      );
-    }
-  };
 
   const patch = (part: Partial<ResearcherProfile>) => onChange({ ...profile, ...part });
 
@@ -203,19 +187,13 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({
           : "Kept on this computer. No sign-in needed."
       }
       picture={
-        <button
-          type="button"
-          className="account-picture"
-          aria-label="Change your picture"
-          title="Change your picture"
-          onClick={() => pictureInput.current?.click()}
+        <ProfilePicturePicker
+          profile={profile}
+          onPick={(picture) => patch({ picture })}
+          onProblem={setPictureProblem}
         >
-          <ProfileAvatar profile={profile} />
           <DeveloperBadge />
-          <span className="account-picture-badge" aria-hidden="true">
-            <Camera size={14} />
-          </span>
-        </button>
+        </ProfilePicturePicker>
       }
       onClose={onClose}
       footer={
@@ -225,18 +203,6 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({
       }
     >
       <section className="sheet-group" aria-label="About you">
-        <input
-          ref={pictureInput}
-          type="file"
-          accept="image/*"
-          hidden
-          aria-label="Choose a profile picture"
-          onChange={(event) => {
-            const file = event.target.files?.[0];
-            event.target.value = "";
-            void choosePicture(file);
-          }}
-        />
         {pictureProblem ? (
           <p className="account-problem" role="alert">
             {pictureProblem}
