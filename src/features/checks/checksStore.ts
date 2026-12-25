@@ -8,6 +8,8 @@ export interface CheckFinding {
   suggestion?: string;
   file?: string;
   line?: number;
+  /** Where it was seen in the PDF. */
+  page?: number;
   severity?: "error" | "warning";
   /** What stays the same when the paper around it changes. */
   key?: string;

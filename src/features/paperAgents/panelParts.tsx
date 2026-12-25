@@ -19,6 +19,8 @@ export interface PaperAgentsHost {
   readSource(): Promise<PaperSource>;
   /** Compiles the paper and returns its PDF. */
   buildPdf(): Promise<Uint8Array>;
+  /** The same, with the project path of the PDF. */
+  buildPaper(): Promise<{ data: Uint8Array; path: string }>;
   saveAll(): Promise<void>;
   openPlace(file: string, line: number): void;
   addReference(paper: ScholarlyPaper): Promise<string | null>;

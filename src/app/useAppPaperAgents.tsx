@@ -32,7 +32,7 @@ export function useAppPaperAgents(ctx: AppCtx21) {
     return source;
   }, []);
 
-  const buildPdf = useCallback(async () => {
+  const buildPaper = useCallback(async () => {
     const c = latest.current;
     const active = c.documentsRef.current.find(
       (document) => document.path === c.activePathRef.current,
@@ -43,8 +43,12 @@ export function useAppPaperAgents(ctx: AppCtx21) {
     const result = await c.compile();
     if (!result?.ok || !result.pdfPath)
       throw new Error("The paper does not compile. Fix the errors in Problems first.");
-    return new Uint8Array(await window.latexdo.readPdf(c.projectId!, result.pdfPath));
+    return {
+      data: new Uint8Array(await window.latexdo.readPdf(c.projectId!, result.pdfPath)),
+      path: result.pdfPath,
+    };
   }, []);
+  const buildPdf = useCallback(async () => (await buildPaper()).data, [buildPaper]);
 
   const saveAll = useCallback(async () => {
     const c = latest.current;
@@ -71,6 +75,7 @@ export function useAppPaperAgents(ctx: AppCtx21) {
             .join(", "),
           readSource,
           buildPdf,
+          buildPaper,
           saveAll,
           openPlace: (file, line) =>
             void ctx.openDiagnostic({

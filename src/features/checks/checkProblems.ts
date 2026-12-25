@@ -17,6 +17,7 @@ const checkOfCategory: Record<string, string> = {
 
 /** The check a problem belongs to. What nobody else claims came from LaTeX. */
 export function checkFor(diagnostic: Diagnostic): string {
+  if (/Type 3/.test(diagnostic.message)) return "pdf-fonts";
   const check = checkOfCategory[diagnostic.category ?? ""];
   if (check) return check;
   if (diagnostic.source === "proofread") return "writing";
@@ -26,7 +27,7 @@ export function checkFor(diagnostic: Diagnostic): string {
   return diagnostic.severity === "error" ? "compile" : "warnings";
 }
 
-/** Without a PDF there is no paper: this check is never skipped or dismissed. */
+/** Without a PDF there is no paper: these errors are never hidden. */
 export const alwaysOn = (check: string) => check === "compile";
 
 /** The same problem keeps its key when lines are added above it. */
@@ -92,7 +93,10 @@ export function resultOf(
     return { state: "broken", findings: [], dismissed, stale, reason: outcome.reason };
   const seen = new Set(dismissed.map(({ key }) => key));
   const findings: CheckFinding[] = [];
-  const shown = live.filter((item) => !item.isCascade && checkFor(item) === check);
+  // The log only guesses about fonts; the check has read them in the PDF.
+  const shown = live.filter(
+    (item) => !item.isCascade && check !== "pdf-fonts" && checkFor(item) === check,
+  );
   for (const finding of [...outcome.findings, ...shown.map(toFinding)]) {
     const key = findingKey(finding);
     const place = `${key}|${finding.line ?? ""}`;

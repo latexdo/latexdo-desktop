@@ -3,6 +3,7 @@ import {
   Check,
   ChevronRight,
   CircleCheck,
+  CircleMinus,
   CircleX,
   Lightbulb,
   ListChecks,
@@ -56,6 +57,7 @@ interface Row {
   about: string;
   doing: string;
   own: boolean;
+  pdf?: true;
   result: CheckResult;
 }
 
@@ -89,13 +91,23 @@ function resultText({ state, findings, dismissed, stale }: CheckResult): string 
 function Mark({ result }: { result: CheckResult }) {
   if (result.state === "new") return null;
   if (result.state === "passed") return <CircleCheck size={16} />;
-  if (result.state === "broken") return <CircleX size={16} />;
+  if (result.state === "broken") return <CircleMinus size={16} />;
   return result.findings.some(({ severity }) => severity === "error") ? (
     <CircleX size={16} />
   ) : (
     <TriangleAlert size={16} />
   );
 }
+
+/** Said once above the list when nothing in it could run, for one reason. */
+const sameReason = (rows: Row[]) =>
+  rows.length > 1 &&
+  rows.every(
+    ({ result }) =>
+      result.state === "broken" && result.reason === rows[0]!.result.reason,
+  )
+    ? rows[0]!.result.reason
+    : undefined;
 
 const setSkipped = (projectId: string, id: string, skipped: boolean) =>
   changeChecks(projectId, (current) => ({
@@ -131,6 +143,7 @@ function Finding({
             {finding.file}, line {finding.line}
           </button>
         ) : null}
+        {finding.page ? <small>Page {finding.page} of the PDF</small> : null}
         {onDismiss ? (
           <button type="button" className="check-dismiss" onClick={onDismiss}>
             Dismiss
@@ -367,6 +380,18 @@ export function ChecksPanel({
   const problems = rows.filter(({ result }) => result.findings.length);
   const finished = passed === rows.length;
   const started = rows.some(({ result }) => result.state !== "new");
+  const parts = [
+    {
+      title: "Your LaTeX",
+      about: "what you wrote",
+      rows: rows.filter(({ pdf }) => !pdf),
+    },
+    {
+      title: "Your PDF",
+      about: "what readers see",
+      rows: rows.filter(({ pdf }) => pdf),
+    },
+  ];
   const current = rows.find(({ id }) => id === runningId);
 
   const add = () => {
@@ -409,7 +434,7 @@ export function ChecksPanel({
                 ? "Every check is green."
                 : problems.length
                   ? "Fix each one, or dismiss what does not matter."
-                  : "Compile makes the PDF. Checks go further."}
+                  : "A close look at your LaTeX and at every page of the PDF."}
           </small>
         </div>
         {running ? (
@@ -444,17 +469,31 @@ export function ChecksPanel({
         )}
       </section>
 
-      <ul className="checks-list" aria-label="Checks">
-        {rows.map((row) => (
-          <CheckRow
-            key={row.id}
-            row={row}
-            tools={tools}
-            open={open === row.id}
-            onToggle={() => setOpen(open === row.id ? null : row.id)}
-          />
-        ))}
-      </ul>
+      {parts.map((part) =>
+        part.rows.length ? (
+          <section key={part.title} className="checks-part" aria-label={part.title}>
+            <h3>
+              {part.title} <small>{part.about}</small>
+            </h3>
+            {sameReason(part.rows) ? (
+              <p className="checks-note" role="note">
+                {sameReason(part.rows)}
+              </p>
+            ) : null}
+            <ul className="checks-list">
+              {part.rows.map((row) => (
+                <CheckRow
+                  key={row.id}
+                  row={row}
+                  tools={tools}
+                  open={open === row.id}
+                  onToggle={() => setOpen(open === row.id ? null : row.id)}
+                />
+              ))}
+            </ul>
+          </section>
+        ) : null,
+      )}
 
       {skipped.length ? (
         <section className="checks-skipped" aria-labelledby="checks-skipped-title">

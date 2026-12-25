@@ -207,8 +207,11 @@
   color: var(--warning);
 }
 
-.check-row:is([data-state="errors"], [data-state="broken"]) .check-mark {
+.check-row[data-state="errors"] .check-mark {
   color: var(--danger);
+}
+.check-row[data-state="broken"] .check-mark {
+  color: var(--text-muted);
 }
 
 .check-hint svg,
@@ -350,7 +353,24 @@
   gap: 6px;
 }
 
+.checks-part h3 {
+  margin: 0 0 6px;
+}
+
+.checks-note {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.checks-part h3 small {
+  margin-left: 4px;
+  font-weight: 400;
+}
+
 .checks-add label,
+.checks-part h3,
 .checks-skipped h3,
 .checks-more h3 {
   margin-top: 0;

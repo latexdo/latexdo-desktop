@@ -17,6 +17,12 @@ import {
   type CheckFinding,
   type CheckOutcome,
 } from "../features/checks/checksStore";
+import {
+  inspectPdfData,
+  type PdfCheckId,
+  type PdfFinding,
+  type PdfReport,
+} from "../features/checks/pdfInspection";
 import type { ChecksTools } from "../features/checks/ChecksPanel";
 import { AgentStopped, type AgentRun } from "../features/paperAgents/agentTools";
 import { errorText, textLimit } from "../features/paperAgents/useAgentTask";
@@ -40,6 +46,8 @@ const switches: Record<string, keyof AppSettings> = {
 };
 /** Long enough to read which check is running; most take a few milliseconds. */
 const shortestRunMs = 450;
+/** Each one starts a search for its LaTeX line. */
+const mostPdfFindings = 40;
 const pause = (ms: number) => new Promise((resolve) => window.setTimeout(resolve, ms));
 
 /** The Checks panel: runs the chosen checks one after the other. */
@@ -102,20 +110,28 @@ export function useAppChecks(ctx: AppCtx23) {
       isStopped: () => task.stopped,
     };
 
+    // Built and read once for all the checks that look at the PDF.
+    let reading: Promise<{ report: PdfReport; path: string }> | null = null;
+    const readPdf = () =>
+      (reading ??= (async () => {
+        const { data, path } = await host.buildPaper();
+        return { report: await inspectPdfData(data, () => task.stopped), path };
+      })());
+    const locate = async (
+      { at, ...finding }: PdfFinding,
+      path: string,
+    ): Promise<CheckFinding> => {
+      if (!at || !finding.page) return finding;
+      const place = await window.latexdo
+        .backwardSyncTex(project, path, finding.page, at.x, at.y)
+        .catch(() => null);
+      return place && /\.(?:tex|ltx)$/i.test(place.file)
+        ? { ...finding, file: place.file, line: place.line }
+        : finding;
+    };
+
     const findingsOf = async (id: string): Promise<CheckFinding[]> => {
       const c = latest.current;
-      if (id === "compile") {
-        const result = await latest.current.compile();
-        if (!result) throw new Error("The paper could not be compiled.");
-        const errors = result.diagnostics.filter(
-          (item) => item.severity === "error" && !item.isCascade,
-        );
-        if (result.ok) return [];
-        if (errors.length) return errors.map(toFinding);
-        return result.diagnostics.length
-          ? result.diagnostics.slice(0, 5).map(toFinding)
-          : [{ message: "The paper does not compile. See Output for the reason." }];
-      }
       if (id === "writing") {
         const open = c.activeTextDocument;
         if (!open || !/\.tex$/i.test(open.name))
@@ -141,12 +157,23 @@ export function useAppChecks(ctx: AppCtx23) {
         );
       }
       const check = builtInChecks.find((item) => item.id === id);
+      if (check?.pdf) {
+        const { report, path } = await readPdf();
+        if (id in report)
+          return await Promise.all(
+            report[id as PdfCheckId]
+              .slice(0, mostPdfFindings)
+              .map((finding) => locate(finding, path)),
+          );
+        // Let the app take in the build before its log is measured.
+        await pause(50);
+      }
       if (!check?.categories) throw new Error("This check no longer exists.");
       const only = Object.fromEntries(
         Object.entries(switches).map(([name, setting]) => [setting, name === id]),
       );
       let problem: unknown = null;
-      const found = await c.checkPaper(
+      const found = await latest.current.checkPaper(
         { ...c.settings, ...only },
         c.activeTextDocument,
         (_, error) => {

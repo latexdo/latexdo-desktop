@@ -149,3 +149,68 @@
   display: flex;
   margin: 18px auto;
 }
+
+/* Your name: the circle fills in with your initials while you type. */
+.ai-wizard .setup-name {
+  padding-top: 18px;
+  gap: 14px;
+  justify-items: center;
+}
+
+.ai-wizard .setup-name .account-avatar {
+  width: 104px;
+  height: 104px;
+  margin-bottom: 6px;
+  font-size: 40px;
+}
+
+.ai-wizard .setup-name h2 + .ai-wizard-lead {
+  margin: -6px 0 12px;
+}
+
+.setup-name-fields {
+  overflow: hidden;
+  width: min(400px, 100%);
+  border: 1px solid var(--border-card);
+  border-radius: 12px;
+  background: var(--bg-input);
+}
+
+.setup-name-fields label {
+  display: flex;
+  align-items: center;
+  padding-inline: 16px;
+  cursor: text;
+}
+
+.setup-name-fields label + label {
+  border-top: 1px solid var(--border-card);
+}
+
+.setup-name-fields label:focus-within {
+  box-shadow: inset 3px 0 0 var(--accent);
+}
+
+.setup-name-fields span {
+  width: 104px;
+  flex: none;
+  color: var(--text-secondary);
+  font-size: 14px;
+}
+
+.setup-name-fields input {
+  min-width: 0;
+  flex: 1;
+  padding: 14px 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 15px;
+  outline: none;
+}
+
+.setup-name-fields input::placeholder {
+  color: var(--text-muted);
+  opacity: 0.6;
+}

@@ -57,6 +57,7 @@ const host = {
         : null,
     ),
   buildPdf: vi.fn(async () => pdf),
+  buildPaper: vi.fn(async () => ({ data: new Uint8Array(), path: "main.pdf" })),
   saveAll: vi.fn(async () => undefined),
   openPlace: vi.fn(),
   addReference: vi.fn(),

@@ -1,16 +1,20 @@
 // The checks an author sees before running anything, and how each one runs.
 import {
+  BookOpenText,
   CaseSensitive,
-  FileText,
-  Hammer,
+  Frame,
+  Image,
   Landmark,
   LibraryBig,
+  Link,
   ListTodo,
   ListTree,
   type LucideIcon,
   RefreshCw,
+  Ruler,
   Sigma,
   SpellCheck,
+  Type,
 } from "lucide-react";
 import type { PaperCheckCategory } from "../../checks/runPaperChecks";
 import type { PaperSource } from "../../checks/paperSource";
@@ -32,18 +36,13 @@ export interface BuiltInCheck {
   about: string;
   /** What is happening while it runs. */
   doing: string;
+  /** Reads the finished PDF, not the LaTeX files. */
+  pdf?: true;
   /** Categories of the shared paper checks; the others run on their own. */
   categories?: PaperCheckCategory[];
 }
 
 export const builtInChecks: BuiltInCheck[] = [
-  {
-    id: "compile",
-    icon: Hammer,
-    title: "The paper compiles",
-    about: "Builds the PDF and looks for LaTeX errors.",
-    doing: "Building the PDF",
-  },
   {
     id: "leftovers",
     icon: ListTodo,
@@ -76,14 +75,6 @@ export const builtInChecks: BuiltInCheck[] = [
     categories: ["Venue"],
   },
   {
-    id: "submission",
-    icon: FileText,
-    title: "Length and PDF",
-    about: "Page, abstract and keyword limits, and problems in the build.",
-    doing: "Measuring the pages",
-    categories: ["Submission"],
-  },
-  {
     id: "acronyms",
     icon: CaseSensitive,
     title: "Acronyms",
@@ -106,6 +97,56 @@ export const builtInChecks: BuiltInCheck[] = [
     about: "Readers can find your data and code, and linked numbers are current.",
     doing: "Looking for data and code",
     categories: ["Reproducibility", "Linked results"],
+  },
+  {
+    id: "pdf-pages",
+    pdf: true,
+    icon: BookOpenText,
+    title: "Pages",
+    about:
+      "Missing numbers and citations, empty pages, and words that cannot be copied.",
+    doing: "Reading every page",
+  },
+  {
+    id: "pdf-layout",
+    pdf: true,
+    icon: Frame,
+    title: "Page edges",
+    about: "Text and pictures that run off the paper, and pages of another size.",
+    doing: "Measuring the edges",
+  },
+  {
+    id: "pdf-figures",
+    pdf: true,
+    icon: Image,
+    title: "Figures",
+    about: "Pictures too coarse to print, and text too small to read.",
+    doing: "Looking at the figures",
+  },
+  {
+    id: "pdf-fonts",
+    pdf: true,
+    icon: Type,
+    title: "Fonts",
+    about: "Every font is inside the PDF, in a form that publishers accept.",
+    doing: "Looking inside the fonts",
+  },
+  {
+    id: "pdf-info",
+    pdf: true,
+    icon: Link,
+    title: "Links and screen readers",
+    about: "Links that work, and the title and language that a screen reader needs.",
+    doing: "Following the links",
+  },
+  {
+    id: "submission",
+    pdf: true,
+    icon: Ruler,
+    title: "Length",
+    about: "Page and abstract limits, and figures that the text never mentions.",
+    doing: "Counting the pages",
+    categories: ["Submission"],
   },
 ];
 
@@ -266,7 +307,11 @@ export function fixPrompt(
   const lines = items.flatMap(({ title, findings }) => [
     `## ${title}`,
     ...findings.slice(0, 40).map((finding) => {
-      const place = finding.file ? `${finding.file}:${finding.line ?? 1} ` : "";
+      const place = finding.file
+        ? `${finding.file}:${finding.line ?? 1} `
+        : finding.page
+          ? `page ${finding.page} of the PDF: `
+          : "";
       const help = finding.suggestion ? ` Suggested: ${finding.suggestion}` : "";
       return `- ${place}${finding.message}. ${finding.detail ?? ""}${help}`.trim();
     }),

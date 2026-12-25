@@ -340,6 +340,11 @@ describe("SetupWizard", () => {
     expect(screen.getByRole("heading", { name: "Accessibility" })).toBeVisible();
     continueSetup();
     expect(screen.getByText("What is your name?")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Ada" } });
+    fireEvent.change(screen.getByLabelText("Last name"), {
+      target: { value: "Lovelace" },
+    });
+    expect(screen.getByText("AL")).toBeVisible();
   });
 
   it("allows the legal checkbox to be unchecked and rechecked", () => {

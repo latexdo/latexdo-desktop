@@ -67,6 +67,8 @@ import type {
 } from "../features/ai/aiTypes";
 import { CloudProviderForm } from "./CloudProviderForm";
 import { AppIcon } from "../app/appShared";
+import { ProfileAvatar } from "./ProfileAvatar";
+import "./ProfileDialog.css";
 import "./SetupWizard.css";
 
 function openExternalUrl(url: string): void {
@@ -1276,33 +1278,43 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
             )}
 
             {step === "name" && (
-              <div className="ai-wizard-section setup-personalize">
+              <div className="ai-wizard-section setup-personalize setup-name">
+                <ProfileAvatar
+                  profile={{
+                    ...config.profile,
+                    displayName: displayNameFromParts(profileNameParts),
+                  }}
+                />
                 <h2 id="ai-wizard-title">What is your name?</h2>
                 <p className="ai-wizard-lead">Optional. You can add it later.</p>
-                <div className="setup-name-row">
-                  <input
-                    className="ai-wizard-input"
-                    autoFocus
-                    aria-label="First name"
-                    placeholder="First name"
-                    value={profileNameParts.firstName}
-                    maxLength={60}
-                    onChange={(event) =>
-                      updateProfileName({ firstName: event.target.value })
-                    }
-                    onKeyDown={(event) => event.key === "Enter" && goNext()}
-                  />
-                  <input
-                    className="ai-wizard-input"
-                    aria-label="Last name"
-                    placeholder="Last name"
-                    value={profileNameParts.lastName}
-                    maxLength={80}
-                    onChange={(event) =>
-                      updateProfileName({ lastName: event.target.value })
-                    }
-                    onKeyDown={(event) => event.key === "Enter" && goNext()}
-                  />
+                <div className="setup-name-fields">
+                  <label>
+                    <span>First name</span>
+                    <input
+                      autoFocus
+                      autoComplete="given-name"
+                      placeholder="Ada"
+                      value={profileNameParts.firstName}
+                      maxLength={60}
+                      onChange={(event) =>
+                        updateProfileName({ firstName: event.target.value })
+                      }
+                      onKeyDown={(event) => event.key === "Enter" && goNext()}
+                    />
+                  </label>
+                  <label>
+                    <span>Last name</span>
+                    <input
+                      autoComplete="family-name"
+                      placeholder="Lovelace"
+                      value={profileNameParts.lastName}
+                      maxLength={80}
+                      onChange={(event) =>
+                        updateProfileName({ lastName: event.target.value })
+                      }
+                      onKeyDown={(event) => event.key === "Enter" && goNext()}
+                    />
+                  </label>
                 </div>
               </div>
             )}

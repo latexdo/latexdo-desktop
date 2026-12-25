@@ -1,4 +1,11 @@
-import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  renderHook,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { ChecksPanel, type ChecksTools } from "../features/checks/ChecksPanel";
 import {
@@ -25,6 +32,16 @@ const source = (text: string) => ({
   text,
   origins: text.split("\n").map((_, index) => ({ file: "main.tex", line: index + 1 })),
 });
+const inspectPdfData = vi.hoisted(() => vi.fn());
+vi.mock("../features/checks/pdfInspection", () => ({ inspectPdfData }));
+const cleanPdf = {
+  "pdf-pages": [],
+  "pdf-layout": [],
+  "pdf-figures": [],
+  "pdf-fonts": [],
+  "pdf-info": [],
+};
+const built = { data: new Uint8Array(), path: "main.pdf" };
 const paper =
   "\\title{A}\\begin{abstract}B\\end{abstract}\\begin{document}\nWe show that it works.\n\\end{document}";
 
@@ -33,6 +50,7 @@ function setup(values: Record<string, unknown> = {}) {
     projectId: "p1",
     aiProblem: null as string | null,
     readSource: vi.fn(async () => source(paper)),
+    buildPaper: vi.fn(async () => built),
     openPlace: vi.fn(),
   };
   const ctx = {
@@ -44,7 +62,6 @@ function setup(values: Record<string, unknown> = {}) {
     documents: [],
     diagnostics: [],
     activeTextDocument: null,
-    compile: vi.fn(async () => ({ ok: true, diagnostics: [] as unknown[] })),
     checkPaper: vi.fn(async (..._args: unknown[]) => [] as unknown[]),
     setStatusMessage: vi.fn(),
     openAiSettings: vi.fn(),
@@ -61,6 +78,7 @@ const outcome = (id: string, project = "p1") => readChecks(project).outcomes[id]
 beforeEach(() => {
   window.localStorage.clear();
   forgetChecks();
+  inspectPdfData.mockReset().mockResolvedValue(cleanPdf);
   vi.useFakeTimers();
 });
 afterEach(() => vi.useRealTimers());
@@ -79,8 +97,8 @@ describe("running the checks", () => {
     ctx.checkPaper.mockResolvedValueOnce([
       { message: "No abstract", severity: "warning", file: "main.tex", line: 2 },
     ]);
-    await runAll(tools(), ["compile", "structure", "leftovers"]);
-    expect(outcome("compile").state).toBe("passed");
+    await runAll(tools(), ["pdf-fonts", "structure", "leftovers"]);
+    expect(outcome("pdf-fonts").state).toBe("passed");
     expect(outcome("structure")).toMatchObject({
       state: "problems",
       findings: [{ message: "No abstract", line: 2 }],
@@ -99,28 +117,48 @@ describe("running the checks", () => {
     });
     await runAll(tools(), ["citations"]);
     expect(outcome("citations")).toMatchObject({ state: "broken", reason: "Damaged" });
-    ctx.compile.mockResolvedValueOnce(null as never);
-    await runAll(tools(), ["compile", "gone"]);
-    expect(outcome("compile").state).toBe("broken");
+    await runAll(tools(), ["gone"]);
     expect(outcome("gone")).toBeUndefined();
-    ctx.compile.mockResolvedValueOnce({ ok: false, diagnostics: [] });
-    await runAll(tools(), ["compile"]);
-    expect(outcome("compile").state).toBe("problems");
   });
 
-  it("passes a paper that compiles: its warnings are not a check", async () => {
-    const { ctx, tools } = setup();
-    ctx.compile.mockResolvedValue({
-      ok: true,
-      diagnostics: [
-        { message: "Too wide", severity: "warning", file: "a.tex", line: 1 },
+  it("reads the LaTeX of a paper that does not compile, and says why not the PDF", async () => {
+    const { ctx, host, tools } = setup();
+    host.buildPaper.mockRejectedValue(new Error("The paper does not compile."));
+    await runAll(tools(), ["structure", "pdf-pages", "pdf-info", "submission"]);
+    expect(outcome("structure").state).toBe("passed");
+    for (const id of ["pdf-pages", "pdf-info", "submission"])
+      expect(outcome(id)).toMatchObject({
+        state: "broken",
+        reason: "The paper does not compile.",
+      });
+    expect(host.buildPaper).toHaveBeenCalledOnce();
+    expect(ctx.checkPaper).toHaveBeenCalledOnce();
+  });
+
+  it("builds the PDF once and leads from the page to the LaTeX line", async () => {
+    inspectPdfData.mockResolvedValue({
+      ...cleanPdf,
+      "pdf-layout": [
+        { message: "Too wide", page: 3, at: { x: 10, y: 20 } },
+        { message: "Other size", page: 4 },
       ],
+      "pdf-figures": [{ message: "Blurred", page: 5, at: { x: 1, y: 2 } }],
     });
-    await runAll(tools(), ["compile"]);
-    expect(outcome("compile")).toMatchObject({ state: "passed", findings: [] });
-    ctx.compile.mockResolvedValue(null as never);
-    await runAll(tools(), ["compile"]);
-    expect(outcome("compile").state).toBe("broken");
+    const backwardSyncTex = vi
+      .fn()
+      .mockResolvedValueOnce({ file: "a.tex", line: 12, column: 1 })
+      .mockRejectedValueOnce(new Error("No SyncTeX"));
+    window.latexdo = { backwardSyncTex } as unknown as typeof window.latexdo;
+    const { host, tools } = setup();
+    await runAll(tools(), ["pdf-layout", "pdf-figures"]);
+    expect(backwardSyncTex).toHaveBeenCalledWith("p1", "main.pdf", 3, 10, 20);
+    expect(outcome("pdf-layout").findings).toEqual([
+      { message: "Too wide", page: 3, file: "a.tex", line: 12 },
+      { message: "Other size", page: 4 },
+    ]);
+    expect(outcome("pdf-figures").findings).toEqual([{ message: "Blurred", page: 5 }]);
+    expect(host.buildPaper).toHaveBeenCalledOnce();
+    expect(inspectPdfData).toHaveBeenCalledOnce();
   });
 
   it("reads the writing of the open file only", async () => {
@@ -139,36 +177,34 @@ describe("running the checks", () => {
   });
 
   it("stops at once, without writing the check that was running", async () => {
-    let finish = (_: unknown) => {};
-    const { tools } = setup({
-      compile: () => new Promise((resolve) => (finish = resolve)),
-    });
+    let finish = (_: typeof built) => {};
+    const { host, tools } = setup();
+    host.buildPaper.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     await act(async () => {
-      void tools().run(["compile", "leftovers"]);
+      void tools().run(["pdf-pages", "leftovers"]);
       await vi.advanceTimersByTimeAsync(10);
     });
-    expect(tools().running?.id).toBe("compile");
+    expect(tools().running?.id).toBe("pdf-pages");
     act(() => tools().stop());
     expect(tools().running).toBeNull();
     await act(async () => {
-      finish({ ok: true, diagnostics: [] });
+      finish(built);
       await vi.advanceTimersByTimeAsync(2000);
     });
     expect(readChecks("p1").outcomes).toEqual({});
   });
 
   it("writes nothing into another project opened meanwhile", async () => {
-    let finish = (_: unknown) => {};
-    const { ctx, host, hook, tools } = setup({
-      compile: () => new Promise((resolve) => (finish = resolve)),
-    });
+    let finish = (_: typeof built) => {};
+    const { ctx, host, hook, tools } = setup();
+    host.buildPaper.mockReturnValue(new Promise((resolve) => (finish = resolve)));
     await act(async () => {
-      void tools().run(["compile"]);
+      void tools().run(["pdf-pages"]);
       await vi.advanceTimersByTimeAsync(10);
     });
     hook.rerender({ ...ctx, paperAgentsHost: { ...host, projectId: "p2" } });
     await act(async () => {
-      finish({ ok: true, diagnostics: [] });
+      finish(built);
       await vi.advanceTimersByTimeAsync(2000);
     });
     expect(readChecks("p1").outcomes).toEqual({});
@@ -233,12 +269,41 @@ describe("the list of checks", () => {
   it("shows every check before anything runs, and leaves out unticked ones", () => {
     changeChecks("p1", (checks) => ({ ...checks, off: ["venue"] }));
     const { tools } = show();
-    expect(screen.getAllByText("Not checked yet")).toHaveLength(8);
+    expect(screen.getAllByText("Not checked yet")).toHaveLength(
+      builtInChecks.length - 1,
+    );
     expect(screen.getByText("Skipped")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Run 8 Checks" }));
+    fireEvent.click(
+      screen.getByRole("button", { name: `Run ${builtInChecks.length - 1} Checks` }),
+    );
     expect(tools.run).toHaveBeenCalledWith(expect.not.arrayContaining(["venue"]));
     fireEvent.click(screen.getByRole("button", { name: "Use Venue format again" }));
     expect(readChecks("p1").off).toEqual([]);
+  });
+
+  it("is about the LaTeX and the PDF, never about compiling", () => {
+    show();
+    const inside = (name: string) =>
+      within(screen.getByRole("region", { name })).getAllByRole("listitem").length;
+    expect(builtInChecks.map(({ id }) => id)).not.toContain("compile");
+    expect(inside("Your PDF")).toBe(builtInChecks.filter(({ pdf }) => pdf).length);
+    expect(inside("Your LaTeX")).toBe(builtInChecks.filter(({ pdf }) => !pdf).length);
+  });
+
+  it("says once why nothing could be read in the PDF", () => {
+    changeChecks("p1", (checks) => ({
+      ...checks,
+      outcomes: Object.fromEntries(
+        builtInChecks
+          .filter(({ pdf }) => pdf)
+          .map(({ id }) => [
+            id,
+            { state: "broken", findings: [], reason: "No PDF", at: 1, paper: "now" },
+          ]),
+      ),
+    }));
+    show();
+    expect(screen.getAllByText("No PDF")).toHaveLength(1);
   });
 
   it("says which check is running and can stop", () => {
@@ -254,12 +319,14 @@ describe("the list of checks", () => {
     changeChecks("p1", (checks) => ({
       ...checks,
       outcomes: {
-        compile: { state: "passed", findings: [], at: 1, paper: "before" },
+        citations: { state: "passed", findings: [], at: 1, paper: "before" },
         structure: { state: "passed", findings: [], at: 1, paper: "now" },
       },
     }));
     show();
-    expect(screen.getByText("1 of 9 checks passed")).toBeVisible();
+    expect(
+      screen.getByText(`1 of ${builtInChecks.length} checks passed`),
+    ).toBeVisible();
     expect(screen.getByText("All good · paper changed since")).toBeVisible();
   });
 
