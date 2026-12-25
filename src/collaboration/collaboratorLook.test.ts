@@ -5,7 +5,7 @@ describe("collaborator look", () => {
   it.each([
     ["Omar Abedelkader", "OA"],
     ["omar", "O"],
-    ["Jean-Pierre Marie Dupont", "JD"],
+    ["Jean-Pierre Marie Dupont", "JP"],
     ["  élodie   martin ", "ÉM"],
     ["", ""],
   ])("shortens %s to %s", (name, short) => {
@@ -32,7 +32,7 @@ describe("collaborator look", () => {
     expect(css).toContain(
       '.yRemoteSelectionHead-42::after { content: "Ada \\"the\\" Lovelace"; background: #2f6fdb; }',
     );
-    expect(css).toContain('.yRemoteGlyph-42::before { content: "AL"; }');
+    expect(css).toContain('.yRemoteGlyph-42::before { content: "AT"; }');
     expect(css).toContain(".yRemoteSelection-42 { background-color: #2f6fdb38; }");
     // Unsafe colors fall back to a palette color, and a missing name to "Guest".
     expect(css).toContain('content: "Guest"; background: #2f6fdb;');

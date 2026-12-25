@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { mathPreviewDataUri, parseMathAtPosition } from "./mathPreview";
+import {
+  mathPreviewDataUri,
+  mathPreviewMarkdown,
+  parseMathAtPosition,
+} from "./mathPreview";
 
 describe("parseMathAtPosition", () => {
   const text = [
@@ -85,6 +89,34 @@ describe("mathPreviewDataUri", () => {
     const svg = decodeURIComponent(uri!.split(",")[1]);
     expect(svg).toContain("color:#d7dce5");
     expect(svg).not.toContain("background");
+  });
+
+  it("makes a picture that a browser accepts, with its size", () => {
+    for (const [tex, display] of [
+      ["t", false],
+      ["C(t) = C_0 \\, e^{-k t}, \\qquad k = \\frac{\\ln 2}{h}", true],
+    ] as const) {
+      const uri = mathPreviewDataUri(tex, display, "#123456")!;
+      const xml = decodeURIComponent(uri.split(",")[1]!);
+      const picture = new DOMParser().parseFromString(xml, "image/svg+xml");
+      expect(picture.querySelector("parsererror")).toBeNull();
+      // One style attribute only: a second one makes the whole picture invalid.
+      expect(/^<svg [^>]*>/.exec(xml)![0].match(/ style=/g)).toHaveLength(1);
+      const width = picture.documentElement.getAttribute("width");
+      const height = picture.documentElement.getAttribute("height");
+      expect(Number(width)).toBeGreaterThan(1);
+      expect(mathPreviewMarkdown(uri)).toBe(
+        `![equation](${uri}|width=${width},height=${height})`,
+      );
+    }
+  });
+
+  it("shows an equation with a label every time", () => {
+    const labelled = "a = b \\label{eq:again}";
+    const first = mathPreviewDataUri(labelled, true, "#000");
+    expect(first).not.toBeNull();
+    expect(mathPreviewDataUri(labelled, true, "#000")).not.toBeNull();
+    expect(mathPreviewDataUri(`${labelled} + c`, true, "#000")).not.toBeNull();
   });
 
   it("renders display math", () => {

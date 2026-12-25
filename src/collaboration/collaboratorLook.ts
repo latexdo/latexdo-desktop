@@ -6,9 +6,10 @@
 
 /** "Omar Abedelkader" is "OA". One word gives one letter. */
 export function initials(name: string): string {
-  const words = name.split(/[\s-]+/).filter(Boolean);
-  const shown = words.length > 2 ? [words[0]!, words[words.length - 1]!] : words;
-  return shown.map((word) => [...word][0]!.toUpperCase()).join("");
+  const letters = name
+    .split(/[\s-]+/)
+    .flatMap((word) => word.match(/[\p{L}\p{N}]/u) ?? []);
+  return letters.slice(0, 2).join("").toUpperCase();
 }
 
 export const collaboratorColors = [

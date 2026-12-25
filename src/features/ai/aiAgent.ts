@@ -143,6 +143,9 @@ export function looksLikeProjectAccessRefusal(text: string): boolean {
   return projectContext || (deniesAccess && asksUserToSupply);
 }
 
+const noAnswer =
+  "The assistant gave no answer. Ask again, or choose another model in AI settings.";
+
 /**
  * True when the user asked for a change to their files, as opposed to an
  * explanation: "fix the build", "rewrite the abstract", "add a table".
@@ -158,6 +161,7 @@ export async function runAgent(args: RunAgentArgs): Promise<ChatMessage[]> {
   const messages = [...args.messages];
   const tools = args.tools ?? agentToolSchemas;
   const availableToolNames = new Set(tools.map((tool) => tool.name));
+  let askedForAnswer = false;
   let retriedProjectAccessRefusal = false;
   let nudgedUnappliedChange = false;
   let changedFiles = false;
@@ -232,6 +236,15 @@ export async function runAgent(args: RunAgentArgs): Promise<ChatMessage[]> {
         });
         continue;
       }
+      // Some local models stop after reading a file, or think and say nothing.
+      if (!finalText && !askedForAnswer && step + 1 < maxSteps) {
+        askedForAnswer = true;
+        messages.push({
+          role: "user",
+          content: "You have not answered yet. Answer now, in a few words.",
+        });
+        continue;
+      }
       // Small models often describe a fix instead of making it. One reminder
       // per turn, only when the user asked for a change and nothing changed.
       if (
@@ -252,7 +265,7 @@ export async function runAgent(args: RunAgentArgs): Promise<ChatMessage[]> {
         });
         continue;
       }
-      onEvent({ type: "assistant-message", text: finalText });
+      onEvent({ type: "assistant-message", text: finalText || noAnswer });
       messages.push({
         role: "assistant",
         content: finalText,

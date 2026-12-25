@@ -273,3 +273,16 @@ describe("hovering", () => {
     expect(await setup("\\includegraphics{plot.png}", none).hover(20)).toBeNull();
   });
 });
+
+describe("equation preview", () => {
+  it.each([
+    ["light", "#1f2937"],
+    ["dark", "#abcdef"],
+  ] as const)("writes in the ink of the %s theme", async (appearanceMode, ink) => {
+    const { hover } = setup("$x^2$", {
+      mathPreviewForegrounds: { [defaultSettings.colorTheme]: "#abcdef" },
+      settingsRef: { current: { ...defaultSettings, appearanceMode } },
+    });
+    expect(decodeURIComponent((await hover(3))!)).toContain(`color:${ink}`);
+  });
+});

@@ -84,9 +84,7 @@ describe("SettingsShell", () => {
   it("lists categories by group and shows one page at a time", () => {
     const { onSelectPage, onClose } = renderShell();
     const nav = screen.getByRole("navigation", { name: "Settings categories" });
-    expect(nav).toHaveTextContent(
-      "LatexDoGeneralAppearanceEditor and compilerAI AssistantApplicationUpdates",
-    );
+    expect(nav).toHaveTextContent("LatexDoGeneralAI AssistantApplicationUpdates");
     const title = screen.getByRole("heading", { level: 1, name: "General" });
     expect(title).toBeVisible();
     expect(title.querySelector("svg")).toBeInTheDocument();

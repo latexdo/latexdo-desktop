@@ -28,6 +28,7 @@ import {
 import type { CompileResult } from "../types";
 import type { AiConfig } from "../features/ai/aiConfig";
 import type { AgentContext, EditProposal } from "../features/ai/aiTools";
+import { changedLines } from "../features/ai/changedLines";
 import { findLocalModel } from "../features/ai/aiModels";
 import { findCloudProvider } from "../features/ai/cloudProviders";
 import { findLatexDoAiTier } from "../features/ai/product/latexDoAiTiers";
@@ -147,10 +148,20 @@ export function tikzBlocksIn(text: string): string[] {
     .filter(containsTikz);
 }
 
+/** What the approval box shows: all of the change, and nothing else. */
+function proposedChange({ kind, oldText, newText }: EditProposal) {
+  if (kind === "replace-file" && oldText) return changedLines(oldText, newText);
+  return {
+    before: kind === "insert-at-cursor" ? "" : (oldText ?? ""),
+    after: newText,
+    line: 0,
+  };
+}
+
 const editKindLabel: Record<string, string> = {
   "replace-selection": "Replace selection",
   "insert-at-cursor": "Insert at cursor",
-  "replace-file": "Overwrite file",
+  "replace-file": "Change file",
   library: "Reference library",
 };
 
@@ -218,6 +229,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
     resolveApproval,
     proposeEdit,
   } = useAiAgent(config, ctx, storageKey);
+  const proposed = pendingApproval && proposedChange(pendingApproval);
   const [input, setInput] = React.useState("");
   const scrollRef = React.useRef<HTMLDivElement>(null);
   const inputRef = React.useRef<HTMLTextAreaElement>(null);
@@ -902,20 +914,19 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                   ? "Reformulate selection"
                   : (editKindLabel[pendingApproval.kind] ?? "Apply change")}{" "}
                 · {pendingApproval.path}
+                {proposed?.line ? `, line ${proposed.line}` : ""}
               </span>
             </div>
-            {pendingApproval.oldText != null &&
-              pendingApproval.kind !== "insert-at-cursor" && (
-                <pre className="ai-approval-diff old">
-                  {pendingApproval.oldText.slice(0, 600)}
-                </pre>
-              )}
-            <pre className="ai-approval-diff new">
-              {/* A library plan is approved as a whole, so all of it is shown. */}
-              {pendingApproval.kind === "library"
-                ? pendingApproval.newText
-                : pendingApproval.newText.slice(0, 600)}
-            </pre>
+            {proposed?.before ? (
+              <pre className="ai-approval-diff old">{proposed.before}</pre>
+            ) : null}
+            {proposed?.after ? (
+              <pre className="ai-approval-diff new">{proposed.after}</pre>
+            ) : (
+              <p className="ai-approval-removed">
+                {proposed?.before ? "These lines are removed." : "No text changes."}
+              </p>
+            )}
             {pendingApproval.preambleLines?.length ? (
               <div className="ai-approval-preamble">
                 <span>Also adds to the preamble</span>

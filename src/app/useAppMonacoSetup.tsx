@@ -67,6 +67,7 @@ import {
   prepareMonacoProviderDisposables,
   setMonaco,
   citationSearchShortcutLabel,
+  getResolvedAppearance,
 } from "./appShared";
 import type { AppCtx07 } from "./appContext";
 
@@ -721,7 +722,7 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
         instance.languages.registerHoverProvider("latex", {
           provideHover: async (model, position) => {
             try {
-              const { parseMathAtPosition, mathPreviewDataUri } =
+              const { parseMathAtPosition, mathPreviewDataUri, mathPreviewMarkdown } =
                 await import("../latex/mathPreview");
               const mathTarget = parseMathAtPosition(
                 model.getValue(),
@@ -729,8 +730,16 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
                 position.column,
               );
               if (mathTarget) {
+                const appearance = getResolvedAppearance(
+                  settingsRef.current.appearanceMode,
+                  window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false,
+                );
+                // Every light theme writes in the same dark ink.
                 const foreground =
-                  mathPreviewForegrounds[settingsRef.current.colorTheme] ?? "#d7dce5";
+                  appearance === "light"
+                    ? "#1f2937"
+                    : (mathPreviewForegrounds[settingsRef.current.colorTheme] ??
+                      "#d7dce5");
                 const rendered = mathPreviewDataUri(
                   mathTarget.tex,
                   mathTarget.display,
@@ -744,7 +753,7 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
                       mathTarget.endLine,
                       mathTarget.endColumn,
                     ),
-                    contents: [{ value: `![equation](${rendered})` }],
+                    contents: [{ value: mathPreviewMarkdown(rendered) }],
                   };
                 }
               }

@@ -392,3 +392,34 @@ describe("step-by-step approval", () => {
     expect(applyEdit).toHaveBeenCalledOnce();
   });
 });
+
+describe("a model that says nothing", () => {
+  const ask = async (replies: string[]) => {
+    const events: AgentEvent[] = [];
+    let turn = 0;
+    const messages = await runAgent({
+      messages: [{ role: "user", content: "What does my paper claim?" }],
+      ctx: stubContext(),
+      autoApprove: false,
+      maxSteps: 5,
+      onEvent: (event: AgentEvent) => events.push(event),
+      generate: async () => ({ type: "text", content: replies[turn++] ?? "" }),
+    } as unknown as Parameters<typeof runAgent>[0]);
+    const said = events.flatMap((event) =>
+      event.type === "assistant-message" ? [event.text] : [],
+    );
+    return { said, messages, turns: turn };
+  };
+
+  it("is asked once more", async () => {
+    const { said, turns } = await ask(["  ", "Later coffee, later sleep."]);
+    expect(said).toEqual(["Later coffee, later sleep."]);
+    expect(turns).toBe(2);
+  });
+
+  it("is explained when it stays silent", async () => {
+    const { said, turns } = await ask([]);
+    expect(said).toEqual([expect.stringContaining("gave no answer")]);
+    expect(turns).toBe(2);
+  });
+});

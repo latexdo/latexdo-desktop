@@ -118,7 +118,7 @@ describe("running the checks", () => {
     });
     await runAll(tools(), ["compile"]);
     expect(outcome("compile")).toMatchObject({ state: "passed", findings: [] });
-    ctx.compile.mockResolvedValue(null);
+    ctx.compile.mockResolvedValue(null as never);
     await runAll(tools(), ["compile"]);
     expect(outcome("compile").state).toBe("broken");
   });
@@ -233,9 +233,9 @@ describe("the list of checks", () => {
   it("shows every check before anything runs, and leaves out unticked ones", () => {
     changeChecks("p1", (checks) => ({ ...checks, off: ["venue"] }));
     const { tools } = show();
-    expect(screen.getAllByText("Not checked yet")).toHaveLength(9);
+    expect(screen.getAllByText("Not checked yet")).toHaveLength(8);
     expect(screen.getByText("Skipped")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Run 9 Checks" }));
+    fireEvent.click(screen.getByRole("button", { name: "Run 8 Checks" }));
     expect(tools.run).toHaveBeenCalledWith(expect.not.arrayContaining(["venue"]));
     fireEvent.click(screen.getByRole("button", { name: "Use Venue format again" }));
     expect(readChecks("p1").off).toEqual([]);
@@ -259,11 +259,11 @@ describe("the list of checks", () => {
       },
     }));
     show();
-    expect(screen.getByText("1 of 10 checks passed")).toBeVisible();
+    expect(screen.getByText("1 of 9 checks passed")).toBeVisible();
     expect(screen.getByText("All good · paper changed since")).toBeVisible();
   });
 
-  it("is ready only when Problems is empty too", () => {
+  it("is ready when every check is, whatever LaTeX warns about", () => {
     const warning = (message: string, more = {}) =>
       ({ message, severity: "warning", file: "a.tex", line: 4, ...more }) as Diagnostic;
     changeChecks("p1", (checks) => ({
@@ -277,24 +277,24 @@ describe("the list of checks", () => {
     }));
     const all = [
       warning("Overfull box at lines 4--5"),
-      warning("No abstract", { category: "Structure" }),
+      warning("No abstract at line 4", { category: "Structure" }),
     ];
     const left = () => all.filter((item) => !isHidden(item, readChecks("p1")));
     const { unmount } = show({ live: left() });
-    expect(screen.getByText("2 warnings")).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: /No LaTeX warnings/ }));
+    // What LaTeX warns about is in Warnings, not here.
+    expect(screen.getAllByText("1 warning")[0]).toBeVisible();
+    expect(screen.queryByText(/LaTeX warnings/)).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /^Structure/ }));
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
     unmount();
     // The same warning, after lines were added above it.
-    all[0] = warning("Overfull box at lines 9--10", { line: 9 });
+    all[1] = warning("No abstract at line 9", { category: "Structure", line: 9 });
     expect(left()).toHaveLength(1);
-    changeChecks("p1", (checks) => ({ ...checks, off: ["structure"] }));
-    expect(left()).toEqual([]);
     show({ checks: readChecks("p1"), live: left() });
     expect(screen.getByText("Your paper is ready")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /1 dismissed/ }));
     fireEvent.click(screen.getByRole("button", { name: "Bring Back" }));
-    expect(left()).toHaveLength(1);
+    expect(left()).toHaveLength(2);
   });
 
   it("never hides an error that stops the PDF", () => {

@@ -442,6 +442,29 @@ describe("AiSidebar", () => {
     expect(agentMock.state.resolveApproval).toHaveBeenNthCalledWith(2, false);
   });
 
+  it("shows only the lines that a change to a whole file touches", () => {
+    const paper = (end: string) => `${"line\n".repeat(300)}${end}\n\\end{document}\n`;
+    const pendingApproval = (newText: string) => ({
+      path: "main.tex",
+      kind: "replace-file" as const,
+      oldText: paper("Old sentence."),
+      newText,
+    });
+    resetAgent({ pendingApproval: pendingApproval(paper("New sentence.")) });
+    renderSidebar(makeConfig({ provider: "local", modelDownloaded: true }));
+    expect(screen.getByText("Change file · main.tex, line 301")).toBeVisible();
+    expect(screen.getByText("Old sentence.")).toBeVisible();
+    expect(screen.getByText("New sentence.")).toBeVisible();
+    cleanup();
+    resetAgent({
+      pendingApproval: pendingApproval(
+        paper("Old sentence.").replace("Old sentence.\n", ""),
+      ),
+    });
+    renderSidebar(makeConfig({ provider: "local", modelDownloaded: true }));
+    expect(screen.getByText("These lines are removed.")).toBeVisible();
+  });
+
   it("labels reformulate proposals distinctly from agent edits", () => {
     resetAgent({
       pendingApproval: {
