@@ -228,9 +228,9 @@ export function renderEditorDropZone(ctx: AppCtx) {
               wordBasedSuggestions: proseLanguages.has(languageFor(activeDocument.name))
                 ? "off"
                 : "currentDocument",
-              // Copilot-style ghost text, with its hover toolbar.
+              // Grey text for the next words, with its hover toolbar.
               inlineSuggest: {
-                enabled: settings.intelligentCompletion,
+                enabled: settings.wordCompletion || settings.intelligentCompletion,
                 showToolbar: "onHover",
               },
               suggest: {

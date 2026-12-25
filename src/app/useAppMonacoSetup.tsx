@@ -14,6 +14,7 @@ import {
 import { recentCitationKeys } from "../features/citations/citationAssistant";
 import type { BeforeMount } from "@monaco-editor/react";
 import type * as Monaco from "monaco-editor";
+import { ClosedChapters } from "../features/editor/wordCompletion/closedChapters";
 import { registerWordCompletion } from "../features/editor/wordCompletion/registerWordCompletion";
 import { citationKeysInText } from "../latex/citationAnalysis";
 import {
@@ -875,19 +876,39 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
         }),
       );
       // After the LaTeX providers: plain words are the fallback for prose.
+      const closedChapters = new ClosedChapters((relativePath) => {
+        const project = projectIdRef.current;
+        return isSafeIpcProjectId(project)
+          ? window.latexdo.readFile(project, relativePath)
+          : Promise.reject(new Error("No project is open."));
+      });
       providerDisposables.push(
         registerWordCompletion({
           monaco: instance,
           isEnabled: () => settingsRef.current.wordCompletion,
-          getOtherDocuments: () =>
-            documentsRef.current
-              .filter(
-                (document) =>
-                  isTextDocument(document) &&
-                  document.path !== activePathRef.current &&
-                  /\.(tex|md|txt)$/i.test(document.name),
-              )
-              .map((document) => document.content),
+          getOtherDocuments: () => {
+            const open = documentsRef.current;
+            return [
+              ...open
+                .filter(
+                  (document) =>
+                    isTextDocument(document) &&
+                    document.path !== activePathRef.current &&
+                    /\.(tex|md|txt)$/i.test(document.name),
+                )
+                .map((document) => document.content),
+              ...closedChapters.get(
+                projectEntriesRef.current,
+                () =>
+                  flattenEntries(projectEntriesRef.current).filter(
+                    (entry) =>
+                      entry.type === "file" &&
+                      isSafeIpcRelativePath(entry.relativePath, [".tex"]),
+                  ),
+                new Set(open.map((document) => document.path)),
+              ),
+            ];
+          },
         }),
       );
     }

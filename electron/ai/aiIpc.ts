@@ -11,7 +11,7 @@ import {
   unloadLocalModel,
   type LocalEffort,
 } from "./localLlm.js";
-import { detectOllama, generateOllamaStep } from "./ollama.js";
+import { detectOllama, generateOllamaInfill, generateOllamaStep } from "./ollama.js";
 import {
   deleteModelFile,
   downloadModelFile,
@@ -111,6 +111,7 @@ interface GenerateRequest {
     temperature?: number;
     maxTokens?: number;
     effort?: LocalEffort;
+    infill?: { prefix: string; suffix: string };
     ollamaBaseUrl?: string;
     ollamaModel?: string;
   };
@@ -233,6 +234,16 @@ export function registerAiIpc(): void {
         }
       };
       try {
+        if (req.provider === "ollama" && req.options.infill) {
+          return await generateOllamaInfill(
+            req.options.ollamaBaseUrl ?? "http://127.0.0.1:11434",
+            req.options.ollamaModel ?? "qwen2.5-coder:3b",
+            req.options.infill,
+            onToken,
+            controller.signal,
+            req.options.maxTokens,
+          );
+        }
         if (req.provider === "ollama") {
           return await generateOllamaStep(
             req.options.ollamaBaseUrl ?? "http://127.0.0.1:11434",

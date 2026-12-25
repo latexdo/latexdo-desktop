@@ -169,6 +169,19 @@ describe("NotificationCenter", () => {
   });
 });
 
+it("lists uncaught failures, but not work the editor cancelled", () => {
+  clearNotifications();
+  render(<NotificationCenter />);
+  const reject = (reason: Error) => {
+    const event = new Event("unhandledrejection");
+    Object.defineProperty(event, "reason", { value: reason });
+    act(() => void window.dispatchEvent(event));
+  };
+  reject(Object.assign(new Error("Canceled"), { name: "Canceled" }));
+  reject(new Error("disk is full"));
+  expect(getNotifications().map(({ message }) => message)).toEqual(["disk is full"]);
+});
+
 describe("popups on the screen", () => {
   beforeEach(() => void vi.useFakeTimers());
   afterEach(() => {

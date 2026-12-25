@@ -155,6 +155,11 @@ export function watchForFreezes(
   return () => observer.disconnect();
 }
 
+/** The editor drops work that typing on made useless; that is no problem. */
+export function isCancellation(reason: unknown): boolean {
+  return reason instanceof Error && reason.name === "Canceled";
+}
+
 export function installRendererDiagnostics(): () => void {
   const handleError = (event: ErrorEvent) => {
     reportRendererIssue("renderer-error", event.error ?? event.message, {
@@ -166,6 +171,7 @@ export function installRendererDiagnostics(): () => void {
   };
 
   const handleUnhandledRejection = (event: PromiseRejectionEvent) => {
+    if (isCancellation(event.reason)) return;
     reportRendererIssue("renderer-unhandled-rejection", event.reason, {
       source: "window.unhandledrejection",
     });

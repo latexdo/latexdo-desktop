@@ -213,3 +213,37 @@ describe("GenerateStepNextEditModelClient", () => {
     ).toBe("shared");
   });
 });
+
+describe("text at the cursor", () => {
+  const infill = { prefix: "We show", suffix: "" };
+  const ask = async (config: AiConfig) => {
+    const onText = vi.fn();
+    const generate = vi.fn(
+      async (_request: GenerateRequest, onToken: (text: string) => void) => {
+        onToken(" that");
+        return { type: "text", content: " that" } as GenerationStep;
+      },
+    );
+    await new GenerateStepNextEditModelClient(
+      config,
+      defaultNextEditConfig,
+      true,
+      generate,
+    ).complete(
+      { requestId: "r", messages, infill, maxTokens: 60, onText },
+      new AbortController().signal,
+    );
+    expect(onText).toHaveBeenCalledWith(" that");
+    return generate.mock.calls[0][0].options;
+  };
+
+  it("passes the text and pieces of the answer on, and keeps answers short", async () => {
+    expect(await ask(localReady)).toMatchObject({ infill, maxTokens: 60 });
+  });
+
+  it("leaves cloud models room to think", async () => {
+    const cloud = { ...localReady, provider: "cloud" as const };
+    cloud.cloud = { ...cloud.cloud, credentialConfigured: true };
+    expect((await ask(cloud)).maxTokens).toBe(260);
+  });
+});

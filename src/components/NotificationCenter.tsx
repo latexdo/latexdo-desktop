@@ -5,6 +5,7 @@
  */
 
 import { uiLocale } from "../uiLocale";
+import { isCancellation } from "../rendererDiagnostics";
 import React from "react";
 import {
   AlertTriangle,
@@ -125,7 +126,9 @@ export function NotificationCenter() {
     const report = (value: unknown) =>
       notify(errorText(value), { severity: "error", source: "System", quiet });
     const onError = (event: ErrorEvent) => report(event.error ?? event.message);
-    const onRejection = (event: PromiseRejectionEvent) => report(event.reason);
+    const onRejection = (event: PromiseRejectionEvent) => {
+      if (!isCancellation(event.reason)) report(event.reason);
+    };
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onRejection);
     return () => {

@@ -51,3 +51,6 @@ export class InlineCompletionCache {
     this.entries = [];
   }
 }
+
+/** The suggestions of the open editor. */
+export const inlineCompletionCache = new InlineCompletionCache();

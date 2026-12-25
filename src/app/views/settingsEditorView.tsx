@@ -359,8 +359,8 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
         <span>
           <strong>Word completion</strong>
           <small>
-            Suggest words as you type, from your project first and then common English
-            words. Tab or Enter accepts.
+            Suggest the word you are typing and, in grey, the words likely to follow. It
+            learns from your project, on this computer, without AI. Tab accepts.
           </small>
         </span>
         <input
@@ -379,8 +379,8 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
         <span>
           <strong>Intelligent completion</strong>
           <small>
-            AI text that continues your sentence and predictions of repeat edits. Off by
-            default; needs an AI model.
+            Let AI finish your sentence in grey and predict repeat edits. Tab accepts,
+            ⌘/Ctrl+→ takes one word. Off by default; needs an AI model.
           </small>
         </span>
         <input

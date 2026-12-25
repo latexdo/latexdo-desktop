@@ -1287,7 +1287,7 @@ describe("App critical UI controls", () => {
       expect.objectContaining({
         acceptSuggestionOnEnter: "on",
         tabCompletion: "on",
-        inlineSuggest: expect.objectContaining({ enabled: false }),
+        inlineSuggest: expect.objectContaining({ enabled: true }),
         suggest: expect.objectContaining({
           preview: false,
           showInlineDetails: true,
@@ -4626,12 +4626,6 @@ describe("App critical UI controls", () => {
       () => editorOptions().minimap.enabled,
       true,
     ],
-    [
-      "setting intelligentCompletion: shows AI text in the editor",
-      "Intelligent completion",
-      () => editorOptions().inlineSuggest.enabled,
-      false,
-    ],
   ] as const)("%s", async (_title, label, works, startsOn) => {
     installLatexDoMock();
     render(<App />);
@@ -4642,6 +4636,21 @@ describe("App critical UI controls", () => {
     expect(works()).toBe(!startsOn);
     await flipSetting("General", label);
     expect(works()).toBe(startsOn);
+  });
+
+  it("setting intelligentCompletion: shows grey text, as word completion does", async () => {
+    installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    await waitFor(() => expect(editorOptions()).toBeDefined());
+    const shows = () => editorOptions().inlineSuggest.enabled;
+    expect(shows()).toBe(true);
+    await flipSetting("General", "Word completion");
+    expect(shows()).toBe(false);
+    await flipSetting("General", "Intelligent completion");
+    expect(shows()).toBe(true);
+    await flipSetting("General", "Intelligent completion");
+    expect(shows()).toBe(false);
   });
 
   it("setting editorFontSize: resizes the text and its lines", async () => {

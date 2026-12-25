@@ -1,5 +1,5 @@
-// Plain word completion for prose: words already in the project first (most
-// used first), then common English words ranked by how common they are. No AI.
+// Helpers of word completion: where a word is prose, and how a suggestion is
+// spelled. The ranking lives in proseModel. No AI.
 
 /** A dictionary word and how common it is (0 is most common). */
 export interface DictionaryWord {
@@ -9,15 +9,8 @@ export interface DictionaryWord {
   tier: number;
 }
 
-export interface WordSuggestion {
-  word: string;
-  source: "document" | "dictionary";
-}
-
 /** Shortest typed prefix that shows suggestions. */
 export const MIN_PREFIX_LENGTH = 2;
-const MIN_DOCUMENT_WORD_LENGTH = 3;
-const DEFAULT_LIMIT = 40;
 
 // Commands whose argument holds keys, names or paths, not prose.
 const nonProseCommand =
@@ -25,7 +18,7 @@ const nonProseCommand =
 /** The cursor is inside such an argument. */
 const openNonProseArgument = new RegExp(`${nonProseCommand}[^}]*$`);
 /** Such an argument, opened and closed. */
-const nonProseArgument = new RegExp(`${nonProseCommand}[^}]*\\}?`, "g");
+export const nonProseArgument = new RegExp(`${nonProseCommand}[^}]*\\}?`, "g");
 
 /**
  * True when the word ending at `column` (1-based, as in Monaco) is prose:
@@ -43,27 +36,6 @@ export function isProseWordContext(lineText: string, column: number): boolean {
   if (dollars % 2 === 1) return false;
   if (/\\\(((?!\\\)).)*$/.test(head) || /\\\[((?!\\\]).)*$/.test(head)) return false;
   return true;
-}
-
-/**
- * Counts the prose words in LaTeX source. Command names and the contents of
- * key/path arguments (labels, citations, packages…) are skipped.
- */
-export function countDocumentWords(
-  text: string,
-  counts: Map<string, number> = new Map(),
-): Map<string, number> {
-  const prose = text
-    .replace(/(^|[^\\])%.*$/gm, "$1")
-    .replace(nonProseArgument, " ")
-    .replace(/\\[a-zA-Z@]+\*?/g, " ")
-    .replace(/\$[^$]*\$/g, " ");
-  // Hyphens and apostrophes split words, as they do for the editor.
-  for (const [word] of prose.matchAll(/\p{L}[\p{L}\p{M}]*/gu)) {
-    if (word.length < MIN_DOCUMENT_WORD_LENGTH) continue;
-    counts.set(word, (counts.get(word) ?? 0) + 1);
-  }
-  return counts;
 }
 
 /** Shapes a suggestion like what was typed: "Th" → "The", "TH" → "THE". */
@@ -85,84 +57,9 @@ export function matchTypedCase(word: string, typed: string): string {
   return word;
 }
 
-/** Index of the first dictionary entry whose key is >= `prefix`. */
-function lowerBound(dictionary: readonly DictionaryWord[], prefix: string): number {
-  let low = 0;
-  let high = dictionary.length;
-  while (low < high) {
-    const mid = (low + high) >> 1;
-    if (dictionary[mid].key < prefix) low = mid + 1;
-    else high = mid;
-  }
-  return low;
-}
-
-/** Sorts dictionary words for prefix search with `rankWordCompletions`. */
+/** Sorts dictionary words for prefix search. */
 export function sortDictionary(words: DictionaryWord[]): DictionaryWord[] {
   return words.sort((a, b) =>
     a.key < b.key ? -1 : a.key > b.key ? 1 : a.tier - b.tier,
   );
-}
-
-/**
- * Words that complete `typed`, best first: project words by how often they
- * are used, then dictionary words by how common they are, shorter first.
- */
-export function rankWordCompletions(
-  typed: string,
-  documentWords: ReadonlyMap<string, number>,
-  dictionary: readonly DictionaryWord[] = [],
-  limit = DEFAULT_LIMIT,
-): WordSuggestion[] {
-  if (typed.length < MIN_PREFIX_LENGTH) return [];
-  const prefix = typed.toLowerCase();
-  const seen = new Set<string>();
-  const results: WordSuggestion[] = [];
-
-  // "The" at the start of a sentence is the word "the"; "Monaco" stays a name.
-  const isOrdinaryWord = (lower: string) => {
-    if (documentWords.has(lower)) return true;
-    const entry = dictionary[lowerBound(dictionary, lower)];
-    return entry?.key === lower && entry.word === lower;
-  };
-  const merged = new Map<string, number>();
-  for (const [word, count] of documentWords) {
-    if (word.length <= typed.length || !word.toLowerCase().startsWith(prefix)) continue;
-    const lower = word.toLowerCase();
-    const spelling =
-      word !== lower && word.slice(1) === lower.slice(1) && isOrdinaryWord(lower)
-        ? lower
-        : word;
-    merged.set(spelling, (merged.get(spelling) ?? 0) + count);
-  }
-  const fromDocument = [...merged].sort(
-    ([a, countA], [b, countB]) =>
-      countB - countA || a.length - b.length || (a < b ? -1 : 1),
-  );
-  for (const [word] of fromDocument) {
-    const shaped = matchTypedCase(word, typed);
-    const key = shaped.toLowerCase();
-    if (seen.has(key)) continue;
-    seen.add(key);
-    results.push({ word: shaped, source: "document" });
-  }
-
-  const fromDictionary: DictionaryWord[] = [];
-  for (let i = lowerBound(dictionary, prefix); i < dictionary.length; i += 1) {
-    const entry = dictionary[i];
-    if (!entry.key.startsWith(prefix)) break;
-    if (entry.word.length > typed.length && !seen.has(entry.key))
-      fromDictionary.push(entry);
-  }
-  fromDictionary.sort(
-    (a, b) =>
-      a.tier - b.tier || a.word.length - b.word.length || (a.key < b.key ? -1 : 1),
-  );
-  for (const entry of fromDictionary) {
-    if (results.length >= limit) break;
-    if (seen.has(entry.key)) continue;
-    seen.add(entry.key);
-    results.push({ word: matchTypedCase(entry.word, typed), source: "dictionary" });
-  }
-  return results.slice(0, limit);
 }

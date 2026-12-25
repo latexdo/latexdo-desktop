@@ -1,99 +1,157 @@
 // Monaco wiring for Copilot-style ghost text: an inline completions provider,
 // so Monaco renders the grey text and its hover toolbar, Tab accepts it,
 // Cmd/Ctrl+Right accepts one word, Escape dismisses it and Alt+\ asks for one
-// right away.
+// right away. What the project itself says next shows at once, without AI; the
+// AI's answer takes its place as soon as its first words arrive. Monaco itself
+// waits 50 ms after a keystroke before it asks.
 
 import type * as Monaco from "monaco-editor";
 import type { NextEditModelClient } from "../nextEdit/nextEditModelClient";
 import {
-  buildInlineCompletionMessages,
-  cleanInlineCompletion,
+  insideNonProse,
+  projectProse,
+  type ProjectProse,
+} from "../wordCompletion/projectProse";
+import { proseLanguages } from "../wordCompletion/registerWordCompletion";
+import { isProseWordContext } from "../wordCompletion/wordCompletion";
+import { CompletionRequests } from "./completionRequests";
+import {
   inlineCompletionContext,
   shouldOfferInlineCompletion,
+  type InlineCompletionContext,
 } from "./inlineCompletion";
-import { InlineCompletionCache } from "./inlineCompletionCache";
-
-/** Pause in typing before asking the model. */
-export const inlineCompletionDelayMs = 300;
+import {
+  inlineCompletionCache,
+  type InlineCompletionCache,
+} from "./inlineCompletionCache";
 
 export interface InlineCompletionOptions {
   monaco: typeof Monaco;
+  editor: Monaco.editor.ICodeEditor;
   /** Null while ghost text is off or the AI is not ready. */
   getClient: () => NextEditModelClient | null;
-  delayMs?: number;
+  /** Whether to suggest the next words without AI. */
+  suggestsWords: () => boolean;
   cache?: InlineCompletionCache;
+  prose?: ProjectProse;
 }
 
-function wait(ms: number, token: Monaco.CancellationToken): Promise<boolean> {
-  return new Promise((resolve) => {
-    const timer = setTimeout(() => resolve(!token.isCancellationRequested), ms);
-    token.onCancellationRequested(() => {
-      clearTimeout(timer);
-      resolve(false);
-    });
-  });
-}
-
-let requestCounter = 0;
+const nothing = { items: [] };
 
 export function registerInlineCompletion({
   monaco,
+  editor,
   getClient,
-  delayMs = inlineCompletionDelayMs,
-  cache = new InlineCompletionCache(),
+  suggestsWords,
+  cache = inlineCompletionCache,
+  prose = projectProse,
 }: InlineCompletionOptions): Monaco.IDisposable {
-  return monaco.languages.registerInlineCompletionsProvider("latex", {
-    async provideInlineCompletions(model, position, context, token) {
-      const client = getClient();
-      if (!client) return { items: [] };
+  const requests = new CompletionRequests(cache, () => {
+    if (editor.hasTextFocus()) {
+      // Asked twice at the same place, Monaco keeps its first answer unless it
+      // is told to drop it. Both happen before the next frame is drawn.
+      editor.trigger("latexdo", "editor.action.inlineSuggest.hide", {});
+      editor.trigger("latexdo", "editor.action.inlineSuggest.trigger", {});
+    }
+  });
+
+  /** The likely next words after the cursor, or after `selected` in the list. */
+  const nextWords = (
+    model: Monaco.editor.ITextModel,
+    position: Monaco.Position,
+    context: InlineCompletionContext,
+    selected?: string,
+  ): string | null => {
+    const line = model.getLineContent(position.lineNumber);
+    if (!/[\p{L}\p{M}\s(]$/u.test(context.prefix)) return null;
+    if (!isProseWordContext(line, position.column)) return null;
+    const offset = model.getOffsetAt(position);
+    const source = model.getValue();
+    if (insideNonProse(source.slice(0, offset), source.slice(offset))) return null;
+    // Tab belongs to the snippet while its blanks are being filled in.
+    const snippet = editor.getContribution("snippetController2") as {
+      isInSnippet?: () => boolean;
+    } | null;
+    if (snippet?.isInSnippet?.()) return null;
+
+    const { model: words, before, typed, startsSentence } = prose.at(model, position);
+    if (selected) return words.continuation([...before, selected], "");
+    if (typed) {
+      return words.complete(before, typed).finished
+        ? words.continuation([...before, typed], "")
+        : words.continuation(before, typed);
+    }
+    const next = words.continuation(before, "")?.trimStart();
+    if (!next) return null;
+    return startsSentence ? next[0].toUpperCase() + next.slice(1) : next;
+  };
+
+  const provider: Monaco.languages.InlineCompletionsProvider = {
+    provideInlineCompletions(model, position, request) {
+      const client = model.getLanguageId() === "latex" ? getClient() : null;
+      if (!client) requests.stop();
+      if (!client && !suggestsWords()) return nothing;
       const explicit =
-        context.triggerKind === monaco.languages.InlineCompletionTriggerKind.Explicit;
-      const completionContext = inlineCompletionContext(
-        model.getValue(),
-        model.getOffsetAt(position),
-      );
-      if (!shouldOfferInlineCompletion(completionContext, explicit)) {
-        return { items: [] };
+        request.triggerKind === monaco.languages.InlineCompletionTriggerKind.Explicit;
+      const source = model.getValue();
+      const context = inlineCompletionContext(source, model.getOffsetAt(position));
+
+      let text: string | null = null;
+      if (client && shouldOfferInlineCompletion(context, explicit)) {
+        text = cache.get(context.prefix, context.lineSuffix);
+        if (!text) {
+          const fileName = model.uri.path.split("/").pop() ?? "";
+          requests.ask(
+            { context, fileName, source },
+            client,
+            explicit ? 0 : (client.pauseMs ?? 0),
+          );
+        }
+      } else {
+        requests.stop();
       }
-      const range = new monaco.Range(
-        position.lineNumber,
-        position.column,
-        position.lineNumber,
-        position.column,
-      );
 
-      const cached = cache.get(completionContext.prefix, completionContext.lineSuffix);
-      if (cached) return { items: [{ insertText: cached, range }] };
-
-      if (!explicit && !(await wait(delayMs, token))) return { items: [] };
-
-      if (getClient() !== client || token.isCancellationRequested) return { items: [] };
-
-      const controller = new AbortController();
-      token.onCancellationRequested(() => controller.abort());
-      const fileName = model.uri.path.split("/").pop() ?? "";
-      const reply = await client.complete(
-        {
-          requestId: `inline-completion-${++requestCounter}`,
-          messages: buildInlineCompletionMessages(completionContext, fileName),
-        },
-        controller.signal,
-      );
-      if (
-        !reply ||
-        token.isCancellationRequested ||
-        model.isDisposed() ||
-        getClient() !== client
-      ) {
-        return { items: [] };
+      // With the list open, grey text can only continue the selected entry.
+      const selected = request.selectedSuggestionInfo;
+      if (selected) {
+        const typed = model.getValueInRange({
+          ...selected.range,
+          endLineNumber: position.lineNumber,
+          endColumn: position.column,
+        });
+        const whole = typed + (text ?? "");
+        if (text && whole.startsWith(selected.text)) {
+          return { items: [{ insertText: whole, range: selected.range }] };
+        }
+        // A command from the list is not a word to continue.
+        if (!suggestsWords() || !/^[\p{L}\p{M}]+$/u.test(selected.text)) return nothing;
+        if (!shouldOfferInlineCompletion(context, true)) return nothing;
+        const next = nextWords(model, position, context, selected.text);
+        return next
+          ? { items: [{ insertText: selected.text + next, range: selected.range }] }
+          : nothing;
       }
-      const insertText = cleanInlineCompletion(reply, completionContext);
-      if (!insertText) return { items: [] };
-      cache.set(completionContext.prefix, completionContext.lineSuffix, insertText);
-      return { items: [{ insertText, range }] };
+
+      if (!text && suggestsWords() && shouldOfferInlineCompletion(context, true)) {
+        text = nextWords(model, position, context);
+      }
+      if (!text) return nothing;
+      return {
+        items: [{ insertText: text, range: monaco.Range.fromPositions(position) }],
+      };
     },
     freeInlineCompletions() {},
-  });
+  };
+
+  const registrations = [...proseLanguages].map((language) =>
+    monaco.languages.registerInlineCompletionsProvider(language, provider),
+  );
+  return {
+    dispose() {
+      requests.stop();
+      for (const registration of registrations) registration.dispose();
+    },
+  };
 }
 
 /** Copilot's extra keys: accept one word and ask for a suggestion now. */

@@ -101,6 +101,8 @@ export interface GenerateRequest {
     temperature?: number;
     maxTokens?: number;
     effort?: AiEffort;
+    /** Editor text around the cursor: Ollama writes on from it, without a chat. */
+    infill?: { prefix: string; suffix: string };
     // provider-specific config
     ollamaBaseUrl?: string;
     ollamaModel?: string;

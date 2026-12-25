@@ -1,18 +1,32 @@
 import { describe, expect, it, vi } from "vitest";
 import * as monaco from "monaco-editor";
 import { registerWordCompletion } from "./registerWordCompletion";
+import { InlineCompletionCache } from "../inlineCompletion/inlineCompletionCache";
+import { ProjectProse } from "./projectProse";
 import { sortDictionary } from "./wordCompletion";
 
-function setup(enabled = true, others: string[] = []) {
+function setup(
+  enabled = true,
+  others: string[] = [],
+  suggestions = new InlineCompletionCache(),
+) {
   const register = vi.spyOn(monaco.languages, "registerCompletionItemProvider");
   const disposable = registerWordCompletion({
     monaco,
     isEnabled: () => enabled,
     getOtherDocuments: () => others,
+    prose: new ProjectProse(),
+    suggestions,
     loadDictionary: async () =>
       sortDictionary([
         { word: "result", key: "result", tier: 0 },
         { word: "research", key: "research", tier: 1 },
+        { word: "receive", key: "receive", tier: 1 },
+        ...["we", "that", "the", "authors", "all", "often"].map((word) => ({
+          word,
+          key: word,
+          tier: 0,
+        })),
       ]),
   });
   const provider = register.mock.calls[0][1] as monaco.languages.CompletionItemProvider;
@@ -46,18 +60,18 @@ describe("registerWordCompletion", () => {
 
   it("suggests project words, then dictionary words, in that order", async () => {
     const { provider, disposable } = setup(true, ["resilience resilience"]);
-    const list = await complete(provider, "the resolution is good. The res");
-    expect(list?.suggestions.map((item) => item.label)).toEqual([
+    const list = await complete(provider, "The res");
+    expect(list?.suggestions.slice(0, 2).map((item) => item.label)).toEqual([
       "resilience",
-      "resolution",
-      "result",
-      "research",
+      "results",
     ]);
     expect(list?.suggestions[0]).toMatchObject({
       detail: "Word in this project",
       sortText: "0000",
     });
-    expect(list?.suggestions[2].detail).toBe("English word");
+    expect(list?.suggestions.find((item) => item.label === "research")?.detail).toBe(
+      "English word",
+    );
     expect(list?.incomplete).toBe(true);
     disposable.dispose();
   });
@@ -92,6 +106,7 @@ describe("registerWordCompletion", () => {
       monaco,
       isEnabled: () => enabled,
       getOtherDocuments: () => [],
+      prose: new ProjectProse(),
       loadDictionary,
     });
     const provider = register.mock.calls[0][1];
@@ -108,8 +123,8 @@ describe("registerWordCompletion", () => {
     const first = request();
     const second = request();
     finish(sortDictionary([{ word: "result", key: "result", tier: 0 }]));
-    expect((await first)?.suggestions.map((item) => item.label)).toEqual(["result"]);
-    expect((await second)?.suggestions.map((item) => item.label)).toEqual(["result"]);
+    expect((await first)?.suggestions.map((item) => item.label)).toContain("result");
+    expect((await second)?.suggestions.map((item) => item.label)).toContain("result");
     expect(loadDictionary).toHaveBeenCalledTimes(1);
     const stale = request();
     model.setValue("other");
@@ -134,6 +149,42 @@ describe("registerWordCompletion", () => {
     const { provider, disposable } = setup();
     expect((await complete(provider, String.raw`\cite{res`))?.suggestions).toEqual([]);
     expect((await complete(provider, "r"))?.suggestions).toEqual([]);
+    disposable.dispose();
+  });
+
+  it("closes the list over a finished word, so Enter starts a new line", async () => {
+    const { provider, disposable } = setup();
+    expect((await complete(provider, "It is shown that the"))?.suggestions).toEqual([]);
+    disposable.dispose();
+  });
+
+  it("corrects a slip in English text, never a name or another language", async () => {
+    const { provider, disposable } = setup();
+    const list = await complete(provider, "We often that the authors recieve");
+    expect(list?.suggestions[0]).toMatchObject({
+      label: "receive",
+      detail: "Spelling",
+      filterText: "recieve",
+    });
+    for (const text of [
+      "We often that the authors Recieve",
+      "Nous avons montré que les auteurs recieve",
+      "recieve",
+    ])
+      expect((await complete(provider, text))?.suggestions).toEqual([]);
+    disposable.dispose();
+  });
+
+  it("puts the word the AI suggests first", async () => {
+    const suggestions = new InlineCompletionCache();
+    suggestions.set("The new ", "", "resonator works.");
+    const { provider, disposable } = setup(true, [], suggestions);
+    const list = await complete(provider, "The new res");
+    expect(list?.suggestions[0]).toMatchObject({
+      label: "resonator",
+      detail: "AI suggestion",
+    });
+    expect(list?.suggestions[1].label).toBe("results");
     disposable.dispose();
   });
 });

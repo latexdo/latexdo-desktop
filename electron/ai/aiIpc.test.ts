@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (...args: any[]) => any>(),
   local: vi.fn(),
   ollama: vi.fn(),
+  ollamaInfill: vi.fn(),
   detect: vi.fn(),
   download: vi.fn(),
   exists: vi.fn(),
@@ -51,6 +52,7 @@ vi.mock("./localLlm.js", () => ({
 }));
 vi.mock("./ollama.js", () => ({
   generateOllamaStep: mocks.ollama,
+  generateOllamaInfill: mocks.ollamaInfill,
   detectOllama: mocks.detect,
 }));
 vi.mock("./models.js", () => ({

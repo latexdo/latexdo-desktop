@@ -130,6 +130,7 @@ export function useAppReviewActions(ctx: AppCtx13) {
     setWelcomeOpen,
     setStatusMessage,
     settings,
+    settingsRef,
     syncCitationSearchAnchor,
     toggleBookmarkAtCurrentLine,
     triggerCitationCompletionIfNeeded,
@@ -418,7 +419,9 @@ export function useAppReviewActions(ctx: AppCtx13) {
       }),
       registerInlineCompletion({
         monaco,
+        editor,
         getClient: () => sentenceCompletionClientRef.current,
+        suggestsWords: () => settingsRef.current.wordCompletion,
       }),
       ...registerInlineCompletionKeys(editor, monaco),
       monaco.editor.registerCommand("latexdo.citation.accepted", () =>
