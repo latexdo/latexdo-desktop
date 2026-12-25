@@ -28,6 +28,11 @@ import {
   type ColorTheme,
 } from "../features/settings/settings";
 import { ThemePicker, type ThemeAppearance } from "./ThemePicker";
+import { SetupAccessibilityStep } from "../features/accessibility/SetupAccessibilityStep";
+import type {
+  AccessibilityKey,
+  AccessibilitySettings,
+} from "../features/accessibility/accessibility";
 import { type AiConfig, type AiProvider } from "../features/ai/aiConfig";
 import type { ResearcherProfile } from "../features/ai/researcherProfile";
 import {
@@ -102,6 +107,8 @@ interface SetupWizardProps {
   /** The theme and look the app shows now, marked as chosen. */
   colorTheme?: ColorTheme;
   appearance?: ThemeAppearance;
+  accessibility?: AccessibilitySettings;
+  onAccessibilityChange?: (key: AccessibilityKey, on: boolean) => void;
   onComplete: (config: AiConfig) => void;
   systemCapabilities?: AiSystemCapabilities | null;
   systemCapabilitiesState?: "idle" | "loading" | "ready" | "unavailable";
@@ -114,7 +121,14 @@ interface SetupWizardProps {
   productSetupName?: string;
 }
 
-type Step = "welcome" | "personalize" | "model" | "install" | "ready";
+type Step =
+  | "welcome"
+  | "accessibility"
+  | "name"
+  | "theme"
+  | "model"
+  | "install"
+  | "ready";
 type InstallPart = "ai" | "speech" | "tex";
 /** "none": there is nothing to download for it here. */
 type PartState = "queued" | "running" | "ready" | "none" | "skipped" | "failed";
@@ -136,9 +150,24 @@ function formatTimeLeft(seconds: number): string {
   if (seconds < 60) return "Less than a minute left";
   return `About ${Math.ceil(seconds / 60)} min left`;
 }
-const steps: Step[] = ["welcome", "personalize", "model", "install", "ready"];
+const steps: Step[] = [
+  "welcome",
+  "accessibility",
+  "name",
+  "theme",
+  "model",
+  "install",
+  "ready",
+];
 // What the user sees: installing and the ready summary are one "Finish" stage.
-const stageLabels = ["Welcome", "Make it yours", "Assistant", "Finish"];
+const stageLabels = [
+  "Welcome",
+  "Accessibility",
+  "Your name",
+  "Theme",
+  "Assistant",
+  "Finish",
+];
 const modelStepIndex = steps.indexOf("model");
 const installStepIndex = steps.indexOf("install");
 const readyStepIndex = steps.indexOf("ready");
@@ -356,6 +385,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   onApplyTheme,
   colorTheme = defaultSettings.colorTheme,
   appearance = "light",
+  accessibility = defaultSettings,
+  onAccessibilityChange = () => {},
   onComplete,
   systemCapabilities = null,
   systemCapabilitiesState = isDesktop ? "loading" : "unavailable",
@@ -380,6 +411,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const [downloadError, setDownloadError] = React.useState("");
   const [downloaded, setDownloaded] = React.useState(false);
   const [installing, setInstalling] = React.useState(false);
+  const [detailsWanted, setDetailsWanted] = React.useState(false);
   // Each download on its own: any of them can be skipped, cancelled or retried
   // while the others go on. The ref is what the running queue reads.
   const partsRef = React.useRef<Record<InstallPart, PartState>>({
@@ -427,6 +459,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const step = steps[stepIndex];
   const setupBusy = installing;
   const installFailed = installParts.some((part) => parts[part] === "failed");
+  // The list of downloads is for those who ask, or when one needs a decision.
+  const detailsShown = detailsWanted || installFailed;
   const setPart = (part: InstallPart, state: PartState, error = "") => {
     partsRef.current = { ...partsRef.current, [part]: state };
     setParts(partsRef.current);
@@ -1234,48 +1268,54 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               </div>
             )}
 
-            {step === "personalize" && (
-              <div className="ai-wizard-section setup-personalize">
-                <h2 id="ai-wizard-title">Make {productName} yours</h2>
-                <section className="setup-block" aria-labelledby="setup-name-title">
-                  <h3 id="setup-name-title">
-                    Your name <span>Optional</span>
-                  </h3>
-                  <div className="setup-name-row">
-                    <input
-                      className="ai-wizard-input"
-                      autoFocus
-                      aria-label="First name"
-                      placeholder="First name"
-                      value={profileNameParts.firstName}
-                      maxLength={60}
-                      onChange={(event) =>
-                        updateProfileName({ firstName: event.target.value })
-                      }
-                      onKeyDown={(event) => event.key === "Enter" && goNext()}
-                    />
-                    <input
-                      className="ai-wizard-input"
-                      aria-label="Last name"
-                      placeholder="Last name"
-                      value={profileNameParts.lastName}
-                      maxLength={80}
-                      onChange={(event) =>
-                        updateProfileName({ lastName: event.target.value })
-                      }
-                      onKeyDown={(event) => event.key === "Enter" && goNext()}
-                    />
-                  </div>
-                </section>
+            {step === "accessibility" && (
+              <SetupAccessibilityStep
+                settings={accessibility}
+                onChange={onAccessibilityChange}
+              />
+            )}
 
-                <section className="setup-block" aria-labelledby="setup-theme-title">
-                  <h3 id="setup-theme-title">Theme</h3>
-                  <ThemePicker
-                    colorTheme={colorTheme}
-                    appearance={appearance}
-                    onChoose={onApplyTheme}
+            {step === "name" && (
+              <div className="ai-wizard-section setup-personalize">
+                <h2 id="ai-wizard-title">What is your name?</h2>
+                <p className="ai-wizard-lead">Optional. You can add it later.</p>
+                <div className="setup-name-row">
+                  <input
+                    className="ai-wizard-input"
+                    autoFocus
+                    aria-label="First name"
+                    placeholder="First name"
+                    value={profileNameParts.firstName}
+                    maxLength={60}
+                    onChange={(event) =>
+                      updateProfileName({ firstName: event.target.value })
+                    }
+                    onKeyDown={(event) => event.key === "Enter" && goNext()}
                   />
-                </section>
+                  <input
+                    className="ai-wizard-input"
+                    aria-label="Last name"
+                    placeholder="Last name"
+                    value={profileNameParts.lastName}
+                    maxLength={80}
+                    onChange={(event) =>
+                      updateProfileName({ lastName: event.target.value })
+                    }
+                    onKeyDown={(event) => event.key === "Enter" && goNext()}
+                  />
+                </div>
+              </div>
+            )}
+
+            {step === "theme" && (
+              <div className="ai-wizard-section setup-personalize">
+                <h2 id="ai-wizard-title">Choose your theme</h2>
+                <p className="ai-wizard-lead">You can change it later in Settings.</p>
+                <ThemePicker
+                  colorTheme={colorTheme}
+                  appearance={appearance}
+                  onChoose={onApplyTheme}
+                />
               </div>
             )}
 
@@ -1823,78 +1863,103 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                     Happy writing!
                   </p>
                 )}
-                <div
-                  className="ai-wizard-install-overall"
-                  role="status"
-                  aria-live="polite"
-                >
+                {step === "install" && !installFailed && (
+                  <p className="ai-wizard-lead" role="status">
+                    {parts.tex === "running"
+                      ? "There is no TeX on this computer, so LatexDo is downloading it for you. TeX turns your papers into PDFs."
+                      : parts.speech === "running"
+                        ? "Downloading speech-to-text, so you can speak instead of type."
+                        : parts.ai === "running"
+                          ? "Downloading your assistant. It works on this computer."
+                          : "Checking what this computer already has."}
+                  </p>
+                )}
+                {step === "install" && (
                   <div
-                    className={`ai-wizard-progress-bar ${
-                      installPercent === null ? "indeterminate" : ""
-                    }`}
-                    role="progressbar"
-                    aria-label="Setup progress"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={installPercent ?? undefined}
+                    className="ai-wizard-install-overall"
+                    role="status"
+                    aria-live="polite"
                   >
                     <div
-                      className="ai-wizard-progress-fill"
-                      style={{ width: `${installPercent ?? 40}%` }}
+                      className={`ai-wizard-progress-bar ${
+                        installPercent === null ? "indeterminate" : ""
+                      }`}
+                      role="progressbar"
+                      aria-label="Setup progress"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={installPercent ?? undefined}
+                    >
+                      <div
+                        className="ai-wizard-progress-fill"
+                        style={{ width: `${installPercent ?? 40}%` }}
+                      />
+                    </div>
+                    <div className="ai-wizard-install-overall-meta">
+                      <span>{installTimeLabel}</span>
+                      {installPercent !== null ? <span>{installPercent}%</span> : null}
+                    </div>
+                  </div>
+                )}
+                {!installFailed && (
+                  <button
+                    type="button"
+                    className="ai-wizard-ghost setup-details-button"
+                    aria-expanded={detailsShown}
+                    onClick={() => setDetailsWanted((shown) => !shown)}
+                  >
+                    {detailsShown ? "Hide details" : "Show details"}
+                  </button>
+                )}
+                {detailsShown && (
+                  <div
+                    className={`ai-wizard-install-panel ${installFailed ? "has-error" : ""}`}
+                  >
+                    <InstallRow
+                      title={installAiTitle}
+                      status={installAiStatus}
+                      state={parts.ai}
+                      noneLabel="Ready"
+                      error={partErrors.ai}
+                      percent={installAiPercent}
+                      amount={
+                        progress.total
+                          ? `${formatBytes(progress.received)} / ${formatBytes(progress.total)}`
+                          : `${formatBytes(progress.received)} received`
+                      }
+                      onSkip={() => skipPart("ai")}
+                      onDownload={() => retryParts(["ai"])}
+                    />
+                    <InstallRow
+                      title="Local speech-to-text"
+                      status={speechInstallStatus}
+                      state={parts.speech}
+                      error={partErrors.speech}
+                      percent={speechInstallPercent}
+                      amount={
+                        speechInstallProgress.totalBytes
+                          ? `${formatBytes(speechInstallProgress.receivedBytes)} / ${formatBytes(speechInstallProgress.totalBytes)}`
+                          : "Preparing download"
+                      }
+                      onSkip={() => skipPart("speech")}
+                      onDownload={() => retryParts(["speech"])}
+                    />
+                    <InstallRow
+                      title="PDF builder (TeX)"
+                      status={texInstallStatus}
+                      state={parts.tex}
+                      error={partErrors.tex}
+                      percent={texInstallPercent}
+                      amount={
+                        texInstallProgress?.totalBytes
+                          ? `${formatBytes(texInstallProgress.receivedBytes)} / ${formatBytes(texInstallProgress.totalBytes)}`
+                          : "Preparing download"
+                      }
+                      onSkip={() => skipPart("tex")}
+                      onDownload={() => retryParts(["tex"])}
                     />
                   </div>
-                  <div className="ai-wizard-install-overall-meta">
-                    <span>{installTimeLabel}</span>
-                    {installPercent !== null ? <span>{installPercent}%</span> : null}
-                  </div>
-                </div>
-                <div
-                  className={`ai-wizard-install-panel ${installFailed ? "has-error" : ""}`}
-                >
-                  <InstallRow
-                    title={installAiTitle}
-                    status={installAiStatus}
-                    state={parts.ai}
-                    noneLabel="Ready"
-                    error={partErrors.ai}
-                    percent={installAiPercent}
-                    amount={
-                      progress.total
-                        ? `${formatBytes(progress.received)} / ${formatBytes(progress.total)}`
-                        : `${formatBytes(progress.received)} received`
-                    }
-                    onSkip={() => skipPart("ai")}
-                    onDownload={() => retryParts(["ai"])}
-                  />
-                  <InstallRow
-                    title="Local speech-to-text"
-                    status={speechInstallStatus}
-                    state={parts.speech}
-                    error={partErrors.speech}
-                    percent={speechInstallPercent}
-                    amount={
-                      speechInstallProgress.totalBytes
-                        ? `${formatBytes(speechInstallProgress.receivedBytes)} / ${formatBytes(speechInstallProgress.totalBytes)}`
-                        : "Preparing download"
-                    }
-                    onSkip={() => skipPart("speech")}
-                    onDownload={() => retryParts(["speech"])}
-                  />
-                  <InstallRow
-                    title="PDF builder (TeX)"
-                    status={texInstallStatus}
-                    state={parts.tex}
-                    error={partErrors.tex}
-                    percent={texInstallPercent}
-                    amount={
-                      texInstallProgress?.totalBytes
-                        ? `${formatBytes(texInstallProgress.receivedBytes)} / ${formatBytes(texInstallProgress.totalBytes)}`
-                        : "Preparing download"
-                    }
-                    onSkip={() => skipPart("tex")}
-                    onDownload={() => retryParts(["tex"])}
-                  />
-                </div>
+                )}
               </div>
             )}
           </div>
@@ -1913,7 +1978,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                 )}
             </div>
             <div className="ai-wizard-footer-right">
-              {step === "personalize" && (
+              {(step === "accessibility" || step === "name" || step === "theme") && (
                 <button
                   className="ai-wizard-ghost"
                   onClick={skipSetup}

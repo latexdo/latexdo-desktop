@@ -88,7 +88,7 @@ describe("ProfileDialog", () => {
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Dr" } });
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Dr" }));
 
-    fireEvent.click(screen.getByRole("switch", { name: "Personalize the AI" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Tell the AI who I am" }));
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ includeInContext: false }),
     );

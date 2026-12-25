@@ -303,7 +303,7 @@ export function renderStatusbarGroup(ctx: AppCtx) {
       {others.length ? (
         <span className="statusbar-people" aria-label="People in this project">
           {others.slice(0, 6).map((user) => {
-            const look = collaboratorLook(user.clientId);
+            const look = collaboratorLook(user.clientId, user.name);
             const state = presenceState(user);
             const line = ctx.collaboratorLines[user.clientId];
             const where = user.currentFile
@@ -322,7 +322,7 @@ export function renderStatusbarGroup(ctx: AppCtx) {
                 title={`${user.name || "Guest"} — ${presenceLabels[state]} · ${where}${user.currentFile ? " (click to go to them)" : ""}`}
                 aria-label={`${user.name || "Guest"}, ${status}, ${where}`}
               >
-                {look.emoji}
+                {look.initials}
               </button>
             );
           })}

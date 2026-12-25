@@ -31,13 +31,10 @@
   background: color-mix(in srgb, var(--person, var(--accent)) 18%, var(--bg-card));
   box-shadow: inset 0 0 0 1.5px
     color-mix(in srgb, var(--person, var(--accent)) 55%, transparent);
+  font-weight: 650;
   line-height: 1;
   place-items: center;
   user-select: none;
-}
-
-.discussion-avatar-emoji {
-  transform: translateY(0.5px);
 }
 
 /* Green: using LatexDo now. Gray: LatexDo open but in the background or

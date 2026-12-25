@@ -108,7 +108,7 @@ describe("running the checks", () => {
     expect(outcome("compile").state).toBe("problems");
   });
 
-  it("builds once for the errors and the warnings", async () => {
+  it("passes a paper that compiles: its warnings are not a check", async () => {
     const { ctx, tools } = setup();
     ctx.compile.mockResolvedValue({
       ok: true,
@@ -116,13 +116,11 @@ describe("running the checks", () => {
         { message: "Too wide", severity: "warning", file: "a.tex", line: 1 },
       ],
     });
-    await runAll(tools(), ["compile", "warnings"]);
-    expect(ctx.compile).toHaveBeenCalledOnce();
-    expect(outcome("compile").state).toBe("passed");
-    expect(outcome("warnings").findings).toHaveLength(1);
-    ctx.compile.mockResolvedValue({ ok: false, diagnostics: [] });
-    await runAll(tools(), ["warnings"]);
-    expect(outcome("warnings").state).toBe("broken");
+    await runAll(tools(), ["compile"]);
+    expect(outcome("compile")).toMatchObject({ state: "passed", findings: [] });
+    ctx.compile.mockResolvedValue(null);
+    await runAll(tools(), ["compile"]);
+    expect(outcome("compile").state).toBe("broken");
   });
 
   it("reads the writing of the open file only", async () => {

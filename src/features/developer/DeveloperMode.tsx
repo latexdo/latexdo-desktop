@@ -21,7 +21,6 @@ import { useDeveloperState } from "./developerParts";
 import "./developer.css";
 
 const askEvent = "latexdo:ask-developer-mode";
-const toggleEvent = "latexdo:toggle-developer-panel";
 const welcomedKey = "latexdo.developer.welcomed.v1";
 
 function wasWelcomed(): boolean {
@@ -145,7 +144,7 @@ function DeveloperWelcome({
   return (
     <Sheet
       title="Developer Mode is on"
-      subtitle="Your tools are behind the Developer button at the top of the window."
+      subtitle="Your tools are in the Developer menu."
       picture={
         <span className="developer-picture" aria-hidden="true">
           <Hammer size={34} strokeWidth={1.6} />
@@ -210,16 +209,12 @@ export function DeveloperMode() {
     const ask = () => setAsking(true);
     // The first time, what there is comes before the tools themselves.
     const open = () => (wasWelcomed() ? setPanel(true) : setWelcome(true));
-    const toggle = () =>
-      wasWelcomed() ? setPanel((shown) => !shown) : setWelcome(true);
     window.addEventListener(askEvent, ask);
-    window.addEventListener(toggleEvent, toggle);
     const stop = window.latexdo?.onDeveloperOpen?.((what) =>
       what === "panel" ? open() : ask(),
     );
     return () => {
       window.removeEventListener(askEvent, ask);
-      window.removeEventListener(toggleEvent, toggle);
       stop?.();
     };
   }, []);
@@ -284,22 +279,6 @@ export function DeveloperBadge() {
     >
       <Hammer strokeWidth={2.4} aria-hidden="true" />
     </span>
-  );
-}
-
-/** At the top of the window, for as long as Developer Mode is on. */
-export function DeveloperButton() {
-  if (!useDeveloperState()?.enabled) return null;
-  return (
-    <button
-      type="button"
-      className="title-history-button"
-      title="Show or hide the Developer panel"
-      onClick={() => window.dispatchEvent(new Event(toggleEvent))}
-    >
-      <Hammer size={15} aria-hidden="true" />
-      <span>Developer</span>
-    </button>
   );
 }
 

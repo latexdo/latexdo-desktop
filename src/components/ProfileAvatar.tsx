@@ -1,5 +1,6 @@
 import { UserRound } from "lucide-react";
 import type { ResearcherProfile } from "../features/ai/researcherProfile";
+import { initials } from "../collaboration/collaboratorLook";
 
 /** One-color figures: shoulders and a head, with the hair telling them apart. */
 const shoulders =
@@ -11,15 +12,6 @@ const figures = {
   ],
   undisclosed: ["M12 3.8a4.5 4.5 0 1 1 0 9 4.5 4.5 0 0 1 0-9Z"],
 } as const;
-
-function initials(name: string): string {
-  return name
-    .split(/[\s-]+/)
-    .filter(Boolean)
-    .slice(0, 2)
-    .map((word) => word[0].toUpperCase())
-    .join("");
-}
 
 /** The person's own picture, else a figure they chose, else their initials. */
 export function ProfileAvatar({

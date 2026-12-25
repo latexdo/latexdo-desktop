@@ -29,6 +29,7 @@ const sidebarCommands: Record<string, SidebarView> = {
   "view.discussion": "discussion",
   "view.history": "history",
   "view.checks": "checks",
+  "view.warnings": "warnings",
 };
 
 const panelCommands: Record<string, PanelKind> = {

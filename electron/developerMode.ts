@@ -530,6 +530,7 @@ export function createDeveloperMode(host: DeveloperModeHost) {
 
   return {
     menu,
+    isOn: () => state.enabled,
     /** The app recorded a crash or an error. */
     problemRecorded(): void {
       changes.problems += 1;

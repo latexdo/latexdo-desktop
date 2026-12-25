@@ -1,3 +1,4 @@
+import { useDeveloperState } from "../features/developer/developerParts";
 import { isHidden } from "../features/checks/checkProblems";
 import { useProjectChecks } from "../features/checks/checksStore";
 import { countLatexWords, type LatexWordCount } from "../latex/wordCount";
@@ -131,6 +132,13 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
   );
   const [activePanel, setActivePanel] = useState<PanelKind>("problems");
   const [terminalStarted, setTerminalStarted] = useState(false);
+  // The terminal is a developer's tool: turning Developer Mode off closes it.
+  const terminalAllowed = useDeveloperState()?.enabled === true;
+  useEffect(() => {
+    if (terminalAllowed) return;
+    setTerminalStarted(false);
+    setActivePanel((panel) => (panel === "terminal" ? "problems" : panel));
+  }, [terminalAllowed]);
   const [panelHeight, setPanelHeight] = useState(DEFAULT_PANEL_HEIGHT);
   const {
     gitStatus,
@@ -804,6 +812,7 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     setPanelVisible,
     activePanel,
     setActivePanel,
+    terminalAllowed,
     terminalStarted,
     setTerminalStarted,
     panelHeight,

@@ -48,6 +48,7 @@ vi.mock("node:fs/promises", async (importOriginal) => {
 });
 import { allowPtyHelper, registerTerminalIpc } from "./terminal.js";
 let root: string;
+let allowed = true;
 let sender: EventEmitter & {
   id: number;
   send: ReturnType<typeof vi.fn>;
@@ -81,6 +82,7 @@ beforeEach(async () => {
       if (id !== "project") throw new Error("Unknown project");
       return root;
     },
+    allowed: () => allowed,
   });
 });
 afterEach(async () => {
@@ -162,8 +164,16 @@ describe("terminal ownership and lifecycle", () => {
     );
     const file = path.join(root, "file");
     await writeFile(file, "text");
-    registerTerminalIpc({ getProjectRoot: () => file });
+    registerTerminalIpc({ getProjectRoot: () => file, allowed: () => true });
     await expect(create(sender)).rejects.toThrow("not a directory");
+  });
+  it("starts nothing while Developer Mode is off", async () => {
+    allowed = false;
+    try {
+      await expect(create(sender)).rejects.toThrow("Turn on Developer Mode");
+    } finally {
+      allowed = true;
+    }
   });
   it("ignores malformed terminal messages and bounds input sizes", async () => {
     const { id } = await create(sender);
@@ -442,7 +452,7 @@ it("lets LatexDo start, with a simpler terminal, where node-pty cannot load", as
   });
   try {
     const fresh = await import("./terminal.js");
-    fresh.registerTerminalIpc({ getProjectRoot: () => root });
+    fresh.registerTerminalIpc({ getProjectRoot: () => root, allowed: () => true });
     mocks.spawn.mockReturnValue(
       Object.assign(new EventEmitter(), {
         stdout: new EventEmitter(),

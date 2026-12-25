@@ -657,7 +657,10 @@ function isColorTheme(value: unknown): value is ColorTheme {
 export function monacoThemeFor(
   theme: ColorTheme,
   appearance: AppearanceMode = "dark",
+  highContrast = false,
 ): string {
+  // The editor's own high-contrast themes.
+  if (highContrast) return appearance === "light" ? "hc-light" : "hc-black";
   return `latexdo${appearance === "light" ? "-light" : ""}-${theme}`;
 }
 
@@ -683,6 +686,18 @@ export interface AppSettings {
   showRawLatex: boolean;
   /** Occasional "Did you know?" tips about features not used yet. */
   featureTips: boolean;
+
+  // Accessibility: see features/accessibility.
+  readPapersAloud: boolean;
+  easyReading: boolean;
+  largeText: boolean;
+  largePointer: boolean;
+  largeControls: boolean;
+  clearFocus: boolean;
+  highContrast: boolean;
+  reduceMotion: boolean;
+  screenReader: boolean;
+
   projectTreeIgnoredNames: string[];
   projectTreeMaxDepth: number;
   projectTreeMaxEntries: number;
@@ -826,6 +841,15 @@ export const defaultSettings: AppSettings = {
   inlineBlame: true,
   showRawLatex: true,
   featureTips: true,
+  readPapersAloud: false,
+  easyReading: false,
+  largeText: false,
+  largePointer: false,
+  largeControls: false,
+  clearFocus: false,
+  highContrast: false,
+  reduceMotion: false,
+  screenReader: false,
   projectTreeIgnoredNames: defaultProjectTreeIgnoredNames,
   projectTreeMaxDepth: 8,
   projectTreeMaxEntries: 5000,
@@ -1263,6 +1287,42 @@ function readSavedSettings(): AppSettings {
         typeof saved.featureTips === "boolean"
           ? saved.featureTips
           : defaultSettings.featureTips,
+      readPapersAloud:
+        typeof saved.readPapersAloud === "boolean"
+          ? saved.readPapersAloud
+          : defaultSettings.readPapersAloud,
+      easyReading:
+        typeof saved.easyReading === "boolean"
+          ? saved.easyReading
+          : defaultSettings.easyReading,
+      largeText:
+        typeof saved.largeText === "boolean"
+          ? saved.largeText
+          : defaultSettings.largeText,
+      largePointer:
+        typeof saved.largePointer === "boolean"
+          ? saved.largePointer
+          : defaultSettings.largePointer,
+      largeControls:
+        typeof saved.largeControls === "boolean"
+          ? saved.largeControls
+          : defaultSettings.largeControls,
+      clearFocus:
+        typeof saved.clearFocus === "boolean"
+          ? saved.clearFocus
+          : defaultSettings.clearFocus,
+      highContrast:
+        typeof saved.highContrast === "boolean"
+          ? saved.highContrast
+          : defaultSettings.highContrast,
+      reduceMotion:
+        typeof saved.reduceMotion === "boolean"
+          ? saved.reduceMotion
+          : defaultSettings.reduceMotion,
+      screenReader:
+        typeof saved.screenReader === "boolean"
+          ? saved.screenReader
+          : defaultSettings.screenReader,
       showRawLatex:
         typeof saved.showRawLatex === "boolean"
           ? saved.showRawLatex

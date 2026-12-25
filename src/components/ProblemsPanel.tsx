@@ -21,10 +21,12 @@ interface ProblemsPanelProps {
   onOpen(diagnostic: Diagnostic): void;
   onApplyFix(diagnostic: Diagnostic, fix: DiagnosticFix): void;
   onApplyReplacement(diagnostic: Diagnostic): void;
-  /** Hides one problem for good; it can be brought back in Checks. */
+  /** Hides one problem for good; it can be brought back in Warnings. */
   onDismiss?(diagnostic: Diagnostic): void;
   dismissed?: number;
   onShowDismissed?(): void;
+  /** What the list is about. */
+  name?: "Problems" | "Warnings";
 }
 
 export function diagnosticCategory(diagnostic: Diagnostic): string {
@@ -72,6 +74,7 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
   onDismiss,
   dismissed = 0,
   onShowDismissed,
+  name = "Problems",
 }) => {
   const [query, setQuery] = React.useState("");
   const [severity, setSeverity] = React.useState<SeverityFilter>("all");
@@ -128,7 +131,7 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
   const dismissedLink =
     dismissed && onShowDismissed ? (
       <button type="button" className="problems-dismissed" onClick={onShowDismissed}>
-        {dismissed} dismissed in Checks
+        {dismissed} dismissed
       </button>
     ) : null;
 
@@ -136,7 +139,7 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
     return (
       <div className="panel-empty">
         <CircleCheck size={16} />
-        No problems found
+        No {name.toLowerCase()} found
         {dismissedLink}
       </div>
     );
@@ -157,30 +160,32 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
           type="search"
           className="problems-filter"
           placeholder="Filter"
-          aria-label="Filter problems"
+          aria-label={`Filter ${name.toLowerCase()}`}
           value={query}
           onChange={(event) => setQuery(event.target.value)}
         />
-        <div className="problems-severity" role="group" aria-label="Severity">
-          <button
-            type="button"
-            className={severity === "error" ? "active" : ""}
-            aria-pressed={severity === "error"}
-            onClick={() => setSeverity((s) => (s === "error" ? "all" : "error"))}
-          >
-            <CircleX size={13} className="error-icon" />
-            {errors}
-          </button>
-          <button
-            type="button"
-            className={severity === "warning" ? "active" : ""}
-            aria-pressed={severity === "warning"}
-            onClick={() => setSeverity((s) => (s === "warning" ? "all" : "warning"))}
-          >
-            <CircleAlert size={13} className="warning-icon" />
-            {warnings}
-          </button>
-        </div>
+        {name === "Problems" ? (
+          <div className="problems-severity" role="group" aria-label="Severity">
+            <button
+              type="button"
+              className={severity === "error" ? "active" : ""}
+              aria-pressed={severity === "error"}
+              onClick={() => setSeverity((s) => (s === "error" ? "all" : "error"))}
+            >
+              <CircleX size={13} className="error-icon" />
+              {errors}
+            </button>
+            <button
+              type="button"
+              className={severity === "warning" ? "active" : ""}
+              aria-pressed={severity === "warning"}
+              onClick={() => setSeverity((s) => (s === "warning" ? "all" : "warning"))}
+            >
+              <CircleAlert size={13} className="warning-icon" />
+              {warnings}
+            </button>
+          </div>
+        ) : null}
         {categories.length > 1 ? (
           <select
             className="problems-category"
@@ -199,9 +204,11 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
         {dismissedLink}
       </div>
 
-      <div className="problems-list" role="tree" aria-label="Problems">
+      <div className="problems-list" role="tree" aria-label={name}>
         {groups.length === 0 ? (
-          <div className="problems-none">No problems match this filter.</div>
+          <div className="problems-none">
+            No {name.toLowerCase()} match this filter.
+          </div>
         ) : null}
         {groups.map(([file, items]) => {
           const open = !collapsed.has(file);

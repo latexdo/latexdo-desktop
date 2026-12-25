@@ -766,7 +766,11 @@ export function useAppCollaboration(ctx: AppCtx08) {
     [],
   );
 
-  const editorTheme = monacoThemeFor(settings.colorTheme, resolvedAppearance);
+  const editorTheme = monacoThemeFor(
+    settings.colorTheme,
+    resolvedAppearance,
+    settings.highContrast,
+  );
 
   useEffect(
     () => () => {

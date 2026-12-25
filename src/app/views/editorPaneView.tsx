@@ -198,12 +198,18 @@ export function renderEditorDropZone(ctx: AppCtx) {
               fontFamily:
                 "'SFMono-Regular', 'Cascadia Code', 'Fira Code', Menlo, monospace",
               fontSize: settings.editorFontSize,
-              lineHeight: editorLineHeight(settings.editorFontSize),
+              lineHeight: Math.round(
+                editorLineHeight(settings.editorFontSize) *
+                  (settings.easyReading ? 1.2 : 1),
+              ),
+              letterSpacing: settings.easyReading ? 0.6 : 0,
+              accessibilitySupport: settings.screenReader ? "on" : "auto",
               minimap: { enabled: settings.minimap, scale: 0.75 },
               padding: { top: 16, bottom: 24 },
               renderWhitespace: "selection",
-              smoothScrolling: true,
-              cursorSmoothCaretAnimation: "on",
+              smoothScrolling: !settings.reduceMotion,
+              cursorSmoothCaretAnimation: settings.reduceMotion ? "off" : "on",
+              cursorBlinking: settings.reduceMotion ? "solid" : "blink",
               bracketPairColorization: { enabled: true },
               guides: { bracketPairs: true, indentation: true },
               wordWrap: settings.wordWrap ? "on" : "off",
@@ -431,7 +437,9 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
     ctx.pdfData,
     ctx.reviewChats,
   );
-  const [listening, setListening] = React.useState(false);
+  const { readPapersAloud } = ctx.settings;
+  const [listening, setListening] = React.useState(readPapersAloud);
+  React.useEffect(() => setListening(readPapersAloud), [readPapersAloud]);
   const paneRef = React.useRef<HTMLElement>(null);
   const fullScreen = useFullScreen();
   const readAloud = usePdfReadAloud({

@@ -25,6 +25,8 @@ const next = () =>
 function toModels() {
   next();
   next();
+  next();
+  next();
   const more = screen.queryByRole("button", { name: "More options" });
   if (more?.getAttribute("aria-expanded") === "false") fireEvent.click(more);
 }

@@ -300,8 +300,8 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({
           </label>
         </div>
         <p>
-          Your name appears on your comments. Your picture and gender only change how
-          your account looks on this computer: they are not sent to the AI.
+          Other people see your name when you share a paper. Only you see your picture
+          and gender.
         </p>
       </section>
 
@@ -480,14 +480,16 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({
         <div className="sheet-rows">
           <label className="sheet-row">
             <span className="sheet-row-text">
-              <strong>Personalize the AI</strong>
-              <small>The assistant knows your name and paper titles.</small>
+              <strong>Tell the AI who I am</strong>
+              <small>
+                It sees your name, ORCID iD and papers, to answer you better.
+              </small>
             </span>
             <input
               type="checkbox"
               role="switch"
               className="account-switch"
-              aria-label="Personalize the AI"
+              aria-label="Tell the AI who I am"
               checked={profile.includeInContext}
               onChange={(e) => patch({ includeInContext: e.target.checked })}
             />

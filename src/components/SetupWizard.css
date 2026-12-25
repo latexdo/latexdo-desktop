@@ -144,3 +144,8 @@
 .ai-wizard .setup-legal-check input {
   margin: 0;
 }
+
+.ai-wizard .setup-details-button {
+  display: flex;
+  margin: 18px auto;
+}

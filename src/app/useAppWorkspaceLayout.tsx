@@ -391,16 +391,21 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
     setPanelVisible((visible) => !visible);
   };
 
-  const openPanel = useCallback((panel: PanelKind) => {
-    if (panel === "terminal") {
-      setTerminalStarted(true);
-    }
-    setPanelVisible(true);
-    setActivePanel(panel);
-    if (panel === "problems") {
-      emitProductEvent({ type: "problems:opened" });
-    }
-  }, []);
+  const { terminalAllowed } = ctx;
+  const openPanel = useCallback(
+    (panel: PanelKind) => {
+      if (panel === "terminal") {
+        if (!terminalAllowed) return;
+        setTerminalStarted(true);
+      }
+      setPanelVisible(true);
+      setActivePanel(panel);
+      if (panel === "problems") {
+        emitProductEvent({ type: "problems:opened" });
+      }
+    },
+    [terminalAllowed],
+  );
 
   const refreshGitStatus = useCallback(async () => {
     const currentProject = projectIdRef.current;

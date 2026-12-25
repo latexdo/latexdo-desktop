@@ -85,20 +85,20 @@ export function DiscussionAvatar({
   /** A green dot when active, gray when away, none when offline. */
   presence?: PresenceState;
 }) {
-  const look = collaboratorLook(clientId);
+  const look = collaboratorLook(clientId, name);
   return (
     <span
       className="discussion-avatar"
       style={{
         width: size,
         height: size,
-        fontSize: Math.round(size * 0.52),
+        fontSize: Math.round(size * 0.4),
         ["--person" as string]: look.color,
       }}
       aria-hidden="true"
       title={name}
     >
-      <span className="discussion-avatar-emoji">{look.emoji}</span>
+      {look.initials}
       {presence === "active" || presence === "away" ? (
         <span className="discussion-presence" data-presence={presence} />
       ) : null}

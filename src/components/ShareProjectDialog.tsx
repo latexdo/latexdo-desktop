@@ -49,7 +49,7 @@ export interface ShareProjectDialogProps {
   /** Shown while the owner has not yet let this person in. */
   joinWaitingMessage?: string;
   onCopy: (value: string) => void;
-  /** Takes you to a person's file and cursor (from their emoji). */
+  /** Takes you to a person's file and cursor (from their initials). */
   onGoToCollaborator?: (clientId: string) => void;
   onJoinTokenChange: (value: string) => void;
   /** Opens Profile, where the name collaborators see is set. */

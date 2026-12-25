@@ -41,10 +41,12 @@ export function collaborationClientId(): string {
 }
 
 export function collaborationIdentity(): CollaborationIdentity {
-  // Color and emoji come from the client id, so other people see the same
+  // The color comes from the client id, so other people see the same
   // look on this person's cursor and avatar.
-  const { color, emoji } = collaboratorLook(collaborationClientId());
-  return { clientName: storedClientName(), color, emoji };
+  const clientName = storedClientName();
+  const look = collaboratorLook(collaborationClientId(), clientName);
+  // Versions before 2.0 draw this field where an animal used to be.
+  return { clientName, color: look.color, emoji: look.initials };
 }
 
 export function shareTokenForProject(

@@ -30,13 +30,13 @@ export function CollaboratorsList({
     <ul className="collaborators-list">
       {users.map((user) => {
         const state = presenceState(user);
-        const look = collaboratorLook(user.clientId);
+        const look = collaboratorLook(user.clientId, user.name);
         const canGo = Boolean(onGoTo && user.currentFile);
         return (
           <li key={user.clientId} data-presence={state}>
             <button
               type="button"
-              className="collaborator-avatar collaborator-emoji"
+              className="collaborator-avatar collaborator-initials"
               style={{ borderColor: look.color, background: `${look.color}33` }}
               disabled={!canGo}
               onClick={() => onGoTo?.(user.clientId)}
@@ -49,7 +49,7 @@ export function CollaboratorsList({
                 canGo ? `Go to ${user.name || "Guest"}` : `${user.name || "Guest"}`
               }
             >
-              {look.emoji}
+              {look.initials}
             </button>
             <span className="collaborator-meta">
               <strong>{user.name}</strong>

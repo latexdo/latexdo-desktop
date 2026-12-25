@@ -1096,6 +1096,9 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
       );
     },
 
+    // The browser has its own zoom.
+    setTextScale() {},
+
     async openExternalUrl(url) {
       window.open(url, "_blank", "noopener,noreferrer");
     },

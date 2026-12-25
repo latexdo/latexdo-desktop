@@ -982,6 +982,7 @@ describe("App critical UI controls", () => {
 
     fireEvent.click(screen.getByLabelText("Accept Terms of Use and Privacy Policy"));
     fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
 
     await waitFor(() => {
       expect(screen.getByRole("textbox", { name: "First name" })).toBeVisible();
@@ -4629,6 +4630,86 @@ describe("App critical UI controls", () => {
     expect(works()).toBe(startsOn);
   });
 
+  it.each([
+    [
+      "setting easyReading: spaces out the text",
+      "Easier reading",
+      () =>
+        editorOptions().letterSpacing > 0 &&
+        document.documentElement.hasAttribute("data-easy-reading"),
+      false,
+    ],
+    [
+      "setting highContrast: strengthens the colors",
+      "Strong contrast",
+      () => document.documentElement.hasAttribute("data-high-contrast"),
+      false,
+    ],
+    [
+      "setting reduceMotion: stops the movement",
+      "Less motion",
+      () =>
+        !editorOptions().smoothScrolling &&
+        document.documentElement.hasAttribute("data-reduce-motion"),
+      false,
+    ],
+    [
+      "setting screenReader: opens the editor to screen readers",
+      "I use a screen reader",
+      () => editorOptions().accessibilitySupport === "on",
+      false,
+    ],
+    [
+      "setting readPapersAloud: opens the listening bar",
+      "Read my paper aloud",
+      () =>
+        screen
+          .getByRole("button", { name: "Listen to paper", hidden: true })
+          .getAttribute("aria-pressed") === "true",
+      false,
+    ],
+    [
+      "setting largeControls: makes buttons bigger",
+      "Bigger buttons",
+      () => document.documentElement.hasAttribute("data-large-controls"),
+      false,
+    ],
+    [
+      "setting clearFocus: outlines where the keyboard is",
+      "Show where the keyboard is",
+      () => document.documentElement.hasAttribute("data-clear-focus"),
+      false,
+    ],
+    [
+      "setting largePointer: makes the pointer bigger",
+      "Bigger pointer",
+      () => document.documentElement.hasAttribute("data-large-pointer"),
+      false,
+    ],
+  ] as const)("%s", async (_title, label, works, startsOn) => {
+    installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    await waitFor(() => expect(editorOptions()).toBeDefined());
+    expect(works()).toBe(startsOn);
+    await flipSetting("Accessibility", label);
+    expect(works()).toBe(!startsOn);
+    await flipSetting("Accessibility", label);
+    expect(works()).toBe(startsOn);
+  });
+
+  it("setting largeText: makes the whole window bigger, once per change", async () => {
+    const setTextScale = vi.fn();
+    Object.assign(installLatexDoMock(), { setTextScale });
+    render(<App />);
+    await openProjectFromWelcome();
+    expect(setTextScale).not.toHaveBeenCalled();
+    await flipSetting("Accessibility", "Larger text");
+    expect(setTextScale.mock.calls).toEqual([[1.25]]);
+    await flipSetting("Accessibility", "Larger text");
+    expect(setTextScale.mock.calls).toEqual([[1.25], [1]]);
+  });
+
   it("setting intelligentCompletion: shows grey text, as word completion does", async () => {
     installLatexDoMock();
     render(<App />);
@@ -5105,6 +5186,17 @@ describe("App critical UI controls", () => {
         "About": [
           "LatexDo updates",
           "Sharing status",
+        ],
+        "Accessibility": [
+          "Larger text",
+          "Strong contrast",
+          "Bigger pointer",
+          "I use a screen reader",
+          "Bigger buttons",
+          "Show where the keyboard is",
+          "Read my paper aloud",
+          "Easier reading",
+          "Less motion",
         ],
         "Acronym Manager": [
           "Enable acronym manager",

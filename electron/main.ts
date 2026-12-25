@@ -3771,7 +3771,9 @@ function buildApplicationMenu(): void {
         { type: "separator" },
         menuCommand("Problems", "view.problems", "CmdOrCtrl+Shift+M"),
         menuCommand("Output", "view.output", "CmdOrCtrl+Shift+U"),
-        menuCommand("Terminal", "view.terminal", "Ctrl+`"),
+        ...(developerMode.isOn()
+          ? [menuCommand("Terminal", "view.terminal", "Ctrl+`")]
+          : []),
         { type: "separator" },
         {
           label: "Appearance",
@@ -7260,7 +7262,7 @@ async function startApp(): Promise<void> {
       ]),
     );
   }
-  registerTerminalIpc({ getProjectRoot });
+  registerTerminalIpc({ getProjectRoot, allowed: developerMode.isOn });
   registerPeerCollabIpc({ getProjectRoot, registerProject });
   console.log("[latexdo] app:terminal-registered");
   registerAiIpc();

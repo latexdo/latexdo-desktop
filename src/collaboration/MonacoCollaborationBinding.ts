@@ -65,7 +65,7 @@ export class MonacoCollaborationBinding implements LiveDocument {
   /** Colors and labels the other people's cursors in this editor. */
   private cursorStyle: HTMLStyleElement | null = null;
   private remoteCursorRenderQueued = false;
-  /** Each person's emoji in the gutter and color on the scrollbar. */
+  /** Each person's initials in the gutter and color on the scrollbar. */
   private remoteMarkers: monaco.editor.IEditorDecorationsCollection | null = null;
   private remoteCursors: RemoteCursorPosition[] = [];
   private readonly onRemoteCursorsChange?: (cursors: RemoteCursorPosition[]) => void;
@@ -234,7 +234,6 @@ export class MonacoCollaborationBinding implements LiveDocument {
       cursors.push({
         clientID,
         name: typeof user.name === "string" ? user.name : "",
-        emoji: typeof user.emoji === "string" ? user.emoji : "",
         color: typeof user.color === "string" ? user.color : "",
       });
     });

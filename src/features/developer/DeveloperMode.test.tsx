@@ -10,7 +10,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DeveloperState } from "../../../electron/developerMode";
 import {
   DeveloperBadge,
-  DeveloperButton,
   DeveloperMode,
   DeveloperModeSettingsRow,
 } from "./DeveloperMode";
@@ -322,24 +321,15 @@ describe("Developer Mode in the window", () => {
 
   it("shows what there is once, and opens the chosen page", async () => {
     window.localStorage.clear();
-    render(
-      <>
-        <DeveloperButton />
-        <DeveloperMode />
-      </>,
-    );
+    render(<DeveloperMode />);
     await act(async () => undefined);
-    expect(screen.queryByRole("button", { name: "Developer" })).toBeNull();
     tell({ ...off, enabled: true });
-    const button = screen.getByRole("button", { name: "Developer" });
-    fireEvent.click(button);
+    act(() => open?.("panel"));
     expect(screen.getByRole("dialog", { name: "Developer Mode is on" })).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /^Try Out/ }));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText("Color vision")).toBeVisible();
-    fireEvent.click(button);
-    expect(screen.queryByText("Color vision")).toBeNull();
-    fireEvent.click(button);
+    act(() => open?.("panel"));
     expect(screen.queryByRole("dialog")).toBeNull();
     expect(screen.getByText("Color vision")).toBeVisible();
   });

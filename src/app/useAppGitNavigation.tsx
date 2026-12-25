@@ -437,7 +437,7 @@ export function useAppGitNavigation(ctx: AppCtx12) {
   );
 
   /**
-   * Clicking a person's emoji: takes you to their file and to their cursor,
+   * Clicking a person's initials: takes you to their file and to their cursor,
    * like Overleaf. Their cursor arrives a moment after the file opens, so the
    * jump to their line happens then.
    */

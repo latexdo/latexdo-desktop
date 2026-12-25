@@ -191,7 +191,7 @@ describe("MonacoCollaborationBinding provenance", () => {
     binding.destroy();
   });
 
-  it("labels other people's cursors with their emoji, name and color", async () => {
+  it("labels other people's cursors with their name and color", async () => {
     const binding = new MonacoCollaborationBinding({
       editor: fakeEditor() as never,
       projectId: "project",
@@ -212,7 +212,7 @@ describe("MonacoCollaborationBinding provenance", () => {
       "style[data-latexdo-remote-cursors]",
     )!;
     expect(style.textContent).toContain(
-      '.yRemoteSelectionHead-9::after { content: "🐼 Bob"',
+      '.yRemoteSelectionHead-9::after { content: "Bob"',
     );
     // Your own cursor is not labelled.
     expect(style.textContent).not.toContain("Alice");

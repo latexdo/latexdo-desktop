@@ -1,27 +1,15 @@
 /*
- * How a collaborator looks to everyone else: an emoji and a color, both
- * derived from their client id, so the same person has the same look on their
- * cursor, in the avatar list and on every computer.
+ * How a collaborator looks to everyone else: their initials, and a color taken
+ * from their client id, so the same person looks the same on their cursor, in
+ * the list of people and on every computer.
  */
 
-const emojis = [
-  "🦊",
-  "🐼",
-  "🐨",
-  "🦉",
-  "🐙",
-  "🦁",
-  "🐯",
-  "🐸",
-  "🐧",
-  "🦄",
-  "🐝",
-  "🐢",
-  "🦋",
-  "🐳",
-  "🦔",
-  "🐰",
-] as const;
+/** "Omar Abedelkader" is "OA". One word gives one letter. */
+export function initials(name: string): string {
+  const words = name.split(/[\s-]+/).filter(Boolean);
+  const shown = words.length > 2 ? [words[0]!, words[words.length - 1]!] : words;
+  return shown.map((word) => [...word][0]!.toUpperCase()).join("");
+}
 
 export const collaboratorColors = [
   "#2f6fdb",
@@ -45,14 +33,14 @@ function hash(seed: string): number {
 }
 
 export interface CollaboratorLook {
-  emoji: string;
+  initials: string;
   color: string;
 }
 
-export function collaboratorLook(clientId: string): CollaboratorLook {
+export function collaboratorLook(clientId: string, name = ""): CollaboratorLook {
   const value = hash(clientId || "anonymous");
   return {
-    emoji: emojis[value % emojis.length]!,
+    initials: initials(name) || "G",
     color: collaboratorColors[(value >>> 8) % collaboratorColors.length]!,
   };
 }
@@ -61,7 +49,6 @@ export interface RemoteCursor {
   /** The Yjs awareness client number y-monaco puts in its class names. */
   clientID: number;
   name: string;
-  emoji: string;
   color: string;
 }
 
@@ -73,20 +60,20 @@ function cssColor(color: string): string {
   return /^#[0-9a-f]{3,8}$/i.test(color) ? color : collaboratorColors[0];
 }
 
-/** Colors each remote cursor and labels it with the person's emoji and name. */
+/** Colors each remote cursor and labels it with the person's name. */
 export function remoteCursorCss(cursors: readonly RemoteCursor[]): string {
   return cursors
-    .map(({ clientID, name, emoji, color }) => {
+    .map(({ clientID, name, color }) => {
       const id = Math.trunc(clientID);
       const tint = cssColor(color);
-      const label = cssString(`${emoji} ${name || "Guest"}`.trim());
+      const label = cssString(name || "Guest");
       return [
         `.monaco-editor .yRemoteSelection-${id} { background-color: ${tint}38; }`,
         `.monaco-editor .yRemoteSelectionHead-${id} { border-left-color: ${tint}; }`,
         `.monaco-editor .yRemoteSelectionHead-${id}::after { content: ${label}; background: ${tint}; }`,
-        // Their emoji in the gutter, on the line their cursor is on.
-        `.monaco-editor .yRemoteGlyph-${id}::before { content: ${cssString(emoji || "•")}; }`,
-        `.monaco-editor .yRemoteGlyph-${id} { box-shadow: inset 2px 0 0 ${tint}; }`,
+        // Their initials in the gutter, on the line their cursor is on.
+        `.monaco-editor .yRemoteGlyph-${id}::before { content: ${cssString(initials(name) || "G")}; }`,
+        `.monaco-editor .yRemoteGlyph-${id} { background: ${tint}; }`,
       ].join("\n");
     })
     .join("\n");

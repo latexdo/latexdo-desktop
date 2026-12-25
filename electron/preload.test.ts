@@ -8,12 +8,14 @@ const bridge = vi.hoisted(() => ({
   on: vi.fn(),
   removeListener: vi.fn(),
   getPathForFile: vi.fn(),
+  setZoomFactor: vi.fn(),
 }));
 vi.mock("electron", () => ({
   contextBridge: {
     exposeInMainWorld: (name: string, api: unknown) => bridge.exposed.set(name, api),
   },
   ipcRenderer: bridge,
+  webFrame: { setZoomFactor: bridge.setZoomFactor },
   webUtils: { getPathForFile: bridge.getPathForFile },
 }));
 let api: LatexDoApi;
@@ -51,6 +53,10 @@ describe("isolated desktop bridge", () => {
     expect(localStorage.getItem("latexdo.cloud.activeProject")).toBeNull();
     expect(await api.restoreCloudProject()).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("makes the window bigger, within limits", () => {
+    for (const scale of [1.25, 1, 0, 9, Number.NaN]) api.setTextScale(scale);
+    expect(bridge.setZoomFactor.mock.calls).toEqual([[1.25], [1]]);
   });
   it("exposes only the application, terminal and AI APIs", () => {
     expect([...bridge.exposed.keys()]).toEqual(["latexdo", "terminalApi", "aiApi"]);

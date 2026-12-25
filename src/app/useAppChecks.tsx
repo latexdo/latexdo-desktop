@@ -26,7 +26,6 @@ import {
   newExperimentRequestId,
 } from "../features/paperExperiment/askAssistant";
 import type { AppSettings } from "../features/settings/settings";
-import type { CompileResult } from "../types";
 import type { AppCtx23 } from "./appContext";
 
 /** Which setting switches each group of paper checks on. */
@@ -103,18 +102,11 @@ export function useAppChecks(ctx: AppCtx23) {
       isStopped: () => task.stopped,
     };
 
-    // Two checks look at the build; the paper is built once for both.
-    let built: CompileResult | null = null;
-    const build = async () => {
-      built ??= (await latest.current.compile()) ?? null;
-      if (!built) throw new Error("The paper could not be compiled.");
-      return built;
-    };
-
     const findingsOf = async (id: string): Promise<CheckFinding[]> => {
       const c = latest.current;
       if (id === "compile") {
-        const result = await build();
+        const result = await latest.current.compile();
+        if (!result) throw new Error("The paper could not be compiled.");
         const errors = result.diagnostics.filter(
           (item) => item.severity === "error" && !item.isCascade,
         );
@@ -123,14 +115,6 @@ export function useAppChecks(ctx: AppCtx23) {
         return result.diagnostics.length
           ? result.diagnostics.slice(0, 5).map(toFinding)
           : [{ message: "The paper does not compile. See Output for the reason." }];
-      }
-      if (id === "warnings") {
-        const result = await build();
-        if (!result.ok)
-          throw new Error("The paper has to compile first: LaTeX stopped too early.");
-        return result.diagnostics
-          .filter((item) => item.severity === "warning")
-          .map(toFinding);
       }
       if (id === "writing") {
         const open = c.activeTextDocument;
@@ -255,5 +239,5 @@ export function useAppChecks(ctx: AppCtx23) {
         fix,
       }
     : null;
-  return { checksTools: tools };
+  return { checksTools: tools, projectChecks: checks };
 }

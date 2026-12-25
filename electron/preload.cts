@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, webUtils } from "electron";
+import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
 import type {
   AsymptoteCompileRequest,
   CompileRequest,
@@ -2491,6 +2491,10 @@ const api = {
   },
   openReleasesPage: (releaseUrl?: string): Promise<void> =>
     ipcRenderer.invoke("app:open-releases", releaseUrl),
+  /** Makes everything in the window bigger; 1 is the normal size. */
+  setTextScale: (scale: number): void => {
+    if (scale >= 1 && scale <= 2) webFrame.setZoomFactor(scale);
+  },
   openExternalUrl: (url: string): Promise<void> =>
     ipcRenderer.invoke("app:open-external", url),
   fetchScholarlyJson: (url: string): Promise<unknown> =>

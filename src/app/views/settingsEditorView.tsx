@@ -19,6 +19,9 @@ import {
 } from "../../features/settings/settings";
 import { supportsProofreading } from "../../features/proofreading/proofreading";
 import { ThemePicker } from "../../components/ThemePicker";
+import { Fragment } from "react";
+import { AccessibilityOptions } from "../../features/accessibility/AccessibilityOptions";
+import { accessibilityGroups } from "../../features/accessibility/accessibility";
 import type { AppCtx } from "../appContext";
 
 export function renderCloudForm(ctx: AppCtx) {
@@ -246,6 +249,10 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
             </button>
           ))}
         </div>
+      </div>
+
+      <div className="settings-section-heading">
+        <strong>Workspace</strong>
       </div>
 
       <div className="settings-row settings-row-stack">
@@ -831,6 +838,29 @@ export function renderSettingsSectionHeading2(ctx: AppCtx) {
           </div>
         </div>
       ) : null}
+    </>
+  );
+}
+
+/** Settings, Accessibility: the choices from setup, group by group. */
+export function renderAccessibilitySettings(ctx: AppCtx) {
+  const { settings, setSettings } = ctx;
+  return (
+    <>
+      {accessibilityGroups.map(({ id, label }) => (
+        <Fragment key={id}>
+          <div className="settings-section-heading">
+            <strong>{label}</strong>
+          </div>
+          <AccessibilityOptions
+            group={id}
+            settings={settings}
+            onChange={(key, on) =>
+              setSettings((current) => ({ ...current, [key]: on }))
+            }
+          />
+        </Fragment>
+      ))}
     </>
   );
 }

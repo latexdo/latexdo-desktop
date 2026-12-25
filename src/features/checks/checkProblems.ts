@@ -1,5 +1,6 @@
-// Every warning belongs to one check. Problems, the editor and the Checks panel
-// all go through here, so a paper whose checks are all green has no warning left.
+// Every problem belongs to one check, except what LaTeX itself warns about: that
+// is "warnings", shown by the Warnings button. Problems, the editor, Warnings and
+// Checks all go through here.
 import type { Diagnostic } from "../../types";
 import type { CheckFinding, CheckOutcome, ProjectChecks } from "./checksStore";
 

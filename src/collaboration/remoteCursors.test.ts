@@ -46,7 +46,7 @@ describe("remote cursors", () => {
       awareness,
       text,
       90,
-      { name: "Ada", emoji: "🦊", color: "#2f6fdb", clientId: "client-ada" },
+      { name: "Ada", color: "#2f6fdb", clientId: "client-ada" },
       13,
     );
     addRemote(awareness, text, 91, { name: "Old app" }, 2);
@@ -58,11 +58,10 @@ describe("remote cursors", () => {
         clientID: 90,
         clientId: "client-ada",
         name: "Ada",
-        emoji: "🦊",
         color: "#2f6fdb",
         index: 13,
       },
-      { clientID: 91, clientId: "", name: "Old app", emoji: "", color: "", index: 2 },
+      { clientID: 91, clientId: "", name: "Old app", color: "", index: 2 },
     ]);
   });
 
@@ -73,7 +72,6 @@ describe("remote cursors", () => {
         clientID: 1,
         clientId: "a",
         name: "Ada",
-        emoji: "🦊",
         color: "#111111",
         index: 12,
       },
@@ -81,11 +79,10 @@ describe("remote cursors", () => {
         clientID: 2,
         clientId: "b",
         name: "Bo",
-        emoji: "🐼",
         color: "#222222",
         index: 14,
       },
-      { clientID: 3, clientId: "c", name: "", emoji: "🐨", color: "#333333", index: 0 },
+      { clientID: 3, clientId: "c", name: "", color: "#333333", index: 0 },
     ]);
     const glyphs = decorations.filter((item) => item.options.glyphMarginClassName);
     expect(glyphs.map((item) => item.range.startLineNumber).sort()).toEqual([1, 2]);
@@ -94,8 +91,8 @@ describe("remote cursors", () => {
       "yRemoteGlyph yRemoteGlyph-1 yRemoteGlyphMany",
     );
     expect(shared.options.glyphMarginHoverMessage).toEqual([
-      { value: "🦊 **Ada** is here" },
-      { value: "🐼 **Bo** is here" },
+      { value: "**Ada** is here" },
+      { value: "**Bo** is here" },
     ]);
     const marks = decorations.filter((item) => item.options.overviewRuler);
     expect(marks.map((item) => item.options.overviewRuler!.color).sort()).toEqual([
@@ -116,7 +113,6 @@ describe("remote cursors", () => {
         clientID: 1,
         clientId: "a",
         name: "Ada",
-        emoji: "🦊",
         color: "#111",
         index: 15,
       },

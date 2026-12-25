@@ -406,10 +406,10 @@ export function ChecksPanel({
             {running
               ? `${current?.doing ?? "Checking"}…`
               : finished
-                ? "Every check is green, and no warning is left."
+                ? "Every check is green."
                 : problems.length
                   ? "Fix each one, or dismiss what does not matter."
-                  : "Compile makes the PDF. Checks go further, through every rule and warning."}
+                  : "Compile makes the PDF. Checks go further."}
           </small>
         </div>
         {running ? (

@@ -11,7 +11,6 @@ import {
   RefreshCw,
   Sigma,
   SpellCheck,
-  TriangleAlert,
 } from "lucide-react";
 import type { PaperCheckCategory } from "../../checks/runPaperChecks";
 import type { PaperSource } from "../../checks/paperSource";
@@ -44,14 +43,6 @@ export const builtInChecks: BuiltInCheck[] = [
     title: "The paper compiles",
     about: "Builds the PDF and looks for LaTeX errors.",
     doing: "Building the PDF",
-  },
-  {
-    id: "warnings",
-    icon: TriangleAlert,
-    title: "No LaTeX warnings",
-    about:
-      "Lines that are too wide, missing references and all else LaTeX warns about.",
-    doing: "Reading what LaTeX reported",
   },
   {
     id: "leftovers",

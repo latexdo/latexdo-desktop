@@ -26,6 +26,7 @@ import {
   Sigma,
   Sparkles,
   Stethoscope,
+  Accessibility,
 } from "lucide-react";
 import { productConfig } from "./productConfig";
 import { appVersion } from "./appVersion";
@@ -36,6 +37,8 @@ import { normalizeRelativePath } from "./features/project/projectUtils";
 import { EnterpriseDashboard } from "./components/EnterpriseDashboard";
 import { ExtensionsSidebar } from "./components/ExtensionsSidebar";
 import { SetupWizard } from "./components/SetupWizard";
+import { useAccessibility } from "./features/accessibility/useAccessibility";
+import "./features/accessibility/accessibility.css";
 import { BlameCard } from "./features/git/BlameCard";
 import { DeveloperMode } from "./features/developer/DeveloperMode";
 import { SharingStatusWatcher } from "./features/sharingStatus/SharingStatus";
@@ -91,6 +94,7 @@ import { FollowInviteCard } from "./features/onboarding/tips/FollowInviteCard";
 import { followInvite } from "./features/onboarding/tips/followInvite";
 import { useAppChecks } from "./app/useAppChecks";
 import { useAppPaperAgents } from "./app/useAppPaperAgents";
+import { renderWarnings } from "./app/views/bottomPanelView";
 import { ChecksPanel } from "./features/checks/ChecksPanel";
 import { useAppDiscussion } from "./app/useAppDiscussion";
 import { DiscussionNotices, DiscussionPanel } from "./components/DiscussionPanel";
@@ -123,6 +127,7 @@ import {
 import {
   renderCloudForm,
   renderCloudForm2,
+  renderAccessibilitySettings,
   renderSettingsSectionHeading,
   renderSettingsSectionHeading2,
 } from "./app/views/settingsEditorView";
@@ -172,6 +177,7 @@ export default function App() {
   const s23 = { ...s22, ...useAppPaperAgents(s22) };
   const ctx = { ...s23, ...useAppChecks(s23) };
   const folderDrop = useFolderDrop(ctx);
+  useAccessibility(ctx.settings);
   // "Did you know?" tips for features not used yet, at a quiet moment.
   const featureTips = useFeatureTips({
     enabled: ctx.settings.featureTips,
@@ -380,6 +386,10 @@ export default function App() {
           }
           colorTheme={settings.colorTheme}
           appearance={resolvedAppearance}
+          accessibility={settings}
+          onAccessibilityChange={(key, on) =>
+            setSettings((current) => ({ ...current, [key]: on }))
+          }
           onComplete={(config) => {
             completeAiSetup(config);
             if (findAuthorPapers)
@@ -470,11 +480,13 @@ export default function App() {
                           ? "Reviews"
                           : activeSidebar === "checks"
                             ? "Checks"
-                            : activeSidebar === "discussion"
-                              ? "Discussion"
-                              : activeSidebar === "history"
-                                ? "History"
-                                : "Extensions"}
+                            : activeSidebar === "warnings"
+                              ? "Warnings"
+                              : activeSidebar === "discussion"
+                                ? "Discussion"
+                                : activeSidebar === "history"
+                                  ? "History"
+                                  : "Extensions"}
                   </span>
                   <div>
                     {activeSidebar === "enterprise" ? (
@@ -635,6 +647,8 @@ export default function App() {
                     tools={ctx.checksTools}
                     onOpenTool={ctx.setPaperAgentTab}
                   />
+                ) : activeSidebar === "warnings" ? (
+                  renderWarnings(ctx)
                 ) : activeSidebar === "discussion" ? (
                   <DiscussionPanel
                     discussion={ctx.discussion}
@@ -835,6 +849,13 @@ export default function App() {
                 icon: Settings,
                 group: "LatexDo",
                 content: renderSettingsSectionHeading(ctx),
+              },
+              {
+                id: "accessibility",
+                title: "Accessibility",
+                icon: Accessibility,
+                group: "LatexDo",
+                content: renderAccessibilitySettings(ctx),
               },
               {
                 id: "ai",

@@ -274,8 +274,14 @@ describe("workspace settings and menu integration", () => {
     h.result.current.clearSpellCheckerWords();
     expect(h.ctx.saveSpellCheckerSettings).toHaveBeenCalledOnce();
   });
-  it("opens panels and applies setup and tour choices", () => {
+  it("opens no terminal while Developer Mode is off", () => {
     const h = setup();
+    h.result.current.openPanel("terminal");
+    expect(h.state.terminalStarted).not.toBe(true);
+    expect(h.state.activePanel).not.toBe("terminal");
+  });
+  it("opens panels and applies setup and tour choices", () => {
+    const h = setup({ terminalAllowed: true });
     h.result.current.toggleSidebar();
     expect(h.state.sidebarVisible).toBe(false);
     h.result.current.togglePanel();

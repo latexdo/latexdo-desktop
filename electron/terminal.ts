@@ -28,6 +28,8 @@ type TerminalSession = PtySession | PipeSession;
 
 type TerminalProjectRegistry = {
   getProjectRoot: (projectId: string) => string;
+  /** Only while Developer Mode is on. */
+  allowed: () => boolean;
 };
 
 const terminals = new Map<number, TerminalSession>();
@@ -306,6 +308,8 @@ export function registerTerminalIpc(projects: TerminalProjectRegistry) {
       if (extraArgs.length) {
         throw new Error("Invalid IPC input for terminal:create.");
       }
+      if (!projects.allowed())
+        throw new Error("Turn on Developer Mode to use the terminal.");
 
       const projectId = parseProjectId(options);
       const cwd = await resolveTerminalCwd(projects, projectId);

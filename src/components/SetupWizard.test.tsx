@@ -92,6 +92,12 @@ function continueSetup() {
 function advanceToModelStep() {
   continueSetup();
   continueSetup();
+  continueSetup();
+  continueSetup();
+}
+
+function showDetails() {
+  fireEvent.click(screen.getByRole("button", { name: "Show details" }));
 }
 
 function startSelectedInstall() {
@@ -246,6 +252,7 @@ describe("SetupWizard", () => {
     );
     advanceToModelStep();
     startSelectedInstall();
+    showDetails();
     await waitFor(() => expect(aiClientMock.subscribeSpeechInstall).toHaveBeenCalled());
     const progress = aiClientMock.subscribeSpeechInstall.mock.calls[0][0];
     for (const [stage, message] of [
@@ -330,7 +337,9 @@ describe("SetupWizard", () => {
     fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
 
     expect(onAcceptLegal).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Make LatexDo yours")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Accessibility" })).toBeVisible();
+    continueSetup();
+    expect(screen.getByText("What is your name?")).toBeVisible();
   });
 
   it("allows the legal checkbox to be unchecked and rechecked", () => {
@@ -362,7 +371,7 @@ describe("SetupWizard", () => {
     expect(continueButton).toBeEnabled();
   });
 
-  it("shows setup progress as four stages that are not controls", () => {
+  it("shows setup progress as six stages that are not controls", () => {
     render(
       <SetupWizard
         initialConfig={makeConfig()}
@@ -378,7 +387,14 @@ describe("SetupWizard", () => {
       within(progress)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["1Welcome", "2Make it yours", "3Assistant", "4Finish"]);
+    ).toEqual([
+      "1Welcome",
+      "2Accessibility",
+      "3Your name",
+      "4Theme",
+      "5Assistant",
+      "6Finish",
+    ]);
     expect(within(progress).queryByRole("button")).toBeNull();
     expect(within(progress).getByText("Welcome").closest("li")).toHaveAttribute(
       "aria-current",
@@ -386,13 +402,18 @@ describe("SetupWizard", () => {
     );
 
     continueSetup();
-    expect(within(progress).getByText("Make it yours").closest("li")).toHaveAttribute(
+    expect(within(progress).getByText("Accessibility").closest("li")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    continueSetup();
+    expect(within(progress).getByText("Your name").closest("li")).toHaveAttribute(
       "aria-current",
       "step",
     );
   });
 
-  it("collects name and theme on a single screen, without a workspace layout", () => {
+  it("asks for the name and the theme on separate screens, without a workspace layout", () => {
     render(
       <SetupWizard
         initialConfig={makeConfig()}
@@ -404,15 +425,20 @@ describe("SetupWizard", () => {
     );
 
     continueSetup();
+    continueSetup();
     expect(screen.getByLabelText("First name")).toBeVisible();
     expect(screen.queryByRole("button", { name: /Balanced/i })).toBeNull();
     expect(screen.queryByText("Workspace")).toBeNull();
+    expect(screen.queryByRole("radio")).toBeNull();
+
+    continueSetup();
+    expect(screen.queryByLabelText("First name")).toBeNull();
     expect(screen.getByRole("radio", { name: "Forest Light" })).toBeVisible();
 
     continueSetup();
     expect(screen.getByText("Want an AI assistant?")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /Back/i }));
-    expect(screen.getByText("Make LatexDo yours")).toBeVisible();
+    expect(screen.getByText("Choose your theme")).toBeVisible();
   });
 
   it("walks through onboarding and completes with a cloud provider", async () => {
@@ -432,10 +458,13 @@ describe("SetupWizard", () => {
 
     expect(screen.getByText("Welcome to LatexDo")).toBeVisible();
     continueSetup();
+    continueSetup();
 
     fireEvent.change(screen.getByLabelText("First name"), {
       target: { value: "Ada" },
     });
+
+    continueSetup();
 
     // The same picker as Settings: every theme in light and dark, white first chosen.
     const themes = screen.getByRole("radiogroup", { name: "Application theme" });
@@ -471,6 +500,7 @@ describe("SetupWizard", () => {
     );
 
     continueSetup();
+    continueSetup();
     fireEvent.change(screen.getByDisplayValue("Ada"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: /Skip setup/i }));
     await completeReadyStep();
@@ -500,6 +530,7 @@ describe("SetupWizard", () => {
       />,
     );
 
+    continueSetup();
     continueSetup();
     expect(screen.queryByRole("button", { name: /^Overleaf$/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Zotero$/i })).toBeNull();
@@ -611,6 +642,25 @@ describe("SetupWizard", () => {
     expect(screen.getByRole("button", { name: /Retry install/i })).toBeVisible();
   });
 
+  it("keeps the list of downloads hidden until it is asked for", async () => {
+    render(
+      <SetupWizard
+        initialConfig={makeConfig()}
+        isDesktop
+        onApplyTheme={vi.fn()}
+        onComplete={vi.fn()}
+      />,
+    );
+    continueSetup();
+    fireEvent.click(screen.getByRole("button", { name: /Skip setup/i }));
+    expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+    expect(screen.queryByText("PDF builder (TeX)")).toBeNull();
+    showDetails();
+    expect(screen.getByText("PDF builder (TeX)")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Hide details" }));
+    expect(screen.queryByText("PDF builder (TeX)")).toBeNull();
+  });
+
   describe("cancelling, skipping and retrying downloads", () => {
     type Result = { ok: boolean; error?: string };
     /** A download that runs until the test ends it, or until it is cancelled. */
@@ -639,6 +689,7 @@ describe("SetupWizard", () => {
       );
       advanceToModelStep();
       startSelectedInstall();
+      showDetails();
       return onComplete;
     }
     const click = (name: string | RegExp) =>
@@ -947,6 +998,7 @@ describe("SetupWizard", () => {
     continueSetup();
     fireEvent.click(screen.getByRole("button", { name: /Skip setup/i }));
     expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+    showDetails();
     expect(aiClientMock.downloadModel).not.toHaveBeenCalled();
     expect(aiClientMock.installSpeechRuntime).not.toHaveBeenCalled();
     expect(aiClientMock.installTexRuntime).not.toHaveBeenCalled();
@@ -1060,6 +1112,7 @@ describe("SetupWizard", () => {
     advanceToModelStep();
 
     startSelectedInstall();
+    showDetails();
 
     expect(screen.getByText("Getting things ready…")).toBeVisible();
     const speechRow = screen
@@ -1115,6 +1168,10 @@ describe("SetupWizard", () => {
       supported: true,
       downloadBytes: 200,
     });
+    let finishTex = () => {};
+    aiClientMock.installTexRuntime.mockImplementationOnce(
+      () => new Promise((resolve) => (finishTex = () => resolve({ ok: true }))),
+    );
     render(
       <SetupWizard
         initialConfig={makeConfig({ provider: "off" })}
@@ -1125,6 +1182,11 @@ describe("SetupWizard", () => {
     );
     advanceToModelStep();
     startSelectedInstall();
+
+    // Said without opening the details: why something is downloading.
+    expect(await screen.findByText(/There is no TeX on this computer/)).toBeVisible();
+    await act(async () => finishTex());
+    showDetails();
 
     expect(await screen.findByText("LatexDo is ready")).toBeVisible();
     expect(aiClientMock.installTexRuntime).toHaveBeenCalledTimes(1);
@@ -1142,6 +1204,7 @@ describe("SetupWizard", () => {
     );
     advanceToModelStep();
     startSelectedInstall();
+    showDetails();
 
     expect(await screen.findByText("LatexDo is ready")).toBeVisible();
     expect(aiClientMock.installTexRuntime).not.toHaveBeenCalled();

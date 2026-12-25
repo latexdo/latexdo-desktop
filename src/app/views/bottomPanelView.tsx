@@ -4,6 +4,8 @@ import { TerminalPanel, ToolchainSetupCard } from "../appShared";
 import { ProblemsPanel } from "../../components/ProblemsPanel";
 import { checkFor, findingKey, toFinding } from "../../features/checks/checkProblems";
 import { dismissFinding } from "../../features/checks/checksStore";
+import { WarningsPanel } from "../../features/checks/WarningsPanel";
+import type { Diagnostic, DiagnosticFix } from "../../types";
 import type { AppCtx } from "../appContext";
 
 export function renderPanelTabs(ctx: AppCtx) {
@@ -28,13 +30,15 @@ export function renderPanelTabs(ctx: AppCtx) {
         <Command size={13} />
         Output
       </button>
-      <button
-        className={activePanel === "terminal" ? "active" : ""}
-        onClick={() => openPanel("terminal")}
-      >
-        <TerminalSquare size={13} />
-        Terminal
-      </button>
+      {ctx.terminalAllowed ? (
+        <button
+          className={activePanel === "terminal" ? "active" : ""}
+          onClick={() => openPanel("terminal")}
+        >
+          <TerminalSquare size={13} />
+          Terminal
+        </button>
+      ) : null}
       <div />
       <button
         className="panel-close"
@@ -47,18 +51,47 @@ export function renderPanelTabs(ctx: AppCtx) {
   );
 }
 
+/** What can be done with a problem, the same in Problems and in Warnings. */
+function problemActions(ctx: AppCtx) {
+  const { projectId } = ctx;
+  return {
+    rootFile: ctx.rootFile,
+    onOpen: (diagnostic: Diagnostic) => void ctx.openDiagnostic(diagnostic),
+    onApplyFix: (diagnostic: Diagnostic, fix: DiagnosticFix) =>
+      void ctx.applyLatexDiagnosticFix(diagnostic, fix),
+    onApplyReplacement: ctx.applyDiagnosticReplacement,
+    onDismiss: projectId
+      ? (diagnostic: Diagnostic) => {
+          const finding = toFinding(diagnostic);
+          dismissFinding(projectId, {
+            check: checkFor(diagnostic),
+            key: findingKey(finding),
+            finding,
+          });
+        }
+      : undefined,
+  };
+}
+
+/** The Warnings side panel. */
+export function renderWarnings(ctx: AppCtx) {
+  return (
+    <WarningsPanel
+      projectId={ctx.projectId}
+      checks={ctx.projectChecks}
+      onOpenChecks={() => ctx.openSidebar("checks")}
+    >
+      <ProblemsPanel
+        {...problemActions(ctx)}
+        name="Warnings"
+        diagnostics={ctx.diagnostics.filter(({ severity }) => severity === "warning")}
+      />
+    </WarningsPanel>
+  );
+}
+
 export function renderPanelPane(ctx: AppCtx) {
-  const {
-    activePanel,
-    applyDiagnosticReplacement,
-    applyLatexDiagnosticFix,
-    compile,
-    diagnostics,
-    openDiagnostic,
-    openExternalLink,
-    projectId,
-    rootFile,
-  } = ctx;
+  const { activePanel, compile, diagnostics, openExternalLink } = ctx;
   const activeCompilerSetupIssue = ctx.activeCompilerSetupIssue!;
   return (
     <section
@@ -76,27 +109,10 @@ export function renderPanelPane(ctx: AppCtx) {
         />
       ) : (
         <ProblemsPanel
+          {...problemActions(ctx)}
           diagnostics={diagnostics}
-          rootFile={rootFile}
-          onOpen={(diagnostic) => void openDiagnostic(diagnostic)}
-          onApplyFix={(diagnostic, fix) =>
-            void applyLatexDiagnosticFix(diagnostic, fix)
-          }
-          onApplyReplacement={applyDiagnosticReplacement}
-          onDismiss={
-            projectId
-              ? (diagnostic) => {
-                  const finding = toFinding(diagnostic);
-                  dismissFinding(projectId, {
-                    check: checkFor(diagnostic),
-                    key: findingKey(finding),
-                    finding,
-                  });
-                }
-              : undefined
-          }
           dismissed={ctx.dismissedProblems}
-          onShowDismissed={() => ctx.openSidebar("checks")}
+          onShowDismissed={() => ctx.openSidebar("warnings")}
         />
       )}
     </section>
@@ -128,7 +144,7 @@ export function renderPanelContent(ctx: AppCtx) {
           {compileResult?.output || "Compile the project to see build output."}
         </pre>
       </section>
-      {terminalStarted ? (
+      {ctx.terminalAllowed && terminalStarted ? (
         <section
           className={`panel-pane panel-pane-terminal ${
             activePanel === "terminal" ? "" : "hidden"

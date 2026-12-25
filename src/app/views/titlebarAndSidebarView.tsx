@@ -1,7 +1,4 @@
-import {
-  DeveloperBadge,
-  DeveloperButton,
-} from "../../features/developer/DeveloperMode";
+import { DeveloperBadge } from "../../features/developer/DeveloperMode";
 import { ProfileAvatar } from "../../components/ProfileAvatar";
 import { AiIcon } from "../../components/AiIcon";
 import "./activityBar.css";
@@ -16,6 +13,7 @@ import {
   Link,
   ClipboardCheck,
   ListChecks,
+  TriangleAlert,
   MessageCircleMore,
   History,
   Pencil,
@@ -90,7 +88,6 @@ export function renderTitlebar(ctx: AppCtx) {
         </span>
       </div>
       <div className="title-actions">
-        <DeveloperButton />
         {/* These act on the open project. An invite is opened from My projects. */}
         {projectId && rootFile ? (
           <button
@@ -218,6 +215,20 @@ export function renderActivityBar(ctx: AppCtx) {
           title="Checks"
         >
           <ListChecks size={21} />
+        </button>
+        <button
+          className={`activity-button ${showing("warnings") ? "active" : ""}`}
+          onClick={() => pick("warnings")}
+          aria-pressed={showing("warnings")}
+          title="Warnings"
+          aria-label={ctx.warnings ? `Warnings (${ctx.warnings})` : "Warnings"}
+        >
+          <TriangleAlert size={21} />
+          {ctx.warnings ? (
+            <span className="activity-change-badge" aria-hidden="true">
+              {ctx.warnings > 99 ? "99+" : ctx.warnings}
+            </span>
+          ) : null}
         </button>
         <button
           className={`activity-button ${showing("discussion") ? "active" : ""}`}

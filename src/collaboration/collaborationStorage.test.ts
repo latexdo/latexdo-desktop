@@ -29,7 +29,7 @@ describe("collaboration ids", () => {
     expect(identity.clientName).toBe("n".repeat(80));
     expect({ color: identity.color, emoji: identity.emoji }).toEqual({
       color: collaboratorLook("client-fixed").color,
-      emoji: collaboratorLook("client-fixed").emoji,
+      emoji: collaboratorLook("client-fixed", identity.clientName).initials,
     });
   });
 

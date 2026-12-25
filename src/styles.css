@@ -28815,48 +28815,6 @@ body.pane-resizing .preview-pane > * {
   box-shadow: inset 2px 0 0 var(--accent);
 }
 
-.settings-nav-chevron {
-  flex: 0 0 auto;
-  color: var(--text-muted);
-  transition: transform 0.15s;
-}
-
-.settings-nav-chevron.open {
-  transform: rotate(90deg);
-}
-
-.settings-nav-sections {
-  display: grid;
-  gap: 1px;
-  margin: 2px 0 4px 12px;
-  padding-left: 8px;
-  border-left: 1px solid var(--border-dialog);
-}
-
-.settings-nav-section {
-  overflow: hidden;
-  padding: 4px 8px;
-  border: 0;
-  border-radius: 5px;
-  background: transparent;
-  color: var(--text-muted);
-  font: inherit;
-  font-size: 12px;
-  text-align: left;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  cursor: pointer;
-}
-
-.settings-nav-section:hover {
-  background: var(--bg-surface-hover);
-  color: var(--text-primary);
-}
-
-.settings-nav-section.active {
-  color: var(--text-primary);
-}
-
 .settings-shell .settings-nav-item.dimmed {
   opacity: 0.4;
   cursor: default;
@@ -29769,7 +29727,9 @@ body.pane-resizing .preview-pane > * {
   align-items: center;
   justify-content: center;
   border-radius: 3px;
-  font-size: 12px;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
   line-height: 1;
   cursor: default;
 }
@@ -29782,25 +29742,26 @@ body.pane-resizing .preview-pane > * {
   opacity: 0.8;
 }
 
-/* People in the Share window: their emoji, the same as on their cursor;
+/* People in the Share window: their initials, the same as on their cursor;
    click it to go to them. */
-.collaborator-avatar.collaborator-emoji {
+.collaborator-avatar.collaborator-initials {
   padding: 0;
   border: 1.5px solid;
-  font-size: 13px;
-  font-weight: 400;
+  color: var(--text-primary);
+  font-size: 10.5px;
+  font-weight: 650;
   line-height: 1;
 }
 
-button.collaborator-avatar.collaborator-emoji:not(:disabled) {
+button.collaborator-avatar.collaborator-initials:not(:disabled) {
   cursor: pointer;
 }
 
-button.collaborator-avatar.collaborator-emoji:not(:disabled):hover {
+button.collaborator-avatar.collaborator-initials:not(:disabled):hover {
   transform: translateY(-1px);
 }
 
-button.collaborator-avatar.collaborator-emoji:disabled {
+button.collaborator-avatar.collaborator-initials:disabled {
   cursor: default;
   opacity: 1;
 }
@@ -29839,7 +29800,8 @@ button.collaborator-avatar.collaborator-emoji:disabled {
   border: 1.5px solid;
   border-radius: 50%;
   place-items: center;
-  font-size: 11px;
+  font-size: 8.5px;
+  font-weight: 700;
   line-height: 1;
   cursor: pointer;
 }
