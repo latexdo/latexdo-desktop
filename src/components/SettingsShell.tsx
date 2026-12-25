@@ -1,5 +1,6 @@
 import React from "react";
 import { ChevronRight, Search, Settings, X } from "lucide-react";
+import "./SettingsShell.css";
 
 /*
  * The Settings window, laid out like an editor's settings page: a search box
@@ -350,7 +351,10 @@ export const SettingsShell: React.FC<SettingsShellProps> = ({
           ))}
         </nav>
 
-        <div className="settings-list" ref={listRef}>
+        <div
+          className={`settings-list ${searching ? "" : "settings-grouped"}`}
+          ref={listRef}
+        >
           {shownPages.map((page) => (
             <section
               key={page.id}

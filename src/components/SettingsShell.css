@@ -1,0 +1,220 @@
+/* Settings in the style of the account window (Sheet.css): options that belong
+   together share one card, and what is on or off is a switch. */
+.settings-shell {
+  border-radius: 14px;
+}
+
+/* What the search leaves out: rows set their own display, which would win. */
+.settings-shell .settings-list [hidden] {
+  display: none;
+}
+
+.settings-shell .settings-about-card {
+  border: 0;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
+.settings-shell .settings-row {
+  position: relative;
+  border: 0;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  box-shadow: none;
+}
+
+.settings-shell .settings-row:not(.settings-row-stack) {
+  min-height: 46px;
+  padding: 7px 14px;
+}
+
+.settings-shell .settings-row-stack {
+  min-height: 0;
+  padding: 12px 14px 14px;
+  gap: 10px;
+}
+
+/* The search leaves only what matches, so there each option stands alone. */
+.settings-grouped .settings-row:has(+ .settings-row) {
+  border-end-end-radius: 0;
+  border-end-start-radius: 0;
+}
+
+.settings-grouped .settings-row + .settings-row {
+  border-start-end-radius: 0;
+  border-start-start-radius: 0;
+  margin-top: -14px;
+}
+
+.settings-grouped .settings-row + .settings-row::before {
+  position: absolute;
+  top: 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  content: "";
+  inset-inline: 14px 0;
+}
+
+.settings-shell .settings-row strong {
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.settings-shell .settings-row small {
+  font-size: 12px;
+}
+
+.settings-shell .settings-row select {
+  min-height: 32px;
+  border-radius: 6px;
+  font-size: 13px;
+}
+
+/* Titles speak instead of shouting, and need no line above them. */
+.settings-shell .settings-section-heading,
+.settings-shell .settings-list .ai-settings-panel > .settings-section-heading {
+  padding: 0 14px;
+  border-top: 0;
+  margin: 0 0 -6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  scroll-margin-top: 14px;
+}
+
+.settings-shell .settings-section-heading:not(:first-child),
+.settings-shell
+  .settings-list
+  .ai-settings-panel
+  > .settings-section-heading:not(:first-child) {
+  padding-top: 0;
+  border-top: 0;
+  margin-top: 14px;
+}
+
+.settings-shell .settings-section-heading strong {
+  color: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.settings-shell .settings-section-heading span {
+  font-size: 12px;
+}
+
+.settings-shell .settings-nav-group-title {
+  font-size: 12px;
+  letter-spacing: 0;
+  text-transform: none;
+}
+
+.settings-shell .settings-list .ai-settings-panel {
+  padding: 0;
+  gap: 14px;
+}
+
+.settings-shell .ai-customize-panel,
+.settings-shell .voice-settings-panel {
+  gap: 14px;
+}
+
+.settings-shell .voice-settings-group {
+  margin: 0;
+}
+
+.settings-shell .voice-settings-label {
+  padding: 0 14px;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.settings-shell .voice-settings-advanced {
+  padding: 0 14px;
+  border-top: 0;
+  margin: 0;
+}
+
+/* Not a grid, so there is no gap between its rows to close. */
+.settings-shell .voice-settings-advanced .settings-row {
+  margin-top: 0;
+}
+
+.settings-shell .voice-settings-advanced .settings-hint {
+  margin: 4px 0 10px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.settings-shell .voice-settings-advanced input {
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 32px;
+  padding: 0 10px;
+  border: 1px solid var(--border-input);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+}
+
+.settings-shell .voice-settings-advanced input:focus {
+  border-color: var(--border-focus);
+  outline: none;
+}
+
+/* The menus end on one line, with or without a button beside them. */
+.settings-shell .ai-model-control {
+  display: flex;
+}
+
+.settings-shell .ai-model-control > :is(select, input) {
+  min-width: 0;
+  flex: 1;
+}
+
+/* The switch of the account window. */
+.settings-shell .settings-toggle input[type="checkbox"] {
+  position: relative;
+  width: 38px;
+  height: 23px;
+  flex: none;
+  border-radius: 999px;
+  margin: 0;
+  appearance: none;
+  background: var(--bg-scrollbar);
+  cursor: pointer;
+  transition: background var(--motion-fast) var(--ease-out);
+}
+
+.settings-shell .settings-toggle input[type="checkbox"]::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 19px;
+  height: 19px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 25%);
+  content: "";
+  transition: transform var(--motion-fast) var(--ease-out);
+}
+
+.settings-shell .settings-toggle input[type="checkbox"]:checked {
+  background: var(--accent-bg);
+}
+
+.settings-shell .settings-toggle input[type="checkbox"]:checked::after {
+  transform: translateX(15px);
+}
+
+.settings-shell .settings-toggle input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.settings-shell .settings-toggle input[type="checkbox"]:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
