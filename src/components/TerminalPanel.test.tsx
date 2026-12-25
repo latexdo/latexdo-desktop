@@ -20,8 +20,12 @@ const xtermMocks = vi.hoisted(() => {
     dispose = vi.fn();
     attachCustomKeyEventHandler = vi.fn();
     getSelection = vi.fn(() => this.selection);
+    hasSelection = vi.fn(() => Boolean(this.selection));
+    clearSelection = vi.fn();
+    options: any;
 
-    constructor() {
+    constructor(options: any) {
+      this.options = options;
       terminalInstances.push(this);
     }
 
@@ -134,6 +138,83 @@ describe("TerminalPanel", () => {
     expect(await screen.findByRole("tab")).toHaveTextContent(name);
   });
 
+  it("names the tab after the shell that started, on every system", async () => {
+    setPlatform("Linux x86_64");
+    vi.mocked(window.terminalApi.create).mockResolvedValue({
+      id: 7,
+      mode: "pty",
+      shell: "fish",
+    });
+    render(<TerminalPanel projectId="p" active />);
+    expect(await screen.findByRole("tab", { name: /fish/ })).toBeVisible();
+    fireEvent.click(screen.getByLabelText("New terminal"));
+    expect(await screen.findByRole("tab", { name: /fish 2/ })).toBeVisible();
+    expect(xtermMocks.terminalInstances[0].options.windowsPty).toBeUndefined();
+  });
+
+  it("tells the terminal which Windows it wraps lines for", async () => {
+    setPlatform("Win32");
+    vi.mocked(window.terminalApi.create).mockResolvedValue({
+      id: 7,
+      mode: "pty",
+      shell: "PowerShell",
+      windowsBuild: 19045,
+    });
+    render(<TerminalPanel projectId="p" active />);
+    await screen.findByTitle(/PTY shell ready/);
+    expect(xtermMocks.terminalInstances[0].options.windowsPty).toEqual({
+      backend: "conpty",
+      buildNumber: 19045,
+    });
+  });
+
+  it("copies and pastes with the Windows shortcuts, once", async () => {
+    setPlatform("Win32");
+    render(<TerminalPanel projectId="p" active />);
+    await screen.findByTitle(/PTY shell ready/);
+    const terminal = xtermMocks.terminalInstances[0];
+    const handler = terminal.attachCustomKeyEventHandler.mock.calls[0][0];
+    const press = (key: string) => {
+      const event = { ctrlKey: true, key, preventDefault: vi.fn() };
+      const sent = handler({ ...event, type: "keydown" });
+      return { sent, prevented: event.preventDefault.mock.calls.length };
+    };
+    // Nothing selected: Ctrl+C still stops the running command.
+    expect(press("c")).toEqual({ sent: true, prevented: 0 });
+    act(() => terminal.emitSelection("text"));
+    expect(press("c")).toEqual({ sent: false, prevented: 1 });
+    expect(navigator.clipboard.writeText).toHaveBeenCalledWith("text");
+    await waitFor(() => expect(terminal.clearSelection).toHaveBeenCalled());
+    expect(press("v")).toEqual({ sent: false, prevented: 1 });
+    await waitFor(() => expect(terminal.paste).toHaveBeenCalledTimes(1));
+  });
+
+  it("changes colour with the app and stops watching when closed", async () => {
+    const app = (theme: string, panel: string) => (
+      <div
+        className="app-shell"
+        data-theme={theme}
+        style={{ "--bg-panel": panel } as React.CSSProperties}
+      >
+        <TerminalPanel projectId="p" active />
+      </div>
+    );
+    const h = render(app("graphite", "rgb(21, 24, 30)"));
+    await screen.findByTitle(/PTY shell ready/);
+    const terminal = xtermMocks.terminalInstances[0];
+    const first = terminal.options.theme;
+    expect(terminal.options.minimumContrastRatio).toBe(4.5);
+    h.rerender(app("sepia", "rgb(250, 245, 236)"));
+    await waitFor(() => expect(terminal.options.theme).not.toBe(first));
+    expect(xtermMocks.terminalInstances).toHaveLength(1);
+    const last = terminal.options.theme;
+    const shell = h.container.querySelector(".app-shell")!;
+    h.rerender(<div className="app-shell" data-theme="sepia" />);
+    shell.setAttribute("data-theme", "forest");
+    await act(async () => {});
+    expect(terminal.options.theme).toBe(last);
+  });
+
   it("edits and submits fallback-shell input, including local commands and cancellation", async () => {
     vi.mocked(window.terminalApi.create).mockResolvedValue({ id: 7, mode: "pipe" });
     const commandService = {
@@ -163,7 +244,7 @@ describe("TerminalPanel", () => {
     await screen.findByTitle(/PTY shell ready/);
     const terminal = xtermMocks.terminalInstances[0];
     act(() => terminal.emitData("lat\u007f\r"));
-    expect(window.terminalApi.write).toHaveBeenLastCalledWith(7, "la\n");
+    expect(window.terminalApi.write).toHaveBeenLastCalledWith(7, "la\r");
     act(() => terminal.emitData("lat\tfoo\r"));
     expect(window.terminalApi.write).toHaveBeenLastCalledWith(7, "lat\tfoo\r");
     act(() => terminal.emitData("\u007f\r"));
@@ -195,9 +276,14 @@ describe("TerminalPanel", () => {
     fireEvent.click(screen.getByLabelText("Focus terminal"));
     expect(terminal.focus).toHaveBeenCalled();
     const handler = terminal.attachCustomKeyEventHandler.mock.calls[0][0];
-    expect(handler({ ctrlKey: true, key: "K", type: "keydown" })).toBe(false);
+    const preventDefault = vi.fn();
+    expect(handler({ ctrlKey: true, key: "K", type: "keydown", preventDefault })).toBe(
+      false,
+    );
     expect(terminal.clear).toHaveBeenCalledTimes(2);
-    expect(handler({ metaKey: true, key: "k", type: "keyup" })).toBe(false);
+    expect(handler({ metaKey: true, key: "k", type: "keyup", preventDefault })).toBe(
+      false,
+    );
     expect(handler({ key: "a", type: "keydown" })).toBe(true);
   });
 

@@ -2829,6 +2829,8 @@ const terminalApi = {
     ipcRenderer.invoke("terminal:create", options) as Promise<{
       id: number;
       mode: "pty" | "pipe";
+      shell?: string;
+      windowsBuild?: number;
     }>,
 
   write: (id: number, data: string) => ipcRenderer.send("terminal:write", { id, data }),

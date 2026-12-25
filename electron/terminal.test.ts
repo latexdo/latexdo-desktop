@@ -275,10 +275,16 @@ describe("terminal shell selection", () => {
 
   it("uses PowerShell without login arguments on Windows", async () => {
     vi.spyOn(os, "platform").mockReturnValue("win32");
-    await create(sender);
+    const release = vi.spyOn(os, "release").mockReturnValue("10.0.22631");
+    await expect(create(sender)).resolves.toMatchObject({
+      shell: "PowerShell",
+      windowsBuild: 22631,
+    });
+    release.mockReturnValue("unknown");
+    expect((await create(sender)) as object).toMatchObject({ windowsBuild: undefined });
     const [shell, args, options] = mocks.pty.mock.calls[0];
     expect(shell).toBe("powershell.exe");
-    expect(args).toEqual([]);
+    expect(args).toEqual(["-NoLogo"]);
     expect(options.env.TERM_PROGRAM).toBe("LatexDo");
 
     failPty();
@@ -286,7 +292,7 @@ describe("terminal shell selection", () => {
     expect(mode).toBe("pipe");
     expect(mocks.spawn).toHaveBeenCalledWith(
       "powershell.exe",
-      [],
+      ["-NoLogo"],
       expect.objectContaining({ cwd: root, stdio: "pipe" }),
     );
   });
@@ -297,7 +303,10 @@ describe("terminal shell selection", () => {
     vi.stubEnv("SHELL", shell);
     fsMocks.allow = (file) => file === shell;
 
-    await create(sender);
+    await expect(create(sender)).resolves.toMatchObject({
+      shell: "fixture-shell",
+      windowsBuild: undefined,
+    });
     expect(mocks.pty).toHaveBeenLastCalledWith(
       shell,
       ["-l"],
@@ -334,12 +343,16 @@ describe("terminal shell selection", () => {
     vi.stubEnv("PS1", undefined);
     failPty();
     fsMocks.allow = (file) => file === "/bin/bash" || !file.startsWith("/");
-    await create(sender);
+    await expect(create(sender)).resolves.toMatchObject({ shell: "bash" });
     expect(mocks.spawn).toHaveBeenLastCalledWith(
       "/bin/bash",
       ["--noprofile", "--norc", "-i"],
       expect.anything(),
     );
+    // Colours outside \\[ \\] make bash wrap long commands in the wrong place.
+    const prompt: string = mocks.spawn.mock.calls.at(-1)![2].env.PS1;
+    expect(prompt).toContain("\\w");
+    expect(prompt.replace(/\\\[.*?\\\]/g, "")).not.toContain("\u001b");
 
     fsMocks.allow = (file) => file === "/bin/zsh";
     await create(sender);
@@ -382,12 +395,13 @@ describe("terminal shell selection", () => {
       COLORTERM: "truecolor",
       HOME: os.tmpdir(),
       ZDOTDIR: os.tmpdir(),
-      HISTFILE: `${os.tmpdir()}/latexdo-shell-history`,
       CLICOLOR: "0",
       FORCE_COLOR: "3",
       PS1: "$ ",
     });
     expect(env.LS_COLORS).toContain("di=1;34");
+    // The shell keeps its own history file, so earlier commands are there.
+    expect(env.HISTFILE).toBeUndefined();
   });
 
   it("reports exit code 0 when the PTY gives no exit details", async () => {

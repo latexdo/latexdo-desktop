@@ -7372,7 +7372,7 @@ button {
   min-height: 0;
   grid-template-rows: 32px minmax(0, 1fr);
   overflow: hidden;
-  background: #0f131a;
+  background: var(--bg-panel);
 }
 
 .panel-pane-terminal {
@@ -7389,7 +7389,7 @@ button {
   gap: 8px;
   padding: 0 9px 0 10px;
   border-bottom: 1px solid var(--border-subtle);
-  background: #181b20;
+  background: var(--bg-panel);
   color: var(--text-secondary);
   font-size: 12px;
 }
@@ -7418,12 +7418,12 @@ button {
   min-width: 0;
   align-items: center;
   border-radius: 5px;
-  color: #aeb8c5;
+  color: var(--text-muted);
 }
 
 .terminal-session-tab.active {
-  background: #2a2f38;
-  color: #edf3fb;
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .terminal-session-tab-button {
@@ -7464,7 +7464,7 @@ button {
 }
 
 .terminal-session-close:hover {
-  background: rgb(255 255 255 / 9%);
+  background: color-mix(in srgb, currentcolor 12%, transparent);
   opacity: 1;
 }
 
@@ -7473,24 +7473,24 @@ button {
   width: 7px;
   height: 7px;
   border-radius: 999px;
-  background: #7d8898;
-  box-shadow: 0 0 0 2px rgb(125 136 152 / 14%);
+  background: var(--text-dim);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--text-dim) 18%, transparent);
 }
 
 .terminal-state-dot.state-starting {
-  background: #d9bb72;
-  box-shadow: 0 0 0 2px rgb(217 187 114 / 14%);
+  background: var(--warning);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--warning) 18%, transparent);
 }
 
 .terminal-state-dot.state-ready {
-  background: #74d99f;
-  box-shadow: 0 0 0 2px rgb(116 217 159 / 14%);
+  background: var(--success);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 18%, transparent);
 }
 
 .terminal-state-dot.state-exited,
 .terminal-state-dot.state-error {
-  background: #ff6b7a;
-  box-shadow: 0 0 0 2px rgb(255 107 122 / 14%);
+  background: var(--danger);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 18%, transparent);
 }
 
 .terminal-icon-action {
@@ -7502,18 +7502,18 @@ button {
   border: 1px solid transparent;
   border-radius: 5px;
   background: transparent;
-  color: #aeb8c5;
+  color: var(--text-muted);
   cursor: pointer;
 }
 
 .terminal-icon-action:hover {
-  border-color: #384556;
-  background: #242a33;
-  color: #dce5f0;
+  border-color: var(--border-default);
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .terminal-icon-action:disabled {
-  color: #626d7a;
+  color: var(--text-dim);
   cursor: default;
   opacity: 0.55;
 }
@@ -7521,20 +7521,20 @@ button {
 .terminal-icon-action:disabled:hover {
   border-color: transparent;
   background: transparent;
-  color: #626d7a;
+  color: var(--text-dim);
 }
 
 .terminal-stack {
   min-height: 0;
   overflow: hidden;
-  background: #0f131a;
+  background: var(--bg-panel);
 }
 
 .terminal-dock {
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  background: #0f131a;
+  background: var(--bg-panel);
 }
 
 .terminal-dock.hidden {
@@ -7546,7 +7546,7 @@ button {
   padding: 10px 16px;
   border: 0;
   border-radius: 0;
-  background: #0f131a;
+  background: var(--bg-panel);
   box-shadow: none;
 }
 
@@ -7566,10 +7566,6 @@ button {
 
 .terminal-dock .xterm-rows {
   letter-spacing: 0;
-}
-
-.terminal-dock .xterm-cursor-layer {
-  mix-blend-mode: screen;
 }
 
 /* Update notice: a floating card above the status bar, so it never moves the layout. */
@@ -16991,7 +16987,7 @@ button {
   min-height: 0;
   grid-template-rows: 32px minmax(0, 1fr);
   overflow: hidden;
-  background: #0f131a;
+  background: var(--bg-panel);
 }
 
 .panel-pane-terminal {
@@ -17008,7 +17004,7 @@ button {
   gap: 8px;
   padding: 0 9px 0 10px;
   border-bottom: 1px solid var(--border-subtle);
-  background: #181b20;
+  background: var(--bg-panel);
   color: var(--text-secondary);
   font-size: 12px;
 }
@@ -17037,12 +17033,12 @@ button {
   min-width: 0;
   align-items: center;
   border-radius: 5px;
-  color: #aeb8c5;
+  color: var(--text-muted);
 }
 
 .terminal-session-tab.active {
-  background: #2a2f38;
-  color: #edf3fb;
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .terminal-session-tab-button {
@@ -17083,7 +17079,7 @@ button {
 }
 
 .terminal-session-close:hover {
-  background: rgb(255 255 255 / 9%);
+  background: color-mix(in srgb, currentcolor 12%, transparent);
   opacity: 1;
 }
 
@@ -17092,24 +17088,24 @@ button {
   width: 7px;
   height: 7px;
   border-radius: 999px;
-  background: #7d8898;
-  box-shadow: 0 0 0 2px rgb(125 136 152 / 14%);
+  background: var(--text-dim);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--text-dim) 18%, transparent);
 }
 
 .terminal-state-dot.state-starting {
-  background: #d9bb72;
-  box-shadow: 0 0 0 2px rgb(217 187 114 / 14%);
+  background: var(--warning);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--warning) 18%, transparent);
 }
 
 .terminal-state-dot.state-ready {
-  background: #74d99f;
-  box-shadow: 0 0 0 2px rgb(116 217 159 / 14%);
+  background: var(--success);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--success) 18%, transparent);
 }
 
 .terminal-state-dot.state-exited,
 .terminal-state-dot.state-error {
-  background: #ff6b7a;
-  box-shadow: 0 0 0 2px rgb(255 107 122 / 14%);
+  background: var(--danger);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 18%, transparent);
 }
 
 .terminal-icon-action {
@@ -17121,18 +17117,18 @@ button {
   border: 1px solid transparent;
   border-radius: 5px;
   background: transparent;
-  color: #aeb8c5;
+  color: var(--text-muted);
   cursor: pointer;
 }
 
 .terminal-icon-action:hover {
-  border-color: #384556;
-  background: #242a33;
-  color: #dce5f0;
+  border-color: var(--border-default);
+  background: var(--bg-hover);
+  color: var(--text-primary);
 }
 
 .terminal-icon-action:disabled {
-  color: #626d7a;
+  color: var(--text-dim);
   cursor: default;
   opacity: 0.55;
 }
@@ -17140,20 +17136,20 @@ button {
 .terminal-icon-action:disabled:hover {
   border-color: transparent;
   background: transparent;
-  color: #626d7a;
+  color: var(--text-dim);
 }
 
 .terminal-stack {
   min-height: 0;
   overflow: hidden;
-  background: #0f131a;
+  background: var(--bg-panel);
 }
 
 .terminal-dock {
   height: 100%;
   min-height: 0;
   overflow: hidden;
-  background: #0f131a;
+  background: var(--bg-panel);
 }
 
 .terminal-dock.hidden {
@@ -17165,7 +17161,7 @@ button {
   padding: 10px 16px;
   border: 0;
   border-radius: 0;
-  background: #0f131a;
+  background: var(--bg-panel);
   box-shadow: none;
 }
 
@@ -17185,10 +17181,6 @@ button {
 
 .terminal-dock .xterm-rows {
   letter-spacing: 0;
-}
-
-.terminal-dock .xterm-cursor-layer {
-  mix-blend-mode: screen;
 }
 
 /* Update notice: a floating card above the status bar, so it never moves the layout. */

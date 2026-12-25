@@ -118,7 +118,6 @@ function buildTerminalEnv(shell: string, cwd: string): Record<string, string> {
   env.FORCE_COLOR = env.FORCE_COLOR || "1";
   env.HOME = env.HOME || app.getPath("home");
   env.PWD = cwd;
-  env.HISTFILE = env.HISTFILE || `${app.getPath("temp")}/latexdo-shell-history`;
   env.ZDOTDIR = env.ZDOTDIR || env.HOME;
   env.BASH_SILENCE_DEPRECATION_WARNING = env.BASH_SILENCE_DEPRECATION_WARNING || "1";
   env.LSCOLORS = env.LSCOLORS || "ExGxBxDxCxEgEdxbxgxcxd";
@@ -131,7 +130,10 @@ function buildTerminalEnv(shell: string, cwd: string): Record<string, string> {
     env.PS1 =
       shellName === "zsh"
         ? "%F{75}LatexDo%f %F{108}%~%f %# "
-        : "\u001b[38;5;75mLatexDo\u001b[0m \u001b[38;5;108m\\w\u001b[0m \\$ ";
+        : shellName === "bash"
+          ? // \[ \] keep bash from counting the colours as part of the line.
+            "\\[\u001b[38;5;75m\\]LatexDo\\[\u001b[0m\\] \\[\u001b[38;5;108m\\]\\w\\[\u001b[0m\\] \\$ "
+          : "\u001b[38;5;75mLatexDo\u001b[0m \u001b[38;5;108m\\w\u001b[0m \\$ ";
   }
 
   if (os.platform() !== "win32") {
@@ -145,7 +147,7 @@ function buildTerminalEnv(shell: string, cwd: string): Record<string, string> {
 
 function shellArgs(shell: string, mode: "pty" | "pipe"): string[] {
   if (os.platform() === "win32") {
-    return [];
+    return ["-NoLogo"];
   }
 
   const shellName = shell.split("/").pop() ?? shell;
@@ -162,6 +164,16 @@ function shellArgs(shell: string, mode: "pty" | "pipe"): string[] {
   }
 
   return [];
+}
+
+function shellLabel(shell: string): string {
+  return os.platform() === "win32" ? "PowerShell" : path.basename(shell);
+}
+
+/** "10.0.22631" is build 22631. */
+function windowsBuild(): number | undefined {
+  if (os.platform() !== "win32") return undefined;
+  return Number(os.release().split(".")[2]) || undefined;
 }
 
 function sendTerminalExit(sender: Electron.WebContents, id: number, exitCode: number) {
@@ -309,6 +321,7 @@ export function registerTerminalIpc(projects: TerminalProjectRegistry) {
         cwd,
       };
       let mode: "pty" | "pipe";
+      let startedShell = shell;
 
       try {
         // Loaded here, not at startup: its compiled part cannot load on a Linux older
@@ -339,6 +352,7 @@ export function registerTerminalIpc(projects: TerminalProjectRegistry) {
         });
       } catch (error) {
         const fallbackShell = await pickFallbackShell();
+        startedShell = fallbackShell;
         const fallbackEnv = buildTerminalEnv(fallbackShell, cwd);
         const child = spawn(fallbackShell, shellArgs(fallbackShell, "pipe"), {
           cwd,
@@ -378,7 +392,12 @@ export function registerTerminalIpc(projects: TerminalProjectRegistry) {
         });
       }
 
-      return { id, mode };
+      return {
+        id,
+        mode,
+        shell: shellLabel(startedShell),
+        windowsBuild: windowsBuild(),
+      };
     },
   );
 
