@@ -30,6 +30,43 @@
   outline-offset: 2px;
 }
 
+.wallpapers .wallpaper {
+  position: relative;
+}
+
+.wallpaper-moves {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: grid;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 45%);
+  color: #ffffff;
+  place-items: center;
+}
+
+/* The moving one lies under the page itself. */
+.live-wallpaper {
+  position: fixed;
+  z-index: -1;
+  background: center / cover no-repeat;
+  inset: 0;
+  pointer-events: none;
+}
+
+.live-wallpaper canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+body:has(> .live-wallpaper),
+body:has(> .live-wallpaper) #root {
+  background: transparent;
+}
+
 .wallpaper-own {
   position: relative;
 }
@@ -71,6 +108,16 @@
     var(--wallpaper) center / cover no-repeat;
 }
 
+.app-shell.app-shell[data-wallpaper="live"] {
+  /* Drawn for the look of the app, so more of it can be seen. */
+  --wallpaper-shade: light-dark(rgb(255 255 255 / 10%), rgb(6 8 14 / 8%));
+  --glass: light-dark(
+    color-mix(in srgb, var(--editor-bg) 58%, transparent),
+    color-mix(in srgb, var(--editor-bg) 46%, transparent)
+  );
+  background: linear-gradient(var(--wallpaper-shade), var(--wallpaper-shade));
+}
+
 .app-shell[data-wallpaper] {
   & > .titlebar,
   .activity-bar,
@@ -89,13 +136,21 @@
     --bg-sidebar: transparent;
   }
 
+  /* No stripe of light between the text and the PDF. */
+  .split-handle:not(:hover) {
+    background: var(--editor-bg);
+  }
+
   .workbench,
   .source-pane.welcome-only,
   .library-environment,
   .library-environment .kg-view,
+  .library-environment .kg-canvas-wrap,
+  .library-environment .kg-canvas,
   .library-environment .reflib-sidebar,
   .reviewing-place,
-  .reviewing-place > .reviewing:not(.statistics) {
+  .reviewing-place > .reviewing:not(.statistics),
+  .reviewing-paper {
     background: none;
   }
 

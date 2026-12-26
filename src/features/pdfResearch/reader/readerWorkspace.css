@@ -4,6 +4,10 @@
   grid-template-rows: 46px minmax(0, 1fr);
 }
 
+.research-reader.has-no-bar {
+  grid-template-rows: minmax(0, 1fr);
+}
+
 .research-reader.has-outline {
   grid-template-columns: minmax(140px, 200px) minmax(0, 1fr);
 }

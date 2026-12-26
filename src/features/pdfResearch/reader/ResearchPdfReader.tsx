@@ -1,5 +1,6 @@
 import { PdfThemePicker } from "../../../components/PdfThemePicker";
 import type { PdfReadingTheme } from "../../pdf/readingThemes";
+import { createPortal } from "react-dom";
 import React from "react";
 import { usePdfZoom } from "../../pdf/usePdfZoom";
 import { toggleFullScreen, useFullScreen } from "../../layout/fullScreen";
@@ -71,8 +72,8 @@ interface ResearchPdfReaderProps {
   onOpenSettings: () => void;
   pdfReadingTheme?: PdfReadingTheme;
   onPdfReadingThemeChange?: (theme: PdfReadingTheme) => void;
-  /** What stands before the tools, in place of the title. */
-  lead?: React.ReactNode;
+  /** A bar that is there already and takes the tools; null while it is not. */
+  toolsInto?: HTMLElement | null;
 }
 
 type ReaderPane = "notes" | "ask" | "review";
@@ -149,7 +150,7 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
   onOpenSettings,
   pdfReadingTheme = "original",
   onPdfReadingThemeChange,
-  lead,
+  toolsInto,
 }) => {
   const [annotations, setAnnotations] = React.useState<PdfAnnotation[]>(() =>
     loadPdfAnnotations(document.id),
@@ -411,90 +412,96 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
   );
 
   const showOutline = outline.length > 0 && outlineOpen;
+  // Full screen shows the reader alone, so it brings its own bar then.
+  const hasOwnBar = toolsInto === undefined || fullScreen;
+  const tools = (
+    <div className="research-review-actions" aria-label="Review tools">
+      <div className="reader-zoom" role="group" aria-label="Zoom">
+        <button
+          type="button"
+          onClick={() => zoom.step(-1)}
+          title="Zoom out"
+          aria-label="Zoom out"
+        >
+          <ZoomOut size={16} />
+        </button>
+        <button
+          type="button"
+          className="reader-zoom-value"
+          onClick={fitWidth}
+          title="Fit to the window"
+          aria-label={`Zoom ${Math.round(scale)}%. Fit to the window`}
+        >
+          {Math.round(scale)}%
+        </button>
+        <button
+          type="button"
+          onClick={() => zoom.step(1)}
+          title="Zoom in"
+          aria-label="Zoom in"
+        >
+          <ZoomIn size={16} />
+        </button>
+      </div>
+      {onPdfReadingThemeChange ? (
+        <PdfThemePicker value={pdfReadingTheme} onChange={onPdfReadingThemeChange} />
+      ) : null}
+      <button
+        type="button"
+        onClick={() => void toggleFullScreen(readerRef.current)}
+        title={fullScreen ? "Leave full screen" : "Full screen"}
+        aria-label={fullScreen ? "Leave full screen" : "Full screen"}
+      >
+        {fullScreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+      </button>
+      {outline.length ? (
+        <button
+          type="button"
+          aria-pressed={outlineOpen}
+          title="Contents"
+          aria-label="Contents"
+          onClick={() => setOutlineOpen((open) => !open)}
+        >
+          <TableOfContents size={16} />
+        </button>
+      ) : null}
+      <button
+        type="button"
+        className="reader-side-button"
+        aria-pressed={sideOpen}
+        title="Notes and review"
+        aria-label={`Notes and review, ${annotations.length} ${
+          annotations.length === 1 ? "note" : "notes"
+        }`}
+        onClick={() => setSideOpen((open) => !open)}
+      >
+        <PanelRight size={16} />
+        {annotations.length ? <small>{annotations.length}</small> : null}
+      </button>
+    </div>
+  );
   return (
     <div
       ref={readerRef}
       className={`research-reader ${showOutline ? "has-outline" : ""} ${
         sideOpen ? "has-side" : ""
-      }`}
+      } ${hasOwnBar ? "" : "has-no-bar"}`}
       onMouseUp={handleSelectionCapture}
       onKeyUp={(event) => {
         if (event.key === "Escape") setToolbar(null);
         else handleSelectionCapture();
       }}
     >
-      <div className="research-review-command-strip">
-        <div className="research-review-mode">
-          {lead ?? <strong>{document.metadata.title || document.name}</strong>}
-        </div>
-        <div className="research-review-actions" aria-label="Review tools">
-          <div className="reader-zoom" role="group" aria-label="Zoom">
-            <button
-              type="button"
-              onClick={() => zoom.step(-1)}
-              title="Zoom out"
-              aria-label="Zoom out"
-            >
-              <ZoomOut size={16} />
-            </button>
-            <button
-              type="button"
-              className="reader-zoom-value"
-              onClick={fitWidth}
-              title="Fit to the window"
-              aria-label={`Zoom ${Math.round(scale)}%. Fit to the window`}
-            >
-              {Math.round(scale)}%
-            </button>
-            <button
-              type="button"
-              onClick={() => zoom.step(1)}
-              title="Zoom in"
-              aria-label="Zoom in"
-            >
-              <ZoomIn size={16} />
-            </button>
+      {hasOwnBar ? (
+        <div className="research-review-command-strip">
+          <div className="research-review-mode">
+            <strong>{document.metadata.title || document.name}</strong>
           </div>
-          {onPdfReadingThemeChange ? (
-            <PdfThemePicker
-              value={pdfReadingTheme}
-              onChange={onPdfReadingThemeChange}
-            />
-          ) : null}
-          <button
-            type="button"
-            onClick={() => void toggleFullScreen(readerRef.current)}
-            title={fullScreen ? "Leave full screen" : "Full screen"}
-            aria-label={fullScreen ? "Leave full screen" : "Full screen"}
-          >
-            {fullScreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
-          </button>
-          {outline.length ? (
-            <button
-              type="button"
-              aria-pressed={outlineOpen}
-              title="Contents"
-              aria-label="Contents"
-              onClick={() => setOutlineOpen((open) => !open)}
-            >
-              <TableOfContents size={16} />
-            </button>
-          ) : null}
-          <button
-            type="button"
-            className="reader-side-button"
-            aria-pressed={sideOpen}
-            title="Notes and review"
-            aria-label={`Notes and review, ${annotations.length} ${
-              annotations.length === 1 ? "note" : "notes"
-            }`}
-            onClick={() => setSideOpen((open) => !open)}
-          >
-            <PanelRight size={16} />
-            {annotations.length ? <small>{annotations.length}</small> : null}
-          </button>
+          {tools}
         </div>
-      </div>
+      ) : toolsInto ? (
+        createPortal(tools, toolsInto)
+      ) : null}
       {showOutline ? (
         <aside className="research-outline" aria-label="Contents">
           <div className="research-outline-section">

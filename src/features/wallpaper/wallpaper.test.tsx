@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, expect, it } from "vitest";
+import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useWallpaper, wallpaper, wallpapers } from "./wallpaper";
+import { LiveWallpaper } from "./LiveWallpaper";
 import { WallpaperChoice } from "./WallpaperChoice";
 
 const Behind = () => <output>{useWallpaper() ?? "none"}</output>;
@@ -10,7 +11,7 @@ beforeEach(() => {
 });
 afterEach(cleanup);
 
-it("has none until one is chosen, shows each, and goes back to none", () => {
+it("starts with a moving one, shows each, and goes back to none", () => {
   render(
     <>
       <Behind />
@@ -18,7 +19,7 @@ it("has none until one is chosen, shows each, and goes back to none", () => {
     </>,
   );
   const behind = screen.getByRole("status");
-  expect(behind.textContent).toBe("none");
+  expect(behind.textContent).toBe(wallpapers[0].url);
   for (const { name, url } of wallpapers) {
     fireEvent.click(screen.getByRole("radio", { name }));
     expect(behind.textContent).toBe(url);
@@ -34,6 +35,10 @@ it("remembers the choice, and ignores one it does not know", () => {
   expect(wallpaper.get()).toBe("dunes");
   localStorage.setItem("latexdo.wallpaper.v1", JSON.stringify("gone"));
   wallpaper.forget();
+  expect(wallpaper.get()).toBe("aurora");
+  // To have none is a choice too.
+  wallpaper.set("");
+  wallpaper.forget();
   expect(wallpaper.get()).toBe("");
 });
 
@@ -47,4 +52,39 @@ it("says so when a file is no picture, and keeps the wallpaper", async () => {
   });
   expect((await screen.findByRole("alert")).textContent).toMatch(/cannot be read/);
   expect(wallpaper.get()).toBe("waves");
+});
+
+it("moves while someone is there, and rests when they look elsewhere", () => {
+  const drawArrays = vi.fn();
+  const gl = new Proxy(
+    { drawArrays, getProgramParameter: () => true },
+    { get: (own, name) => own[name as keyof typeof own] ?? (() => ({})) },
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(gl as never);
+  const focused = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+  try {
+    const { unmount } = render(<LiveWallpaper dark />);
+    vi.advanceTimersByTime(1000);
+    // Not more often than is seen.
+    expect(drawArrays.mock.calls.length).toBeGreaterThan(15);
+    expect(drawArrays.mock.calls.length).toBeLessThan(35);
+    focused.mockReturnValue(false);
+    fireEvent.blur(window);
+    drawArrays.mockClear();
+    vi.advanceTimersByTime(1000);
+    expect(drawArrays).not.toHaveBeenCalled();
+    unmount();
+    expect(document.querySelector(".live-wallpaper")).toBeNull();
+  } finally {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  }
+});
+
+it("shows the still picture where nothing can move", () => {
+  render(<LiveWallpaper dark={false} />);
+  const behind = document.querySelector<HTMLElement>(".live-wallpaper")!;
+  expect(behind.style.backgroundImage).toContain(wallpapers[0].url);
+  expect(behind.querySelector("canvas")).toBeNull();
 });

@@ -13,7 +13,13 @@ export interface WorkspaceTab {
 }
 
 /** One tab strip for documents and workspace tools. Order is independent of content. */
-export function WorkspaceTabs({ tabs }: { tabs: WorkspaceTab[] }) {
+export function WorkspaceTabs({
+  tabs,
+  label = "Workspace tabs",
+}: {
+  tabs: WorkspaceTab[];
+  label?: string;
+}) {
   const [order, setOrder] = useState<string[]>([]);
   const dragged = useRef<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
@@ -33,7 +39,7 @@ export function WorkspaceTabs({ tabs }: { tabs: WorkspaceTab[] }) {
     setOrder(next);
   };
   return (
-    <div className="document-tabs" role="tablist" aria-label="Workspace tabs">
+    <div className="document-tabs" role="tablist" aria-label={label}>
       {ids.map((id, index) => {
         const tab = tabs.find((item) => item.id === id)!;
         return (

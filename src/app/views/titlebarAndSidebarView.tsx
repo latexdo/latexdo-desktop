@@ -35,7 +35,6 @@ import {
 } from "../../features/environments/EnvironmentSwitch";
 import { LayoutMenu } from "../../components/LayoutMenu";
 import { ActivityItems } from "../../components/ActivityItems";
-import { TipBeside } from "../../components/hoverTip";
 import { productConfig, productIsPro } from "../../productConfig";
 import { AiSidebar } from "../../components/AiSidebar";
 import { ChatPlace } from "../../components/MovableChat";
@@ -167,6 +166,7 @@ export function renderTitlebar(ctx: AppCtx) {
           />
         ) : null}
       </div>
+      <PersonButtons ctx={ctx} />
     </header>
   );
 }
@@ -380,17 +380,6 @@ export function renderActivityBar(ctx: AppCtx) {
           <Puzzle size={21} />
         </button>
       </ActivityItems>
-      {ctx.environment === "write" ? <PersonButtons ctx={ctx} /> : <div />}
-    </nav>
-  );
-}
-
-/** The same rail beside the library and the reviews, with nothing of the paper. */
-export function PersonRail({ ctx, active }: { ctx: AppCtx; active: boolean }) {
-  return (
-    <nav className="activity-bar" aria-label="You">
-      <div />
-      {active ? <PersonButtons ctx={ctx} /> : <div />}
     </nav>
   );
 }
@@ -399,38 +388,34 @@ export function PersonRail({ ctx, active }: { ctx: AppCtx; active: boolean }) {
 function PersonButtons({ ctx }: { ctx: AppCtx }) {
   const { profileOpen, setProfileOpen, setSettingsOpen, settingsOpen } = ctx;
   return (
-    <div>
-      <TipBeside>
-        <button
-          type="button"
-          className={`activity-button ${profileOpen ? "active" : ""}`}
-          onClick={() => setProfileOpen(true)}
-          title="Account"
-          aria-label="Open account"
-          aria-pressed={profileOpen}
-        >
-          {ctx.aiConfig.profile.picture ||
-          ctx.aiConfig.profile.gender ||
-          ctx.aiConfig.profile.displayName.trim() ? (
-            <ProfileAvatar profile={ctx.aiConfig.profile} />
-          ) : (
-            <User size={21} />
-          )}
-          <DeveloperBadge />
-        </button>
-      </TipBeside>
-      <TipBeside>
-        <button
-          type="button"
-          className={`activity-button ${settingsOpen ? "active" : ""}`}
-          onClick={() => setSettingsOpen(true)}
-          title="Settings"
-          aria-label="Open settings"
-          aria-pressed={settingsOpen}
-        >
-          <Settings size={21} />
-        </button>
-      </TipBeside>
+    <div className="title-person" role="group" aria-label="You">
+      <button
+        type="button"
+        className={`title-person-button ${profileOpen ? "active" : ""}`}
+        onClick={() => setProfileOpen(true)}
+        title="Account"
+        aria-label="Open account"
+        aria-pressed={profileOpen}
+      >
+        {ctx.aiConfig.profile.picture ||
+        ctx.aiConfig.profile.gender ||
+        ctx.aiConfig.profile.displayName.trim() ? (
+          <ProfileAvatar profile={ctx.aiConfig.profile} />
+        ) : (
+          <User size={17} />
+        )}
+        <DeveloperBadge />
+      </button>
+      <button
+        type="button"
+        className={`title-person-button ${settingsOpen ? "active" : ""}`}
+        onClick={() => setSettingsOpen(true)}
+        title="Settings"
+        aria-label="Open settings"
+        aria-pressed={settingsOpen}
+      >
+        <Settings size={17} />
+      </button>
     </div>
   );
 }

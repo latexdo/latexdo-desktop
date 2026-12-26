@@ -42,47 +42,6 @@
   margin-top: 1px;
 }
 
-.reviewing-paper span {
-  min-width: 0;
-}
-
-.reviewing-paper strong {
-  display: -webkit-box;
-  overflow: hidden;
-  -webkit-box-orient: vertical;
-  font-weight: 500;
-  -webkit-line-clamp: 2;
-  line-height: 1.35;
-}
-
-.reviewing-paper small {
-  display: block;
-  margin-top: 2px;
-  color: var(--text-muted);
-  font-size: 11.5px;
-}
-
-.reviewing .reviewing-delete {
-  position: absolute;
-  right: 6px;
-  bottom: 5px;
-  display: grid;
-  padding: 4px;
-  border-radius: 6px;
-  color: var(--text-muted);
-  opacity: 0;
-  place-items: center;
-}
-
-.reviewing-paper:hover .reviewing-delete,
-.reviewing .reviewing-delete:focus-visible {
-  opacity: 1;
-}
-
-.reviewing .reviewing-delete:hover {
-  color: var(--error);
-}
-
 .outcome-icon {
   color: var(--text-muted);
 }
@@ -153,18 +112,18 @@
   gap: 5px;
 }
 
-/* The open paper: its name, and nothing else. */
+/* One bar: all papers, a tab for each open one, and the tools of the reader. */
 .reviewing-bar {
   display: flex;
-  height: 46px;
+  height: 44px;
   flex: none;
   align-items: center;
-  padding: 0 8px;
+  padding: 0 10px 0 8px;
   border-bottom: 1px solid var(--border-subtle);
   gap: 4px;
 }
 
-.reviewing .reviewing-back {
+.reviewing .reviewing-tool {
   display: grid;
   width: 30px;
   height: 30px;
@@ -175,34 +134,93 @@
   place-items: center;
 }
 
-.reviewing .reviewing-back:hover {
+.reviewing .reviewing-tool:hover {
   background: color-mix(in srgb, var(--text-primary) 8%, transparent);
   color: var(--text-primary);
 }
 
-.reviewing .reviewing-title {
-  box-sizing: border-box;
+.reviewing .reviewing-tool[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.reviewing-tools {
+  flex: none;
+  padding-left: 8px;
+  margin-left: auto;
+}
+
+.reviewing-bar .document-tabs.document-tabs {
+  flex: 0 1 auto;
+  border: 0;
+  background: none;
+  gap: 3px;
+  scrollbar-width: none;
+}
+
+.reviewing-bar .tabs-fill {
+  display: none;
+}
+
+.reviewing-bar .workspace-tab-shell {
+  min-width: 84px;
+  flex: 0 1 230px;
+}
+
+.reviewing .reviewing-bar .document-tab {
+  width: 100%;
   min-width: 0;
+  max-width: none;
   height: 30px;
-  flex: 1;
-  padding: 0 8px;
-  border: 1px solid transparent;
+  border: 0;
   border-radius: 8px;
   background: none;
+  font-size: 12.5px;
+  text-align: start;
+}
+
+.reviewing .reviewing-bar .document-tab:hover {
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.reviewing .reviewing-bar .document-tab.active {
+  background: color-mix(in srgb, var(--text-primary) 11%, transparent);
   color: var(--text-primary);
-  font-size: 13.5px;
-  font-weight: 600;
-  text-overflow: ellipsis;
 }
 
-.reviewing .reviewing-title:hover {
-  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+.reviewing .reviewing-bar .workspace-tab-close {
+  top: 7px;
+  display: grid;
+  opacity: 0;
 }
 
-.reviewing .reviewing-title:focus {
-  border-color: var(--border-focus);
-  background: var(--bg-input);
-  outline: none;
+.reviewing-bar .workspace-tab-shell:hover .workspace-tab-close,
+.reviewing-bar .document-tab.active + .workspace-tab-close,
+.reviewing-bar .workspace-tab-close:focus-visible {
+  opacity: 1;
+}
+
+.reviewing-papers {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+}
+
+.reviewing-paper {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-root);
+  inset: 0;
+}
+
+.reviewing-paper > * {
+  min-height: 0;
+  flex: 1;
+}
+
+.reviewing-paper[inert] {
+  visibility: hidden;
 }
 
 /* The papers, one under the other. */
@@ -249,7 +267,22 @@
   text-align: start;
 }
 
-.reviewing .reviewing-delete {
+.reviewing .review-paper-name {
+  box-sizing: border-box;
+  min-width: 0;
+  height: 34px;
+  flex: 1;
+  padding: 0 9px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  margin: 7px 0 7px 6px;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 14px;
+  outline: none;
+}
+
+.reviewing .review-paper-tool {
   display: grid;
   width: 28px;
   height: 28px;
@@ -261,12 +294,16 @@
   place-items: center;
 }
 
-.review-papers li:hover .reviewing-delete,
-.reviewing .reviewing-delete:focus-visible {
+.review-papers li:hover .review-paper-tool,
+.reviewing .review-paper-tool:focus-visible {
   opacity: 1;
 }
 
-.reviewing .reviewing-delete:hover {
+.reviewing .review-paper-tool:hover {
+  color: var(--text-primary);
+}
+
+.reviewing .review-paper-tool.is-delete:hover {
   color: var(--error);
 }
 

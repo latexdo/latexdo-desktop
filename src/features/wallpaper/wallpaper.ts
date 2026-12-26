@@ -14,23 +14,24 @@ import ridge from "./pictures/ridge.webp";
 import waves from "./pictures/waves.webp";
 
 export const wallpapers = [
-  { id: "ridge", name: "Ridge", url: ridge },
-  { id: "waves", name: "Waves", url: waves },
-  { id: "dunes", name: "Dunes", url: dunes },
+  // The first four move: see liveScenes.
   { id: "aurora", name: "Aurora", url: aurora },
-  { id: "dawn", name: "Dawn", url: dawn },
+  { id: "waves", name: "Waves", url: waves },
   { id: "night", name: "Night", url: night },
+  { id: "dawn", name: "Dawn", url: dawn },
+  { id: "ridge", name: "Ridge", url: ridge },
+  { id: "dunes", name: "Dunes", url: dunes },
   { id: "paper", name: "Paper", url: paper },
   { id: "ink", name: "Ink", url: ink },
 ] as const;
 
 export type WallpaperId = "" | "own" | (typeof wallpapers)[number]["id"];
 
-/** "" is no wallpaper. */
+/** "" is no wallpaper; until someone chooses, there is the first one. */
 export const wallpaper = saved<WallpaperId>("latexdo.wallpaper.v1", (stored) =>
-  stored === "own" || wallpapers.some(({ id }) => id === stored)
+  stored === "" || stored === "own" || wallpapers.some(({ id }) => id === stored)
     ? (stored as WallpaperId)
-    : "",
+    : wallpapers[0].id,
 );
 
 const databaseName = "latexdo-wallpaper";

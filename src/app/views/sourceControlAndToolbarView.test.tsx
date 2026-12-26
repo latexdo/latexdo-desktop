@@ -417,6 +417,7 @@ describe("renderSourceToolbar", () => {
 describe("renderTitlebar", () => {
   function titlebar(values: Record<string, unknown> = {}) {
     const ctx = makeCtx({
+      aiConfig: { profile: { displayName: "" } },
       activeDocumentIsLatex: true,
       latexEditorView: "code",
       environment: "write",

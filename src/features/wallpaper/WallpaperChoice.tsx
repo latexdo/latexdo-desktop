@@ -1,5 +1,6 @@
-import { Ban, ImagePlus, LoaderCircle, X } from "lucide-react";
+import { Ban, ImagePlus, LoaderCircle, Play, X } from "lucide-react";
 import { useRef, useState } from "react";
+import { liveScenes } from "./liveScenes";
 import {
   keepAsWallpaper,
   removeOwnWallpaper,
@@ -37,12 +38,17 @@ export function WallpaperChoice() {
       role="radio"
       aria-checked={chosen === id}
       aria-label={name}
-      title={name}
+      title={liveScenes[id] ? `${name}, moving` : name}
       className="wallpaper"
       style={url ? { backgroundImage: `url("${url}")` } : undefined}
       onClick={() => wallpaper.set(id)}
     >
       {url ? null : <Ban size={18} aria-hidden="true" />}
+      {liveScenes[id] ? (
+        <span className="wallpaper-moves">
+          <Play size={9} fill="currentColor" aria-hidden="true" />
+        </span>
+      ) : null}
     </button>
   );
 

@@ -18,7 +18,7 @@
 
 /* While someone reads a paper only what went wrong may interrupt; the rest
    waits behind the bell. */
-body:has(.reviewing .research-reader)
+body:has(.environment:not([inert]) .reviewing-paper:not([inert]))
   .notification-toast.notification-toast:not(.error, .warning) {
   display: none;
 }

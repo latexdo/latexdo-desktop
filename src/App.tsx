@@ -6,7 +6,9 @@ import { setEnvironment } from "./features/environments/environment";
 import { keepChosenAppearance } from "./features/wellbeing/dayTime";
 import { WellbeingHost } from "./features/wellbeing/WellbeingHost";
 import { NewsSettingsPage } from "./features/wellbeing/NewsSettingsPage";
-import { useWallpaper } from "./features/wallpaper/wallpaper";
+import { LiveWallpaper } from "./features/wallpaper/LiveWallpaper";
+import { liveScenes } from "./features/wallpaper/liveScenes";
+import { useWallpaper, wallpaper } from "./features/wallpaper/wallpaper";
 import { WordsRecorder } from "./features/statistics/WordsRecorder";
 import { WellbeingSettingsPage } from "./features/wellbeing/WellbeingSettingsPage";
 import {
@@ -355,6 +357,7 @@ export default function App() {
   );
   const colorStyle = useCustomColor(settings, resolvedAppearance);
   const wallpaperUrl = useWallpaper();
+  const wallpaperMoves = Boolean(liveScenes[wallpaper.use()]);
   const shellStyle = useMemo(
     () =>
       wallpaperUrl
@@ -378,13 +381,14 @@ export default function App() {
           event.preventDefault();
       }}
       style={shellStyle}
-      data-wallpaper={wallpaperUrl ? "" : undefined}
+      data-wallpaper={wallpaperUrl ? (wallpaperMoves ? "live" : "still") : undefined}
       data-own-color={colorStyle ? "" : undefined}
       data-theme={settings.colorTheme}
       data-pdf-theme={settings.pdfReadingTheme}
       data-appearance={ctx.appearanceMode}
       data-resolved-appearance={resolvedAppearance}
     >
+      <LiveWallpaper dark={resolvedAppearance === "dark"} />
       {folderDrop.dialog}
       {ctx.documentWordCounts && activeTextDocument ? (
         <WordCountDialog

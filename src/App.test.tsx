@@ -1833,8 +1833,9 @@ describe("App critical UI controls", () => {
     expect(api.importPdf).not.toHaveBeenCalled();
     expect(api.readAsset).not.toHaveBeenCalled();
     await expect(screen.findByTestId("mock-pdf-preview")).resolves.toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue(
-      "standalone-paper",
+    expect(screen.getByRole("tab", { name: "standalone-paper" })).toHaveAttribute(
+      "aria-selected",
+      "true",
     );
   });
 
@@ -1852,7 +1853,10 @@ describe("App critical UI controls", () => {
     choosePdfForReview(createReviewPdfFile("attention.pdf"));
 
     await expect(screen.findByTestId("mock-pdf-preview")).resolves.toBeInTheDocument();
-    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("attention");
+    expect(screen.getByRole("tab", { name: "attention" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
   it("finds the notes again when the same PDF is reviewed a second time", async () => {
@@ -4789,14 +4793,13 @@ describe("App critical UI controls", () => {
     const places = ["Write", "Library", "Review"].map((name) => {
       fireEvent.click(screen.getByRole("button", { name }));
       const [settings, ...others] = document.querySelectorAll(
-        '.environment:not([inert]) [aria-label="Open settings"]',
+        '[aria-label="Open settings"]',
       );
       expect(others).toEqual([]);
-      const rail = settings!.closest(".activity-bar")!;
-      // First in the window, last on the rail, under the account.
-      expect(rail.parentElement!.firstElementChild).toBe(rail);
-      expect(rail.lastElementChild!.contains(settings!)).toBe(true);
-      return [...rail.lastElementChild!.querySelectorAll("button")].map((button) =>
+      // Last in the title bar, which is the same for all of them.
+      const corner = document.querySelector(".titlebar")!.lastElementChild!;
+      expect(corner.contains(settings!)).toBe(true);
+      return [...corner.querySelectorAll("button")].map((button) =>
         button.getAttribute("aria-label"),
       );
     });

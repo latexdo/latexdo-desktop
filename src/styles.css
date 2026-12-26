@@ -27446,9 +27446,6 @@ body.pane-resizing .preview-pane > * {
   overflow-x: hidden;
   scrollbar-width: thin;
 }
-.activity-bar > div:last-child {
-  flex-shrink: 0;
-}
 .activity-button {
   transition:
     background-color 120ms ease,

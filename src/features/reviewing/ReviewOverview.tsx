@@ -3,6 +3,7 @@ import {
   CircleMinus,
   Clock3,
   LoaderCircle,
+  Pencil,
   Plus,
   Trash2,
 } from "lucide-react";
@@ -42,6 +43,7 @@ export function ReviewOverview({
   onDelete: (paper: ReviewedPaper) => void;
 }) {
   const [chosen, setChosen] = useState<Outcome | null>(null);
+  const [renaming, setRenaming] = useState<string | null>(null);
   const shown = papers.filter((paper) => !chosen || paper.outcome === chosen);
   return (
     <div className="review-overview">
@@ -65,16 +67,46 @@ export function ReviewOverview({
       <ul className="review-papers" aria-label="Papers you review">
         {(shown.length ? shown : papers).map((paper) => (
           <li key={paper.id}>
+            {renaming === paper.id ? (
+              <input
+                className="review-paper-name"
+                aria-label="Title"
+                defaultValue={paper.title}
+                maxLength={400}
+                autoFocus
+                onKeyDown={(event) => {
+                  if (event.key === "Escape") event.currentTarget.value = paper.title;
+                  if (event.key === "Enter" || event.key === "Escape")
+                    event.currentTarget.blur();
+                }}
+                onBlur={(event) => {
+                  const title = event.currentTarget.value.trim();
+                  if (title && title !== paper.title)
+                    changeReviewedPaper(paper.id, { title });
+                  setRenaming(null);
+                }}
+              />
+            ) : (
+              <button
+                type="button"
+                className="review-paper-open"
+                onClick={() => onOpen(paper)}
+              >
+                {paper.title}
+              </button>
+            )}
             <button
               type="button"
-              className="review-paper-open"
-              onClick={() => onOpen(paper)}
+              className="review-paper-tool"
+              aria-label={`Rename ${paper.title}`}
+              title="Rename"
+              onClick={() => setRenaming(paper.id)}
             >
-              {paper.title}
+              <Pencil size={14} aria-hidden="true" />
             </button>
             <button
               type="button"
-              className="reviewing-delete"
+              className="review-paper-tool is-delete"
               aria-label={`Delete ${paper.title}`}
               title="Delete"
               onClick={() => onDelete(paper)}
