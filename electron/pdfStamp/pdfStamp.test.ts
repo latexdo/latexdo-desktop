@@ -4,6 +4,7 @@ import path from "node:path";
 import { deflateSync } from "node:zlib";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { stampSize } from "./art.js";
+import { drawLogo } from "./logo.js";
 import { findSpot, measureFirstPage, type Box } from "./freeSpace.js";
 import { PdfFile, readArray, readDict } from "./pdfFile.js";
 import { addStamp, stampPdfFile, stampUrl } from "./pdfStamp.js";
@@ -122,6 +123,15 @@ describe.each([
   });
 });
 
+describe("what is on the page", () => {
+  it("leaves out what is clipped away", async () => {
+    const text =
+      "q 100 100 50 40 re W n 0 0 600 700 re f Q q 10 10 5 5 re W n 300 300 9 9 re f Q";
+    const { used } = (await measureFirstPage(makePdf({ text })))!;
+    expect(used).toEqual([[100, 100, 150, 140]]);
+  });
+});
+
 describe("its place", () => {
   const page: Box = [0, 0, 612, 792];
   const body: Box = [72, 100, 540, 720];
@@ -193,6 +203,28 @@ describe("the file", () => {
   it("refuses a locked PDF", () => {
     expect(() => new PdfFile(makePdf({ trailer: " /Encrypt 9 0 R" }))).toThrow(
       "locked",
+    );
+  });
+});
+
+describe("its logo", () => {
+  it("has the shapes and the colours of the logo file", async () => {
+    const svg = await readFile(
+      path.join(import.meta.dirname, "../../build/icon.svg"),
+      "utf8",
+    );
+    const drawn = drawLogo(0, 0, 9);
+    // When the logo changes, this says that the stamp has to follow.
+    expect(svg.match(/(?:fill|stroke|stop-color)="#[0-9A-F]{6}"/g)).toHaveLength(13);
+    for (const [, colour] of svg.matchAll(/(?:fill|stroke)="#([0-9A-F]{6})"/g)) {
+      if (colour === "244788") continue; // Mixed into the blue behind it.
+      const parts = [0, 2, 4].map((at) =>
+        String(Number((parseInt(colour!.slice(at, at + 2), 16) / 255).toFixed(3))),
+      );
+      expect(drawn).toMatch(new RegExp(`${parts.join(" ")} (?:rg|RG)`));
+    }
+    expect((drawn.match(/\bq\b/g) ?? []).length).toBe(
+      (drawn.match(/\bQ\b/g) ?? []).length,
     );
   });
 });

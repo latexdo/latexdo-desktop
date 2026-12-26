@@ -26,6 +26,7 @@ import {
   deleteNotification,
   markAllNotificationsRead,
   notify,
+  onOpenNotificationCenter,
   useNotifications,
   saveNotificationMode,
   useNotificationMode,
@@ -81,7 +82,11 @@ const severityLabel: Record<NotificationSeverity, string> = {
   info: "Info",
 };
 
-function SeverityIcon({ severity }: { severity: NotificationSeverity }) {
+function SeverityIcon({ severity, icon: Icon }: AppNotification) {
+  if (Icon)
+    return (
+      <Icon size={18} strokeWidth={1.8} className="has-topic" aria-hidden="true" />
+    );
   if (severity === "error") return <CircleAlert size={14} aria-hidden="true" />;
   if (severity === "warning") return <AlertTriangle size={14} aria-hidden="true" />;
   return <Info size={14} aria-hidden="true" />;
@@ -156,6 +161,8 @@ export function NotificationCenter() {
     };
   }, []);
 
+  React.useEffect(() => onOpenNotificationCenter(() => setOpen(true)), []);
+
   // New errors and warnings pop up as toasts.
   React.useEffect(() => {
     const fresh = notifications.filter(
@@ -225,6 +232,7 @@ export function NotificationCenter() {
     if (open || !toastIds.length) holding.current = false;
   }, [open, toastIds]);
 
+  const listed = notifications.filter((entry) => !entry.unlisted);
   const toasts = toastIds
     .map((id) => notifications.find((entry) => entry.id === id))
     .filter(
@@ -299,13 +307,14 @@ export function NotificationCenter() {
           {newsItems.length ? (
             <NewsList items={newsItems} onDone={() => setOpen(false)} />
           ) : null}
-          {notifications.length ? (
+          {listed.length ? (
             <ul className="notification-list">
-              {notifications.map((entry) => (
+              {listed.map((entry) => (
                 <li key={entry.id} className={`notification-item ${entry.severity}`}>
-                  <SeverityIcon severity={entry.severity} />
+                  <SeverityIcon {...entry} />
                   <div className="notification-body">
                     <p>{entry.message}</p>
+                    {entry.detail ? <p>{entry.detail}</p> : null}
                     <span>
                       {severityLabel[entry.severity]} · {entry.source} ·{" "}
                       {formatTime(entry.at)}
@@ -350,7 +359,7 @@ export function NotificationCenter() {
               className={`notification-toast ${entry.severity}`}
               role={entry.severity === "error" ? "alert" : undefined}
             >
-              <SeverityIcon severity={entry.severity} />
+              <SeverityIcon {...entry} />
               <button
                 type="button"
                 className="notification-toast-message"
@@ -360,7 +369,14 @@ export function NotificationCenter() {
                 }}
                 title="Show all notifications"
               >
-                {entry.message}
+                {entry.detail ? (
+                  <>
+                    <strong>{entry.message}</strong>
+                    <small>{entry.detail}</small>
+                  </>
+                ) : (
+                  entry.message
+                )}
               </button>
               {entry.action ? (
                 <NotificationAction

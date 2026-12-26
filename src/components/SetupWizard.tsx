@@ -1,3 +1,4 @@
+import { CapabilityIcon } from "./CapabilityIcon";
 import React from "react";
 import {
   Check,
@@ -1852,7 +1853,9 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                                 </caption>
                                 <thead>
                                   <tr>
-                                    <th scope="col">Capability</th>
+                                    <th scope="col">
+                                      <span className="sr-only">Capability</span>
+                                    </th>
                                     {latexDoAiTiers.map((tier) => (
                                       <th
                                         key={tier.id}
@@ -1865,7 +1868,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                                         }
                                       >
                                         <span className="ai-wizard-compare-tier">
-                                          {tier.name}
+                                          {tier.name.replace(/^LatexDo /, "")}
                                         </span>
                                       </th>
                                     ))}
@@ -1874,10 +1877,10 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                                 <tbody>
                                   {tierCapabilityCatalog.map((capability) => (
                                     <tr key={capability.id}>
-                                      <th scope="row">
-                                        <strong>{capability.label}</strong>
-                                        <span className="ai-wizard-compare-detail">
-                                          {capability.detail}
+                                      <th scope="row" title={capability.detail}>
+                                        <span>
+                                          <CapabilityIcon id={capability.id} />
+                                          {capability.label}
                                         </span>
                                       </th>
                                       {latexDoAiTiers.map((tier) => (
@@ -1892,17 +1895,17 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                                         >
                                           {tier.capabilities.includes(capability.id) ? (
                                             <Check
-                                              size={14}
+                                              size={16}
+                                              strokeWidth={2.4}
                                               className="ai-wizard-compare-yes"
                                               aria-label={`${tier.name}: included`}
                                             />
                                           ) : (
                                             <span
                                               className="ai-wizard-compare-no"
+                                              role="img"
                                               aria-label={`${tier.name}: not included`}
-                                            >
-                                              —
-                                            </span>
+                                            />
                                           )}
                                         </td>
                                       ))}

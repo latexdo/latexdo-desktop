@@ -99,6 +99,13 @@ const corners = (x: number, y: number, w: number, h: number) =>
     [x + w, y + h],
   ] as const;
 
+const shared = (one: Box, other: Box): Box => [
+  Math.max(one[0], other[0]),
+  Math.max(one[1], other[1]),
+  Math.min(one[2], other[2]),
+  Math.min(one[3], other[3]),
+];
+
 interface PdfJsPage {
   view: number[];
   rotate: number;
@@ -122,8 +129,23 @@ function drawn(
   { fnArray, argsArray }: { fnArray: number[]; argsArray: unknown[] },
 ): Box[] {
   const boxes: Box[] = [];
-  const stack: Matrix[] = [];
+  const stack: [Matrix, Box | null][] = [];
   let matrix: Matrix = [1, 0, 0, 1, 0, 0];
+  /** What is outside of it is not seen, however far a shape goes. */
+  let clip: Box | null = null;
+  let clips = false;
+  const seen = (box: Box) => {
+    const [left, bottom, right, top] = clip ? shared(box, clip) : box;
+    if (right > left && top > bottom) boxes.push([left, bottom, right, top]);
+  };
+  const back = () => {
+    [matrix, clip] = stack.pop() ?? [matrix, clip];
+  };
+  const donePath = () => {
+    if (clips && path) clip = clip ? shared(clip, path) : path;
+    clips = false;
+    path = null;
+  };
   let path: Box | null = null;
   const paints = new Set(
     [
@@ -151,13 +173,14 @@ function drawn(
   };
   for (const [index, fn] of fnArray.entries()) {
     const args = argsArray[index] as unknown[] | null;
-    if (fn === ops.save) stack.push(matrix);
-    else if (fn === ops.restore) matrix = stack.pop() ?? matrix;
+    if (fn === ops.save) stack.push([matrix, clip]);
+    else if (fn === ops.restore) back();
+    else if (fn === ops.clip || fn === ops.eoClip) clips = true;
     else if (fn === ops.transform) matrix = times(matrix, args as number[]);
     else if (fn === ops.paintFormXObjectBegin) {
-      stack.push(matrix);
+      stack.push([matrix, clip]);
       if (args?.[0]) matrix = times(matrix, args[0] as number[]);
-    } else if (fn === ops.paintFormXObjectEnd) matrix = stack.pop() ?? matrix;
+    } else if (fn === ops.paintFormXObjectEnd) back();
     else if (fn === ops.constructPath) {
       const [steps, values] = args as [number[], number[]];
       const points: (readonly [number, number])[] = [];
@@ -177,11 +200,10 @@ function drawn(
       }
       path = points.length ? boxOf(matrix, points) : null;
     } else if (paints.has(fn)) {
-      if (path)
-        boxes.push([path[0] - 0.5, path[1] - 0.5, path[2] + 0.5, path[3] + 0.5]);
-      path = null;
-    } else if (fn === ops.endPath) path = null;
-    else if (images.has(fn)) boxes.push(boxOf(matrix, corners(0, 0, 1, 1)));
+      if (path) seen([path[0] - 0.5, path[1] - 0.5, path[2] + 0.5, path[3] + 0.5]);
+      donePath();
+    } else if (fn === ops.endPath) donePath();
+    else if (images.has(fn)) seen(boxOf(matrix, corners(0, 0, 1, 1)));
   }
   return boxes;
 }

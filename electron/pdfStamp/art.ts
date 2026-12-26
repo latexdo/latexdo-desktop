@@ -1,8 +1,10 @@
 /*
- * The stamp: a small pill with the LatexDo icon and "Done in LatexDo". It is
+ * The stamp: a small pill with the LatexDo logo and "Done in LatexDo". It is
  * drawn, not typed: no font is added to the PDF and its text stays as it was.
  * Letters: Inter, 1000 units to the em.
  */
+
+import { drawLogo } from "./logo.js";
 
 const doneIn =
   "235 0 m 455 0 582 136 582 362 c 582 586 455 722 242 722 c 0 722 l 0 0 l h 111 97 m " +
@@ -49,8 +51,8 @@ const wordsWidth = 7673;
 export const stampSize = { width: 0, height: 13 };
 
 const fontSize = 6.4;
-const icon = 8;
-const inset = 3.2;
+const icon = 9;
+const inset = 2.6;
 const gap = 2.6;
 const scale = fontSize / 1000;
 stampSize.width = Number(
@@ -85,10 +87,7 @@ export function drawStamp(x: number, y: number, size = 1): string {
     "/Artifact BMC q",
     `${number(size)} 0 0 ${number(size)} ${number(x)} ${number(y)} cm`,
     `0.5 w 0.76 0.81 0.91 RG ${roundedBox(0.25, 0.25, width - 0.5, height - 0.5, middle - 0.25)} S`,
-    `0.29 0.455 0.808 rg ${roundedBox(left, low, icon, icon, 2)} f`,
-    // A page with a folded corner, and the L on it.
-    `1 g ${number(left + 2)} ${number(low + 1.3)} m ${number(left + 6)} ${number(low + 1.3)} l ${number(left + 6)} ${number(low + 5.3)} l ${number(left + 4.6)} ${number(low + 6.7)} l ${number(left + 2)} ${number(low + 6.7)} l h f`,
-    `0.29 0.455 0.808 rg ${number(left + 3)} ${number(low + 2.4)} 0.75 2.9 re ${number(left + 3)} ${number(low + 2.4)} 2.1 0.75 re f`,
+    drawLogo(left, low, icon),
     `q ${number(scale)} 0 0 ${number(scale)} ${number(textX)} ${number(textY)} cm`,
     `0.42 0.45 0.52 rg ${doneIn}f`,
     `0.19 0.33 0.65 rg ${latexDo}f Q`,

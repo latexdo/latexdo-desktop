@@ -6,6 +6,7 @@ import { toggleFullScreen, useFullScreen } from "../../layout/fullScreen";
 import { PdfReviewPane } from "../review/PdfReviewPane";
 import "./readerWorkspace.css";
 import {
+  ArrowUp,
   BookOpenText,
   Bot,
   ClipboardCheck,
@@ -18,8 +19,10 @@ import {
   Minimize2,
   PanelLeft,
   RotateCcw,
-  Search,
+  Sparkles,
+  Square,
   StickyNote,
+  TextSelect,
   Trash2,
   X,
   ZoomIn,
@@ -665,81 +668,77 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
                 <X size={13} />
               </button>
             </div>
-          ) : (
+          ) : null}
+          {!ready || (!activeContext && !messages.length) ? (
             <div className="research-assistant-empty">
-              <Search size={24} />
-              <p>
-                Select text in the PDF, then ask or explain from that exact passage.
-              </p>
+              {ready ? (
+                <>
+                  <TextSelect size={34} strokeWidth={1.4} aria-hidden="true" />
+                  <p>Select text to ask about it</p>
+                </>
+              ) : (
+                <>
+                  <Sparkles size={34} strokeWidth={1.4} aria-hidden="true" />
+                  <p>Ask the AI about this paper</p>
+                  <button type="button" onClick={onOpenSettings}>
+                    Set Up AI
+                  </button>
+                </>
+              )}
             </div>
-          )}
+          ) : null}
 
           <div className="research-ai-messages">
-            {messages.length === 0 ? (
-              <p className="research-ai-hint">
-                AI answers stay visually separate from source text. Evidence chips jump
-                back to the PDF.
-              </p>
-            ) : (
-              messages.map((message) => (
-                <div key={message.id} className={`research-ai-message ${message.role}`}>
-                  <span>{message.role === "user" ? "You" : "AI"}</span>
-                  <p>{message.text || (message.pending ? "…" : "")}</p>
-                  {message.role === "assistant" && activeContext ? (
-                    <button
-                      type="button"
-                      className="research-evidence-link"
-                      onClick={() =>
-                        jumpToAnchor(
-                          activeContext.primarySource.pageNumber,
-                          activeContext.primarySource.boundingRects,
-                        )
-                      }
-                    >
-                      SOURCE_1 · p.{activeContext.primarySource.pageNumber}
-                    </button>
-                  ) : null}
-                </div>
-              ))
-            )}
+            {messages.map((message) => (
+              <div key={message.id} className={`research-ai-message ${message.role}`}>
+                <span>{message.role === "user" ? "You" : "AI"}</span>
+                <p>{message.text || (message.pending ? "…" : "")}</p>
+                {message.role === "assistant" && activeContext ? (
+                  <button
+                    type="button"
+                    className="research-evidence-link"
+                    onClick={() =>
+                      jumpToAnchor(
+                        activeContext.primarySource.pageNumber,
+                        activeContext.primarySource.boundingRects,
+                      )
+                    }
+                  >
+                    p. {activeContext.primarySource.pageNumber}
+                  </button>
+                ) : null}
+              </div>
+            ))}
             {isRunning && status ? (
               <div className="research-ai-status">{status}</div>
             ) : null}
           </div>
 
-          {!ready ? (
-            <div className="research-ai-disabled">
-              <p>The AI assistant is not set up yet.</p>
-              <button type="button" onClick={onOpenSettings}>
-                Open AI settings
-              </button>
-            </div>
-          ) : null}
-
-          <div className="research-question-box">
+          <div
+            className="research-question-box"
+            hidden={!ready || (!activeContext && !isRunning)}
+          >
             <textarea
               ref={questionInputRef}
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
-              placeholder={
-                activeContext
-                  ? "Ask about this passage..."
-                  : "Select source text first..."
-              }
+              placeholder="Ask about this passage"
               disabled={!activeContext || !ready}
-              rows={3}
+              rows={2}
             />
             {isRunning ? (
-              <button type="button" onClick={abort}>
-                Stop
+              <button type="button" aria-label="Stop" title="Stop" onClick={abort}>
+                <Square size={13} fill="currentColor" aria-hidden="true" />
               </button>
             ) : (
               <button
                 type="button"
+                aria-label="Ask"
+                title="Ask"
                 onClick={submitQuestion}
                 disabled={!activeContext || !ready}
               >
-                Ask
+                <ArrowUp size={17} strokeWidth={2.4} aria-hidden="true" />
               </button>
             )}
           </div>

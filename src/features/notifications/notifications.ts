@@ -2,6 +2,7 @@
 // error is recorded here so the user can see what happened, and errors and
 // warnings also surface as toasts. Kept in memory for the session only.
 
+import type { LucideIcon } from "lucide-react";
 import { useSyncExternalStore } from "react";
 
 export type NotificationSeverity = "error" | "warning" | "info";
@@ -74,6 +75,22 @@ export interface AppNotification {
   popup?: boolean;
   /** Something the person can do about it, offered on the notification. */
   action?: { label: string; run: () => void };
+  /** A second, quieter line. */
+  detail?: string;
+  /** Says what it is about, in place of the sign for its severity. */
+  icon?: LucideIcon;
+  /** Only the popup: the center shows the same in its own way. */
+  unlisted?: boolean;
+}
+
+const openers = new Set<() => void>();
+/** Shows the notification center, wherever it is. */
+export const openNotificationCenter = () => openers.forEach((open) => open());
+export function onOpenNotificationCenter(open: () => void): () => void {
+  openers.add(open);
+  return () => {
+    openers.delete(open);
+  };
 }
 
 const maxNotifications = 200;
@@ -131,6 +148,9 @@ export function notify(
     quiet?: boolean;
     popup?: boolean;
     action?: AppNotification["action"];
+    detail?: string;
+    icon?: LucideIcon;
+    unlisted?: boolean;
   } = {},
 ): AppNotification | null {
   // Electron puts the name of its channel before the reason.
@@ -153,6 +173,9 @@ export function notify(
     ...(options.quiet ? { quiet: true } : {}),
     ...(options.popup ? { popup: true } : {}),
     ...(options.action ? { action: options.action } : {}),
+    ...(options.detail ? { detail: options.detail } : {}),
+    ...(options.icon ? { icon: options.icon } : {}),
+    ...(options.unlisted ? { unlisted: true } : {}),
   };
   notifications = [entry, ...notifications].slice(0, maxNotifications);
   emit();

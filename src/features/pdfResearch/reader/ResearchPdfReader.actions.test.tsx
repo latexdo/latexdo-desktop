@@ -104,7 +104,7 @@ describe("asking about a passage", () => {
   it("sends a typed question, or a default one, and empties the box", async () => {
     open();
     fireEvent.click((await select()).getByRole("button", { name: "Ask" }));
-    const box = screen.getByPlaceholderText("Ask about this passage...");
+    const box = screen.getByPlaceholderText("Ask about this passage");
     fireEvent.change(box, { target: { value: "  Is it proven? " } });
     const ask = document.querySelector<HTMLElement>(".research-question-box button")!;
     fireEvent.click(ask);
@@ -126,7 +126,7 @@ describe("asking about a passage", () => {
     open();
     fireEvent.click((await select()).getByRole("button", { name: "Ask" }));
     fireEvent.click(document.querySelector(".research-context-main")!);
-    fireEvent.click(screen.getByRole("button", { name: "SOURCE_1 · p.1" }));
+    fireEvent.click(screen.getByRole("button", { name: "p. 1" }));
     expect(scrolled).toHaveBeenCalledTimes(2);
     expect(screen.getByText("…")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Remove PDF context" }));
@@ -164,9 +164,7 @@ describe("asking about a passage", () => {
     open(config as AiConfig, isDesktop);
     fireEvent.click((await select()).getByRole("button", { name: "Explain" }));
     expect(agent.state.send).toHaveBeenCalledTimes(ready ? 1 : 0);
-    expect(screen.queryByText("The AI assistant is not set up yet.") === null).toBe(
-      ready,
-    );
+    expect(screen.queryByText("Ask the AI about this paper") === null).toBe(ready);
   });
 });
 

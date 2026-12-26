@@ -3,6 +3,7 @@
  * offer after setup). The library tab may not be open yet, so the request waits
  * here until it is.
  */
+import { Library } from "lucide-react";
 import { loadNotificationMode, notify } from "../notifications/notifications";
 
 let waiting: string | null = null;
@@ -42,15 +43,14 @@ export function offerAuthorPapers(
   const timer = window.setInterval(() => {
     if (document.querySelector('[aria-modal="true"], .tour-coachmark')) return;
     window.clearInterval(timer);
-    notify(
-      `${author}, LatexDo can bring all your published papers into your library.`,
-      {
-        severity: "info",
-        source: "Reference Library",
-        popup: loadNotificationMode() === "reviewing",
-        action: { label: "Find my papers", run: () => find(author) },
-      },
-    );
+    notify("Your published papers", {
+      severity: "info",
+      source: "Reference Library",
+      popup: loadNotificationMode() === "reviewing",
+      icon: Library,
+      detail: "Bring them into your library.",
+      action: { label: "Find", run: () => find(author) },
+    });
   }, offerCheckMs);
   return () => window.clearInterval(timer);
 }

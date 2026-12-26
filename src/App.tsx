@@ -1,3 +1,4 @@
+import { StampOffer } from "./features/pdfStamp/StampOffer";
 import { askAiAbout } from "./app/askAiAboutLibrary";
 import { useCustomColor } from "./app/useCustomColor";
 import { useMemo } from "react";
@@ -732,14 +733,20 @@ export default function App() {
 
       <LibraryEnvironment ctx={ctx} chat={chat} />
       <ReviewingEnvironment ctx={ctx} />
+      <StampOffer
+        ready={!aiWizardOpen && !showLegalAcceptanceGate && !whatsNewOpen}
+        projectId={hasVisibleProject ? ctx.projectId : null}
+        tex={
+          ctx.documents.find(({ relativePath }) => relativePath === ctx.rootFile)
+            ?.content
+        }
+        isOn={settings.pdfStamp}
+        turnOn={() => setSettings((current) => ({ ...current, pdfStamp: true }))}
+      />
       <WellbeingHost
         name={aiConfig.profile.displayName}
         person={person}
         ready={!aiWizardOpen && !showLegalAcceptanceGate && !whatsNewOpen}
-        onOpenSettings={() => {
-          setSettingsTab("wellbeing");
-          setSettingsOpen(true);
-        }}
       />
 
       {updateBannerVisible && availableUpdateVersion ? renderUpdateBanner(ctx) : null}

@@ -1,70 +1,4 @@
-/* The card of the day: a hello with the news, or a word about a break. */
-.wellbeing-card {
-  position: fixed;
-  z-index: 60;
-  top: 50px;
-  right: 14px;
-  display: flex;
-  overflow: hidden;
-  box-sizing: border-box;
-  width: min(372px, calc(100vw - 28px));
-  max-height: calc(100vh - 100px);
-  flex-direction: column;
-  padding: 18px;
-  border: 1px solid var(--border-dialog);
-  border-radius: 18px;
-  animation: wellbeing-in 0.45s cubic-bezier(0.2, 0.9, 0.3, 1);
-  background: var(--bg-dialog);
-  box-shadow: 0 18px 50px rgb(0 0 0 / 26%);
-  color: var(--text-primary);
-}
-
-@keyframes wellbeing-in {
-  from {
-    opacity: 0;
-    transform: translateY(-14px) scale(0.98);
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .wellbeing-card {
-    animation: none;
-  }
-}
-
-.wellbeing-card > header {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-}
-
-.wellbeing-card > header > div {
-  min-width: 0;
-  flex: 1;
-}
-
-.wellbeing-card > header > svg,
-.wellbeing-card.is-break > svg {
-  flex: none;
-  color: var(--accent);
-}
-
-.wellbeing-card h2 {
-  margin: 0;
-  font-size: 18px;
-  font-weight: 650;
-  letter-spacing: -0.015em;
-  overflow-wrap: anywhere;
-}
-
-.wellbeing-card p {
-  margin: 2px 0 0;
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.4;
-}
-
-.wellbeing-card button,
+/* The news, under the bell. */
 .news-list button {
   border: 0;
   background: none;
@@ -73,83 +7,12 @@
   font: inherit;
 }
 
-.wellbeing-card button:focus-visible,
 .news-list button:focus-visible {
   border-radius: 6px;
   outline: 2px solid var(--accent);
   outline-offset: 1px;
 }
 
-.wellbeing-card .wellbeing-close {
-  display: grid;
-  width: 28px;
-  height: 28px;
-  flex: none;
-  align-self: start;
-  padding: 0;
-  border-radius: 50%;
-  color: var(--text-muted);
-  place-items: center;
-}
-
-.wellbeing-card .wellbeing-close:hover {
-  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
-  color: var(--text-primary);
-}
-
-.wellbeing-card .news-list {
-  min-height: 0;
-  margin-top: 14px;
-  overflow-y: auto;
-}
-
-.wellbeing-card .wellbeing-tune {
-  display: inline-flex;
-  align-items: center;
-  align-self: center;
-  padding: 4px 8px;
-  margin: 10px 0 -6px;
-  color: var(--text-muted);
-  font-size: 12px;
-  gap: 5px;
-}
-
-.wellbeing-card .wellbeing-tune:hover {
-  color: var(--accent);
-}
-
-.wellbeing-card.is-break {
-  align-items: center;
-  padding: 24px 20px 18px;
-  text-align: center;
-}
-
-.wellbeing-card.is-break h2 {
-  margin-top: 10px;
-}
-
-.wellbeing-actions {
-  display: flex;
-  width: 100%;
-  margin-top: 18px;
-  gap: 8px;
-}
-
-.wellbeing-actions button {
-  height: 36px;
-  flex: 1;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
-  font-size: 13.5px;
-  font-weight: 600;
-}
-
-.wellbeing-actions button.is-main {
-  background: var(--accent-bg);
-  color: var(--text-on-accent);
-}
-
-/* The news, on the card and under the bell. */
 .news-list,
 .news-list ul {
   padding: 0;

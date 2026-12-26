@@ -1308,7 +1308,7 @@ describe("SetupWizard", () => {
       }),
     ).toBeVisible();
     expect(screen.getAllByText("Inline completion").length).toBeGreaterThan(0);
-    expect(screen.getByText("Workspace reasoning")).toBeVisible();
+    expect(screen.getByText("Many files at once")).toBeVisible();
     expect(
       screen.getAllByLabelText("LatexDo Pro Max: included").length,
     ).toBeGreaterThan(0);

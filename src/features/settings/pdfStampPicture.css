@@ -4,44 +4,74 @@
   gap: 18px;
 }
 
-.settings-stamp > span {
+.settings-stamp > span:first-child {
   flex: 1;
 }
 
+/* The foot of a page: always paper, as the PDF is. */
 .pdf-stamp-picture {
+  display: grid;
+  box-sizing: border-box;
+  width: 168px;
+  height: 72px;
   flex: none;
-  fill: none;
-  stroke-linecap: round;
+  align-content: end;
+  padding: 0 14px 10px;
+  border: 1px solid color-mix(in srgb, var(--text-primary) 16%, transparent);
+  border-top: 0;
+  border-radius: 0 0 6px 6px;
+  background: #fff;
+  gap: 6px;
+  mask-image: linear-gradient(transparent, #000 45%);
 }
 
-.pdf-stamp-picture .is-page {
-  fill: var(--surface-elevated);
-  stroke: color-mix(in srgb, var(--text-primary) 18%, transparent);
+.pdf-stamp-picture > i {
+  height: 3px;
+  border-radius: 2px;
+  background: #dcdfe6;
 }
 
-.pdf-stamp-picture .is-text {
-  stroke: color-mix(in srgb, var(--text-primary) 16%, transparent);
+.pdf-stamp-picture > i + i {
+  width: 60%;
 }
 
-.pdf-stamp-picture :is(.is-stamp, .is-mark, .is-word) {
+.pdf-stamp-picture > span {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px 2px 3px;
+  border: 1px solid #c2cfe8;
+  border-radius: 999px;
+  margin-top: 4px;
+  color: #6b7385;
+  font-size: 10px;
+  gap: 4px;
+  justify-self: end;
   opacity: 0;
-  transition: opacity 0.25s ease;
+  transform: translateY(3px);
+  transition:
+    opacity 0.25s ease,
+    transform 0.25s ease;
+  white-space: nowrap;
 }
 
-.settings-stamp:has(input:checked) :is(.is-stamp, .is-mark, .is-word),
-.settings-stamp:hover :is(.is-stamp, .is-mark, .is-word) {
+.pdf-stamp-picture img {
+  width: 15px;
+  height: 15px;
+}
+
+.pdf-stamp-picture b {
+  color: #3055a6;
+  font-weight: 650;
+}
+
+.settings-stamp:has(input:checked) .pdf-stamp-picture > span,
+.settings-stamp:hover .pdf-stamp-picture > span {
   opacity: 1;
+  transform: none;
 }
 
-.pdf-stamp-picture .is-stamp {
-  fill: var(--surface-elevated);
-  stroke: var(--accent);
-}
-
-.pdf-stamp-picture .is-mark {
-  fill: var(--accent);
-}
-
-.pdf-stamp-picture .is-word {
-  stroke: var(--accent);
+@media (prefers-reduced-motion: reduce) {
+  .pdf-stamp-picture > span {
+    transition: none;
+  }
 }

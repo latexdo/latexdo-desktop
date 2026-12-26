@@ -165,9 +165,7 @@ describe("ResearchPdfReader", () => {
 
   it("shows a selection toolbar after selecting text in the PDF", async () => {
     renderReader();
-    expect(
-      screen.getByPlaceholderText(/Select source text first/i),
-    ).toBeInTheDocument();
+    expect(screen.getByText("Ask the AI about this paper")).toBeInTheDocument();
 
     selectPdfText();
 

@@ -1,3 +1,9 @@
+import { NotificationCenter } from "../../components/NotificationCenter";
+import {
+  clearNotifications,
+  getNotifications,
+  saveNotificationMode,
+} from "../notifications/notifications";
 import { act, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { dayPart, endOfEvening, isEvening } from "./dayTime";
@@ -136,10 +142,12 @@ describe("papers worth reading", () => {
   });
 });
 
-describe("the card", () => {
+describe("its notifications", () => {
   beforeEach(() => {
     localStorage.clear();
     for (const store of [news, wellbeingSettings, workClock]) store.forget();
+    clearNotifications();
+    saveNotificationMode("reviewing");
     vi.useFakeTimers({ now: at(20) });
     window.latexdo = {
       runtime: "browser",
@@ -148,12 +156,14 @@ describe("the card", () => {
   });
   afterEach(() => vi.useRealTimers());
   const host = (ready = true) => (
-    <WellbeingHost
-      name="Ada Lovelace"
-      person={{ orcid: "", papers: [] }}
-      ready={ready}
-      onOpenSettings={() => undefined}
-    />
+    <>
+      <WellbeingHost
+        name="Ada Lovelace"
+        person={{ orcid: "", papers: [] }}
+        ready={ready}
+      />
+      <NotificationCenter />
+    </>
   );
 
   it("says hello by name, not over the setup, and goes by itself", () => {
@@ -163,21 +173,43 @@ describe("the card", () => {
     rerender(host());
     act(() => void vi.advanceTimersByTime(1_000));
     expect(screen.getByText("Good evening, Ada")).toBeInTheDocument();
+    expect(screen.getByText("Hope you are doing well.")).toBeInTheDocument();
     act(() => void vi.advanceTimersByTime(10_000));
+    expect(screen.queryByText(/Good evening/)).toBeNull();
+    // It is a notification: it stays under the bell.
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    expect(screen.getByText("Good evening, Ada")).toBeInTheDocument();
+  });
+
+  it("does not pop up when it should not disturb", () => {
+    saveNotificationMode("do-not-disturb");
+    render(host());
+    act(() => void vi.advanceTimersByTime(1_000));
     expect(screen.queryByText(/Good evening/)).toBeNull();
   });
 
-  it("shows a result of a review at once, and keeps it when closed", () => {
+  it("says once that there is news, and opens it", () => {
     render(host());
     act(() => void vi.advanceTimersByTime(12_000));
     act(() => addNews({ kind: "reviews", title: "ICSE 2026: 2 of 3", at: 1 }));
-    expect(screen.getByText("ICSE 2026: 2 of 3")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "Close" }));
-    expect(screen.queryByText("ICSE 2026: 2 of 3")).toBeNull();
+    act(() => void vi.advanceTimersByTime(1_000));
+    expect(screen.getAllByText("ICSE 2026: 2 of 3")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "See" }));
+    expect(screen.getByRole("dialog", { name: "Notifications" })).toBeInTheDocument();
+    expect(screen.getAllByText("ICSE 2026: 2 of 3")).toHaveLength(1);
     expect(news.get()).toMatchObject([{ read: true }]);
   });
 
-  it("reminds of a break, and again later when asked", () => {
+  it("puts waiting news into the hello, not beside it", () => {
+    vi.setSystemTime(at(14));
+    addNews({ kind: "papers", title: "3 new papers for you", at: 1 });
+    render(host());
+    act(() => void vi.advanceTimersByTime(2_000));
+    expect(screen.getByText("Good afternoon, Ada")).toBeInTheDocument();
+    expect(screen.getAllByText("3 new papers for you")).toHaveLength(1);
+  });
+
+  it("reminds of a break once, and again later when asked", () => {
     const now = Date.now();
     workClock.set({
       ...readClock(null),
@@ -187,10 +219,14 @@ describe("the card", () => {
       day: "2026-12-26",
     });
     render(host());
-    act(() => void vi.advanceTimersByTime(31_000));
+    act(() => void vi.advanceTimersByTime(16_000));
     expect(screen.getByText("Time for a break")).toBeInTheDocument();
-    fireEvent.click(screen.getByRole("button", { name: "In 15 Minutes" }));
-    expect(screen.queryByText("Time for a break")).toBeNull();
-    expect(workClock.get().next).toBeGreaterThan(workClock.get().stretch);
+    act(() => void vi.advanceTimersByTime(15_000));
+    expect(
+      getNotifications().filter(({ message }) => message === "Time for a break"),
+    ).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "In 15 min" }));
+    const { next, stretch } = workClock.get();
+    expect(next - stretch).toBe(15 * minute);
   });
 });
