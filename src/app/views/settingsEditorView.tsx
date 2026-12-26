@@ -1,3 +1,4 @@
+import { keepChosenAppearance } from "../../features/wellbeing/dayTime";
 import { NumberField } from "../../components/NumberField";
 import { IgnoredNamesInput } from "./IgnoredNamesInput";
 import { pdfReadingThemes } from "../../features/pdf/readingThemes";
@@ -209,9 +210,10 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
         <ThemePicker
           colorTheme={settings.colorTheme}
           appearance={resolvedAppearance}
-          onChoose={(colorTheme, appearanceMode) =>
-            setSettings((current) => ({ ...current, colorTheme, appearanceMode }))
-          }
+          onChoose={(colorTheme, appearanceMode) => {
+            keepChosenAppearance();
+            setSettings((current) => ({ ...current, colorTheme, appearanceMode }));
+          }}
           colors={settings}
           onColors={(part) => setSettings((current) => ({ ...current, ...part }))}
         />
@@ -278,7 +280,7 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
             onSelectMode={(mode) => void ctx.setLayoutMode(mode)}
             onToggleFocusMode={ctx.toggleFocusMode}
             onToggleSidebar={ctx.toggleSidebar}
-            onTogglePanel={ctx.togglePanel}
+            onTogglePanel={ctx.terminalAllowed ? ctx.togglePanel : undefined}
             onResetSizes={ctx.resetPaneSizes}
           />
         </div>

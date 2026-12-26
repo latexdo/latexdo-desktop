@@ -1,5 +1,10 @@
 import { useCustomColor } from "./app/useCustomColor";
-import { useRef } from "react";
+import { useMemo } from "react";
+import { setEnvironment } from "./features/environments/environment";
+import { keepChosenAppearance } from "./features/wellbeing/dayTime";
+import { WellbeingHost } from "./features/wellbeing/WellbeingHost";
+import { WellbeingSettingsPage } from "./features/wellbeing/WellbeingSettingsPage";
+import { LibraryEnvironment, ReviewingEnvironment } from "./app/views/environmentsView";
 import { uiLocale } from "./uiLocale";
 import { WordCountDialog } from "./components/WordCountDialog";
 import { useFolderDrop } from "./app/useFolderDrop";
@@ -16,6 +21,7 @@ import {
   Globe,
   GraduationCap,
   Headphones,
+  HeartPulse,
   Info,
   LibraryBig,
   ListTree,
@@ -319,24 +325,27 @@ export default function App() {
     allProjectEntries.some(
       (entry) => entry.type === "file" && entry.relativePath === relativePath,
     );
-  // The offer after setup can be taken up much later than it was made.
-  const openToolTabRef = useRef(ctx.openToolTab);
-  openToolTabRef.current = ctx.openToolTab;
   /** The library is a file on this computer: the browser has none to fill. */
   // A browser has no library of its own.
   const hasLibrary = window.latexdo?.runtime !== "browser";
   const findAuthorPapers = hasLibrary
     ? (author: string) => {
         requestAuthorPapers(author);
-        openToolTabRef.current(toolTabIds.referenceLibrary);
+        setEnvironment("library");
       }
     : undefined;
   const openLibrary = (id: string) => {
     requestLibrary(id);
-    openToolTabRef.current(toolTabIds.referenceLibrary);
+    setEnvironment("library");
   };
+  const { orcidId, papers: profilePapers } = aiConfig.profile;
+  const person = useMemo(
+    () => ({ orcid: orcidId, papers: profilePapers }),
+    [orcidId, profilePapers],
+  );
   const colorStyle = useCustomColor(settings, resolvedAppearance);
   const chat = useMovableChat();
+  const writing = ctx.environment === "write";
   const chatInPanel = sidebarVisible && activeSidebar === "ai" && !aiSidebarExpanded;
 
   return (
@@ -351,7 +360,7 @@ export default function App() {
       data-own-color={colorStyle ? "" : undefined}
       data-theme={settings.colorTheme}
       data-pdf-theme={settings.pdfReadingTheme}
-      data-appearance={settings.appearanceMode}
+      data-appearance={ctx.appearanceMode}
       data-resolved-appearance={resolvedAppearance}
     >
       {folderDrop.dialog}
@@ -386,9 +395,10 @@ export default function App() {
         <SetupWizard
           initialConfig={aiConfig}
           isDesktop={aiIsDesktop}
-          onApplyTheme={(colorTheme, appearanceMode) =>
-            setSettings((current) => ({ ...current, colorTheme, appearanceMode }))
-          }
+          onApplyTheme={(colorTheme, appearanceMode) => {
+            keepChosenAppearance();
+            setSettings((current) => ({ ...current, colorTheme, appearanceMode }));
+          }}
           colorTheme={settings.colorTheme}
           colors={settings}
           onColors={(part) => setSettings((current) => ({ ...current, ...part }))}
@@ -459,7 +469,8 @@ export default function App() {
       {renderTitlebar(ctx)}
 
       <div
-        className={`workbench workspace-layout-${aiConfig.layoutPreset} ${ctx.focusMode ? "focus-mode" : ""}`}
+        inert={ctx.environment !== "write"}
+        className={`environment workbench workspace-layout-${aiConfig.layoutPreset} ${ctx.focusMode ? "focus-mode" : ""}`}
         data-layout-preset={aiConfig.layoutPreset}
         data-tour-id="workspace"
       >
@@ -488,7 +499,9 @@ export default function App() {
                           : activeSidebar === "checks"
                             ? "Checks"
                             : activeSidebar === "warnings"
-                              ? "Warnings"
+                              ? ctx.terminalAllowed
+                                ? "Warnings"
+                                : "Problems"
                               : activeSidebar === "discussion"
                                 ? "Discussion"
                                 : activeSidebar === "history"
@@ -716,6 +729,18 @@ export default function App() {
         ) : null}
       </div>
 
+      <LibraryEnvironment ctx={ctx} chat={chat} />
+      <ReviewingEnvironment ctx={ctx} />
+      <WellbeingHost
+        name={aiConfig.profile.displayName}
+        person={person}
+        ready={!aiWizardOpen && !showLegalAcceptanceGate && !whatsNewOpen}
+        onOpenSettings={() => {
+          setSettingsTab("wellbeing");
+          setSettingsOpen(true);
+        }}
+      />
+
       {updateBannerVisible && availableUpdateVersion ? renderUpdateBanner(ctx) : null}
 
       <DiscussionNotices discussion={ctx.discussion} />
@@ -742,7 +767,7 @@ export default function App() {
         data-mode={mode}
         aria-label="Project diagnostics"
       >
-        {renderStatusbarGroup(ctx)}
+        {writing ? renderStatusbarGroup(ctx) : <div className="statusbar-group" />}
         <div className="statusbar-group">
           {readAloud.status !== "idle" && readAloud.toggle ? (
             <button
@@ -781,8 +806,8 @@ export default function App() {
                       : `Paused${readAloud.page ? ` · p. ${readAloud.page}` : ""}`}
             </button>
           ) : null}
-          <StatusbarModeMenu mode={mode} onSelect={ctx.setMode} />
-          {ctx.documentWordCounts && activeTextDocument && !showWelcome ? (
+          {writing ? <StatusbarModeMenu mode={mode} onSelect={ctx.setMode} /> : null}
+          {writing && ctx.documentWordCounts && activeTextDocument && !showWelcome ? (
             <button
               type="button"
               className="statusbar-item"
@@ -801,8 +826,8 @@ export default function App() {
                 : ""}
             </button>
           ) : null}
-          {activeTextDocument && !showWelcome ? <StatusBarCursor /> : null}
-          {activeDocumentIsLatex ? (
+          {writing && activeTextDocument && !showWelcome ? <StatusBarCursor /> : null}
+          {writing && activeDocumentIsLatex ? (
             <span className="statusbar-item">{statusbarEngineNames[engine]}</span>
           ) : null}
           {availableUpdateVersion ? (
@@ -856,6 +881,13 @@ export default function App() {
                 icon: Settings,
                 group: "",
                 content: renderSettingsSectionHeading(ctx),
+              },
+              {
+                id: "wellbeing",
+                title: "Well-being",
+                icon: HeartPulse,
+                group: "",
+                content: <WellbeingSettingsPage person={person} />,
               },
               {
                 id: "accessibility",

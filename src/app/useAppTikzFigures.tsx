@@ -46,7 +46,6 @@ export function useAppTikzFigures(ctx: AppCtx10) {
     extensionDetailsId,
     extensionToolAvailability,
     notationManagerOpen,
-    referenceLibraryOpen,
     tableCanvasOpen,
     tikzCanvasOpen,
     tikzConverterOpen,
@@ -58,7 +57,6 @@ export function useAppTikzFigures(ctx: AppCtx10) {
     notationManager: notationManagerOpen && extensionToolAvailability.notationManager,
     citationManager:
       citationManagerOpen && extensionToolAvailability.projectBibliography,
-    referenceLibrary: referenceLibraryOpen,
     extensionDetails: Boolean(extensionDetailsId),
   };
 
@@ -111,7 +109,6 @@ export function useAppTikzFigures(ctx: AppCtx10) {
       setCitationManagerOpen,
       setExtensionDetailsId,
       setNotationManagerOpen,
-      setReferenceLibraryOpen,
       setTableCanvasOpen,
       setTikzCanvasOpen,
       setTikzConverterOpen,
@@ -122,7 +119,6 @@ export function useAppTikzFigures(ctx: AppCtx10) {
       tableGenerator: setTableCanvasOpen,
       notationManager: setNotationManagerOpen,
       citationManager: setCitationManagerOpen,
-      referenceLibrary: setReferenceLibraryOpen,
       // Opened with an id by openExtensionDetails; here it can only close.
       extensionDetails: (isOpen: boolean) => {
         if (!isOpen) setExtensionDetailsId("");

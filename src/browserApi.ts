@@ -586,6 +586,18 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
       throw browserUnavailable("PDF import");
     },
 
+    async pdfToProject() {
+      throw browserUnavailable("Turning a PDF into LaTeX");
+    },
+
+    async listVenues() {
+      return [];
+    },
+
+    async fetchAcceptedPapers() {
+      throw browserUnavailable("Following conferences");
+    },
+
     async moveEntry(projectId, fromRelativePath, toRelativePath) {
       const fromPath = normalizeRelativePath(fromRelativePath);
       const toPath = normalizeRelativePath(toRelativePath);

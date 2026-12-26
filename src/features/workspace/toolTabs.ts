@@ -7,7 +7,6 @@ export const toolTabIds = {
   tableGenerator: "workspace:table-generator",
   notationManager: "workspace:notation-manager",
   citationManager: "workspace:citation-manager",
-  referenceLibrary: "workspace:reference-library",
   extensionDetails: "workspace:extension-details",
 } as const;
 
@@ -32,6 +31,5 @@ export const toolTabLabels: Record<ToolTabKey, string> = {
   tableGenerator: "Table Generator",
   notationManager: "Notation Manager",
   citationManager: "Citation Manager",
-  referenceLibrary: "Reference Library",
   extensionDetails: "Extension",
 };

@@ -3,11 +3,12 @@
  * Templates and imports stay one click away.
  */
 
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import {
   BookOpenCheck,
   ChevronDown,
   Code2,
+  FileCode2,
   FileImage,
   FilePlus2,
   FileUp,
@@ -124,6 +125,7 @@ function RowAction({
 export function WelcomePage({ ctx }: { ctx: AppCtx }) {
   const isDesktop = window.latexdo.runtime === "desktop";
   const recent = useRecentProjects();
+  const pdfInputRef = useRef<HTMLInputElement>(null);
   const [shown, setShown] = useState<Section | null>(null);
   const [opening, setOpening] = useState<string | null>(null);
 
@@ -150,6 +152,18 @@ export function WelcomePage({ ctx }: { ctx: AppCtx }) {
 
   return (
     <div className="welcome-page">
+      <input
+        ref={pdfInputRef}
+        type="file"
+        accept="application/pdf,.pdf"
+        hidden
+        aria-label="Choose a PDF to turn into LaTeX"
+        onChange={(event) => {
+          const file = event.target.files?.[0];
+          event.target.value = "";
+          if (file) void ctx.turnPdfIntoLatex(file);
+        }}
+      />
       <div className="welcome-content">
         <header className="welcome-header">
           <AppIcon className="welcome-brand" />
@@ -187,13 +201,23 @@ export function WelcomePage({ ctx }: { ctx: AppCtx }) {
             hint="Any folder with your LaTeX files, or a Research Space"
             onClick={() => void ctx.openProject()}
           />
-          <MainAction
-            icon={BookOpenCheck}
-            title="Review Paper"
-            hint="Read a PDF, write notes and review it"
-            disabled={ctx.paperReviewImporting}
-            onClick={() => void ctx.reviewPaper()}
-          />
+          {isDesktop ? (
+            <MainAction
+              icon={FileCode2}
+              title={ctx.pdfImporting ? "Converting…" : "PDF to LaTeX"}
+              hint="Get the LaTeX of a paper from its PDF, from arXiv for example"
+              disabled={ctx.pdfImporting}
+              onClick={() => pdfInputRef.current?.click()}
+            />
+          ) : (
+            <MainAction
+              icon={BookOpenCheck}
+              title="Review Paper"
+              hint="Read a PDF, write notes and review it"
+              disabled={ctx.paperReviewImporting}
+              onClick={() => void ctx.reviewPaper()}
+            />
+          )}
         </section>
 
         {recent.length ? (
@@ -287,14 +311,16 @@ export function WelcomePage({ ctx }: { ctx: AppCtx }) {
             >
               Markdown to LaTeX
             </RowAction>
-            <RowAction
-              icon={FileImage}
-              title="Convert PDF to LaTeX"
-              disabled={ctx.pdfImporting}
-              onClick={() => void ctx.importPdf()}
-            >
-              From a PDF with selectable text
-            </RowAction>
+            {ctx.hasVisibleProject ? (
+              <RowAction
+                icon={FileImage}
+                title="Add a PDF as LaTeX"
+                disabled={ctx.pdfImporting}
+                onClick={() => void ctx.importPdf()}
+              >
+                In the open project
+              </RowAction>
+            ) : null}
             <RowAction
               icon={FolderPlus}
               title="New Research Space"

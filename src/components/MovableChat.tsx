@@ -25,10 +25,17 @@ export function MovableChat({
   return createPortal(children, node);
 }
 
-/** The place where the chat is now. */
-export function ChatPlace({ node }: { node: HTMLElement }) {
+/** A place for the chat. It is there `when` this place is the one in sight. */
+export function ChatPlace({
+  node,
+  when = true,
+}: {
+  node: HTMLElement;
+  when?: boolean;
+}) {
   const placeRef = useRef<HTMLDivElement>(null);
   useLayoutEffect(() => {
+    if (!when) return;
     const place = placeRef.current!;
     place.append(node);
     // Moving an element forgets how far it was scrolled: show the last answer.
@@ -37,6 +44,6 @@ export function ChatPlace({ node }: { node: HTMLElement }) {
     return () => {
       if (node.parentElement === place) node.remove();
     };
-  }, [node]);
+  }, [node, when]);
   return <div ref={placeRef} className="ai-chat-place" />;
 }

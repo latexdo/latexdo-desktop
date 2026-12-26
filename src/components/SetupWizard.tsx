@@ -1302,9 +1302,6 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               <div className="ai-wizard-section setup-intro-section">
                 <AppIcon className="setup-hello-icon" />
                 <h2 id="ai-wizard-title">Welcome to {productName}</h2>
-                <p className="ai-wizard-lead">
-                  Write your paper. We take care of the rest.
-                </p>
                 <label className="setup-legal-check">
                   <input
                     type="checkbox"
@@ -2044,7 +2041,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
             )}
           </div>
 
-          <div className="ai-wizard-footer">
+          <div className={`ai-wizard-footer ${step === "ready" ? "is-last" : ""}`}>
             <div>
               {stepIndex > 0 &&
                 (step !== "install" || (installFailed && !installing)) && (
@@ -2094,7 +2091,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                 ) : null
               ) : step === "ready" ? (
                 <button className="ai-wizard-primary" onClick={completeReady}>
-                  Start writing <Check size={15} />
+                  Start Writing
                 </button>
               ) : (
                 <button

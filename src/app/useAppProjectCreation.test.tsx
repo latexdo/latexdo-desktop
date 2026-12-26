@@ -1,3 +1,5 @@
+import { getEnvironment } from "../features/environments/environment";
+import { takeReviewRequest } from "../features/reviewing/reviewRequest";
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { DragEvent, FormEvent } from "react";
@@ -308,28 +310,14 @@ describe("document import", () => {
       "Open a project before importing files.",
     );
   });
-  it("opens local PDFs for review and handles unreadable input", async () => {
+  it("takes a PDF for review to the reviews, and leaves the project alone", () => {
     const h = setup();
-    const file = {
-      name: "paper.pdf",
-      arrayBuffer: async () => new Uint8Array([1, 2]).buffer,
-    } as File;
-    await h.result.current.openPdfFileForReview(file);
-    expect(h.ctx.documentsRef.current[0]).toMatchObject({
-      kind: "asset",
-      assetMimeType: "application/pdf",
-      assetSizeBytes: 2,
-    });
-    expect(h.ctx.setPreviewVisible).toHaveBeenCalledWith(false);
-    expect(h.ctx.setMode).toHaveBeenCalledWith("author");
-    await h.result.current.openPdfFileForReview({
-      ...file,
-      arrayBuffer: async () => {
-        throw new Error("denied");
-      },
-    } as File);
-    expect(h.ctx.setStatusMessage).toHaveBeenLastCalledWith("denied");
-    expect(h.ctx.setPaperReviewImporting).toHaveBeenLastCalledWith(false);
+    const file = new File(["%PDF-"], "paper.pdf");
+    const before = h.ctx.documentsRef.current;
+    h.result.current.openPdfFileForReview(file);
+    expect(getEnvironment()).toBe("review");
+    expect(takeReviewRequest()).toEqual({ file });
+    expect(h.ctx.documentsRef.current).toBe(before);
     h.result.current.reviewPaper();
     expect(h.ctx.pdfReviewInputRef.current.click).toHaveBeenCalled();
   });

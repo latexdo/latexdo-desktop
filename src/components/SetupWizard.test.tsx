@@ -782,7 +782,7 @@ describe("SetupWizard", () => {
       expect(row("Local speech-to-text").getByText("Ready")).toBeVisible();
       expect(row("PDF builder (TeX)").getByText("Ready")).toBeVisible();
       expect(screen.queryByText(/aborted/)).toBeNull();
-      click(/Start writing/);
+      click(/Start Writing/);
       expect(onComplete).toHaveBeenCalledWith(
         expect.objectContaining({
           setupComplete: true,
@@ -808,7 +808,7 @@ describe("SetupWizard", () => {
       act(() => finish[1]({ ok: true }));
       expect(await screen.findByText("LatexDo is ready")).toBeVisible();
       expect(aiClientMock.installSpeechRuntime).toHaveBeenCalledTimes(1);
-      click(/Start writing/);
+      click(/Start Writing/);
       expect(onComplete).toHaveBeenCalledWith(
         expect.objectContaining({
           provider: "local",

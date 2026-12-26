@@ -37,7 +37,6 @@ const toolTabIcons: Record<ToolTabKey, typeof Pencil> = {
   tableGenerator: Box,
   notationManager: Variable,
   citationManager: BookOpenText,
-  referenceLibrary: LibraryBig,
   extensionDetails: Puzzle,
 };
 import { pathForDisplay } from "../pathDisplay";

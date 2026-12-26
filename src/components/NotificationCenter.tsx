@@ -5,6 +5,9 @@
  */
 
 import { uiLocale } from "../uiLocale";
+import { news, readAllNews } from "../features/wellbeing/news";
+import { NewsList } from "../features/wellbeing/NewsList";
+import "../features/wellbeing/wellbeing.css";
 import { isCancellation } from "../rendererDiagnostics";
 import React from "react";
 import {
@@ -106,6 +109,7 @@ function errorText(value: unknown): string {
 export function NotificationCenter() {
   const notifications = useNotifications();
   const mode = useNotificationMode();
+  const newsItems = news.use();
   const changeMode = (next: NotificationMode) => {
     saveNotificationMode(next);
     setToastIds([]);
@@ -183,6 +187,7 @@ export function NotificationCenter() {
   React.useEffect(() => {
     if (!open) return;
     markAllNotificationsRead();
+    readAllNews();
     setToastIds([]);
     const onKey = (event: KeyboardEvent) => {
       if (event.key !== "Escape") return;
@@ -192,13 +197,13 @@ export function NotificationCenter() {
     };
     window.addEventListener("keydown", onKey, true);
     return () => window.removeEventListener("keydown", onKey, true);
-  }, [open, notifications]);
+  }, [open, notifications, newsItems]);
 
   const unread =
     mode === "do-not-disturb"
       ? 0
       : notifications.filter((entry) => !entry.read && entry.severity !== "info")
-          .length;
+          .length + newsItems.filter((item) => !item.read).length;
   // Popups that vanish under the pointer never say that it left.
   React.useEffect(() => {
     if (open || !toastIds.length) holding.current = false;
@@ -275,6 +280,9 @@ export function NotificationCenter() {
               {notificationModes[mode].description}
             </p>
           </div>
+          {newsItems.length ? (
+            <NewsList items={newsItems} onDone={() => setOpen(false)} />
+          ) : null}
           {notifications.length ? (
             <ul className="notification-list">
               {notifications.map((entry) => (
@@ -305,7 +313,7 @@ export function NotificationCenter() {
                 </li>
               ))}
             </ul>
-          ) : (
+          ) : newsItems.length ? null : (
             <p className="notification-empty">No notifications yet.</p>
           )}
         </section>

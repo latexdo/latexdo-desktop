@@ -35,7 +35,8 @@ interface LayoutMenuProps {
   onSelectMode: (mode: ViewLayoutMode) => void;
   onToggleFocusMode: () => void;
   onToggleSidebar: () => void;
-  onTogglePanel: () => void;
+  /** Absent outside Developer Mode, which is what the panel is for. */
+  onTogglePanel?: () => void;
   onResetSizes: () => void;
 }
 
@@ -205,13 +206,15 @@ export function LayoutOptions({
         onToggleSidebar,
         isMac ? "⌘B" : "Ctrl+B",
       )}
-      {toggleItem(
-        "Bottom panel",
-        PanelBottom,
-        panelVisible,
-        onTogglePanel,
-        isMac ? "⌘J" : "Ctrl+J",
-      )}
+      {onTogglePanel
+        ? toggleItem(
+            "Bottom panel",
+            PanelBottom,
+            panelVisible,
+            onTogglePanel,
+            isMac ? "⌘J" : "Ctrl+J",
+          )
+        : null}
       <hr />
       <button
         type="button"

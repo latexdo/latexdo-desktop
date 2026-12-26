@@ -1,3 +1,4 @@
+import { getEnvironment } from "../features/environments/environment";
 import { normalizeRelativePath } from "../features/project/projectUtils";
 import { useCallback, useEffect, useRef } from "react";
 import { isAiConfigured } from "../components/AiSidebar";
@@ -376,6 +377,8 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
 
   useEffect(() => {
     return window.latexdo.onCloseTabMenu(() => {
+      // The tabs are out of sight: nothing there is meant.
+      if (getEnvironment() !== "write") return;
       if (requireLegalAcceptance()) {
         return;
       }
@@ -387,24 +390,30 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
     setSidebarVisible((visible) => !visible);
   };
 
+  const { terminalAllowed } = ctx;
   const togglePanel = () => {
-    setPanelVisible((visible) => !visible);
+    if (terminalAllowed) setPanelVisible((visible) => !visible);
+    else openPanel("problems");
   };
 
-  const { terminalAllowed } = ctx;
   const openPanel = useCallback(
     (panel: PanelKind) => {
       if (panel === "terminal") {
         if (!terminalAllowed) return;
         setTerminalStarted(true);
       }
-      setPanelVisible(true);
-      setActivePanel(panel);
+      if (terminalAllowed) {
+        setPanelVisible(true);
+        setActivePanel(panel);
+      } else {
+        setActiveSidebar("warnings");
+        setSidebarVisible(true);
+      }
       if (panel === "problems") {
         emitProductEvent({ type: "problems:opened" });
       }
     },
-    [terminalAllowed],
+    [setActiveSidebar, setSidebarVisible, terminalAllowed],
   );
 
   const refreshGitStatus = useCallback(async () => {

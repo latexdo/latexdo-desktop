@@ -13,6 +13,16 @@ import type { Reference } from "./bibliography.js";
 import type { DocumentStats } from "./layout.js";
 import { textEncoding, type TextEncoding } from "../textEncoding.js";
 
+const footnoteMarks: Record<string, string> = {
+  "*": "*",
+  "∗": "*",
+  "⋆": "$\\star$",
+  "†": "$\\dagger$",
+  "‡": "$\\ddagger$",
+  "§": "\\S",
+  "¶": "\\P",
+};
+
 export interface PageGeometry {
   paper: "letterpaper" | "a4paper" | "custom";
   widthPt: number;
@@ -216,11 +226,14 @@ function renderBlock(block: Block, options: RenderOptions): string[] {
       return ["\\begin{verbatim}", ...block.lines, "\\end{verbatim}", ""];
 
     case "footnote": {
-      const numeric = /^\d+$/.test(block.marker);
+      if (/^\d+$/.test(block.marker))
+        return [`\\footnotetext[${block.marker}]{${block.latex}}`, ""];
+      // A symbol, or nothing at all, where LaTeX would print a number.
+      const mark = [...block.marker]
+        .map((letter) => footnoteMarks[letter] ?? letter)
+        .join("");
       return [
-        numeric
-          ? `\\footnotetext[${block.marker}]{${block.latex}}`
-          : `\\footnotetext{${block.latex}}`,
+        `{\\renewcommand{\\thefootnote}{${mark}}\\footnotetext{${block.latex}}}`,
         "",
       ];
     }

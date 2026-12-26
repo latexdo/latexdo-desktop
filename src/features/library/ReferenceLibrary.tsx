@@ -96,6 +96,7 @@ export function ReferenceLibrary({
   active,
   onCite,
   onAskAi,
+  onToLatex,
   projectBibliography,
   ownOrcid,
   ownName,
@@ -112,6 +113,8 @@ export function ReferenceLibrary({
   /** Sends a request about the library to the AI chat. */
   onAskAi?: () => void;
   /** The open project's .bib files, to save its references here. */
+  /** Makes a LaTeX project of a PDF. */
+  onToLatex?: (file: File) => void;
   projectBibliography?: string;
   /** The ORCID iD of the person's profile, to fetch their own papers. */
   ownOrcid?: string;
@@ -368,6 +371,22 @@ export function ReferenceLibrary({
         receive(await window.latexdo.library.snapshot());
         setReading({ itemId: item.id, pdf: kept });
       }),
+    );
+  };
+  const toLatex = (item: Item) => {
+    const pdf = readableAttachment(item);
+    if (!pdf || !onToLatex) return setProblem("This item has no PDF yet.");
+    run(
+      (async () => {
+        const id =
+          pdf.kind === "link"
+            ? await window.latexdo.library.keepPdfCopy(item.id, pdf.id)
+            : pdf.id;
+        const bytes = await window.latexdo.library.readPdf(item.id, id);
+        // Named as arXiv names its files, so that its own source is found.
+        const name = `${item.arxiv || item.title.slice(0, 80) || "paper"}.pdf`;
+        onToLatex(new File([new Uint8Array(bytes)], name, { type: "application/pdf" }));
+      })(),
     );
   };
   const openItem = reading
@@ -815,6 +834,7 @@ export function ReferenceLibrary({
             onFill={setFilling}
             onMenu={showMenu}
             onRead={read}
+            onToLatex={onToLatex ? toLatex : undefined}
             onImportPdfs={() =>
               importPdfs(null, view.kind === "collection" ? view.id : null, library)
             }

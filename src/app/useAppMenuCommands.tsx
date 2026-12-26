@@ -1,3 +1,4 @@
+import { setEnvironment, type Environment } from "../features/environments/environment";
 import { grammarConsentMessage } from "../features/proofreading/proofreading";
 import { notify } from "../features/notifications/notifications";
 import { figureToTikzExtensionId } from "../extensions";
@@ -73,6 +74,11 @@ const insertCommands: Record<string, LatexToolbarCommand> = {
   "insert.href": "href",
   "insert.formatTable": "formatTable",
 };
+
+const environmentPrefix = "view.environment.";
+/** Commands that mean the same in the library and among the reviews. */
+const staysInPlace =
+  /^(?:app\.|help\.shortcuts|tools\.(?:reviewPdf|aiSettings)|edit\.|file\.save|view\.toggle(?:WordWrap|Minimap))/;
 
 /** Scripts read the disk, not the editor. The paper's text does not matter. */
 const unsavedScriptFile = (documents: OpenDocument[]) =>
@@ -335,6 +341,13 @@ export function useAppMenuCommands(ctx: AppCtx20) {
       if (c.requireLegalAcceptance()) return;
       // Tells feature tips what has been used.
       emitProductEvent({ type: "command:run", command });
+
+      if (command.startsWith(environmentPrefix)) {
+        setEnvironment(command.slice(environmentPrefix.length) as Environment);
+        return;
+      }
+      // The rest is done to the paper, so that is where it is shown.
+      if (!staysInPlace.test(command)) setEnvironment("write");
 
       if (command.startsWith(editorCommandPrefix)) {
         runEditorAction(command.slice(editorCommandPrefix.length));

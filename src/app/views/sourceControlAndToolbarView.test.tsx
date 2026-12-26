@@ -419,6 +419,7 @@ describe("renderTitlebar", () => {
     const ctx = makeCtx({
       activeDocumentIsLatex: true,
       latexEditorView: "code",
+      environment: "write",
       projectId: "project-1",
       projectName: "My paper",
       rootFile: "main.tex",
@@ -447,12 +448,22 @@ describe("renderTitlebar", () => {
   it("offers review and sharing only inside a project", () => {
     titlebar();
     const names = () =>
-      screen.queryAllByRole("button").map((button) => button.textContent);
+      screen
+        .queryAllByRole("button")
+        .map((button) => button.textContent)
+        .filter(Boolean);
     expect(names()).toEqual(expect.arrayContaining(["Review", "Share"]));
     cleanup();
     // The root file is remembered from the last project.
     titlebar({ projectId: null, activeDocumentIsLatex: false });
     expect(names()).toEqual([]);
+  });
+
+  it("keeps what is for the paper out of the library and the reviews", () => {
+    const ctx = titlebar({ environment: "review" });
+    expect(screen.queryByRole("button", { name: "Share project" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
+    expect(ctx.setSettingsOpen).toHaveBeenCalledWith(true);
   });
 
   it("disables sharing when unavailable", () => {

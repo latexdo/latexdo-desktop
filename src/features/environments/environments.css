@@ -1,0 +1,123 @@
+/* One place in the window for each environment. The two that are not shown keep
+   their size, so coming back is instant: nothing is laid out again. */
+.app-shell > .environment {
+  min-width: 0;
+  min-height: 0;
+  grid-area: 2 / 1;
+}
+
+.app-shell > .titlebar {
+  grid-area: 1 / 1;
+}
+
+.app-shell > .statusbar {
+  grid-area: 3 / 1;
+}
+
+.app-shell > .environment[inert] {
+  visibility: hidden;
+}
+
+.library-environment {
+  display: flex;
+  background: var(--bg-root);
+}
+
+.library-environment > .library-environment-main {
+  min-width: 0;
+  flex: 1;
+}
+
+.library-environment > .sidebar {
+  border-right: 0;
+  border-left: 1px solid var(--border-default);
+}
+
+/* The switch. */
+.environment-switch {
+  -webkit-app-region: no-drag;
+  position: relative;
+  display: flex;
+  flex: none;
+  padding: 2px;
+  margin-left: 10px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+}
+
+/* The window's own buttons are there on a Mac. */
+.titlebar.has-window-buttons .environment-switch {
+  margin-left: 82px;
+}
+
+.environment-switch::before {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 38px;
+  height: 24px;
+  border-radius: 7px;
+  background: var(--surface-elevated);
+  box-shadow:
+    0 1px 3px rgb(0 0 0 / 18%),
+    0 0 0 0.5px color-mix(in srgb, var(--text-primary) 10%, transparent);
+  content: "";
+  transform: translateX(calc(var(--place) * 38px));
+  transition: transform 0.28s cubic-bezier(0.3, 1.2, 0.4, 1);
+}
+
+.environment-switch button {
+  position: relative;
+  display: grid;
+  width: 38px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  place-items: center;
+}
+
+.environment-switch button:hover {
+  color: var(--text-primary);
+}
+
+.environment-switch button[aria-pressed="true"] {
+  color: var(--accent);
+}
+
+.environment-switch button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .environment-switch::before {
+    transition: none;
+  }
+}
+
+.title-actions[hidden] {
+  display: none;
+}
+
+.titlebar .environment-settings {
+  display: grid;
+  width: 32px;
+  height: 28px;
+  margin-inline: auto 12px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  -webkit-app-region: no-drag;
+  place-items: center;
+}
+
+.titlebar .environment-settings:hover {
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-primary);
+}

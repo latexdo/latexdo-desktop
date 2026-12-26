@@ -75,17 +75,33 @@ function problemActions(ctx: AppCtx) {
 
 /** The Warnings side panel. */
 export function renderWarnings(ctx: AppCtx) {
+  // Outside Developer Mode this is also where a failed PDF is explained.
+  const plain = !ctx.terminalAllowed;
+  const setup = plain ? ctx.activeCompilerSetupIssue : null;
   return (
     <WarningsPanel
       projectId={ctx.projectId}
       checks={ctx.projectChecks}
       onOpenChecks={() => ctx.openSidebar("checks")}
     >
-      <ProblemsPanel
-        {...problemActions(ctx)}
-        name="Warnings"
-        diagnostics={ctx.diagnostics.filter(({ severity }) => severity === "warning")}
-      />
+      {setup ? (
+        <ToolchainSetupCard
+          issue={setup}
+          onOpenExternal={ctx.openExternalLink}
+          onInstalled={() => void ctx.compile()}
+        />
+      ) : (
+        <ProblemsPanel
+          {...problemActions(ctx)}
+          name={plain ? "Problems" : "Warnings"}
+          plain={plain}
+          diagnostics={
+            plain
+              ? ctx.diagnostics
+              : ctx.diagnostics.filter(({ severity }) => severity === "warning")
+          }
+        />
+      )}
     </WarningsPanel>
   );
 }

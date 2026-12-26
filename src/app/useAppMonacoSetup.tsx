@@ -731,10 +731,16 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
                 position.column,
               );
               if (mathTarget) {
-                const appearance = getResolvedAppearance(
-                  settingsRef.current.appearanceMode,
-                  window.matchMedia?.("(prefers-color-scheme: dark)").matches ?? false,
-                );
+                // As shown, which in the evening is not always as chosen.
+                const appearance =
+                  window.document
+                    .querySelector(".app-shell")
+                    ?.getAttribute("data-resolved-appearance") ??
+                  getResolvedAppearance(
+                    settingsRef.current.appearanceMode,
+                    window.matchMedia?.("(prefers-color-scheme: dark)").matches ??
+                      false,
+                  );
                 // Every light theme writes in the same dark ink.
                 const foreground =
                   appearance === "light"

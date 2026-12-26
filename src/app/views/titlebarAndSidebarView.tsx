@@ -27,9 +27,12 @@ import {
   Variable,
   X,
   WandSparkles,
-  LibraryBig,
 } from "lucide-react";
 import FileTree from "../../FileTree";
+import {
+  EnvironmentSwitch,
+  environmentNames,
+} from "../../features/environments/EnvironmentSwitch";
 import { LayoutMenu } from "../../components/LayoutMenu";
 import { ActivityItems } from "../../components/ActivityItems";
 import { TipBeside } from "../../components/hoverTip";
@@ -52,6 +55,11 @@ import {
 import { latexDoAiTiers } from "../../features/ai/product/latexDoAiTiers";
 import { toolTabIds } from "../../features/workspace/toolTabs";
 import type { AppCtx } from "../appContext";
+
+/** A Mac draws its window buttons over the title bar; elsewhere they have their own. */
+const hasWindowButtons =
+  window.latexdo?.runtime === "desktop" &&
+  /mac/i.test(`${navigator.platform} ${navigator.userAgent}`);
 
 export function renderTitlebar(ctx: AppCtx) {
   const {
@@ -78,16 +86,33 @@ export function renderTitlebar(ctx: AppCtx) {
     toggleSidebar,
   } = ctx;
   return (
-    <header className="titlebar">
+    <header className={`titlebar ${hasWindowButtons ? "has-window-buttons" : ""}`}>
+      <EnvironmentSwitch />
       <div className="titlebar-drag">
         <span className="title-center">
           <AppIcon className="app-mark" />
-          <span className="title-project">{projectName}</span>
+          <span className="title-project">
+            {ctx.environment === "write"
+              ? projectName
+              : environmentNames[ctx.environment]}
+          </span>
           <span className="title-separator">—</span>
           <span>{productConfig.shortName}</span>
         </span>
       </div>
-      <div className="title-actions">
+      {ctx.environment !== "write" ? (
+        <button
+          type="button"
+          className="environment-settings"
+          onClick={() => ctx.setSettingsOpen(true)}
+          title="Settings"
+          aria-label="Settings"
+        >
+          <Settings size={17} aria-hidden="true" />
+        </button>
+      ) : null}
+      {/* What is done with the paper stays with the paper. */}
+      <div className="title-actions" hidden={ctx.environment !== "write"}>
         {/* These act on the open project. An invite is opened from My projects. */}
         {projectId && rootFile ? (
           <button
@@ -148,7 +173,7 @@ export function renderTitlebar(ctx: AppCtx) {
             onSelectMode={(mode) => void setLayoutMode(mode)}
             onToggleFocusMode={toggleFocusMode}
             onToggleSidebar={toggleSidebar}
-            onTogglePanel={togglePanel}
+            onTogglePanel={ctx.terminalAllowed ? togglePanel : undefined}
             onResetSizes={resetPaneSizes}
           />
         ) : null}
@@ -181,6 +206,9 @@ export function renderActivityBar(ctx: AppCtx) {
     ctx.gitStatus?.entries?.map((entry) => entry.path) ?? [],
   ).size;
   const discussionTotals = ctx.discussion.totals;
+  // Developer Mode has a panel for errors; without it, they are here as well.
+  const troubleName = ctx.terminalAllowed ? "Warnings" : "Problems";
+  const trouble = ctx.terminalAllowed ? ctx.warnings : ctx.diagnostics.length;
   return (
     <nav className="activity-bar">
       <ActivityItems dividerBefore="Knowledge graph">
@@ -232,13 +260,13 @@ export function renderActivityBar(ctx: AppCtx) {
           className={`activity-button ${showing("warnings") ? "active" : ""}`}
           onClick={() => pick("warnings")}
           aria-pressed={showing("warnings")}
-          title="Warnings"
-          aria-label={ctx.warnings ? `Warnings (${ctx.warnings})` : "Warnings"}
+          title={troubleName}
+          aria-label={trouble ? `${troubleName} (${trouble})` : troubleName}
         >
           <TriangleAlert size={21} />
-          {ctx.warnings ? (
+          {trouble ? (
             <span className="activity-change-badge" aria-hidden="true">
-              {ctx.warnings > 99 ? "99+" : ctx.warnings}
+              {trouble > 99 ? "99+" : trouble}
             </span>
           ) : null}
         </button>
@@ -358,17 +386,6 @@ export function renderActivityBar(ctx: AppCtx) {
             <BookOpenText size={21} />
           </button>
         ) : null}
-        {window.latexdo.runtime === "browser" ? null : (
-          <button
-            className={`activity-button ${
-              activePath === toolTabIds.referenceLibrary ? "active" : ""
-            }`}
-            onClick={() => toggleToolTab(toolTabIds.referenceLibrary)}
-            title="Reference library"
-          >
-            <LibraryBig size={21} />
-          </button>
-        )}
         <button
           className={`activity-button ${showing("extensions") ? "active" : ""}`}
           onClick={() => pick("extensions")}
@@ -618,7 +635,7 @@ export function renderAiSidebar(ctx: AppCtx, chat: HTMLElement) {
       <div className="sidebar-header">
         <span>LatexDo AI</span>
       </div>
-      <ChatPlace node={chat} />
+      <ChatPlace node={chat} when={ctx.environment !== "library"} />
       <button
         type="button"
         className="small-icon ai-sidebar-app-close"

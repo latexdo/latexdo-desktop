@@ -70,12 +70,11 @@ describe("the welcome page", () => {
     fireEvent.click(screen.getByRole("button", { name: "Import and more" }));
     for (const [name, method, args] of [
       [/My projects/, "setOnlineProjectsOpen", [true]],
-      [/Review Paper/, "reviewPaper", []],
       [/New Research Space/, "createResearchSpace", []],
       [/New File/, "openCreateDialog", ["file"]],
       [/Import DOCX/, "importDocx", []],
       [/Import Markdown/, "importMarkdown", []],
-      [/Convert PDF/, "importPdf", []],
+      [/Add a PDF as LaTeX/, "importPdf", []],
     ] as const) {
       fireEvent.click(screen.getByRole("button", { name }));
       expect(ctx[method], method).toHaveBeenCalledWith(...args);

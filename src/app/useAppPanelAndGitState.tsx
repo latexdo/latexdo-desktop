@@ -808,7 +808,9 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     compilingInBackground,
     setCompilingInBackground,
     compiling,
-    panelVisible,
+    // Problems, Output and Terminal are for developers; everyone else finds what
+    // went wrong in plain words, in the Warnings side panel.
+    panelVisible: terminalAllowed && panelVisible,
     setPanelVisible,
     activePanel,
     setActivePanel,

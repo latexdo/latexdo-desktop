@@ -83,7 +83,7 @@ export function renderMainArea(ctx: AppCtx, chat: HTMLElement) {
           aria-label="AI chat"
           hidden={!ctx.aiTabInFront}
         >
-          <ChatPlace node={chat} />
+          <ChatPlace node={chat} when={ctx.environment !== "library"} />
         </section>
       ) : null}
 

@@ -1,3 +1,5 @@
+import { forgetEnvironment } from "./features/environments/environment";
+import { forgetReviewedPapers } from "./features/reviewing/reviewedPapers";
 import {
   act,
   fireEvent,
@@ -181,6 +183,14 @@ vi.mock("./collaboration/CollaborationContext", () => ({
     clientName: "",
     color: "#2f6fdb",
   }),
+}));
+
+// jsdom has no database to keep the PDFs in.
+const keptPdfs = vi.hoisted(() => new Map<string, Uint8Array>());
+vi.mock("./features/reviewing/pdfStore", () => ({
+  keepPdf: async (id: string, data: Uint8Array) => void keptPdfs.set(id, data),
+  readKeptPdf: async (id: string) => keptPdfs.get(id) ?? null,
+  dropPdf: async (id: string) => void keptPdfs.delete(id),
 }));
 
 vi.mock("./PdfPreview", () => ({
@@ -399,6 +409,12 @@ function installLatexDoMock(options?: {
     importDocx: vi.fn().mockResolvedValue(null),
     importMarkdown: vi.fn().mockResolvedValue(null),
     importPdf: vi.fn().mockResolvedValue(null),
+    pdfToProject: vi.fn().mockResolvedValue(null),
+    listVenues: vi.fn().mockResolvedValue([]),
+    fetchAcceptedPapers: vi.fn().mockResolvedValue(null),
+    // The panel with the output is a part of Developer Mode.
+    getDeveloperState: vi.fn().mockResolvedValue({ enabled: true, borders: false }),
+    onDeveloperChanged: vi.fn(() => () => undefined),
     moveEntry: vi.fn().mockResolvedValue("main.tex"),
     cancelCompile: vi.fn().mockResolvedValue(true),
     compileAsymptote: vi.fn().mockResolvedValue({
@@ -617,7 +633,7 @@ function openOutputPanel() {
 }
 
 function createReviewPdfFile(name = "attention.pdf") {
-  const bytes = new Uint8Array([37, 80, 68, 70]);
+  const bytes = new Uint8Array([37, 80, 68, 70, 45]);
   const file = new File([bytes], name, {
     type: "application/pdf",
   });
@@ -669,6 +685,8 @@ describe("App critical UI controls", () => {
     editorChangeHandlers.clear();
     editorOptionsByPath.clear();
     window.localStorage.clear();
+    forgetEnvironment();
+    forgetReviewedPapers();
     storeAcceptedSettings();
     Object.defineProperty(window, "aiApi", {
       configurable: true,
@@ -1091,12 +1109,16 @@ describe("App critical UI controls", () => {
     render(<App />);
 
     fireEvent.click(screen.getByRole("button", { name: "Import and more" }));
-    const welcomeImport = screen.getByText("Convert PDF to LaTeX").closest("button");
-    expect(welcomeImport).not.toBeNull();
-    fireEvent.click(welcomeImport as HTMLButtonElement);
+    // Adding to a project needs one. Without it, the PDF becomes a new project.
+    expect(screen.queryByText("Add a PDF as LaTeX")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Choose a PDF to turn into LaTeX"), {
+      target: { files: [createReviewPdfFile("1706.03762.pdf")] },
+    });
 
     await waitFor(() => {
-      expect(api.importPdf).toHaveBeenCalledWith(undefined);
+      expect(api.pdfToProject).toHaveBeenCalledWith(
+        expect.objectContaining({ fileName: "1706.03762.pdf" }),
+      );
     });
   });
 
@@ -1610,10 +1632,12 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole("button", { name: /open folder/i }));
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: /open folder/i })),
+    );
 
     openOutputPanel();
-    expect(await screen.findByText("Folder picker failed.")).toBeVisible();
+    expect((await screen.findAllByText("Folder picker failed."))[0]).toBeVisible();
   });
 
   it("passes project tree settings when listing a project", async () => {
@@ -1760,25 +1784,11 @@ describe("App critical UI controls", () => {
       },
     ];
 
-    api.importPdf.mockResolvedValue({
-      sourcePath: "/Users/omar/Desktop/paper.pdf",
+    api.pdfToProject.mockResolvedValue({
       relativePath: "paper.tex",
-      bibRelativePath: null,
-      assetDirectory: null,
-      mediaFiles: [],
-      converter: "built-in",
+      from: "pdf",
+      stats: null,
       pageCount: 1,
-      stats: {
-        sections: 1,
-        equations: 2,
-        figures: 0,
-        tables: 0,
-        references: 0,
-        citations: 0,
-        crossReferences: 0,
-        lowConfidenceMath: 0,
-      },
-      warnings: [],
       project: importedProject,
     });
     api.listProject.mockImplementation(async (projectId: string) =>
@@ -1790,8 +1800,9 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole("button", { name: "Import and more" }));
-    fireEvent.click(screen.getByText("Convert PDF to LaTeX").closest("button")!);
+    fireEvent.change(screen.getByLabelText("Choose a PDF to turn into LaTeX"), {
+      target: { files: [createReviewPdfFile("paper.pdf")] },
+    });
 
     await waitFor(() => {
       expect(api.readFile).toHaveBeenCalledWith(importedProject.id, "paper.tex");
@@ -1799,30 +1810,9 @@ describe("App critical UI controls", () => {
     expect(
       ((await screen.findByLabelText("mock editor")) as HTMLTextAreaElement).value,
     ).toContain("Rebuilt");
-    openOutputPanel();
-    expect(screen.getByText(/Reconstructed paper\.pdf to paper\.tex/i)).toBeVisible();
-  });
-
-  it("reviews a paper from the welcome screen as a standalone PDF", async () => {
-    const api = installLatexDoMock();
-
-    render(<App />);
-
-    const reviewPaper = screen.getByText("Review Paper").closest("button");
-    expect(reviewPaper).not.toBeNull();
-    fireEvent.click(reviewPaper as HTMLButtonElement);
-
-    expect(api.createResearchSpace).not.toHaveBeenCalled();
-    expect(api.createFolder).not.toHaveBeenCalled();
-    expect(api.chooseImportExternalFiles).not.toHaveBeenCalled();
-    expect(api.importPdf).not.toHaveBeenCalled();
-
-    choosePdfForReview(createReviewPdfFile("attention.pdf"));
-
-    await expect(screen.findByTestId("mock-pdf-preview")).resolves.toBeInTheDocument();
-    openOutputPanel();
-    expect(screen.getByText(/Reviewing attention\.pdf in Reader Mode/i)).toBeVisible();
-    expect(api.readAsset).not.toHaveBeenCalled();
+    expect((await screen.findAllByText(/rebuilt from 1 page/)).length).toBeGreaterThan(
+      0,
+    );
   });
 
   it("reviews a paper from the Tools menu without importing it into the current project", async () => {
@@ -1845,10 +1835,9 @@ describe("App critical UI controls", () => {
     expect(api.importPdf).not.toHaveBeenCalled();
     expect(api.readAsset).not.toHaveBeenCalled();
     await expect(screen.findByTestId("mock-pdf-preview")).resolves.toBeInTheDocument();
-    openOutputPanel();
-    expect(
-      screen.getByText(/Reviewing standalone-paper\.pdf in Reader Mode/i),
-    ).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue(
+      "standalone-paper",
+    );
   });
 
   it("opens a standalone PDF for review in the browser runtime without a project", async () => {
@@ -1865,15 +1854,14 @@ describe("App critical UI controls", () => {
     choosePdfForReview(createReviewPdfFile("attention.pdf"));
 
     await expect(screen.findByTestId("mock-pdf-preview")).resolves.toBeInTheDocument();
-    openOutputPanel();
-    expect(screen.getByText(/Reviewing attention\.pdf in Reader Mode/i)).toBeVisible();
+    expect(screen.getByRole("textbox", { name: "Title" })).toHaveValue("attention");
   });
 
   it("finds the notes again when the same PDF is reviewed a second time", async () => {
     installLatexDoMock();
     const documentId = researchDocumentId(
       undefined,
-      await localPdfPath(new Uint8Array([37, 80, 68, 70])),
+      await localPdfPath(new Uint8Array([37, 80, 68, 70, 45])),
     );
     savePdfAnnotation({
       id: "saved-note",
@@ -2498,7 +2486,7 @@ describe("App critical UI controls", () => {
     render(<App />);
     fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
     fireEvent.click(await screen.findByRole("button", { name: /skip setup/i }));
-    fireEvent.click(await screen.findByRole("button", { name: "Start writing" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start Writing" }));
     await waitFor(() =>
       expect(screen.queryByText("Welcome to LatexDo")).not.toBeInTheDocument(),
     );
@@ -3276,13 +3264,13 @@ describe("App critical UI controls", () => {
     expect(tab).toHaveAttribute("aria-selected", "true");
 
     // A tool behind the chat comes forward instead of closing.
-    const library = screen.getByTitle("Reference library");
-    fireEvent.click(library);
-    expect(library).toHaveClass("active");
+    const tool = screen.getByTitle("TikZ drawing");
+    fireEvent.click(tool);
+    expect(tool).toHaveClass("active");
     fireEvent.click(screen.getByTitle("AI assistant"));
-    expect(library).not.toHaveClass("active");
-    fireEvent.click(library);
-    expect(library).toHaveClass("active");
+    expect(tool).not.toHaveClass("active");
+    fireEvent.click(tool);
+    expect(tool).toHaveClass("active");
     expect(tab).toHaveAttribute("aria-selected", "false");
     fireEvent.click(screen.getByTitle("AI assistant"));
 
@@ -5350,6 +5338,15 @@ describe("App critical UI controls", () => {
           "Related work length",
           "Results without evidence",
           "Numbers match the paper",
+        ],
+        "Well-being": [
+          "Say hello",
+          "Remind me to take a break",
+          "Dark in the evening",
+          "New papers for me",
+          "My interests",
+          "Citations of my papers",
+          "Results of papers I reviewed",
         ],
       }
     `);

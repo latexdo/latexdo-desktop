@@ -103,6 +103,7 @@ import {
 import { registerPaperToolsIpc } from "./paperToolsIpc.js";
 import { exportPaperVersion, listPaperVersions } from "./paperVersions.js";
 import { importPdfIntoProject } from "./pdfImport/index.js";
+import { pdfToLatex } from "./pdfToLatex.js";
 import { backwardSyncTex, forwardSyncTex } from "./synctex.js";
 import { MAX_BIBLIOGRAPHY_FILE_BYTES, readSafeTextFile } from "./textFile.js";
 import type {
@@ -174,6 +175,7 @@ import { registerAiIpc } from "./ai/aiIpc.js";
 import { registerCloudSpeechIpc } from "./cloudSpeech.js";
 import { stopBundledSpeechServer } from "./voiceStt.js";
 import { fetchOrcidProfile } from "./orcid.js";
+import { fetchAcceptedPapers, venues } from "./venues.js";
 import { fetchSharingStatus, statusPageUrl } from "./sharingStatus.js";
 import { listProject } from "./projectTree.js";
 import {
@@ -328,6 +330,8 @@ const externalUrlHosts = new Set([
   "www.crossref.org",
   "www.doi.org",
   "www.orcid.org",
+  "conf.researchr.org",
+  "search.crossref.org",
 ]);
 for (const configuredExternalUrl of [downloadsPageUrl, privacyInfoUrl, statusPageUrl]) {
   const host = safeUrlHost(configuredExternalUrl);
@@ -3767,13 +3771,19 @@ function buildApplicationMenu(): void {
     {
       label: "View",
       submenu: [
+        menuCommand("Library", "view.environment.library", "CmdOrCtrl+Alt+1"),
+        menuCommand("Review", "view.environment.review", "CmdOrCtrl+Alt+2"),
+        menuCommand("Write", "view.environment.write", "CmdOrCtrl+Alt+3"),
+        { type: "separator" },
         menuCommand("Explorer", "view.explorer", "CmdOrCtrl+Shift+E"),
         menuCommand("Source Control", "view.sourceControl", "Ctrl+Shift+G"),
         menuCommand("Extensions", "view.extensions", "CmdOrCtrl+Shift+X"),
         menuCommand("AI Assistant", "view.ai", isMac ? "Ctrl+Cmd+I" : "Ctrl+Alt+I"),
         { type: "separator" },
         menuCommand("Problems", "view.problems", "CmdOrCtrl+Shift+M"),
-        menuCommand("Output", "view.output", "CmdOrCtrl+Shift+U"),
+        ...(developerMode.isOn()
+          ? [menuCommand("Output", "view.output", "CmdOrCtrl+Shift+U")]
+          : []),
         ...(developerMode.isOn()
           ? [menuCommand("Terminal", "view.terminal", "Ctrl+`")]
           : []),
@@ -3782,7 +3792,9 @@ function buildApplicationMenu(): void {
           label: "Appearance",
           submenu: [
             menuCommand("Toggle Sidebar", "view.toggleSidebar", "CmdOrCtrl+B"),
-            menuCommand("Toggle Panel", "view.togglePanel", "CmdOrCtrl+J"),
+            ...(developerMode.isOn()
+              ? [menuCommand("Toggle Panel", "view.togglePanel", "CmdOrCtrl+J")]
+              : []),
             menuCommand("Toggle PDF Preview", "view.togglePreview", "CmdOrCtrl+Alt+V"),
             { type: "separator" },
             // Keep in step with the labels in src/components/LayoutMenu.tsx.
@@ -8101,6 +8113,63 @@ async function startApp(): Promise<void> {
       };
     },
   );
+  ipcMain.handle("pdf:to-project", async (event, ...rawArgs: unknown[]) => {
+    const channel = "pdf:to-project";
+    const [rawName, rawTitle, rawFirstPage, rawData] = expectIpcArgs(
+      channel,
+      rawArgs,
+      4,
+    );
+    const fileName = parseString(channel, rawName, {
+      maxLength: 400,
+      rejectControlChars: true,
+    });
+    const title = parseString(channel, rawTitle, { maxLength: 400 });
+    const firstPage = parseString(channel, rawFirstPage, { maxLength: 20_000 });
+    if (!(rawData instanceof Uint8Array) || rawData.byteLength > 200 * 1024 * 1024)
+      throw new Error("Choose a PDF smaller than 200 MB.");
+    const folderName = sanitizeProjectFolderName(
+      (title || fileName.replace(/\.pdf$/i, "")).slice(0, 80),
+    );
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const options = {
+      title: "Where to keep the LaTeX project",
+      buttonLabel: "Create",
+      defaultPath: path.join(app.getPath("documents"), folderName),
+      showsTagField: false,
+    } satisfies Electron.SaveDialogOptions;
+    const chosen = window
+      ? await dialog.showSaveDialog(window, options)
+      : await dialog.showSaveDialog(options);
+    if (chosen.canceled || !chosen.filePath) return null;
+    const folder = await availableProjectPath(
+      path.dirname(chosen.filePath),
+      path.basename(chosen.filePath),
+    );
+    const result = await pdfToLatex(
+      folder,
+      { fileName, data: rawData, firstPage },
+      `${productName}/${app.getVersion()} (https://latexdo.org)`,
+    );
+    await trustWorkspace(folder);
+    const project = await finishOpeningProject(registerProject(folder));
+    return { ...result, project };
+  });
+  ipcMain.handle("venues:list", async (_event, ...rawArgs: unknown[]) => {
+    expectIpcArgs("venues:list", rawArgs, 0);
+    return venues.map(({ id, name }) => ({ id, name }));
+  });
+  ipcMain.handle("venues:accepted", async (_event, ...rawArgs: unknown[]) => {
+    const channel = "venues:accepted";
+    const [rawVenue, rawYear] = expectIpcArgs(channel, rawArgs, 2);
+    const venue = parseString(channel, rawVenue, { maxLength: 40 });
+    if (typeof rawYear !== "number") throw new Error("The year is missing.");
+    return fetchAcceptedPapers(
+      venue,
+      rawYear,
+      `${productName}/${app.getVersion()} (https://latexdo.org)`,
+    );
+  });
   ipcMain.handle("folder:create", async (_event, ...rawArgs: unknown[]) => {
     const channel = "folder:create";
     const [rawProjectId, rawRelativePath] = expectIpcArgs(channel, rawArgs, 2);

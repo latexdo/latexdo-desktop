@@ -276,6 +276,7 @@ describe("editor and provider settings", () => {
           toggleFocusMode,
           toggleSidebar,
           togglePanel,
+          terminalAllowed: true,
           resetPaneSizes,
         }}
       />,

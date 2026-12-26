@@ -14,6 +14,7 @@ import {
   FileDown,
   FileText,
   FileUp,
+  FileCode2,
   Folder,
   FolderMinus,
   FolderPlus,
@@ -132,6 +133,7 @@ export function LibraryPage({
   ownName,
   authorSearch,
   onRead,
+  onToLatex,
   onImportPdfs,
   checks,
   duplicates,
@@ -162,6 +164,7 @@ export function LibraryPage({
   authorSearch?: { name: string; id: number };
   /** Opens an item's PDF in the reader. */
   onRead: (item: Item, attachmentId?: string) => void;
+  onToLatex?: (item: Item) => void;
   onImportPdfs: () => void;
   checks: PaperChecks;
   /** Items of this library that are the same paper. */
@@ -426,7 +429,18 @@ export function LibraryPage({
       ]);
     onMenu(event, label, [
       ...(chosen.length === 1 && item.attachments.length
-        ? [{ label: "Read", icon: BookOpen, run: () => onRead(item) }]
+        ? [
+            { label: "Read", icon: BookOpen, run: () => onRead(item) },
+            ...(onToLatex
+              ? [
+                  {
+                    label: "Turn into LaTeX",
+                    icon: FileCode2,
+                    run: () => onToLatex(item),
+                  },
+                ]
+              : []),
+          ]
         : []),
       ...(onCite
         ? [

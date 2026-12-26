@@ -1,3 +1,5 @@
+import { useEnvironment } from "../features/environments/environment";
+import { useEveningAppearance } from "../features/wellbeing/dayTime";
 import { hasFigureToTikzExtension } from "../extensions";
 import {
   useCallback,
@@ -163,10 +165,10 @@ export function useAppWorkspaceState() {
     uninstallExtension,
   } = useSettings(setStatusMessage);
   const systemPrefersDark = useSystemPrefersDark();
-  const resolvedAppearance = getResolvedAppearance(
-    settings.appearanceMode,
-    systemPrefersDark,
-  );
+  // Dark in the evening, for whoever likes that.
+  const appearanceMode = useEveningAppearance(settings.appearanceMode);
+  const resolvedAppearance = getResolvedAppearance(appearanceMode, systemPrefersDark);
+  const environment = useEnvironment();
   const legalAcceptanceRequired = !hasAcceptedLegalPolicies(settings);
   const legalAcceptanceRequiredRef = useRef(legalAcceptanceRequired);
   useEffect(() => {
@@ -739,7 +741,6 @@ export function useAppWorkspaceState() {
   const [tikzConverterOpen, setTikzConverterOpen] = useState(false);
   const [notationManagerOpen, setNotationManagerOpen] = useState(false);
   const [citationManagerOpen, setCitationManagerOpen] = useState(false);
-  const [referenceLibraryOpen, setReferenceLibraryOpen] = useState(false);
   const [wordCountOpen, setWordCountOpen] = useState(false);
   const [wordCountOffset, setWordCountOffset] = useState<number | null>(null);
   /** The extension whose details page is open in a tab ("" when closed). */
@@ -858,7 +859,9 @@ export function useAppWorkspaceState() {
     refreshExtensionCatalog,
     installExtension,
     uninstallExtension,
+    appearanceMode,
     resolvedAppearance,
+    environment,
     legalAcceptanceRequired,
     acceptLegalPolicies,
     requireLegalAcceptance,
@@ -938,8 +941,6 @@ export function useAppWorkspaceState() {
     setPreviewVisible,
     tikzCanvasOpen,
     setTikzCanvasOpen,
-    referenceLibraryOpen,
-    setReferenceLibraryOpen,
     tableCanvasOpen,
     setTableCanvasOpen,
     tikzConverterOpen,

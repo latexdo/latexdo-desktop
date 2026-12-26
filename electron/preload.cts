@@ -54,6 +54,10 @@ import type {
   UpdateAttemptResolution,
   WhatsNewResult,
 } from "./types.js" with { "resolution-mode": "import" };
+import type { AcceptedPapers } from "./venues.js" with { "resolution-mode": "import" };
+import type { PdfToLatexResult } from "./pdfToLatex.js" with {
+  "resolution-mode": "import",
+};
 import type {
   GitAction,
   GitActionResult,
@@ -2509,6 +2513,26 @@ const api = {
     ipcRenderer.invoke("app:open-external", url),
   fetchScholarlyJson: (url: string): Promise<unknown> =>
     ipcRenderer.invoke("scholarly:fetch-json", url),
+  /** Null when the person closed the question of where to keep it. */
+  pdfToProject: (pdf: {
+    fileName: string;
+    title: string;
+    firstPage: string;
+    data: Uint8Array;
+  }): Promise<(PdfToLatexResult & { project: OpenProject }) | null> =>
+    ipcRenderer.invoke(
+      "pdf:to-project",
+      pdf.fileName,
+      pdf.title,
+      pdf.firstPage,
+      pdf.data,
+    ),
+  /** The conferences whose accepted papers can be looked up. */
+  listVenues: (): Promise<{ id: string; name: string }[]> =>
+    ipcRenderer.invoke("venues:list"),
+  /** Null until the conference says which papers it accepted. */
+  fetchAcceptedPapers: (venue: string, year: number): Promise<AcceptedPapers | null> =>
+    ipcRenderer.invoke("venues:accepted", venue, year),
   fetchOrcidProfile: (orcidInput: string): Promise<OrcidProfileResult> =>
     ipcRenderer.invoke("orcid:fetch-profile", orcidInput),
   fetchExtensionCatalog: (): Promise<unknown> =>

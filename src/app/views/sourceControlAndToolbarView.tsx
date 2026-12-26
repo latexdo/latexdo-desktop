@@ -1,3 +1,4 @@
+import { setEnvironment } from "../../features/environments/environment";
 import { toolTabIds } from "../../features/workspace/toolTabs";
 import {
   Bookmark,
@@ -603,7 +604,7 @@ export function renderKnowledgeGraphTab(ctx: AppCtx) {
           // A browser has no library of its own.
           window.latexdo?.runtime === "browser"
             ? undefined
-            : () => ctx.openToolTab(toolTabIds.referenceLibrary)
+            : () => setEnvironment("library")
         }
         graph={knowledgeGraph}
         params={knowledgeGraphParams}

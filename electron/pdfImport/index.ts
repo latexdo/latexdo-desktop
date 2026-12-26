@@ -38,9 +38,11 @@ interface ImportTargets {
 export async function importPdfIntoProject(
   projectPath: string,
   sourcePath: string,
+  /** Names the files; the PDF's own name unless given. */
+  name?: string,
 ): Promise<PdfImportResult> {
   await assertReadablePdf(sourcePath);
-  const targets = await createImportTargets(projectPath, sourcePath);
+  const targets = await createImportTargets(projectPath, sourcePath, name);
 
   const data = new Uint8Array(await readFile(sourcePath));
   const document = await extractDocument(data);
@@ -320,10 +322,9 @@ async function assertReadablePdf(sourcePath: string): Promise<void> {
 async function createImportTargets(
   projectPath: string,
   sourcePath: string,
+  name = path.basename(sourcePath, path.extname(sourcePath)),
 ): Promise<ImportTargets> {
-  const sourceStem = sanitizeFileStem(
-    path.basename(sourcePath, path.extname(sourcePath)),
-  );
+  const sourceStem = sanitizeFileStem(name);
   const texRelativePath = await uniqueRelativePath(projectPath, `${sourceStem}.tex`);
   const stem = path.posix.basename(texRelativePath, ".tex");
   const bibRelativePath = await uniqueRelativePath(projectPath, `${stem}.bib`);

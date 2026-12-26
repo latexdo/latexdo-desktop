@@ -569,9 +569,20 @@ function isFootnoteGroup(
   textSize: number,
 ): boolean {
   return (
+    isSmallPrint(lines, layout, textSize) &&
+    /^[\d*∗⋆†‡§¶]/.test(lines.map(lineText).join(" ").trim())
+  );
+}
+
+/** Footnotes, and the line naming the conference below them. */
+function isSmallPrint(
+  lines: TextLine[],
+  layout: PageLayout,
+  textSize: number,
+): boolean {
+  return (
     median(lines.map((line) => line.size)) < textSize * 0.92 &&
-    lines[0].baseline > layout.height * 0.72 &&
-    /^[\d*†‡§¶]/.test(lines.map(lineText).join(" ").trim())
+    lines[0].baseline > layout.height * 0.72
   );
 }
 
@@ -1027,7 +1038,9 @@ export function analyzeStructure(
 
   const footnoteBlock = (lines: TextLine[]): Block => {
     const text = lines.map(lineText).join(" ").trim();
-    const marker = /^[\d*†‡§¶]+/.exec(text)?.[0] ?? "";
+    // "31st Conference on …" starts with a number that is not a mark.
+    const marker =
+      /^(?:\d+(?!\d|st\b|nd\b|rd\b|th\b)|[*∗⋆†‡§¶]+)/.exec(text)?.[0] ?? "";
     const stripped = lines.map((line, lineIndex) =>
       lineIndex === 0
         ? { ...line, glyphs: dropLeadingCharacters(line, marker.length) }
@@ -1109,7 +1122,8 @@ export function analyzeStructure(
         lines.length <= 8 &&
         text.length < 500 &&
         // Author and affiliation lines are name-like, not prose.
-        !/[.!?]\s+[A-Z]/.test(text);
+        // The dot of an initial ("Aidan N. Gomez") does not end a sentence.
+        !/(?<!\b\p{Lu})[.!?]\s+[A-Z]/u.test(text);
       if (authorish) {
         const rendered = renderGroup(lines).latex.replace(/\n/g, " \\\\ ").trim();
         const existing = blocks.find(
@@ -1259,6 +1273,11 @@ export function analyzeStructure(
 
     // Paragraphs directly under a standalone "Abstract" heading are its body.
     if (abstractBlock) {
+      // The notes at the foot of the page belong to the authors, not to it.
+      if (abstractBlock.latex && isSmallPrint(lines, layout, stats.bodySize)) {
+        pendingFootnotes.push(footnoteBlock(lines));
+        continue;
+      }
       const rendered = renderGroup(lines).latex.trim();
       abstractBlock.latex = abstractBlock.latex
         ? `${abstractBlock.latex}\n\n${rendered}`
