@@ -1137,6 +1137,12 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
       config.provider === "ollama" ||
       (config.provider === "local" && config.selection.mode === "custom"),
   );
+  // They are models for this computer. Where none of ours fits, its card cannot be
+  // chosen, and Ollama or a model file must still be within reach.
+  const onThisComputer = config.provider === "local" || config.provider === "ollama";
+  const computerChosen =
+    onThisComputer && (config.selection.mode !== "latexdo" || Boolean(localTier));
+  const showMoreOptions = onThisComputer || (isDesktop && !localTier);
   const importedCompatibility = importedManifest?.compatibility ?? null;
   const canContinueFromModel = latexDoTierSelected
     ? selectedTierAvailability.state === "available"
@@ -1453,13 +1459,9 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   <button
                     type="button"
                     role="radio"
-                    aria-checked={
-                      config.selection.mode === "latexdo" && Boolean(localTier)
-                    }
+                    aria-checked={computerChosen}
                     aria-label="Choose an assistant on this computer"
-                    className={`ai-choice ${
-                      config.selection.mode === "latexdo" && localTier ? "selected" : ""
-                    }`}
+                    className={`ai-choice ${computerChosen ? "selected" : ""}`}
                     disabled={!localTier}
                     onClick={() => {
                       if (localTier) selectTier(localTier);
@@ -1545,328 +1547,307 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   </div>
                 ) : null}
 
-                <div className="ai-wizard-more">
-                  <button
-                    type="button"
-                    className="setup-link setup-details-button"
-                    aria-expanded={moreOptionsOpen}
-                    onClick={() => setMoreOptionsOpen((open) => !open)}
-                  >
-                    More options
-                    <ChevronDown size={15} aria-hidden="true" />
-                  </button>
-                  {moreOptionsOpen ? (
-                    <div className="ai-wizard-more-body">
-                      <div
-                        className="ai-choice-list"
-                        role="radiogroup"
-                        aria-label="Specific model"
-                      >
-                        {latexDoAiTiers.map((tier) => {
-                          const TierIcon = tierIcons[tier.id] ?? Sparkles;
-                          const tierInstalled =
-                            config.provider === "local" &&
-                            config.modelId === tier.runtime.modelId &&
-                            (downloaded || config.modelDownloaded);
-                          const availability = tierInstalled
-                            ? tierRunAvailability(tier)
-                            : tierAvailability(tier);
-                          const available = availability.state === "available";
-                          const selected =
-                            config.selection.mode === "latexdo" &&
-                            config.selection.tier === tier.id;
-                          const guidance = tierUnlockGuidance(availability);
-                          return (
-                            <button
-                              key={tier.id}
-                              type="button"
-                              role="radio"
-                              aria-checked={selected}
-                              aria-label={`Choose ${tier.name}`}
-                              className={`ai-choice ${selected ? "selected" : ""}`}
-                              disabled={!available}
-                              onClick={() => selectTier(tier)}
-                            >
-                              <span className="ai-choice-radio" aria-hidden="true" />
-                              <span className="ai-choice-body">
-                                <span className="ai-choice-title">
-                                  <TierIcon aria-hidden="true" />
-                                  {tier.name}
-                                  {tier.id === "latexdo-ai-plus" ? (
-                                    <span className="ai-choice-badge">Recommended</span>
+                {showMoreOptions ? (
+                  <div className="ai-wizard-more">
+                    <button
+                      type="button"
+                      className="setup-link setup-details-button"
+                      aria-expanded={moreOptionsOpen}
+                      onClick={() => setMoreOptionsOpen((open) => !open)}
+                    >
+                      More options
+                      <ChevronDown size={15} aria-hidden="true" />
+                    </button>
+                    {moreOptionsOpen ? (
+                      <div className="ai-wizard-more-body">
+                        <div
+                          className="ai-choice-list"
+                          role="radiogroup"
+                          aria-label="Specific model"
+                        >
+                          {latexDoAiTiers.map((tier) => {
+                            const TierIcon = tierIcons[tier.id] ?? Sparkles;
+                            const tierInstalled =
+                              config.provider === "local" &&
+                              config.modelId === tier.runtime.modelId &&
+                              (downloaded || config.modelDownloaded);
+                            const availability = tierInstalled
+                              ? tierRunAvailability(tier)
+                              : tierAvailability(tier);
+                            const available = availability.state === "available";
+                            const selected =
+                              config.selection.mode === "latexdo" &&
+                              config.selection.tier === tier.id;
+                            const guidance = tierUnlockGuidance(availability);
+                            return (
+                              <button
+                                key={tier.id}
+                                type="button"
+                                role="radio"
+                                aria-checked={selected}
+                                aria-label={`Choose ${tier.name}`}
+                                className={`ai-choice ${selected ? "selected" : ""}`}
+                                disabled={!available}
+                                onClick={() => selectTier(tier)}
+                              >
+                                <span className="ai-choice-radio" aria-hidden="true" />
+                                <span className="ai-choice-body">
+                                  <span className="ai-choice-title">
+                                    <TierIcon aria-hidden="true" />
+                                    {tier.name}
+                                    {tier.id === "latexdo-ai-plus" ? (
+                                      <span className="ai-choice-badge">
+                                        Recommended
+                                      </span>
+                                    ) : null}
+                                    {tierInstalled ? (
+                                      <span className="ai-choice-badge installed">
+                                        <Check size={11} /> Installed
+                                      </span>
+                                    ) : null}
+                                  </span>
+                                  <span className="ai-choice-meta">
+                                    {tierInstalled ? null : (
+                                      <>
+                                        <Download aria-hidden="true" />{" "}
+                                        {formatBytes(tier.runtime.downloadBytes)} ·{" "}
+                                      </>
+                                    )}
+                                    <MemoryStick aria-hidden="true" />{" "}
+                                    {formatRam(tier.requirements.minSystemRamBytes)} RAM
+                                  </span>
+                                  {!available && isDesktop ? (
+                                    <span className="ai-choice-warning">
+                                      {availabilityLabel(availability)}
+                                    </span>
                                   ) : null}
-                                  {tierInstalled ? (
-                                    <span className="ai-choice-badge installed">
-                                      <Check size={11} /> Installed
+                                  {guidance && isDesktop ? (
+                                    <span className="ai-choice-guidance">
+                                      <strong>{guidance.heading}</strong>{" "}
+                                      {guidance.steps.join(" ")}
+                                    </span>
+                                  ) : null}
+                                  {selected && downloadError ? (
+                                    <span className="ai-choice-warning">
+                                      {downloadError}
                                     </span>
                                   ) : null}
                                 </span>
-                                <span className="ai-choice-meta">
-                                  {tierInstalled ? null : (
-                                    <>
-                                      <Download aria-hidden="true" />{" "}
-                                      {formatBytes(tier.runtime.downloadBytes)} ·{" "}
-                                    </>
-                                  )}
-                                  <MemoryStick aria-hidden="true" />{" "}
-                                  {formatRam(tier.requirements.minSystemRamBytes)} RAM
-                                </span>
-                                {!available && isDesktop ? (
-                                  <span className="ai-choice-warning">
-                                    {availabilityLabel(availability)}
-                                  </span>
-                                ) : null}
-                                {guidance && isDesktop ? (
-                                  <span className="ai-choice-guidance">
-                                    <strong>{guidance.heading}</strong>{" "}
-                                    {guidance.steps.join(" ")}
-                                  </span>
-                                ) : null}
-                                {selected && downloadError ? (
-                                  <span className="ai-choice-warning">
-                                    {downloadError}
-                                  </span>
-                                ) : null}
-                              </span>
-                            </button>
-                          );
-                        })}
+                              </button>
+                            );
+                          })}
 
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={
-                            customProvider === "ollama" || customProvider === "gguf"
-                          }
-                          aria-label="Choose Ollama or a model file"
-                          className={`ai-choice ${
-                            customProvider === "ollama" || customProvider === "gguf"
-                              ? "selected"
-                              : ""
-                          }`}
-                          disabled={!isDesktop}
-                          onClick={() => {
-                            if (
-                              customProvider !== "ollama" &&
-                              customProvider !== "gguf"
-                            ) {
-                              selectProvider("ollama");
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={
+                              customProvider === "ollama" || customProvider === "gguf"
                             }
-                          }}
-                        >
-                          <span className="ai-choice-radio" aria-hidden="true" />
-                          <span className="ai-choice-body">
-                            <span className="ai-choice-title">
-                              <HardDrive aria-hidden="true" />
-                              Ollama or a model file
-                            </span>
-                            {!isDesktop ? (
-                              <span className="ai-choice-warning">
-                                Needs the LatexDo desktop app.
-                              </span>
-                            ) : null}
-                          </span>
-                        </button>
-                      </div>
-                      {customProvider === "ollama" || customProvider === "gguf" ? (
-                        <div className="ai-choice-panel" ref={revealChoicePanel}>
-                          <div
-                            className="ai-choice-segmented"
-                            role="group"
-                            aria-label="Source"
+                            aria-label="Choose Ollama or a model file"
+                            className={`ai-choice ${
+                              customProvider === "ollama" || customProvider === "gguf"
+                                ? "selected"
+                                : ""
+                            }`}
+                            disabled={!isDesktop}
+                            onClick={() => {
+                              if (
+                                customProvider !== "ollama" &&
+                                customProvider !== "gguf"
+                              ) {
+                                selectProvider("ollama");
+                              }
+                            }}
                           >
-                            <button
-                              type="button"
-                              className={customProvider === "ollama" ? "active" : ""}
-                              aria-pressed={customProvider === "ollama"}
-                              onClick={() => selectProvider("ollama")}
-                            >
-                              Ollama
-                            </button>
-                            <button
-                              type="button"
-                              className={customProvider === "gguf" ? "active" : ""}
-                              aria-pressed={customProvider === "gguf"}
-                              onClick={selectGguf}
-                            >
-                              Model file (.gguf)
-                            </button>
-                          </div>
-
-                          {customProvider === "ollama" ? (
-                            <div className="ai-wizard-custom-group">
-                              <label className="cloud-form-field">
-                                <span>Server URL</span>
-                                <input
-                                  type="url"
-                                  value={config.ollamaBaseUrl}
-                                  onChange={(event) =>
-                                    patch({
-                                      ollamaBaseUrl: event.target.value,
-                                      selection: {
-                                        mode: "custom",
-                                        custom: {
-                                          kind: "ollama",
-                                          baseUrl: event.target.value,
-                                          model: config.ollamaModel,
-                                        },
-                                      },
-                                    })
-                                  }
-                                />
-                              </label>
-                              <label className="cloud-form-field">
-                                <span>Model</span>
-                                <select
-                                  value={config.ollamaModel}
-                                  onChange={(event) =>
-                                    patch({
-                                      ollamaModel: event.target.value,
-                                      selection: {
-                                        mode: "custom",
-                                        custom: {
-                                          kind: "ollama",
-                                          baseUrl: config.ollamaBaseUrl,
-                                          model: event.target.value,
-                                        },
-                                      },
-                                    })
-                                  }
-                                >
-                                  <option value="">Select model</option>
-                                  {config.ollamaModel &&
-                                  !ollamaModels.includes(config.ollamaModel) ? (
-                                    <option value={config.ollamaModel}>
-                                      {config.ollamaModel}
-                                    </option>
-                                  ) : null}
-                                  {ollamaModels.map((model) => (
-                                    <option key={model} value={model}>
-                                      {model}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                              <button
-                                type="button"
-                                className="ai-wizard-ghost"
-                                onClick={() => void refreshOllamaModels()}
-                                disabled={ollamaLoading}
-                              >
-                                {ollamaLoading ? (
-                                  <>
-                                    <Loader2 size={13} className="spin" /> Refreshing
-                                  </>
-                                ) : (
-                                  <>
-                                    <RefreshCw size={13} /> Refresh models
-                                  </>
-                                )}
-                              </button>
-                              {ollamaMessage && (
-                                <span className="cloud-form-ok">{ollamaMessage}</span>
-                              )}
-                            </div>
-                          ) : (
-                            <div className="ai-wizard-custom-group">
-                              <button
-                                type="button"
-                                className="ai-wizard-ghost"
-                                onClick={() => void importGguf()}
-                                disabled={importing}
-                              >
-                                {importing ? (
-                                  <>
-                                    <Loader2 size={13} className="spin" /> Importing
-                                  </>
-                                ) : (
-                                  <>
-                                    <FileUp size={13} /> Import .gguf
-                                  </>
-                                )}
-                              </button>
-                              {importedManifest ? (
-                                <div className="ai-wizard-imported-model">
-                                  <strong>
-                                    {labelForGgufFile(importedManifest.fileName)}
-                                  </strong>
-                                  <span>
-                                    {formatBytes(importedManifest.fileSizeBytes)}
-                                  </span>
-                                  <span>
-                                    {importedManifest.compatibility.state ===
-                                    "compatible"
-                                      ? "Compatible with this machine"
-                                      : importedManifest.compatibility.state ===
-                                          "memory-pressure"
-                                        ? "Temporarily unavailable because of memory pressure"
-                                        : importedManifest.compatibility.state ===
-                                            "unsupported"
-                                          ? "Not supported on this machine"
-                                          : "Compatibility unknown"}
-                                  </span>
-                                </div>
+                            <span className="ai-choice-radio" aria-hidden="true" />
+                            <span className="ai-choice-body">
+                              <span className="ai-choice-title">
+                                <HardDrive aria-hidden="true" />
+                                Ollama or a model file
+                              </span>
+                              {!isDesktop ? (
+                                <span className="ai-choice-warning">
+                                  Needs the LatexDo desktop app.
+                                </span>
                               ) : null}
-                            </div>
-                          )}
-                          {downloadError ? (
-                            <div className="ai-wizard-error">{downloadError}</div>
-                          ) : null}
+                            </span>
+                          </button>
                         </div>
-                      ) : null}
+                        {customProvider === "ollama" || customProvider === "gguf" ? (
+                          <div className="ai-choice-panel" ref={revealChoicePanel}>
+                            <div
+                              className="ai-choice-segmented"
+                              role="group"
+                              aria-label="Source"
+                            >
+                              <button
+                                type="button"
+                                className={customProvider === "ollama" ? "active" : ""}
+                                aria-pressed={customProvider === "ollama"}
+                                onClick={() => selectProvider("ollama")}
+                              >
+                                Ollama
+                              </button>
+                              <button
+                                type="button"
+                                className={customProvider === "gguf" ? "active" : ""}
+                                aria-pressed={customProvider === "gguf"}
+                                onClick={selectGguf}
+                              >
+                                Model file (.gguf)
+                              </button>
+                            </div>
 
-                      <details
-                        className="ai-wizard-model-details"
-                        open={modelDetailsOpen}
-                      >
-                        <summary
-                          onClick={(event) => {
-                            event.preventDefault();
-                            setModelDetailsOpen((open) => !open);
-                          }}
-                        >
-                          <GitCompareArrows size={14} />
-                          <span>Compare what each LatexDo model can do</span>
-                        </summary>
-                        {modelDetailsOpen ? (
-                          <div className="ai-wizard-compare">
-                            <table className="ai-wizard-compare-table">
-                              <caption className="sr-only">
-                                What each LatexDo model can do
-                              </caption>
-                              <thead>
-                                <tr>
-                                  <th scope="col">Capability</th>
-                                  {latexDoAiTiers.map((tier) => (
-                                    <th
-                                      key={tier.id}
-                                      scope="col"
-                                      className={
-                                        config.selection.mode === "latexdo" &&
-                                        config.selection.tier === tier.id
-                                          ? "ai-wizard-compare-selected"
-                                          : ""
+                            {customProvider === "ollama" ? (
+                              <div className="ai-wizard-custom-group">
+                                <div className="cloud-form-rows">
+                                  <label className="cloud-form-field">
+                                    <span>Server</span>
+                                    <input
+                                      type="url"
+                                      value={config.ollamaBaseUrl}
+                                      onChange={(event) =>
+                                        patch({
+                                          ollamaBaseUrl: event.target.value,
+                                          selection: {
+                                            mode: "custom",
+                                            custom: {
+                                              kind: "ollama",
+                                              baseUrl: event.target.value,
+                                              model: config.ollamaModel,
+                                            },
+                                          },
+                                        })
+                                      }
+                                    />
+                                  </label>
+                                  <label className="cloud-form-field">
+                                    <span>Model</span>
+                                    <select
+                                      value={config.ollamaModel}
+                                      onChange={(event) =>
+                                        patch({
+                                          ollamaModel: event.target.value,
+                                          selection: {
+                                            mode: "custom",
+                                            custom: {
+                                              kind: "ollama",
+                                              baseUrl: config.ollamaBaseUrl,
+                                              model: event.target.value,
+                                            },
+                                          },
+                                        })
                                       }
                                     >
-                                      <span className="ai-wizard-compare-tier">
-                                        {tier.name}
-                                      </span>
-                                    </th>
-                                  ))}
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {tierCapabilityCatalog.map((capability) => (
-                                  <tr key={capability.id}>
-                                    <th scope="row">
-                                      <strong>{capability.label}</strong>
-                                      <span className="ai-wizard-compare-detail">
-                                        {capability.detail}
-                                      </span>
-                                    </th>
+                                      <option value="">Select model</option>
+                                      {config.ollamaModel &&
+                                      !ollamaModels.includes(config.ollamaModel) ? (
+                                        <option value={config.ollamaModel}>
+                                          {config.ollamaModel}
+                                        </option>
+                                      ) : null}
+                                      {ollamaModels.map((model) => (
+                                        <option key={model} value={model}>
+                                          {model}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="setup-link"
+                                  onClick={() => void refreshOllamaModels()}
+                                  disabled={ollamaLoading}
+                                >
+                                  {ollamaLoading ? (
+                                    <>
+                                      <Loader2 size={13} className="spin" /> Refreshing
+                                    </>
+                                  ) : (
+                                    <>
+                                      <RefreshCw size={13} /> Refresh models
+                                    </>
+                                  )}
+                                </button>
+                                {ollamaMessage && (
+                                  <span className="cloud-form-ok">{ollamaMessage}</span>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="ai-wizard-custom-group">
+                                <button
+                                  type="button"
+                                  className="ai-wizard-ghost"
+                                  onClick={() => void importGguf()}
+                                  disabled={importing}
+                                >
+                                  {importing ? (
+                                    <>
+                                      <Loader2 size={13} className="spin" /> Importing
+                                    </>
+                                  ) : (
+                                    <>
+                                      <FileUp size={13} /> Import .gguf
+                                    </>
+                                  )}
+                                </button>
+                                {importedManifest ? (
+                                  <div className="ai-wizard-imported-model">
+                                    <strong>
+                                      {labelForGgufFile(importedManifest.fileName)}
+                                    </strong>
+                                    <span>
+                                      {formatBytes(importedManifest.fileSizeBytes)}
+                                    </span>
+                                    <span>
+                                      {importedManifest.compatibility.state ===
+                                      "compatible"
+                                        ? "Compatible with this machine"
+                                        : importedManifest.compatibility.state ===
+                                            "memory-pressure"
+                                          ? "Temporarily unavailable because of memory pressure"
+                                          : importedManifest.compatibility.state ===
+                                              "unsupported"
+                                            ? "Not supported on this machine"
+                                            : "Compatibility unknown"}
+                                    </span>
+                                  </div>
+                                ) : null}
+                              </div>
+                            )}
+                            {downloadError ? (
+                              <div className="ai-wizard-error">{downloadError}</div>
+                            ) : null}
+                          </div>
+                        ) : null}
+
+                        <details
+                          className="ai-wizard-model-details"
+                          open={modelDetailsOpen}
+                        >
+                          <summary
+                            onClick={(event) => {
+                              event.preventDefault();
+                              setModelDetailsOpen((open) => !open);
+                            }}
+                          >
+                            <GitCompareArrows size={14} />
+                            <span>Compare what each LatexDo model can do</span>
+                          </summary>
+                          {modelDetailsOpen ? (
+                            <div className="ai-wizard-compare">
+                              <table className="ai-wizard-compare-table">
+                                <caption className="sr-only">
+                                  What each LatexDo model can do
+                                </caption>
+                                <thead>
+                                  <tr>
+                                    <th scope="col">Capability</th>
                                     {latexDoAiTiers.map((tier) => (
-                                      <td
+                                      <th
                                         key={tier.id}
+                                        scope="col"
                                         className={
                                           config.selection.mode === "latexdo" &&
                                           config.selection.tier === tier.id
@@ -1874,32 +1855,59 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                                             : ""
                                         }
                                       >
-                                        {tier.capabilities.includes(capability.id) ? (
-                                          <Check
-                                            size={14}
-                                            className="ai-wizard-compare-yes"
-                                            aria-label={`${tier.name}: included`}
-                                          />
-                                        ) : (
-                                          <span
-                                            className="ai-wizard-compare-no"
-                                            aria-label={`${tier.name}: not included`}
-                                          >
-                                            —
-                                          </span>
-                                        )}
-                                      </td>
+                                        <span className="ai-wizard-compare-tier">
+                                          {tier.name}
+                                        </span>
+                                      </th>
                                     ))}
                                   </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        ) : null}
-                      </details>
-                    </div>
-                  ) : null}
-                </div>
+                                </thead>
+                                <tbody>
+                                  {tierCapabilityCatalog.map((capability) => (
+                                    <tr key={capability.id}>
+                                      <th scope="row">
+                                        <strong>{capability.label}</strong>
+                                        <span className="ai-wizard-compare-detail">
+                                          {capability.detail}
+                                        </span>
+                                      </th>
+                                      {latexDoAiTiers.map((tier) => (
+                                        <td
+                                          key={tier.id}
+                                          className={
+                                            config.selection.mode === "latexdo" &&
+                                            config.selection.tier === tier.id
+                                              ? "ai-wizard-compare-selected"
+                                              : ""
+                                          }
+                                        >
+                                          {tier.capabilities.includes(capability.id) ? (
+                                            <Check
+                                              size={14}
+                                              className="ai-wizard-compare-yes"
+                                              aria-label={`${tier.name}: included`}
+                                            />
+                                          ) : (
+                                            <span
+                                              className="ai-wizard-compare-no"
+                                              aria-label={`${tier.name}: not included`}
+                                            >
+                                              —
+                                            </span>
+                                          )}
+                                        </td>
+                                      ))}
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          ) : null}
+                        </details>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             )}
 

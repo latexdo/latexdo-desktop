@@ -548,9 +548,21 @@
 }
 
 .ai-wizard .ai-wizard-model-step .ai-choice-panel:not(.plain) {
+  padding: 0;
   border: 0;
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  background: none;
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice-segmented {
+  margin-inline: auto;
+}
+
+.ai-wizard .ai-choice-panel .setup-link {
+  display: inline-flex;
+  align-items: center;
+  align-self: center;
+  justify-self: center;
+  gap: 6px;
 }
 
 /* The chosen half is raised, not colored. */
@@ -577,16 +589,104 @@
   background: color-mix(in srgb, var(--text-primary) 14%, transparent);
 }
 
+/* The key: slim rows, a name on the left and its value on the right. */
 .ai-wizard .ai-wizard-model-step .cloud-form {
-  padding: 14px 16px;
+  padding: 0;
   border: 0;
+  background: none;
+  gap: 10px;
+}
+
+.ai-wizard .cloud-form-rows {
   border-radius: 12px;
   background: color-mix(in srgb, var(--text-primary) 5%, transparent);
 }
 
-.ai-wizard .ai-wizard-model-step .cloud-form-key-row input {
+.ai-wizard .cloud-form-rows .cloud-form-field {
+  display: flex;
+  min-height: 44px;
+  flex-direction: row;
+  align-items: center;
+  margin: 0 0 0 16px;
+  padding-right: 10px;
+  color: var(--text-primary);
+  font-size: 13.5px;
+  gap: 16px;
+}
+
+.ai-wizard .cloud-form-rows .cloud-form-field + .cloud-form-field {
+  border-top: 1px solid color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+.ai-wizard .cloud-form-rows .cloud-form-field > span:first-child {
+  flex: none;
+}
+
+.ai-wizard .cloud-form-rows .cloud-form-field :is(input, select) {
+  min-width: 0;
+  height: 30px;
+  box-sizing: border-box;
+  flex: 1;
+  padding-block: 0;
+  border: 0;
+  border-radius: 6px;
+  background-color: transparent;
+  box-shadow: none;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  text-align: right;
+  text-align-last: right;
+}
+
+.ai-wizard .cloud-form-rows .cloud-form-field :is(input, select):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 0;
+}
+
+.ai-wizard .cloud-form-rows :is(.cloud-form-key-row, .cloud-form-saved) {
+  display: flex;
   min-width: 0;
   flex: 1;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0;
+  border: 0;
+  background: none;
+  gap: 8px;
+}
+
+.ai-wizard .cloud-form-rows .cloud-form-saved {
+  padding-right: 8px;
+}
+
+.ai-wizard .cloud-form-rows .cloud-form-saved > svg {
+  color: var(--status-success);
+}
+
+.ai-wizard .cloud-form-save {
+  flex: none;
+  padding: 5px 13px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.ai-wizard .cloud-form .cloud-form-test {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: center;
+  font-size: 13px;
+  gap: 6px 20px;
+}
+
+.ai-wizard .cloud-form-test > [role="status"]:empty {
+  display: none;
 }
 
 /* What it is good for, in three glances. */

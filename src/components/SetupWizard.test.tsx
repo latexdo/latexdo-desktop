@@ -152,7 +152,7 @@ describe("SetupWizard", () => {
       .mockResolvedValueOnce({ available: true, models: [] })
       .mockResolvedValueOnce({ available: true, models: ["qwen:4b"] });
     customSetup();
-    fireEvent.change(screen.getByLabelText("Server URL"), {
+    fireEvent.change(screen.getByLabelText("Server"), {
       target: { value: "http://localhost:11435" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Refresh models" }));
@@ -1403,6 +1403,11 @@ describe("SetupWizard", () => {
     expect(screen.queryByText("API key")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Choose an AI provider" }));
     expect(screen.getByText("API key")).toBeVisible();
+    // Models for this computer say nothing about a provider, or about "Not now".
+    expect(screen.queryByRole("button", { name: "More options" })).toBeNull();
+    fireEvent.click(
+      screen.getByRole("radio", { name: "Choose an assistant on this computer" }),
+    );
     openMoreOptions();
     fireEvent.click(
       screen.getByRole("radio", { name: "Choose Ollama or a model file" }),
