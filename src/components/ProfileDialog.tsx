@@ -13,6 +13,7 @@ import { fetchOrcidProfile, isValidOrcid } from "../features/ai/orcid";
 import { AccountLibraries } from "./AccountLibraries";
 import { ProfilePicturePicker } from "./ProfilePicturePicker";
 import { Sheet } from "./Sheet";
+import { WhyTellAi } from "./WhyTellAi";
 import "./ProfileDialog.css";
 
 interface ProfileDialogProps {
@@ -444,14 +445,14 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({
       <section className="sheet-group" aria-label="Privacy">
         <h3>Privacy</h3>
         <div className="sheet-rows">
-          <label className="sheet-row">
-            <span className="sheet-row-text">
+          <div className="sheet-row">
+            <label className="sheet-row-text" htmlFor="account-tell-ai">
               <strong>Tell the AI who I am</strong>
-              <small>
-                It sees your name, ORCID iD and papers, to answer you better.
-              </small>
-            </span>
+              <small>Your name, affiliation, ORCID iD and papers.</small>
+            </label>
+            <WhyTellAi hasPapers={profile.papers.length > 0} />
             <input
+              id="account-tell-ai"
               type="checkbox"
               role="switch"
               className="account-switch"
@@ -459,7 +460,7 @@ export const ProfileDialog: React.FC<ProfileDialogProps> = ({
               checked={profile.includeInContext}
               onChange={(e) => patch({ includeInContext: e.target.checked })}
             />
-          </label>
+          </div>
           <div className="sheet-row">
             <span className="sheet-row-text">
               <strong>Anonymous ID</strong>

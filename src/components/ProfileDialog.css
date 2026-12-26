@@ -217,3 +217,71 @@
 .activity-button .account-avatar:not([data-look="picture"]) {
   font-size: 12.5px;
 }
+
+/* Above everything in the window, or its scrolling part would cut it off. */
+.why-tell-ai {
+  position: fixed;
+  z-index: 10;
+  box-sizing: border-box;
+  padding: 16px;
+  border: 1px solid var(--border-dialog);
+  border-radius: 14px;
+  animation: why-tell-ai 0.18s ease-out;
+  background: var(--bg-menu);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-primary);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.why-tell-ai strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.why-tell-ai ul {
+  display: grid;
+  padding: 0;
+  margin: 12px 0;
+  gap: 9px;
+  list-style: none;
+}
+
+.why-tell-ai :is(li, .why-tell-ai-privacy) {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.why-tell-ai svg {
+  width: 17px;
+  height: 17px;
+  flex: none;
+  color: var(--accent);
+}
+
+.why-tell-ai p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.why-tell-ai .why-tell-ai-privacy {
+  align-items: flex-start;
+  padding-top: 11px;
+  border-top: 1px solid color-mix(in srgb, var(--text-primary) 10%, transparent);
+  margin-top: 11px;
+}
+
+@keyframes why-tell-ai {
+  from {
+    opacity: 0;
+    transform: translateY(4px) scale(0.97);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .why-tell-ai {
+    animation: none;
+  }
+}

@@ -386,10 +386,11 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
         const availableTools = availableAgentToolSchemas(toolCapabilities);
         const system = buildSystemPrompt({
           perTurnContext: true,
-          // The name is part of the profile: with that access off it stays here.
-          userName: access.researcherProfile
-            ? config.userName || config.profile.displayName
-            : "",
+          // The name is part of the profile: with either switch off it stays here.
+          userName:
+            access.researcherProfile && config.profile.includeInContext
+              ? config.userName || config.profile.displayName
+              : "",
           projectName: ctx.projectName(),
           hasProject,
           activeFilePath: activePath,

@@ -97,6 +97,25 @@ describe("ProfileDialog", () => {
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
+  it("explains why to tell the AI, and Escape closes only that", () => {
+    const onClose = vi.fn();
+    const onChange = vi.fn();
+    render(<ProfileDialog profile={profile()} onChange={onChange} onClose={onClose} />);
+    const why = screen.getByRole("button", { name: "Why tell the AI who I am?" });
+    fireEvent.click(why);
+    expect(screen.getByRole("note")).toHaveTextContent("Answers made for you");
+    expect(screen.getByRole("note")).toHaveTextContent("Link your ORCID iD");
+    fireEvent.keyDown(why, { key: "Escape" });
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(why);
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(why, { key: "Escape" });
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
   it("closes when Escape is pressed from a field", () => {
     const onClose = vi.fn();
     render(<ProfileDialog profile={profile()} onChange={vi.fn()} onClose={onClose} />);

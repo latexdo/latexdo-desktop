@@ -48,6 +48,8 @@ export const Sheet: React.FC<SheetProps> = ({
   React.useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (event.key === "Escape" && onClose) {
+        // Something small is open on top: Escape closes that first.
+        if (dialogRef.current?.querySelector("[data-popup-open]")) return;
         event.preventDefault();
         event.stopPropagation();
         onClose();

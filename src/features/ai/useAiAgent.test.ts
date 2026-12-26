@@ -148,6 +148,21 @@ describe("AI conversation lifecycle", () => {
     );
     await act(async () => off.result.current.send("Hello"));
     expect(sent()).not.toContain("Ada Example");
+
+    // "Tell the AI who I am", in the account window.
+    const untold = setup(
+      {
+        userName: "Ada Example",
+        profile: {
+          ...defaultAiConfig.profile,
+          displayName: "Ada Example",
+          includeInContext: false,
+        },
+      },
+      "profile-untold",
+    );
+    await act(async () => untold.result.current.send("Hello"));
+    expect(sent()).not.toContain("Ada Example");
   });
 
   it.each(["local", "cloud"] as const)(
