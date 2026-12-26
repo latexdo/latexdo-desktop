@@ -1,0 +1,143 @@
+/* The first launch: nothing but a greeting. The app behind it can wait. */
+.ai-wizard-overlay.first-time {
+  background:
+    radial-gradient(
+      70% 60% at 18% 12%,
+      color-mix(in srgb, var(--accent) 24%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      60% 70% at 88% 92%,
+      color-mix(in srgb, var(--accent) 16%, #b06cff 14%),
+      transparent
+    ),
+    var(--bg-surface);
+  backdrop-filter: none;
+}
+
+.hello {
+  position: absolute;
+  display: grid;
+  align-content: center;
+  cursor: default;
+  gap: 9vh;
+  inset: 0;
+  justify-items: center;
+}
+
+.hello-word {
+  width: min(66vw, 760px);
+  height: min(38vh, 300px);
+  animation: hello-leave 4.2s ease-in both;
+  overflow: visible;
+}
+
+.hello-word path {
+  animation: hello-write 2.3s cubic-bezier(0.45, 0.05, 0.35, 1) both;
+  fill: none;
+  /* The gap is a little longer than the word, or its end would show as a dot. */
+  stroke-dasharray: 1 1.1;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 9;
+}
+
+.hello-word circle {
+  animation: hello-dot 0.25s 2.2s ease-out both;
+}
+
+.hello-ink-start {
+  stop-color: var(--accent);
+}
+
+.hello-ink-end {
+  stop-color: color-mix(in srgb, var(--accent) 45%, #b06cff);
+}
+
+.hello-start {
+  padding: 11px 30px;
+  border: 0;
+  border-radius: 999px;
+  animation: hello-appear 0.8s 1.6s ease-out both;
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.hello-start:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* After the greeting the window comes forward, and each page follows softly. */
+.ai-wizard-overlay.first-time .ai-wizard {
+  animation: hello-window 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.ai-wizard .ai-wizard-section {
+  animation: hello-page 0.35s ease-out both;
+}
+
+@keyframes hello-write {
+  from {
+    stroke-dashoffset: 1.05;
+  }
+
+  to {
+    stroke-dashoffset: 0;
+  }
+}
+
+@keyframes hello-dot {
+  from {
+    opacity: 0;
+  }
+}
+
+@keyframes hello-leave {
+  0%,
+  86% {
+    opacity: 1;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@keyframes hello-appear {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+
+@keyframes hello-window {
+  from {
+    opacity: 0;
+    transform: scale(0.94);
+  }
+}
+
+@keyframes hello-page {
+  from {
+    opacity: 0;
+    transform: translateX(14px);
+  }
+}
+
+.hello.is-still *,
+:root[data-reduce-motion] :is(.ai-wizard, .ai-wizard-section) {
+  animation: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .hello *,
+  .ai-wizard-overlay .ai-wizard,
+  .ai-wizard .ai-wizard-section {
+    animation: none !important;
+  }
+}

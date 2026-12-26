@@ -970,6 +970,7 @@ describe("App critical UI controls", () => {
 
     expect(screen.getByRole("dialog", { name: /welcome to latexdo/i })).toBeVisible();
     expect(screen.queryByRole("dialog", { name: /terms and privacy/i })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Get Started" }));
     expect(screen.getByRole("button", { name: /^continue$/i })).toBeDisabled();
 
     fireEvent.click(screen.getByRole("button", { name: /open folder/i }));

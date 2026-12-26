@@ -75,6 +75,7 @@ import type {
   TierAvailability,
 } from "../features/ai/aiTypes";
 import { CloudProviderForm } from "./CloudProviderForm";
+import { HelloScreen } from "./hello/HelloScreen";
 import { AppIcon } from "../app/appShared";
 import { ProfilePicturePicker } from "./ProfilePicturePicker";
 import "./ProfileDialog.css";
@@ -571,6 +572,9 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   };
 
   const [pictureProblem, setPictureProblem] = React.useState("");
+  // Who accepted the terms before has met LatexDo already.
+  const [firstTime] = React.useState(!legalAccepted);
+  const [greeting, setGreeting] = React.useState(firstTime);
 
   /** No name and no picture: others see a guest. */
   const stayAnonymous = () => {
@@ -1241,8 +1245,16 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
         : formatTimeLeft(installSecondsLeft)
       : "Finishing installation…";
 
+  if (greeting) {
+    return (
+      <div className="ai-wizard-overlay first-time">
+        <HelloScreen productName={productName} onStart={() => setGreeting(false)} />
+      </div>
+    );
+  }
+
   return (
-    <div className="ai-wizard-overlay">
+    <div className={`ai-wizard-overlay ${firstTime ? "first-time" : ""}`}>
       <div
         className="ai-wizard"
         role="dialog"

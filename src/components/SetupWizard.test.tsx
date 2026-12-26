@@ -325,6 +325,8 @@ describe("SetupWizard", () => {
     );
 
     expect(screen.getByRole("dialog", { name: /welcome to latexdo/i })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Get Started" }));
+    expect(screen.getByRole("dialog", { name: /welcome to latexdo/i })).toBeVisible();
     expect(screen.getByText("LatexDo Setup")).toBeVisible();
     expect(screen.getByRole("button", { name: /^continue$/i })).toBeDisabled();
     expect(screen.queryByRole("button", { name: /skip setup/i })).toBeNull();
