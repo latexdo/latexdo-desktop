@@ -9,6 +9,9 @@ import dawn from "./pictures/dawn.webp";
 import dunes from "./pictures/dunes.webp";
 import earth from "./pictures/earth.webp";
 import ink from "./pictures/ink.webp";
+import mars from "./pictures/mars.webp";
+import neptune from "./pictures/neptune.webp";
+import planets from "./pictures/planets.webp";
 import night from "./pictures/night.webp";
 import paper from "./pictures/paper.webp";
 import ridge from "./pictures/ridge.webp";
@@ -16,9 +19,12 @@ import today from "./pictures/today.webp";
 import waves from "./pictures/waves.webp";
 
 export const wallpapers = [
-  // The first six move: see liveScenes.
+  // The first nine move: see liveScenes.
   { id: "today", name: "Today", url: today },
   { id: "earth", name: "Earth", url: earth },
+  { id: "mars", name: "Mars", url: mars },
+  { id: "neptune", name: "Neptune", url: neptune },
+  { id: "planets", name: "Solar System", url: planets },
   { id: "aurora", name: "Aurora", url: aurora },
   { id: "waves", name: "Waves", url: waves },
   { id: "night", name: "Night", url: night },

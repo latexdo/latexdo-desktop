@@ -3,10 +3,13 @@
  * the size, the time in seconds, and whether the app is dark (1) or light (0).
  *
  * The pictures of the Earth are Blue Marble and Black Marble by NASA, which are
- * in the public domain.
+ * in the public domain; so is that of Mars, by the Viking orbiters (NASA, USGS).
  */
 import earthByDay from "./earth/day.webp";
 import earthByNight from "./earth/night.webp";
+import marsSurface from "./mars/surface.webp";
+import { mars, neptune, noonOn, orbits, planetAt } from "./planets";
+import { marsProgram, neptuneProgram, planetsProgram } from "./spaceScenes";
 import { isDeepNight, moonAt, sunAt, sunOverhead, type Place } from "./sky";
 
 const common = `
@@ -300,8 +303,57 @@ const earthScene: LiveScene = {
   },
 };
 
+/** Half in the light: one stands beside where it is noon there now. */
+const besideNoon = (planet: typeof mars) => (time: number) => {
+  const turn = Math.PI / 180;
+  const { latitude, longitude } = noonOn(planet, time);
+  const [up, along] = [latitude * turn, longitude * turn];
+  return {
+    below: [along + 0.85, up * 0.5],
+    sun: [Math.cos(up) * Math.cos(along), Math.cos(up) * Math.sin(along), Math.sin(up)],
+  };
+};
+const marsScene: LiveScene = {
+  program: common + marsProgram,
+  pictures: { surface: marsSurface },
+  facts: besideNoon(mars),
+};
+const neptuneScene: LiveScene = {
+  program: common + neptuneProgram,
+  facts: besideNoon(neptune),
+};
+
+/** How large each is drawn; only the order is real. */
+const drawn = [0.011, 0.016, 0.017, 0.013, 0.037, 0.03, 0.022, 0.021, 0.009];
+/** The far ones nearer, so that all of them fit; the same as in the program. */
+const nearer = (distance: number) => Math.log(1 + distance / 0.3) / 5.11;
+const planetsScene: LiveScene = {
+  program: common + planetsProgram,
+  facts: (time) => {
+    const turn = Math.PI / 180;
+    const now = orbits.map((orbit) => planetAt(orbit, time));
+    return {
+      paths: orbits.flatMap(({ size, oval }, i) => [
+        size,
+        oval,
+        now[i].nearest * turn,
+        drawn[i],
+      ]),
+      globes: now.flatMap(({ direction, distance }) => [
+        direction * turn,
+        nearer(distance),
+        0,
+        0,
+      ]),
+    };
+  },
+};
+
 export const liveScenes: Partial<Record<string, LiveScene>> = {
   earth: earthScene,
+  mars: marsScene,
+  neptune: neptuneScene,
+  planets: planetsScene,
   aurora: { program: common + aurora },
   waves: { program: common + waves },
   dawn: { program: common + dawn },
