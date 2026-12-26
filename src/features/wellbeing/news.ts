@@ -2,6 +2,8 @@
  * News for the person: new papers, citations, results of reviews. Kept until it
  * is read, also over a restart, and listed under the bell.
  */
+import { paperClues } from "../needs/clues";
+import { learned, learnFrom, leaning } from "../needs/learner";
 import type { NewPaper } from "./paperAlerts";
 import { saved } from "./saved";
 
@@ -69,3 +71,41 @@ export const shownPapers = saved<readonly string[]>(
       ? stored.filter((entry): entry is string => typeof entry === "string").slice(-600)
       : [],
 );
+
+/** What someone did with a paper: LatexDo remembers what it says about them. */
+export function markPaper(paper: NewPaper, sign: "opened" | "saved" | "not-for-me") {
+  learnFrom(paperClues(paper), sign !== "not-for-me", sign === "opened" ? 1 : 2);
+  news.set((current) =>
+    current.flatMap((item) => {
+      if (!item.papers?.some(({ id }) => id === paper.id)) return [item];
+      const papers = item.papers
+        .filter(({ id }) => sign !== "not-for-me" || id !== paper.id)
+        .map((other) => (other.id === paper.id ? { ...other, used: true } : other));
+      return papers.length ? [{ ...item, papers }] : [];
+    }),
+  );
+}
+
+/** Seen and left alone: a weak sign, but a sign. */
+export function passedOver(items: readonly NewsItem[] = news.get()): void {
+  for (const item of items)
+    if (item.read)
+      for (const paper of item.papers ?? [])
+        if (!paper.used) learnFrom(paperClues(paper), false, 0.25);
+}
+
+const kindClue = (kind: NewsItem["kind"]) => [`n:${kind}`];
+
+/** The person went to it, or sent it away. */
+export const learnKind = (kind: NewsItem["kind"], liked: boolean) =>
+  learnFrom(kindClue(kind), liked, liked ? 1 : 0.5);
+
+/** What is waited for longest first, then what this person goes to. */
+const waitedFor = { reviews: 1, citations: 0.6, papers: 0.4 };
+
+export const byNeed = (items: readonly NewsItem[], from = learned.get()) =>
+  [...items].sort((left, right) => {
+    const need = (item: NewsItem) =>
+      waitedFor[item.kind] + leaning(kindClue(item.kind), from);
+    return need(right) - need(left) || right.at - left.at;
+  });

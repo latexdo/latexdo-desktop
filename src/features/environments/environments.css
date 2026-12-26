@@ -103,21 +103,13 @@
   display: none;
 }
 
-.titlebar .environment-settings {
-  display: grid;
-  width: 32px;
-  height: 28px;
-  margin-inline: auto 12px;
-  border: 0;
-  border-radius: 8px;
-  background: none;
-  color: var(--text-secondary);
-  cursor: pointer;
-  -webkit-app-region: no-drag;
-  place-items: center;
+/* The person's own rail, then what they came for. */
+.reviewing-place {
+  display: flex;
+  background: var(--bg-root);
 }
 
-.titlebar .environment-settings:hover {
-  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
-  color: var(--text-primary);
+.reviewing-place > :last-child {
+  min-width: 0;
+  flex: 1;
 }

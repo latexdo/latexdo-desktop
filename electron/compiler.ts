@@ -12,6 +12,7 @@ import {
 } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { stampPdfFile } from "./pdfStamp/pdfStamp.js";
 import { analyzeLatexDiagnostic, rankLatexDiagnostics } from "./latexDiagnostics.js";
 import { assertProjectPath } from "./projectPaths.js";
 import {
@@ -24,6 +25,7 @@ type CompileLatexRequest = {
   projectPath: string;
   rootFile: string;
   engine: "pdflatex" | "xelatex" | "lualatex";
+  stamp?: boolean;
 };
 
 type CompileAsymptoteRequest = {
@@ -1198,6 +1200,8 @@ export async function compileLatex(
     result = await runLatexmk(request, options);
     result.durationMs = Math.round(performance.now() - startedAt);
   }
+  if (request.stamp && result.ok && result.pdfPath && !options.signal?.aborted)
+    result.stamp = await stampPdfFile(result.pdfPath);
   return result;
 }
 

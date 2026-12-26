@@ -1,3 +1,4 @@
+import { StampLink } from "./features/pdf/StampLink";
 import {
   GlobalWorkerOptions,
   TextLayer,
@@ -509,6 +510,9 @@ function PdfPage({
     >
       <canvas ref={canvasRef} />
       <div ref={textLayerRef} className="textLayer" />
+      {pageNumber === 1 ? (
+        <StampLink document={pdfDocument} rotation={rotation} />
+      ) : null}
       {overlays.length ? (
         <div className="pdf-user-annotation-layer" aria-hidden="true">
           {overlays.flatMap((overlay) =>

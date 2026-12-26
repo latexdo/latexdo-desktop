@@ -690,6 +690,8 @@ export interface AppSettings {
   pdfReadingTheme: PdfReadingTheme;
   defaultEngine: Engine;
   livePreview: boolean;
+  /** "Done in LatexDo" in the margin of the first page of the PDF. */
+  pdfStamp: boolean;
   editorFontSize: number;
   wordWrap: boolean;
   minimap: boolean;
@@ -851,6 +853,7 @@ export const defaultSettings: AppSettings = {
   pdfReadingTheme: "original",
   defaultEngine: "pdflatex",
   livePreview: false,
+  pdfStamp: false,
   editorFontSize: 13.5,
   wordWrap: true,
   minimap: true,
@@ -1290,6 +1293,7 @@ function readSavedSettings(): AppSettings {
         typeof saved.livePreview === "boolean"
           ? saved.livePreview
           : defaultSettings.livePreview,
+      pdfStamp: saved.pdfStamp === true,
       pdfReadingTheme: isPdfReadingTheme(saved.pdfReadingTheme)
         ? saved.pdfReadingTheme
         : defaultSettings.pdfReadingTheme,

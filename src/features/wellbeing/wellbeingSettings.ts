@@ -17,6 +17,8 @@ export interface WellbeingSettings {
   interests: string[];
   /** Found by LatexDo, but not wanted. */
   notInterested: string[];
+  /** Subjects that must not come up at all. */
+  avoid: string[];
   citations: boolean;
   reviews: boolean;
 }
@@ -36,6 +38,7 @@ const defaults: WellbeingSettings = {
   papersCount: 3,
   interests: [],
   notInterested: [],
+  avoid: [],
   citations: true,
   reviews: true,
 };
@@ -73,6 +76,7 @@ export function readWellbeing(stored: unknown): WellbeingSettings {
     papersCount: choice("papersCount", paperCounts),
     interests: words(from.interests),
     notInterested: words(from.notInterested),
+    avoid: words(from.avoid),
     citations: flag("citations"),
     reviews: flag("reviews"),
   };

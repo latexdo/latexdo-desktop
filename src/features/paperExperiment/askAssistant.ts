@@ -12,6 +12,8 @@ export async function askAssistant(
   config: AiConfig,
   messages: ChatTurn[],
   requestId: string,
+  /** For simple work: the model answers without thinking about it first. */
+  { quick = false }: { quick?: boolean } = {},
 ): Promise<string> {
   const runtime = resolveAiRuntime(config);
   const step = await generateStep(
@@ -23,7 +25,8 @@ export async function askAssistant(
       options: {
         modelId: runtime.provider === "local" ? runtime.modelId : config.modelId,
         fileName: runtime.provider === "local" ? runtime.fileName : undefined,
-        effort: "medium",
+        effort: quick ? "low" : "medium",
+        ...(quick ? { quick } : {}),
         // Room for a whole Dockerfile plus any reasoning.
         maxTokens: 16_000,
         ollamaBaseUrl:

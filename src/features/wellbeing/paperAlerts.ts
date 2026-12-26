@@ -16,9 +16,11 @@ export interface NewPaper {
   doi: string;
   /** The interest it is about. */
   because: string;
+  /** Opened, saved or sent away: it has said what it had to say. */
+  used?: boolean;
 }
 
-interface Candidate extends Omit<NewPaper, "because"> {
+interface Candidate extends Omit<NewPaper, "because" | "used"> {
   abstract: string;
   /** A journal, a conference, or a server that checks what it takes. */
   known: boolean;
@@ -166,6 +168,10 @@ export interface Taste {
   known: ReadonlySet<string>;
   /** Per interest, how telling it is; 1 when not known. */
   weights?: ReadonlyMap<string, number>;
+  /** Subjects that must not come up. */
+  avoid?: readonly string[];
+  /** From -1 to 1: what was learned from the papers before. */
+  leaning?: (paper: Omit<NewPaper, "used">) => number;
 }
 
 export const paperKey = (value: string) =>
@@ -187,7 +193,12 @@ export function choosePapers(
     .filter(
       (paper) =>
         !taste.known.has(paperKey(paper.title)) &&
-        !(paper.doi && taste.known.has(paperKey(paper.doi))),
+        !(paper.doi && taste.known.has(paperKey(paper.doi))) &&
+        // Named once in passing is not what it is about.
+        !taste.avoid?.some(
+          (subject) =>
+            mentions(paper.title, subject) || mentions(paper.abstract, subject) > 1,
+        ),
     )
     .flatMap((paper) => {
       let because = "";
@@ -213,6 +224,10 @@ export function choosePapers(
       score += words.length ? (3 * shared) / words.length : 0;
       if (!paper.known) score -= 3;
       if (paper.authors.length === 1) score -= 0.5;
+      // What was learned puts papers in order and can hold one back. It cannot
+      // make a paper about something else worth an interruption.
+      const leaning = score > 0 ? (taste.leaning?.({ ...paper, because }) ?? 0) : 0;
+      score += leaning * (leaning < 0 ? 5 : 2);
       return score >= worthIt ? [{ paper, because, score }] : [];
     })
     .sort((a, b) => b.score - a.score || b.paper.date.localeCompare(a.paper.date));

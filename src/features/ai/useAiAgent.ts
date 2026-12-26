@@ -17,7 +17,7 @@ import { fitToolResults } from "./aiCloud";
 import { librarySummaryFor } from "../library/libraryTools";
 import { getCustomDictionaryWords } from "../proofreading/customDictionary";
 import { generateStep, abortGeneration } from "./aiClient";
-import { runAgent, type AgentEvent } from "./aiAgent";
+import { runAgent, type AgentEvent, noAnswer } from "./aiAgent";
 import { resolveAiRuntime } from "./product/aiRuntimeResolver";
 import {
   attachMentionedFiles,
@@ -33,6 +33,23 @@ export interface UiMessage {
   activity: { name: string; ok: boolean; summary: string }[];
   pending?: boolean;
 }
+
+/**
+ * What someone wrote, with the questions they were answering: "yes" needs its
+ * question. Nothing else the assistant said counts as asked for.
+ */
+export const conversationOf = (messages: readonly UiMessage[]): string =>
+  messages
+    .slice(-14)
+    .map(({ role, text }, at, recent) =>
+      role === "user"
+        ? text
+        : recent[at + 1]?.role === "user"
+          ? (text.match(/[^.!?؟？。\n]+[?？؟]/g) ?? []).join(" ").trim()
+          : "",
+    )
+    .filter(Boolean)
+    .join("\n");
 
 interface PersistedAiAgentState {
   version: 1;
@@ -246,6 +263,8 @@ function buildRequest(
 }
 
 interface SendOptions {
+  /** Leaves the paper and the library out of this turn. */
+  only?: "needs";
   displayText?: string;
   onComplete?: (text: string) => void;
 }
@@ -348,7 +367,9 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
         const displayText = options?.displayText?.trim() || text;
 
         const access = config.access;
-        const hasProject = ctx.hasProject?.() ?? true;
+        // Talking about what someone wants to see needs nothing of their paper.
+        const onlyNeeds = options?.only === "needs";
+        const hasProject = !onlyNeeds && (ctx.hasProject?.() ?? true);
         // Give the model the project layout up front so it can answer questions
         // about any file in the project without being told which one.
         let projectFiles: string[] = [];
@@ -359,9 +380,10 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
             projectFiles = [];
           }
         }
-        const sel = access.currentEditor
-          ? ctx.selection()
-          : { text: "", hasSelection: false };
+        const sel =
+          access.currentEditor && !onlyNeeds
+            ? ctx.selection()
+            : { text: "", hasSelection: false };
         // Small local models are unreliable at tool calling, so inline the open
         // document into the system prompt (replaced each turn, so only one copy
         // ever lives in the transcript). Tool-capable providers read on demand.
@@ -369,7 +391,8 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
         const runtimeProvider = resolveAiRuntime(config).provider;
         const runtimeIsLocal =
           runtimeProvider === "local" || runtimeProvider === "ollama";
-        const activePath = access.currentEditor ? ctx.activeFilePath() : null;
+        const activePath =
+          access.currentEditor && !onlyNeeds ? ctx.activeFilePath() : null;
         const activeDocument =
           !nativeTools && activePath
             ? { path: activePath, text: ctx.documentText() }
@@ -377,7 +400,8 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
         const toolCapabilities = {
           hasKnowledgeGraph:
             access.currentEditor && ctx.workspaceTab?.()?.kind === "knowledge-graph",
-          hasLibrary: Boolean(ctx.library),
+          hasLibrary: !onlyNeeds && Boolean(ctx.library),
+          hasNeeds: Boolean(ctx.needs),
           hasProject,
           hasActiveDocument: Boolean(activePath),
           hasSelection: sel.hasSelection,
@@ -441,7 +465,7 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
           lastSentFilesRef.current,
         );
         const librarySummary =
-          runtimeIsLocal && ctx.library && access.bibliography
+          runtimeIsLocal && !onlyNeeds && ctx.library && access.bibliography
             ? await librarySummaryFor(text, hasProject, ctx.library).catch(() => null)
             : null;
         if (!isCurrent()) return;
@@ -458,7 +482,8 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
                 }
               : message,
           );
-        lastSentFilesRef.current = access.projectFiles ? projectFiles : null;
+        if (!onlyNeeds)
+          lastSentFilesRef.current = access.projectFiles ? projectFiles : null;
         historyRef.current.push({
           role: "user",
           content: [turnContext, librarySummary, modelText]
@@ -498,10 +523,13 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
           const requestId = newId();
           activeRequestId.current = requestId;
           const req = buildRequest(config, requestId, msgs, tools);
+          // A few settings to fill in: nothing to think long about.
+          if (onlyNeeds) req.options.quick = true;
           return generateStep(req, onToken, () => onThinking?.());
         };
 
         let completedText = "";
+        let noted = "";
         let completed = false;
         let failed = false;
         const onEvent = (event: AgentEvent) => {
@@ -515,8 +543,10 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
               setStatus("Thinking…");
               break;
             case "assistant-message":
-              completedText = event.text;
-              patchAssistant((m) => ({ ...m, text: event.text, pending: false }));
+              // Small models do what they were asked and then say nothing.
+              completedText =
+                event.text === noAnswer && noted ? `Done: ${noted}.` : event.text;
+              patchAssistant((m) => ({ ...m, text: completedText, pending: false }));
               break;
             case "tool-start":
               setStatus(`Running ${event.call.name}…`);
@@ -560,6 +590,15 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
         // in AI settings; then autoApprove skips requestApproval.
         const effectiveCtx: AgentContext = {
           ...ctx,
+          conversation: () => conversationOf(messagesRef.current),
+          needs: ctx.needs && {
+            ...ctx.needs,
+            change: (args, conversation) => {
+              const result = ctx.needs!.change(args, conversation);
+              noted = [noted, result.done].filter(Boolean).join(", ");
+              return result;
+            },
+          },
           hasProject: () => hasProject,
           activeFilePath: () => (access.currentEditor ? ctx.activeFilePath() : null),
           listFiles: () =>

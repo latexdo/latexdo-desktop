@@ -1,3 +1,4 @@
+import { askAiAbout } from "./app/askAiAboutLibrary";
 import { useCustomColor } from "./app/useCustomColor";
 import { useMemo } from "react";
 import { setEnvironment } from "./features/environments/environment";
@@ -887,7 +888,17 @@ export default function App() {
                 title: "Well-being",
                 icon: HeartPulse,
                 group: "",
-                content: <WellbeingSettingsPage person={person} />,
+                content: (
+                  <WellbeingSettingsPage
+                    person={person}
+                    onTalk={() => {
+                      setSettingsOpen(false);
+                      // The reviews have no room for the chat.
+                      if (ctx.environment === "review") setEnvironment("write");
+                      void askAiAbout(ctx, "needs");
+                    }}
+                  />
+                ),
               },
               {
                 id: "accessibility",

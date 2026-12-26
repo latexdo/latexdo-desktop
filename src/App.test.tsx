@@ -4762,6 +4762,49 @@ describe("App critical UI controls", () => {
     expect(api.compile).not.toHaveBeenCalled();
   });
 
+  it("setting pdfStamp: stamps the PDF, and at once the one that is open", async () => {
+    const api = installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    await flipSetting("General", "Stamp my PDF");
+    expect(api.compile).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    fireEvent.click(compileButton());
+    await waitFor(() =>
+      expect(api.compile).toHaveBeenLastCalledWith(
+        expect.objectContaining({ stamp: true }),
+      ),
+    );
+    await waitFor(() => expect(compileButton()).toBeEnabled());
+    api.compile.mockClear();
+    await flipSetting("General", "Stamp my PDF");
+    await waitFor(() => expect(api.compile).toHaveBeenCalledOnce());
+    expect(api.compile.mock.lastCall![0]).not.toHaveProperty("stamp");
+  });
+
+  it("keeps the account and the settings in one place, wherever someone is", async () => {
+    installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    const places = ["Write", "Library", "Review"].map((name) => {
+      fireEvent.click(screen.getByRole("button", { name }));
+      const [settings, ...others] = document.querySelectorAll(
+        '.environment:not([inert]) [aria-label="Open settings"]',
+      );
+      expect(others).toEqual([]);
+      const rail = settings!.closest(".activity-bar")!;
+      // First in the window, last on the rail, under the account.
+      expect(rail.parentElement!.firstElementChild).toBe(rail);
+      expect(rail.lastElementChild!.contains(settings!)).toBe(true);
+      return [...rail.lastElementChild!.querySelectorAll("button")].map((button) =>
+        button.getAttribute("aria-label"),
+      );
+    });
+    expect(places).toEqual(Array(3).fill(["Open account", "Open settings"]));
+    // Everything else about the window is as it was.
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+  });
+
   it("setting defaultEngine: compiles with the chosen program", async () => {
     const api = installLatexDoMock();
     render(<App />);
@@ -5286,6 +5329,7 @@ describe("App critical UI controls", () => {
           "Workspace layout",
           "Default compiler",
           "Live preview",
+          "Stamp my PDF",
           "Editor font size",
           "Word wrap",
           "Word completion",
@@ -5345,6 +5389,7 @@ describe("App critical UI controls", () => {
           "Dark in the evening",
           "New papers for me",
           "My interests",
+          "Learned from you",
           "Citations of my papers",
           "Results of papers I reviewed",
         ],

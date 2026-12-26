@@ -101,8 +101,28 @@ export interface AiSidebarApi {
     onComplete?: (text: string) => void,
   ): boolean;
   /** Points the chat at the reference library and puts the cursor in it. */
-  startAbout(topic: "library"): void;
+  startAbout(topic: ChatTopic): void;
 }
+
+/** What a chat can be about besides the paper. */
+export type ChatTopic = "library" | "needs";
+const topics: Record<
+  ChatTopic,
+  { name: string; stop: string; before: string; example: string }
+> = {
+  library: {
+    name: "your reference library",
+    stop: "Stop talking about the library",
+    before: "About my reference library",
+    example: "Find five papers on code completion",
+  },
+  needs: {
+    name: "what you need",
+    stop: "Stop talking about what you need",
+    before: "About what LatexDo should show me on its own",
+    example: "Only the best paper, once a week",
+  },
+};
 
 interface AiSidebarProps {
   workspaceTarget?: {
@@ -244,8 +264,8 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
     React.useState<AiComposerSelectionContext | null>(null);
 
   // What the requests are about when it is not the document: the library.
-  const [topic, setTopic] = React.useState<"library" | null>(null);
-  const startAbout = React.useCallback((next: "library") => {
+  const [topic, setTopic] = React.useState<ChatTopic | null>(null);
+  const startAbout = React.useCallback((next: ChatTopic) => {
     setTopic(next);
     requestAnimationFrame(() => inputRef.current?.focus());
   }, []);
@@ -634,8 +654,9 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
     const typed = classifyTypedRequest(text);
     if (typed) setSuggestionUsage(recordAiSuggestionUsage(typed));
     if (topic)
-      void send(`About my reference library: ${fullMessage}`, {
+      void send(`${topics[topic].before}: ${fullMessage}`, {
         displayText: fullMessage,
+        ...(topic === "needs" ? { only: topic } : {}),
       });
     else void send(fullMessage);
   }
@@ -955,21 +976,26 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
             <div className="ai-selection-context ai-topic-context">
               <div className="ai-selection-chip">
                 <span className="ai-selection-chip-label">
-                  About: your reference library
+                  About: {topics[topic].name}
                 </span>
                 <button
                   type="button"
                   className="ai-selection-chip-remove"
                   onClick={() => setTopic(null)}
                   title="Talk about the document again"
-                  aria-label="Stop talking about the library"
+                  aria-label={topics[topic].stop}
                 >
                   ×
                 </button>
               </div>
-              {configured && !config.access.bibliography ? (
+              {configured &&
+              !(topic === "library"
+                ? config.access.bibliography
+                : config.access.researcherProfile) ? (
                 <p className="ai-topic-problem" role="status">
-                  The assistant is not allowed to see your library.{" "}
+                  {topic === "library"
+                    ? "The assistant is not allowed to see your library."
+                    : "The assistant is not allowed to know what you work on."}{" "}
                   <button type="button" onClick={onOpenSettings}>
                     Allow it in AI settings
                   </button>
@@ -1069,7 +1095,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                 composerSelection
                   ? "Ask about the selection…"
                   : topic
-                    ? "Find five papers on code completion"
+                    ? topics[topic].example
                     : "Ask the AI anything"
               }
               rows={1}

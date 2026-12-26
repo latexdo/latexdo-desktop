@@ -2430,6 +2430,7 @@ function parseCompileRequestInput(channel: string, value: unknown): CompileReque
       extensions: [".tex"],
     }),
     engine,
+    stamp: value.stamp === true,
   };
 }
 
@@ -8992,6 +8993,7 @@ async function startApp(): Promise<void> {
           projectPath: location.projectPath,
           rootFile: location.relativePath,
           engine: request.engine,
+          stamp: request.stamp,
         },
         {
           signal: controller.signal,
@@ -9325,6 +9327,7 @@ async function startApp(): Promise<void> {
           projectPath,
           rootFile: request.rootFile,
           engine: request.engine,
+          stamp: request.stamp,
         },
         {
           signal: controller.signal,

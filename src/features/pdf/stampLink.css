@@ -1,0 +1,14 @@
+.pdf-page .pdf-stamp-link {
+  position: absolute;
+  z-index: 4;
+  padding: 0;
+  border: 0;
+  border-radius: 999px;
+  background: none;
+  cursor: pointer;
+}
+
+.pdf-page .pdf-stamp-link:is(:hover, :focus-visible) {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  outline: none;
+}

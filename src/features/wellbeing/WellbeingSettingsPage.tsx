@@ -1,4 +1,4 @@
-import { LoaderCircle, Plus, RefreshCw, X } from "lucide-react";
+import { LoaderCircle, MessageCircle, Plus, RefreshCw, X } from "lucide-react";
 import { useEffect, useState, type ReactNode } from "react";
 import { dailyLook, refreshInterests, type Person } from "./dailyLook";
 import { activeInterests, foundInterests } from "./interests";
@@ -10,6 +10,7 @@ import {
   type WellbeingSettings,
 } from "./wellbeingSettings";
 import { howLong } from "./workClock";
+import { LearnedRow } from "../needs/LearnedRow";
 import "./wellbeing.css";
 
 type Flag = {
@@ -48,7 +49,14 @@ function Switch({
   );
 }
 
-export function WellbeingSettingsPage({ person }: { person: Person }) {
+export function WellbeingSettingsPage({
+  person,
+  onTalk,
+}: {
+  person: Person;
+  /** Opens the assistant to say it in words. */
+  onTalk?: () => void;
+}) {
   const settings = wellbeingSettings.use();
   const found = foundInterests.use();
   const interests = activeInterests(settings, found);
@@ -70,6 +78,7 @@ export function WellbeingSettingsPage({ person }: { person: Person }) {
         ? settings.interests
         : [interest, ...settings.interests],
       notInterested: settings.notInterested.filter((other) => !is(other)),
+      avoid: settings.avoid.filter((other) => !is(other)),
     });
     setTyped("");
   };
@@ -151,6 +160,12 @@ export function WellbeingSettingsPage({ person }: { person: Person }) {
 
       <div className="settings-section-heading">
         <strong>News</strong>
+        {onTalk ? (
+          <button type="button" className="needs-talk" onClick={onTalk}>
+            <MessageCircle size={14} aria-hidden="true" />
+            Tell the AI what I need
+          </button>
+        ) : null}
       </div>
       <Switch name="New papers for me" setting="papers">
         <select
@@ -239,6 +254,33 @@ export function WellbeingSettingsPage({ person }: { person: Person }) {
           ) : null}
         </div>
       ) : null}
+      {settings.papers && settings.avoid.length ? (
+        <div className="settings-row settings-row-stack">
+          <span>
+            <strong>Never</strong>
+          </span>
+          <ul className="interests">
+            {settings.avoid.map((subject) => (
+              <li key={subject}>
+                {subject}
+                <button
+                  type="button"
+                  aria-label={`Allow ${subject} again`}
+                  title="Allow again"
+                  onClick={() =>
+                    changeWellbeing({
+                      avoid: settings.avoid.filter((other) => other !== subject),
+                    })
+                  }
+                >
+                  <X size={12} aria-hidden="true" />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </div>
+      ) : null}
+      <LearnedRow />
       <Switch name="Citations of my papers" setting="citations" />
       <Switch name="Results of papers I reviewed" setting="reviews" />
       <p className="settings-hint compact wellbeing-hint">

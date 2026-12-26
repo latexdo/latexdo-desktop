@@ -1,3 +1,4 @@
+import { changeNeeds, describeNeeds } from "../features/needs/needs";
 import { writeProjectFile } from "../collaboration/liveDocuments";
 import { useCallback, useMemo, useRef } from "react";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
@@ -597,6 +598,7 @@ export function useAppAiActions(ctx: AppCtx10) {
 
   const agentContext = useMemo<AgentContext>(
     () => ({
+      needs: { describe: describeNeeds, change: changeNeeds },
       hasProject: () => hasVisibleProject,
       projectName: () => (hasVisibleProject ? projectName || "Project" : ""),
       activeFilePath: () => activeTextDocument?.relativePath ?? null,

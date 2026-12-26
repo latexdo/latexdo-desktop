@@ -766,6 +766,12 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
             config={config}
             ready={ready}
             onOpenSettings={onOpenSettings}
+            onShowNote={(id) => {
+              const annotation = annotations.find((item) => item.id === id);
+              if (!annotation) return;
+              setFocusedAnnotationId(id);
+              jumpToAnchor(annotation.pageNumber, annotation.anchor.geometry);
+            }}
           />
         </div>
       </aside>

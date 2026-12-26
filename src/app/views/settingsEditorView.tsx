@@ -18,6 +18,7 @@ import {
   minProjectTreeDepth,
   minProjectTreeEntries,
 } from "../../features/settings/settings";
+import { PdfStampPicture } from "../../features/settings/PdfStampPicture";
 import { supportsProofreading } from "../../features/proofreading/proofreading";
 import { ThemePicker } from "../../components/ThemePicker";
 import { Fragment } from "react";
@@ -324,6 +325,27 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
             setSettings((current) => ({
               ...current,
               livePreview: event.target.checked,
+            }))
+          }
+        />
+      </label>
+
+      <label className="settings-row settings-toggle settings-stamp">
+        <span>
+          <strong>Stamp my PDF</strong>
+          <small>
+            A small “Done in LatexDo” in the margin of page 1. Your template stays as it
+            is.
+          </small>
+        </span>
+        <PdfStampPicture />
+        <input
+          type="checkbox"
+          checked={settings.pdfStamp}
+          onChange={(event) =>
+            setSettings((current) => ({
+              ...current,
+              pdfStamp: event.target.checked,
             }))
           }
         />

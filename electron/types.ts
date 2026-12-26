@@ -293,6 +293,8 @@ export interface CompileRequest {
   projectId: ProjectId;
   rootFile: string;
   engine: "pdflatex" | "xelatex" | "lualatex";
+  /** Puts "Done in LatexDo" in the margin of the finished first page. */
+  stamp?: boolean;
 }
 
 export interface AsymptoteCompileRequest {
@@ -307,6 +309,8 @@ export interface CompileResult {
   output: string;
   diagnostics: Diagnostic[];
   error?: string;
+  /** What became of the stamp, when one was asked for. */
+  stamp?: "stamped" | "no-room" | "not-possible";
 }
 
 export interface CompileProgressPayload {

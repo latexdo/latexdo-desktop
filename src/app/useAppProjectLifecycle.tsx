@@ -359,6 +359,8 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
 
   saveDocumentRef.current = saveDocument;
 
+  const stampRef = useRef(settings.pdfStamp);
+  stampRef.current = settings.pdfStamp;
   const compile = useCallback(
     async (options?: {
       /** Started by itself while typing. */
@@ -428,6 +430,7 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
                 projectId: currentProject,
                 rootFile: rootFileRef.current,
                 engine: engineRef.current,
+                ...(stampRef.current ? { stamp: true } : {}),
               });
             })();
 
@@ -455,7 +458,11 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
                 ? `Built ${pathForDisplay(asymptoteDocument.relativePath)} in ${formatDuration(
                     result.durationMs,
                   )}`
-                : `Built successfully in ${formatDuration(result.durationMs)}`,
+                : result.stamp && result.stamp !== "stamped"
+                  ? result.stamp === "no-room"
+                    ? "Built without the stamp: page 1 has no free margin."
+                    : "Built without the stamp: this PDF cannot take one."
+                  : `Built successfully in ${formatDuration(result.durationMs)}`,
             );
           }
         } else {
@@ -726,6 +733,22 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
     showBlankWorkspace,
     showWelcome,
   ]);
+
+  // Seen at once on the PDF that is open, unless that would save someone's
+  // unfinished text: then it comes with their next PDF.
+  const stampShown = useRef(settings.pdfStamp);
+  useEffect(() => {
+    if (stampShown.current === settings.pdfStamp) return;
+    stampShown.current = settings.pdfStamp;
+    if (
+      pdfPathRef.current &&
+      hasVisibleProject &&
+      documentsRef.current.every(
+        ({ content, savedContent }) => content === savedContent,
+      )
+    )
+      void compile({ background: true });
+  }, [compile, documentsRef, hasVisibleProject, pdfPathRef, settings.pdfStamp]);
 
   return {
     loadProject,

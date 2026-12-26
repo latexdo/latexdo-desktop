@@ -1202,6 +1202,7 @@ async function compileCloudProject(request: CompileRequest): Promise<CompileResu
       projectId: request.projectId,
       rootFile: request.rootFile,
       engine: request.engine,
+      stamp: request.stamp,
       files,
     })) as CompileResult;
   } finally {

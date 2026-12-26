@@ -36,7 +36,7 @@ export type AiSuggestionUsage = Record<string, AiSuggestionUsageEntry>;
 
 export interface AiSuggestionSignals {
   hasProject: boolean;
-  workspaceKind: "document" | "knowledge-graph" | "library" | "other" | null;
+  workspaceKind: "document" | "knowledge-graph" | "library" | "needs" | "other" | null;
   activeFile: string | null;
   compiling: boolean;
   /** Last build of the project, or null before the first one. */
@@ -255,6 +255,45 @@ function selectionCandidates(s: AiSuggestionSignals): Candidate[] {
 }
 
 function documentCandidates(s: AiSuggestionSignals): Candidate[] {
+  if (s.workspaceKind === "needs") {
+    const about = (request: string) =>
+      `About what LatexDo should show me on its own: ${request}`;
+    return [
+      {
+        id: "needs-ask",
+        group: "needs",
+        kind: "review",
+        label: "Ask me what I need",
+        reason: "Three short questions",
+        prompt: about(
+          "Look at what you show me now. Then ask me up to three short questions, one at a time, to find out what I need. Change it when I have answered.",
+        ),
+        score: 120,
+      },
+      {
+        id: "needs-less",
+        group: "needs-less",
+        kind: "write",
+        label: "Show me less",
+        reason: "Only what matters most",
+        prompt: about(
+          "I get too much. Look at what you show me and suggest in one or two lines what to leave out. Change it only when I agree.",
+        ),
+        score: 119,
+      },
+      {
+        id: "needs-learned",
+        group: "needs-learned",
+        kind: "sources",
+        label: "What did you learn about me?",
+        reason: "From what you open and save",
+        prompt: about(
+          "Tell me in a few lines what you learned about what I like and do not like, and ask me whether it is right.",
+        ),
+        score: 118,
+      },
+    ];
+  }
   if (s.workspaceKind === "library") {
     const about = (request: string) => `About my reference library: ${request}`;
     return [

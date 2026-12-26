@@ -460,10 +460,8 @@ describe("renderTitlebar", () => {
   });
 
   it("keeps what is for the paper out of the library and the reviews", () => {
-    const ctx = titlebar({ environment: "review" });
+    titlebar({ environment: "review" });
     expect(screen.queryByRole("button", { name: "Share project" })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Settings" }));
-    expect(ctx.setSettingsOpen).toHaveBeenCalledWith(true);
   });
 
   it("disables sharing when unavailable", () => {

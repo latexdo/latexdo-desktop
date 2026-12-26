@@ -7,6 +7,7 @@ import { setEnvironment } from "../../features/environments/environment";
 import { ReferenceLibrary } from "../../features/library/ReferenceLibrary";
 import { ReviewEnvironment } from "../../features/reviewing/ReviewEnvironment";
 import { PanelErrorBoundary } from "../../PanelErrorBoundary";
+import { PersonRail } from "./titlebarAndSidebarView";
 
 /** Whether the assistant is open, in whatever form. */
 export const chatIsOpen = (ctx: AppCtx) =>
@@ -33,6 +34,7 @@ export function LibraryEnvironment({ ctx, chat }: { ctx: AppCtx; chat: HTMLEleme
       aria-label="Library"
       inert={!active}
     >
+      <PersonRail ctx={ctx} active={active} />
       <div className="library-environment-main">
         <PanelErrorBoundary name="The library">
           <ReferenceLibrary
@@ -111,7 +113,12 @@ export function ReviewingEnvironment({ ctx }: { ctx: AppCtx }) {
   const visited = useVisited(active);
   if (!visited) return null;
   return (
-    <section className="environment" aria-label="Review" inert={!active}>
+    <section
+      className="environment reviewing-place"
+      aria-label="Review"
+      inert={!active}
+    >
+      <PersonRail ctx={ctx} active={active} />
       <PanelErrorBoundary name="Reviewing">
         <ReviewEnvironment
           config={ctx.aiConfig}

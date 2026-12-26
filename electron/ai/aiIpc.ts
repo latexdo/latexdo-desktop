@@ -112,6 +112,7 @@ interface GenerateRequest {
     temperature?: number;
     maxTokens?: number;
     effort?: LocalEffort;
+    quick?: boolean;
     infill?: { prefix: string; suffix: string };
     ollamaBaseUrl?: string;
     ollamaModel?: string;
@@ -253,7 +254,11 @@ export function registerAiIpc(): void {
             req.tools,
             onToken,
             controller.signal,
-            { maxTokens: req.options.maxTokens, onActivity },
+            {
+              maxTokens: req.options.maxTokens,
+              quick: req.options.quick === true,
+              onActivity,
+            },
           );
         }
         if (req.provider === "local") {

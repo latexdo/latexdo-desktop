@@ -289,7 +289,11 @@ export async function generateOllamaStep(
   tools: ToolSchema[],
   onToken: (t: string) => void,
   signal?: AbortSignal,
-  options: { maxTokens?: number; onActivity?: (activity: "thinking") => void } = {},
+  options: {
+    maxTokens?: number;
+    quick?: boolean;
+    onActivity?: (activity: "thinking") => void;
+  } = {},
 ): Promise<GenerationStep> {
   let text = "";
   try {
@@ -302,6 +306,7 @@ export async function generateOllamaStep(
         body: JSON.stringify({
           model,
           stream: true,
+          ...(options.quick ? { think: false } : {}),
           messages: toOllamaMessages(
             withTools || !tools.length
               ? messages
@@ -311,6 +316,8 @@ export async function generateOllamaStep(
           options: {
             num_ctx: ollamaContextTokens,
             num_predict: options.maxTokens ?? 4096,
+            // The same answer each time, for work with one right answer.
+            ...(options.quick ? { temperature: 0 } : {}),
           },
         }),
       });

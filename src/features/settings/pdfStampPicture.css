@@ -1,0 +1,47 @@
+.settings-row.settings-toggle.settings-stamp {
+  display: flex;
+  align-items: center;
+  gap: 18px;
+}
+
+.settings-stamp > span {
+  flex: 1;
+}
+
+.pdf-stamp-picture {
+  flex: none;
+  fill: none;
+  stroke-linecap: round;
+}
+
+.pdf-stamp-picture .is-page {
+  fill: var(--surface-elevated);
+  stroke: color-mix(in srgb, var(--text-primary) 18%, transparent);
+}
+
+.pdf-stamp-picture .is-text {
+  stroke: color-mix(in srgb, var(--text-primary) 16%, transparent);
+}
+
+.pdf-stamp-picture :is(.is-stamp, .is-mark, .is-word) {
+  opacity: 0;
+  transition: opacity 0.25s ease;
+}
+
+.settings-stamp:has(input:checked) :is(.is-stamp, .is-mark, .is-word),
+.settings-stamp:hover :is(.is-stamp, .is-mark, .is-word) {
+  opacity: 1;
+}
+
+.pdf-stamp-picture .is-stamp {
+  fill: var(--surface-elevated);
+  stroke: var(--accent);
+}
+
+.pdf-stamp-picture .is-mark {
+  fill: var(--accent);
+}
+
+.pdf-stamp-picture .is-word {
+  stroke: var(--accent);
+}

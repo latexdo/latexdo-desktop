@@ -5,6 +5,8 @@
  */
 
 import { uiLocale } from "../uiLocale";
+import { messageClues, unwanted } from "../features/needs/clues";
+import { learned, learnFrom, leaning } from "../features/needs/learner";
 import { news, readAllNews } from "../features/wellbeing/news";
 import { NewsList } from "../features/wellbeing/NewsList";
 import "../features/wellbeing/wellbeing.css";
@@ -52,6 +54,19 @@ function allowsToast(mode: NotificationMode, severity: NotificationSeverity) {
     ? mode === "writing" || mode === "reviewing"
     : severity === "warning" && mode === "reviewing";
 }
+
+/**
+ * Warnings someone keeps sending away stop popping up; they are still listed.
+ * Errors, and answers to what someone asked for, always come.
+ */
+const isWanted = (entry: AppNotification) =>
+  entry.severity === "error" ||
+  Boolean(entry.popup || entry.action) ||
+  leaning(messageClues(entry), learned.get()) > unwanted;
+
+const learnFromMessage = (entry: AppNotification, liked: boolean) => {
+  if (entry.severity !== "error" && !entry.popup) learnFrom(messageClues(entry), liked);
+};
 
 const toastLifetimeMs = 8_000;
 /** Long enough to read it and decide. */
@@ -147,7 +162,8 @@ export function NotificationCenter() {
       (entry) =>
         !seen.current.has(entry.id) &&
         !entry.quiet &&
-        (entry.popup || allowsToast(mode, entry.severity)),
+        (entry.popup || allowsToast(mode, entry.severity)) &&
+        isWanted(entry),
     );
     for (const entry of notifications) seen.current.add(entry.id);
     if (!fresh.length || open) return;
@@ -338,7 +354,10 @@ export function NotificationCenter() {
               <button
                 type="button"
                 className="notification-toast-message"
-                onClick={() => setOpen(true)}
+                onClick={() => {
+                  learnFromMessage(entry, true);
+                  setOpen(true);
+                }}
                 title="Show all notifications"
               >
                 {entry.message}
@@ -346,9 +365,10 @@ export function NotificationCenter() {
               {entry.action ? (
                 <NotificationAction
                   action={entry.action}
-                  onDone={() =>
-                    setToastIds((current) => current.filter((id) => id !== entry.id))
-                  }
+                  onDone={() => {
+                    learnFromMessage(entry, true);
+                    setToastIds((current) => current.filter((id) => id !== entry.id));
+                  }}
                 />
               ) : null}
               <button
@@ -356,7 +376,10 @@ export function NotificationCenter() {
                 className="small-icon notification-delete"
                 title="Delete notification"
                 aria-label={`Delete notification: ${entry.message}`}
-                onClick={() => deleteNotification(entry.id)}
+                onClick={() => {
+                  learnFromMessage(entry, false);
+                  deleteNotification(entry.id);
+                }}
               >
                 <Trash2 size={13} aria-hidden="true" />
               </button>

@@ -45,9 +45,9 @@ export function useAgentTask(aiConfig: AiConfig) {
       try {
         await work(
           {
-            ask: (messages) => {
+            ask: (messages, options) => {
               task.requestId = newExperimentRequestId();
-              return askAssistant(config.current, messages, task.requestId);
+              return askAssistant(config.current, messages, task.requestId, options);
             },
             isStopped: () => task.stopped,
           },

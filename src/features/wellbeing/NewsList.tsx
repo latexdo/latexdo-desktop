@@ -5,11 +5,13 @@ import {
   LoaderCircle,
   Newspaper,
   Quote,
+  ThumbsDown,
   X,
 } from "lucide-react";
 import { useState } from "react";
 import { notify } from "../notifications/notifications";
-import { deleteNews, type NewsItem } from "./news";
+import { learned } from "../needs/learner";
+import { byNeed, deleteNews, learnKind, markPaper, type NewsItem } from "./news";
 import type { NewPaper } from "./paperAlerts";
 import { openReviewOverview } from "./reviewNews";
 
@@ -25,6 +27,7 @@ function PaperRow({ paper }: { paper: NewPaper }) {
       const [outcome] = await library!.add(paper.doi || paper.url, null);
       if (outcome?.status === "failed") throw new Error(outcome.error);
       setSaved("yes");
+      markPaper(paper, "saved");
     } catch (error) {
       setSaved("no");
       notify(
@@ -39,7 +42,10 @@ function PaperRow({ paper }: { paper: NewPaper }) {
         type="button"
         className="news-paper-open"
         title={`${paper.title}\n${paper.authors.slice(0, 6).join(", ")}`}
-        onClick={() => void window.latexdo.openExternalUrl(paper.url)}
+        onClick={() => {
+          void window.latexdo.openExternalUrl(paper.url);
+          if (!paper.used) markPaper(paper, "opened");
+        }}
       >
         <strong>{paper.title}</strong>
         <small>{[paper.venue, paper.because].filter(Boolean).join(" · ")}</small>
@@ -62,6 +68,15 @@ function PaperRow({ paper }: { paper: NewPaper }) {
           )}
         </button>
       ) : null}
+      <button
+        type="button"
+        className="news-save"
+        aria-label={`Not for me: ${paper.title}`}
+        title="Not for me"
+        onClick={() => markPaper(paper, "not-for-me")}
+      >
+        <ThumbsDown size={15} aria-hidden="true" />
+      </button>
     </li>
   );
 }
@@ -75,9 +90,10 @@ export function NewsList({
   /** The list gives way to what was opened from it. */
   onDone?: () => void;
 }) {
+  const from = learned.use();
   return (
     <ul className="news-list">
-      {items.map((item) => {
+      {byNeed(items, from).map((item) => {
         const Icon = icons[item.kind];
         return (
           <li key={item.id} className={`news-item is-${item.kind}`}>
@@ -88,6 +104,7 @@ export function NewsList({
                   type="button"
                   className="news-title"
                   onClick={() => {
+                    learnKind(item.kind, true);
                     onDone?.();
                     openReviewOverview();
                   }}
@@ -102,7 +119,11 @@ export function NewsList({
                 className="news-remove"
                 aria-label={`Remove: ${item.title}`}
                 title="Remove"
-                onClick={() => deleteNews(item.id)}
+                onClick={() => {
+                  // Papers speak for themselves.
+                  if (item.kind !== "papers" && !item.read) learnKind(item.kind, false);
+                  deleteNews(item.id);
+                }}
               >
                 <X size={14} aria-hidden="true" />
               </button>

@@ -531,6 +531,7 @@ const coverage: Record<Key, Coverage> = {
   pdfReadingTheme: "app",
   defaultEngine: "app",
   livePreview: "app",
+  pdfStamp: "app",
   editorFontSize: "app",
   wordWrap: "app",
   minimap: "app",
@@ -680,6 +681,7 @@ describe("the list of settings", () => {
         "off": [
           "legalAccepted",
           "livePreview",
+          "pdfStamp",
           "intelligentCompletion",
           "readPapersAloud",
           "easyReading",

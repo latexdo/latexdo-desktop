@@ -8,7 +8,9 @@
  */
 import { checkOutcomes } from "../reviewing/outcomes";
 import { activeInterests, findInterests, foundInterests } from "./interests";
-import { addNews, shownPapers } from "./news";
+import { paperClues } from "../needs/clues";
+import { learned, leaning } from "../needs/learner";
+import { addNews, passedOver, shownPapers } from "./news";
 import { fetchOwnPapers, newCitations, ownPapers } from "./ownPapers";
 import { findNewPapers, paperKey } from "./paperAlerts";
 import { announceReviewNews } from "./reviewNews";
@@ -110,7 +112,13 @@ async function lookForPapers(
     ),
   ]);
   const papers = await findNewPapers(
-    { interests, titles: [...own, ...library].map(({ title }) => title), known },
+    {
+      interests,
+      titles: [...own, ...library].map(({ title }) => title),
+      known,
+      avoid: settings.avoid,
+      leaning: (paper) => leaning(paperClues(paper), learned.get()),
+    },
     settings.papersCount,
     now,
   );
@@ -120,6 +128,7 @@ async function lookForPapers(
     ...current,
     ...papers.flatMap(({ title, doi }) => [title, doi].filter(Boolean).map(paperKey)),
   ]);
+  passedOver();
   addNews({
     kind: "papers",
     title:

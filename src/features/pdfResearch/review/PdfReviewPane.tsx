@@ -1,6 +1,7 @@
 import { useState } from "react";
 import {
   ClipboardCheck,
+  ClipboardList,
   Copy,
   RefreshCw,
   Sparkles,
@@ -22,6 +23,9 @@ import {
   savePdfReviews,
   type PdfPaperReview,
 } from "./pdfPaperReview";
+import { saved } from "../../wellbeing/saved";
+import { ReviewFormPane } from "./ReviewFormPane";
+import { reviewTemplates } from "./reviewTemplate";
 
 const when = (at: number) =>
   new Date(at).toLocaleString(uiLocale(), {
@@ -31,22 +35,83 @@ const when = (at: number) =>
     minute: "2-digit",
   });
 
-/** The review of the open PDF, and bringing it up to date later. */
-export function PdfReviewPane({
-  document,
-  data,
-  annotations,
-  config,
-  ready,
-  onOpenSettings,
-}: {
+type ReviewWay = "form" | "draft";
+export const lastReviewWay = saved<ReviewWay | null>("latexdo.review-way", (stored) =>
+  stored === "form" || stored === "draft" ? stored : null,
+);
+
+interface PaneProps {
   document: ResearchDocument;
   data: Uint8Array;
   annotations: PdfAnnotation[];
   config: AiConfig;
   ready: boolean;
   onOpenSettings: () => void;
-}) {
+}
+
+/** The reviewer's form with their notes, or a draft of the AI to start from. */
+export function PdfReviewPane({
+  onShowNote,
+  ...props
+}: PaneProps & { onShowNote?: (id: string) => void }) {
+  const { document, annotations, config, ready } = props;
+  const [way, setWay] = useState<ReviewWay>(
+    () =>
+      lastReviewWay.get() ??
+      (loadPdfReviews(document.id).length && !reviewTemplates.get().length
+        ? "draft"
+        : "form"),
+  );
+  const choose = (next: ReviewWay) => {
+    lastReviewWay.set(next);
+    setWay(next);
+  };
+  return (
+    <div className="review-ways">
+      <div className="review-way" role="group" aria-label="How to review">
+        <button
+          type="button"
+          aria-pressed={way === "form"}
+          onClick={() => choose("form")}
+        >
+          <ClipboardList size={14} aria-hidden="true" />
+          My form
+        </button>
+        <button
+          type="button"
+          aria-pressed={way === "draft"}
+          onClick={() => choose("draft")}
+        >
+          <Sparkles size={14} aria-hidden="true" />
+          AI draft
+        </button>
+      </div>
+      {/* Both stay: a draft being written goes on while the form is open. */}
+      <div className="review-way-pane" hidden={way !== "form"}>
+        <ReviewFormPane
+          document={document}
+          annotations={annotations}
+          config={config}
+          ready={ready}
+          onShowNote={onShowNote}
+        />
+      </div>
+      <div className="review-way-pane" hidden={way !== "draft"}>
+        <ReviewDraft {...props} />
+      </div>
+    </div>
+  );
+}
+
+/** The review of the open PDF, and bringing it up to date later. */
+function ReviewDraft({
+  document,
+  data,
+  annotations,
+  config,
+  ready,
+  onOpenSettings,
+}: PaneProps) {
   const task = useAgentTask(config);
   const [reviews, setReviews] = useState<PdfPaperReview[]>(() =>
     loadPdfReviews(document.id),

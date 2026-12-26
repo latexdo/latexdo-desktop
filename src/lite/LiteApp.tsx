@@ -28,8 +28,9 @@ const messageOf = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
 /** The look and the TeX engine chosen in the full app. */
-function savedChoices(): { look: string; engine: Engine } {
-  let saved: Partial<Record<"appearanceMode" | "defaultEngine", unknown>> = {};
+function savedChoices(): { look: string; engine: Engine; stamp: boolean } {
+  let saved: Partial<Record<"appearanceMode" | "defaultEngine" | "pdfStamp", unknown>> =
+    {};
   try {
     saved = JSON.parse(window.localStorage.getItem("latexdo.settings") ?? "{}") ?? {};
   } catch {
@@ -39,6 +40,7 @@ function savedChoices(): { look: string; engine: Engine } {
   return {
     look: look === "dark" || look === "light" ? look : "light dark",
     engine: engine === "xelatex" || engine === "lualatex" ? engine : "pdflatex",
+    stamp: saved.pdfStamp === true,
   };
 }
 
@@ -55,7 +57,7 @@ export default function LiteApp() {
   const root = useRef("");
   /** What the disk holds, as far as Lite knows. */
   const saved = useRef("");
-  const [{ look, engine }] = useState(savedChoices);
+  const [{ look, engine, stamp }] = useState(savedChoices);
 
   const save = useCallback(async () => {
     const text = area.current?.value;
@@ -117,6 +119,7 @@ export default function LiteApp() {
         projectId: project.id,
         rootFile: root.current,
         engine,
+        ...(stamp ? { stamp } : {}),
       });
       setResult(made);
       if (made.pdfPath) setPdf(await window.latexdo.readPdf(project.id, made.pdfPath));
@@ -130,7 +133,7 @@ export default function LiteApp() {
     } finally {
       setCompiling(false);
     }
-  }, [project, compiling, save, engine]);
+  }, [project, compiling, save, engine, stamp]);
 
   const chooseFolder = useCallback(async () => {
     await save();

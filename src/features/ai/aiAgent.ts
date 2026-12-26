@@ -143,7 +143,7 @@ export function looksLikeProjectAccessRefusal(text: string): boolean {
   return projectContext || (deniesAccess && asksUserToSupply);
 }
 
-const noAnswer =
+export const noAnswer =
   "The assistant gave no answer. Ask again, or choose another model in AI settings.";
 
 /**

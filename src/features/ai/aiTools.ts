@@ -14,6 +14,7 @@ import {
   libraryToolSchemas,
   type LibraryAccess,
 } from "../library/libraryTools";
+import { isNeedsTool, needsTools } from "../needs/needs";
 import type { GraphFilterRequest } from "../graph/graphWorkspace";
 import {
   containsTikz,
@@ -57,6 +58,17 @@ export interface AgentContext {
   filterKnowledgeGraph?: (request: GraphFilterRequest) => Promise<string>;
   /** The person's reference library; absent in the browser build. */
   library?: LibraryAccess;
+  /** What LatexDo shows the person on its own, and changing it. */
+  needs?: {
+    describe: () => string;
+    /** Says what was changed, and what was held back as nobody asked for it. */
+    change: (
+      args: Record<string, unknown>,
+      conversation: string,
+    ) => { done: string | null; held: string[] };
+  };
+  /** What the person wrote in this chat, and what they were answering to. */
+  conversation?: () => string;
   /** True only when a real LatexDo project/workspace is open. */
   hasProject?: () => boolean;
   projectName: () => string;
@@ -86,6 +98,7 @@ export interface AgentContext {
 export interface AgentToolCapabilities {
   hasKnowledgeGraph?: boolean;
   hasLibrary?: boolean;
+  hasNeeds?: boolean;
   hasProject: boolean;
   hasActiveDocument: boolean;
   hasSelection: boolean;
@@ -93,6 +106,7 @@ export interface AgentToolCapabilities {
 }
 
 export const agentToolSchemas: ToolSchema[] = [
+  ...needsTools,
   {
     name: "get_knowledge_graph",
     description:
@@ -327,6 +341,9 @@ export function availableAgentToolSchemas(caps: AgentToolCapabilities): ToolSche
         (tool.name !== "add_library_items_to_paper" ||
           (caps.hasProject && caps.access.projectFiles)),
       );
+    // So does what LatexDo shows them. It tells who they are, like the profile.
+    if (isNeedsTool(tool.name))
+      return Boolean(caps.hasNeeds && caps.access.researcherProfile);
     if (!caps.hasProject) return false;
     switch (tool.name) {
       case "get_knowledge_graph":
@@ -373,6 +390,8 @@ export function unavailableToolMessage(
     if (caps.hasProject)
       return "Project file tools are disabled in AI settings. Enable Project files access so I can add references to the paper.";
   }
+  if (isNeedsTool(toolName))
+    return "Your researcher profile is off in AI settings. Turn it on to talk about what you need, or choose it yourself in Settings, Well-being.";
   if (!caps.hasProject) {
     return "No LatexDo project is open, so I do not have project tools for that action. Open or create a project first, then I can inspect files or propose edits.";
   }
@@ -506,6 +525,21 @@ export async function executeTool(
       return await executeLibraryTool(name, args, ctx.library, (title, plan) =>
         approve({ path: title, kind: "library", newText: plan }),
       );
+    }
+    if (isNeedsTool(name)) {
+      if (!ctx.needs) return fail("This is not available here.");
+      if (name === "get_my_needs") return ok(ctx.needs.describe());
+      const { done, held } = ctx.needs.change(args, ctx.conversation?.() ?? "");
+      const left = held.length
+        ? ` Not changed, they did not mention it: ${held.join(", ")}. Ask first if it matters.`
+        : "";
+      return done
+        ? ok(
+            `Done, they can undo it: ${done}.${left} If they asked for anything that is not in this list, such as a subject they never want (less), call set_my_needs again with only that. Otherwise confirm in one short sentence, and talk of nothing else. How it is set now:\n${ctx.needs.describe()}`,
+          )
+        : fail(
+            `Nothing was changed: it is set this way already, or none of the listed values was passed.${left}`,
+          );
     }
     switch (name) {
       case "get_knowledge_graph": {

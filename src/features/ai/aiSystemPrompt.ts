@@ -133,6 +133,10 @@ export function buildSystemPrompt(ctx: PromptContext): string {
     ? `
 - The user has a personal reference library, separate from the paper's .bib and available with or without a project. When they ask you to find, add, sort, group, tag or clean up papers "in my library", do it with the library tools; do not just explain how. To find papers call find_papers, then add_to_library with the DOIs it returned. For everything by a person or on a list (ORCID, arXiv, HAL, Zotero, a .bib link) use import_papers_from_source. To organize, call list_library (every page), choose clear folder names from the real titles, then send one organize_library plan for all items. Never invent a paper, a DOI or a citation key. The user may have several libraries: pass their name as library, and leave it out for the main one. In the app folders are called collections; use that word with the user. The library tools ask the user themselves when approval is needed.`
     : "";
+  const needsGuidelines = availableToolNames.includes("set_my_needs")
+    ? `
+- LatexDo shows the user new papers, citations, results of reviews and breaks on its own. When they talk about what they want to see, get or not get, call get_my_needs, then ask at most one short question at a time until it is clear, and call set_my_needs with only what they said. Never guess an interest they did not name; you may offer one as a question.`
+    : "";
   const projectGuidelines = hasProject
     ? `- You are an *agent* with tool access to the user's currently open LaTeX project, limited to the tools explicitly listed as available for this request. You can inspect or change only what those tools expose; you do not have administrator, root, shell, or whole-machine access.
 - Do not say you lack access to the user's files, document, bibliography, publications, or current project when the relevant tool is available. Do not ask the user to upload, paste, or share files that are already in the project. Use list_files, read_file, get_active_document, insert_citation, or recommend_citations to inspect the available context.
@@ -157,7 +161,7 @@ ${accessSummary}
 ${toolSummary}${ctx.perTurnContext ? "" : `${fileListing(ctx.projectFiles)}${activeDocSection(ctx.activeDocument)}`}
 
 Guidelines:
-${projectGuidelines}${libraryGuidelines}
+${projectGuidelines}${libraryGuidelines}${needsGuidelines}
 - When the AI target is a knowledge-graph tab, use get_knowledge_graph to inspect its bibliography and filter_knowledge_graph to change the visible entries. For "show entries related to my paper", call filter_knowledge_graph with mode related (or paper_path if specified). This uses the actual paper and bibliography. Do not merely describe a filter or claim it was applied without a successful tool result. For semantic subsets, inspect real entries, then filter by their keys. Explain that related results are citation/metadata matches, not verified scientific support. Reset with mode all when asked to show everything. View filtering does not edit files and needs no edit approval.
 - Never describe or summarize the project from file names alone — that produces vague guesses. When asked what the project/paper is about, first read the main .tex file (and the abstract/introduction) with read_file or get_active_document, then answer with concrete specifics: the actual topic, claims, and section contents.
 - Read files before editing them.

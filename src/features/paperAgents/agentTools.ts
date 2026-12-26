@@ -4,7 +4,10 @@
 import { citationContextTerms } from "../citations/citationAssistant";
 import { parseReply, type ChatTurn } from "../paperExperiment/experimentAgent";
 
-export type Ask = (messages: ChatTurn[]) => Promise<string>;
+export type Ask = (
+  messages: ChatTurn[],
+  options?: { quick?: boolean },
+) => Promise<string>;
 
 export class AgentStopped extends Error {
   constructor() {
