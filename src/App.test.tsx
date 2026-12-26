@@ -608,6 +608,12 @@ function installLatexDoMock(options?: {
   return api;
 }
 
+/** Account and settings are behind someone's picture. */
+function openFromPicture(name: string | RegExp) {
+  fireEvent.click(screen.getByRole("button", { name: "Account and settings" }));
+  fireEvent.click(screen.getByRole("menuitem", { name }));
+}
+
 async function openProjectFromWelcome({ showOutput = true } = {}) {
   fireEvent.click(screen.getByRole("button", { name: /open folder/i }));
   await waitFor(() => {
@@ -804,11 +810,7 @@ describe("App critical UI controls", () => {
     render(<App />);
     await openProjectFromWelcome({ showOutput: false });
 
-    expect(document.querySelector(".title-actions")).toHaveTextContent("Review");
-    expect(
-      screen.getByRole("button", { name: "Review this paper with AI" }),
-    ).toHaveClass("title-history-button");
-    fireEvent.click(screen.getByRole("button", { name: "Review this paper with AI" }));
+    act(() => menuCommandListener?.("tools.reviewPaper"));
 
     expect(await screen.findByText("Review this paper")).toBeVisible();
     await screen.findByText(/A short paper\./);
@@ -829,7 +831,7 @@ describe("App critical UI controls", () => {
     render(<App />);
     await openProjectFromWelcome();
 
-    fireEvent.click(screen.getByRole("button", { name: "Review this paper with AI" }));
+    act(() => menuCommandListener?.("tools.reviewPaper"));
 
     expect(
       await screen.findByText("Choose an AI provider to review the paper.", {
@@ -916,17 +918,11 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    // Tidy sits with the LaTeX formatting tools, so it appears with a TeX file.
-    expect(
-      screen.queryByRole("button", { name: /tidy up the latex layout/i }),
-    ).not.toBeInTheDocument();
-
     await openProjectFromWelcome();
     const editor = await screen.findByLabelText("mock editor");
 
-    const prettierButton = screen.getByRole("button", {
-      name: /tidy up the latex layout/i,
-    });
+    fireEvent.click(screen.getByRole("button", { name: /share, update/ }));
+    const prettierButton = screen.getByRole("menuitem", { name: /^Tidy/ });
     expect(prettierButton).toBeEnabled();
     fireEvent.click(prettierButton);
 
@@ -1042,7 +1038,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     fireEvent.click(screen.getByRole("button", { name: "Language" }));
 
     expect(await screen.findByText(/Proofreading is disabled/i)).toBeVisible();
@@ -1067,7 +1063,7 @@ describe("App critical UI controls", () => {
     render(<App />);
     await openProjectFromWelcome();
 
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     fireEvent.click(screen.getByRole("button", { name: "Language" }));
     fireEvent.click(await screen.findByRole("button", { name: /proofread now/i }));
 
@@ -1345,7 +1341,7 @@ describe("App critical UI controls", () => {
     await openProjectFromWelcome();
     await screen.findByLabelText("mock editor");
 
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     const dialog = await screen.findByRole("dialog", { name: /settings/i });
 
     fireEvent.click(within(dialog).getByRole("radio", { name: /Editor only/i }));
@@ -1643,7 +1639,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     const ignoredNames = screen.getByLabelText("Ignored project tree names");
     fireEvent.change(ignoredNames, {
       target: { value: "vendor\nbuild-cache" },
@@ -1930,7 +1926,7 @@ describe("App critical UI controls", () => {
     });
     render(<App />);
     expect(api.checkForUpdates).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     fireEvent.click(screen.getByRole("button", { name: "About" }));
     fireEvent.click(await screen.findByRole("button", { name: /check for updates/i }));
     openOutputPanel();
@@ -2070,7 +2066,7 @@ describe("App critical UI controls", () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     fireEvent.click(screen.getByRole("button", { name: "About" }));
 
     const updateButton = await screen.findByRole("button", {
@@ -2099,7 +2095,7 @@ describe("App critical UI controls", () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     fireEvent.click(screen.getByRole("button", { name: "About" }));
 
     fireEvent.click(await screen.findByRole("button", { name: /^update$/i }));
@@ -2161,7 +2157,8 @@ describe("App critical UI controls", () => {
   it("has a page for the reference library in Settings", async () => {
     installLatexDoMock();
     render(<App />);
-    fireEvent.click(await screen.findByTitle("Settings"));
+    await screen.findByRole("button", { name: "Account and settings" });
+    openFromPicture(/^Settings/);
     const dialog = await screen.findByRole("dialog", { name: /settings/i });
     fireEvent.click(within(dialog).getByRole("button", { name: "Reference Library" }));
     expect(
@@ -2413,7 +2410,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     expect(screen.getByRole("dialog", { name: /settings/i })).toBeVisible();
 
     fireEvent.keyDown(window, { key: "Escape" });
@@ -2468,7 +2465,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByTitle("Account"));
+    openFromPicture("Account");
     expect(await screen.findByRole("dialog", { name: /^account$/i })).toBeVisible();
 
     fireEvent.keyDown(window, { key: "Escape" });
@@ -2636,7 +2633,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     const settingsDialog = await screen.findByRole("dialog", { name: /settings/i });
     fireEvent.click(
       within(settingsDialog).getByRole("button", { name: "AI Assistant" }),
@@ -2662,7 +2659,7 @@ describe("App critical UI controls", () => {
     }
 
     fireEvent.click(within(settingsDialog).getByRole("button", { name: "Done" }));
-    fireEvent.click(screen.getByTitle("Account"));
+    openFromPicture("Account");
     const profileDialog = await screen.findByRole("dialog", {
       name: /^account$/i,
     });
@@ -2725,7 +2722,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     const dialog = await screen.findByRole("dialog", { name: /settings/i });
     fireEvent.click(within(dialog).getByRole("button", { name: "AI Assistant" }));
 
@@ -2846,7 +2843,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     const dialog = await screen.findByRole("dialog", { name: /settings/i });
     fireEvent.click(within(dialog).getByRole("button", { name: "AI Assistant" }));
 
@@ -3218,7 +3215,10 @@ describe("App critical UI controls", () => {
       storagePath: "",
     });
     render(<App />);
-    fireEvent.click(await screen.findByRole("button", { name: "Open account" }));
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Account and settings" }),
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "Account" }));
     fireEvent.click(await screen.findByRole("button", { name: "Open Work" }));
     expect(screen.queryByRole("dialog", { name: "Account" })).toBeNull();
     expect(
@@ -3229,7 +3229,7 @@ describe("App critical UI controls", () => {
   it("shows who you are on the account button: your picture, else your initials", async () => {
     installLatexDoMock();
     const key = "latexdo.ai.config.v1";
-    const button = () => screen.findByRole("button", { name: "Open account" });
+    const button = () => screen.findByRole("button", { name: "Account and settings" });
     const saveProfile = (profile: object) =>
       window.localStorage.setItem(
         key,
@@ -3893,7 +3893,8 @@ describe("App critical UI controls", () => {
     fireEvent.change(await screen.findByLabelText("mock editor"), {
       target: { value: "Unsaved paper" },
     });
-    fireEvent.click(screen.getAllByTitle("Share project")[0]);
+    fireEvent.click(screen.getByRole("button", { name: /share, update/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Share" }));
     await waitFor(() =>
       expect(api.createCollaborationLink).toHaveBeenCalledWith(project.id),
     );
@@ -3965,7 +3966,8 @@ describe("App critical UI controls", () => {
     await openProjectFromWelcome();
 
     // Nothing is exposed until the owner chooses how to share.
-    fireEvent.click(screen.getAllByTitle("Share project")[0]);
+    fireEvent.click(screen.getByRole("button", { name: /share, update/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Share" }));
     const dialog = await screen.findByRole("dialog", { name: "Share Project" });
     expect(api.createCollaborationLink).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Create link" }));
@@ -4071,7 +4073,8 @@ describe("App critical UI controls", () => {
     fireEvent.change(await screen.findByLabelText("mock editor"), {
       target: { value: "Retain me" },
     });
-    fireEvent.click(screen.getAllByTitle("Share project")[0]);
+    fireEvent.click(screen.getByRole("button", { name: /share, update/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Share" }));
     await screen.findByText("Sharing unavailable", { selector: ".status-message" });
     expect(screen.getByLabelText("mock editor")).toHaveValue("Retain me");
   });
@@ -4592,7 +4595,7 @@ describe("App critical UI controls", () => {
   // titles are checked by everySetting.test.tsx: keep "setting <key>:".
   async function openSettingsPage(page: string) {
     if (!screen.queryByRole("dialog", { name: /settings/i }))
-      fireEvent.click(screen.getByLabelText(/open settings/i));
+      openFromPicture(/^Settings/);
     const dialog = await screen.findByRole("dialog", { name: /settings/i });
     fireEvent.click(within(dialog).getByRole("button", { name: page }));
     return dialog;
@@ -4793,7 +4796,7 @@ describe("App critical UI controls", () => {
     const places = ["Write", "Library", "Review"].map((name) => {
       fireEvent.click(screen.getByRole("button", { name }));
       const [settings, ...others] = document.querySelectorAll(
-        '[aria-label="Open settings"]',
+        '[aria-label="Account and settings"]',
       );
       expect(others).toEqual([]);
       // Last in the title bar, which is the same for all of them.
@@ -4803,7 +4806,7 @@ describe("App critical UI controls", () => {
         button.getAttribute("aria-label"),
       );
     });
-    expect(places).toEqual(Array(3).fill(["Open account", "Open settings"]));
+    expect(places).toEqual(Array(3).fill(["Account and settings"]));
     // Everything else about the window is as it was.
     fireEvent.click(screen.getByRole("button", { name: "Write" }));
   });

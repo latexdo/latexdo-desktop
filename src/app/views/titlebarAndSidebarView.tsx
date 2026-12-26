@@ -1,12 +1,13 @@
-import { DeveloperBadge } from "../../features/developer/DeveloperMode";
-import { ProfileAvatar } from "../../components/ProfileAvatar";
+import { PersonMenu } from "../../components/PersonMenu";
+import { TitleMenu } from "../../components/TitleMenu";
+import { keepChosenAppearance } from "../../features/wellbeing/dayTime";
 import { AiIcon } from "../../components/AiIcon";
 import "./activityBar.css";
 import {
-  BookOpenCheck,
   BookOpenText,
   Box,
   Building2,
+  ChevronDown,
   Files,
   GitBranch,
   ImageUp,
@@ -21,9 +22,7 @@ import {
   MessageSquare,
   Puzzle,
   RefreshCw,
-  Settings,
   Waypoints,
-  User,
   Variable,
   X,
   WandSparkles,
@@ -33,7 +32,7 @@ import {
   EnvironmentSwitch,
   environmentNames,
 } from "../../features/environments/EnvironmentSwitch";
-import { LayoutMenu } from "../../components/LayoutMenu";
+import { LayoutOptions } from "../../components/LayoutOptions";
 import { ActivityItems } from "../../components/ActivityItems";
 import { productConfig, productIsPro } from "../../productConfig";
 import { AiSidebar } from "../../components/AiSidebar";
@@ -61,113 +60,120 @@ const hasWindowButtons =
   /mac/i.test(`${navigator.platform} ${navigator.userAgent}`);
 
 export function renderTitlebar(ctx: AppCtx) {
-  const {
-    activeDocumentIsLatex,
-    applyLatexPrettier,
-    latexEditorView,
-    collaborationState,
-    focusMode,
-    layoutMode,
-    resetPaneSizes,
-    reviewPaperWithAi,
-    rootFile,
-    setLayoutMode,
-    toggleFocusMode,
-    openShareDialog,
-    panelVisible,
-    projectId,
-    projectName,
-    shareButtonDisabled,
-    shareButtonLabel,
-    shareButtonTitle,
-    sidebarVisible,
-    togglePanel,
-    toggleSidebar,
-  } = ctx;
+  const writing = ctx.environment === "write";
   return (
     <header className={`titlebar ${hasWindowButtons ? "has-window-buttons" : ""}`}>
       <EnvironmentSwitch />
       <div className="titlebar-drag">
-        <span className="title-center">
-          <AppIcon className="app-mark" />
-          <span className="title-project">
-            {ctx.environment === "write"
-              ? projectName
-              : environmentNames[ctx.environment]}
-          </span>
-          <span className="title-separator">—</span>
-          <span>{productConfig.shortName}</span>
+        <span className={`title-center ${writing && ctx.projectId ? "has-menu" : ""}`}>
+          {writing && ctx.projectId ? (
+            <PaperMenu ctx={ctx} />
+          ) : (
+            <>
+              <AppIcon className="app-mark" />
+              <span className="title-project">
+                {writing ? ctx.projectName : environmentNames[ctx.environment]}
+              </span>
+              <span className="title-separator">—</span>
+              <span>{productConfig.shortName}</span>
+            </>
+          )}
         </span>
       </div>
-      {/* What is done with the paper stays with the paper. */}
-      <div className="title-actions" hidden={ctx.environment !== "write"}>
-        {/* These act on the open project. An invite is opened from My projects. */}
-        {projectId && rootFile ? (
-          <button
-            type="button"
-            className="title-history-button"
-            onClick={() => void reviewPaperWithAi()}
-            title="Review this paper with AI: a full peer review that follows your language, AI and project settings (Cmd/Ctrl+Alt+R)"
-            aria-label="Review this paper with AI"
-          >
-            <BookOpenCheck size={15} aria-hidden="true" />
-            <span>Review</span>
-          </button>
-        ) : null}
+      <PersonMenu
+        profile={ctx.aiConfig.profile}
+        colorTheme={ctx.settings.colorTheme}
+        appearance={ctx.resolvedAppearance}
+        colors={ctx.settings}
+        onTheme={(colorTheme, appearanceMode) => {
+          keepChosenAppearance();
+          ctx.setSettings((current) => ({ ...current, colorTheme, appearanceMode }));
+        }}
+        onAccount={() => ctx.setProfileOpen(true)}
+        onSettings={() => ctx.setSettingsOpen(true)}
+        onWallpaper={() => {
+          ctx.setSettingsTab("general");
+          ctx.setSettingsOpen(true);
+        }}
+        onShortcuts={() => ctx.runMenuCommand("help.shortcuts")}
+      />
+    </header>
+  );
+}
 
-        {projectId ? (
+/** What is done with the paper, behind its name. */
+function PaperMenu({ ctx }: { ctx: AppCtx }) {
+  const shared = ctx.collaborationState.enabled;
+  const canTidy = ctx.activeDocumentIsLatex && ctx.latexEditorView === "code";
+  return (
+    <TitleMenu
+      label={`${ctx.projectName}: share, update and layout`}
+      title="Share, update, layout"
+      className="title-paper-button"
+      align="center"
+      button={
+        <>
+          <AppIcon className="app-mark" />
+          <span className="title-project">{ctx.projectName}</span>
+          {shared ? (
+            <span className="title-paper-live">{ctx.shareButtonLabel}</span>
+          ) : null}
+          <ChevronDown size={13} aria-hidden="true" />
+        </>
+      }
+    >
+      {(run) => (
+        <>
           <button
             type="button"
-            className={`title-history-button ${collaborationState.enabled ? "active" : ""}`}
-            onClick={openShareDialog}
-            disabled={shareButtonDisabled}
-            title={shareButtonTitle}
-            aria-label={shareButtonTitle}
+            role="menuitem"
+            onClick={() => run(ctx.openShareDialog)}
+            disabled={ctx.shareButtonDisabled}
+            title={ctx.shareButtonTitle}
           >
             <Link size={15} aria-hidden="true" />
-            <span>{shareButtonLabel}</span>
+            <span className="layout-menu-label">Share</span>
           </button>
-        ) : null}
-        {activeDocumentIsLatex ? (
-          <button
-            type="button"
-            className="title-history-button"
-            onClick={() => ctx.runMenuCommand("tools.updatePaper")}
-            title="Bring the whole paper up to date: its date, its results and its PDF"
-            aria-label="Update the paper"
-          >
-            <RefreshCw size={15} aria-hidden="true" />
-            <span>Update</span>
-          </button>
-        ) : null}
-        {activeDocumentIsLatex && latexEditorView === "code" ? (
-          <button
-            type="button"
-            className="title-history-button"
-            onClick={applyLatexPrettier}
-            title="Tidy the layout: one blank line around sections, indented lists and environments (Shift+Alt+F)"
-            aria-label="Tidy up the LaTeX layout"
-          >
-            <WandSparkles size={15} aria-hidden="true" />
-            <span>Tidy</span>
-          </button>
-        ) : null}
-        {projectId ? (
-          <LayoutMenu
-            mode={layoutMode}
-            focusMode={focusMode}
-            sidebarVisible={sidebarVisible}
-            panelVisible={panelVisible}
-            onSelectMode={(mode) => void setLayoutMode(mode)}
-            onToggleFocusMode={toggleFocusMode}
-            onToggleSidebar={toggleSidebar}
-            onTogglePanel={ctx.terminalAllowed ? togglePanel : undefined}
-            onResetSizes={resetPaneSizes}
+          {ctx.activeDocumentIsLatex ? (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => run(() => ctx.runMenuCommand("tools.updatePaper"))}
+              title="Bring the whole paper up to date: its date, its results and its PDF"
+            >
+              <RefreshCw size={15} aria-hidden="true" />
+              <span className="layout-menu-label">Update</span>
+            </button>
+          ) : null}
+          {canTidy ? (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => run(ctx.applyLatexPrettier)}
+              title="One blank line around sections, indented lists and environments"
+            >
+              <WandSparkles size={15} aria-hidden="true" />
+              <span className="layout-menu-label">Tidy</span>
+              <kbd>{hasWindowButtons ? "⇧⌥F" : "Shift+Alt+F"}</kbd>
+            </button>
+          ) : null}
+          <hr />
+          <LayoutOptions
+            mode={ctx.layoutMode}
+            focusMode={ctx.focusMode}
+            sidebarVisible={ctx.sidebarVisible}
+            panelVisible={ctx.panelVisible}
+            onSelectMode={(mode) => void ctx.setLayoutMode(mode)}
+            onToggleFocusMode={ctx.toggleFocusMode}
+            onToggleSidebar={ctx.toggleSidebar}
+            onTogglePanel={ctx.terminalAllowed ? ctx.togglePanel : undefined}
+            onResetSizes={ctx.resetPaneSizes}
+            menu
+            run={run}
           />
-        ) : null}
-      </div>
-      <PersonButtons ctx={ctx} />
-    </header>
+        </>
+      )}
+    </TitleMenu>
   );
 }
 
@@ -381,42 +387,6 @@ export function renderActivityBar(ctx: AppCtx) {
         </button>
       </ActivityItems>
     </nav>
-  );
-}
-
-/** Who someone is and what they chose: in one place, wherever they are. */
-function PersonButtons({ ctx }: { ctx: AppCtx }) {
-  const { profileOpen, setProfileOpen, setSettingsOpen, settingsOpen } = ctx;
-  return (
-    <div className="title-person" role="group" aria-label="You">
-      <button
-        type="button"
-        className={`title-person-button ${profileOpen ? "active" : ""}`}
-        onClick={() => setProfileOpen(true)}
-        title="Account"
-        aria-label="Open account"
-        aria-pressed={profileOpen}
-      >
-        {ctx.aiConfig.profile.picture ||
-        ctx.aiConfig.profile.gender ||
-        ctx.aiConfig.profile.displayName.trim() ? (
-          <ProfileAvatar profile={ctx.aiConfig.profile} />
-        ) : (
-          <User size={17} />
-        )}
-        <DeveloperBadge />
-      </button>
-      <button
-        type="button"
-        className={`title-person-button ${settingsOpen ? "active" : ""}`}
-        onClick={() => setSettingsOpen(true)}
-        title="Settings"
-        aria-label="Open settings"
-        aria-pressed={settingsOpen}
-      >
-        <Settings size={17} />
-      </button>
-    </div>
   );
 }
 

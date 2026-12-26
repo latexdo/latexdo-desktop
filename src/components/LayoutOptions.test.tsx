@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { LayoutMenu, LayoutOptions } from "./LayoutMenu";
+import { LayoutOptions } from "./LayoutOptions";
+import { TitleMenu } from "./TitleMenu";
 
 afterEach(cleanup);
 
@@ -16,11 +17,15 @@ function renderMenu() {
     onTogglePanel: vi.fn(),
     onResetSizes: vi.fn(),
   };
-  render(<LayoutMenu {...props} />);
+  render(
+    <TitleMenu label="Layout options" className="" button="Layout">
+      {(run) => <LayoutOptions {...props} menu run={run} />}
+    </TitleMenu>,
+  );
   return props;
 }
 
-describe("LayoutMenu", () => {
+describe("LayoutOptions in a menu", () => {
   it("exposes the same choices and live state in Settings", () => {
     const select = vi.fn(),
       focus = vi.fn(),
@@ -115,6 +120,8 @@ describe("LayoutMenu", () => {
     const button = screen.getByRole("button", { name: "Layout options" });
     fireEvent.click(button);
     const menu = screen.getByRole("menu");
+    expect(document.activeElement).toBe(menu);
+    fireEvent.keyDown(menu, { key: "ArrowDown" });
     expect(document.activeElement).toBe(
       screen.getByRole("menuitemradio", { name: /Split view/ }),
     );

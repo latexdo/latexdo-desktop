@@ -246,6 +246,81 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
     [failScm, notifyScm, refreshGitRepoInfo, saveDirtyDocuments],
   );
 
+  const publishBranch = useCallback(async () => {
+    const info = await refreshGitRepoInfo();
+    if (info?.remotes.length) {
+      await runScmAction({ kind: "publish" });
+      return;
+    }
+    const answer = await ask({
+      title: "Publish Branch",
+      placeholder: "Repository URL, e.g. https://github.com/you/paper.git",
+      validate: (value) =>
+        !value.trim() ||
+        /^(?:https?:\/\/|ssh:\/\/|git@|file:\/\/|\/)\S+$/.test(value.trim())
+          ? null
+          : "Enter an https:// or git@ address of an empty repository.",
+    });
+    if (!answer?.value.trim()) return;
+    await runScmAction({ kind: "publish", remoteUrl: answer.value.trim() });
+  }, [ask, refreshGitRepoInfo, runScmAction]);
+
+  /** Git signs every commit with a name; the first time, someone gives theirs. */
+  const askWhoCommits = useCallback(async () => {
+    const name = await ask({
+      title: "Your name, for your commits",
+      placeholder: "Your name",
+      value: latest.current.ctx.aiConfig.profile?.displayName ?? "",
+      validate: (value) => (value.trim() ? null : "Enter your name."),
+    });
+    if (!name?.value.trim()) return false;
+    const email = await ask({
+      title: "Your email, as on GitHub",
+      placeholder: "you@example.com",
+      validate: (value) =>
+        !value.trim() || /^[^\s<>@]+@[^\s<>@]+$/.test(value.trim())
+          ? null
+          : "Enter an email address.",
+    });
+    if (!email?.value.trim()) return false;
+    return runScmAction({
+      kind: "set-identity",
+      name: name.value.trim(),
+      email: email.value.trim(),
+    });
+  }, [ask, runScmAction]);
+
+  /** Sends a commit that is already made; what goes wrong here never undoes it. */
+  const sendCommit = useCallback(
+    async ({ sync, amend }: ScmCommitOptions) => {
+      const info = await refreshGitRepoInfo();
+      lastErrorRef.current = "";
+      let sent: boolean;
+      if (info && !info.remotes.length) {
+        await publishBranch();
+        sent = !lastErrorRef.current;
+      } else {
+        sent = await runScmAction({ kind: sync ? "sync" : "push" });
+        const behind = /remote has commits you don't have/.test(lastErrorRef.current);
+        // An amended commit is refused for the one it replaces: never merge that.
+        if (!sent && behind && !amend) {
+          setScmError("");
+          if (
+            await confirm(
+              "Someone changed the online copy since. Get those changes first?",
+              "Get them, then push",
+            )
+          )
+            sent = await runScmAction({ kind: "sync" });
+        }
+      }
+      // Stopped on conflicts, the panel says what to do.
+      if (!sent && lastErrorRef.current && !gitRepoInfoRef.current?.operation)
+        setScmError(`Committed, but not pushed yet. ${lastErrorRef.current}`);
+    },
+    [confirm, publishBranch, refreshGitRepoInfo, runScmAction],
+  );
+
   /** VS Code's commit: smart commit when nothing is staged, then push or sync. */
   const commitScm = useCallback(
     async (options: ScmCommitOptions = {}) => {
@@ -321,27 +396,36 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
         }
         all = true;
       }
-      setCommitState("busy");
-      let committed: boolean;
-      if (!all && !options.amend && !options.push && !options.sync) {
+      const commit = async () => {
+        setCommitState("busy");
+        lastErrorRef.current = "";
+        if (all || options.amend || options.push || options.sync)
+          return runScmAction({ kind: "commit", message, amend: options.amend, all });
         await saveDirtyDocuments();
-        committed = await d.commitGitChanges();
+        const done = await d.commitGitChanges();
         await refreshGitRepoInfo();
-      } else {
-        committed = await runScmAction({
-          kind: "commit",
-          message,
-          amend: options.amend,
-          all,
-          push: options.push,
-        });
-        if (committed && options.sync) await runScmAction({ kind: "sync" });
+        return done;
+      };
+      let committed = await commit();
+      if (!committed && /does not know who you are/.test(lastErrorRef.current)) {
+        setScmError("");
+        if (await askWhoCommits()) committed = await commit();
       }
       if (committed && message) rememberMessage(message);
       flashCommitState(committed ? "success" : "error");
-      if (committed) void refreshGraphRef.current();
+      if (!committed) return;
+      void refreshGraphRef.current();
+      if (options.push || options.sync) await sendCommit(options);
     },
-    [ask, notifyScm, refreshGitRepoInfo, runScmAction, saveDirtyDocuments],
+    [
+      ask,
+      askWhoCommits,
+      notifyScm,
+      refreshGitRepoInfo,
+      runScmAction,
+      saveDirtyDocuments,
+      sendCommit,
+    ],
   );
 
   const createBranch = useCallback(async () => {
@@ -544,25 +628,6 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
     )
       await runScmAction({ kind: "abort-operation" });
   }, [confirm, runScmAction]);
-
-  const publishBranch = useCallback(async () => {
-    const info = await refreshGitRepoInfo();
-    if (info?.remotes.length) {
-      await runScmAction({ kind: "publish" });
-      return;
-    }
-    const answer = await ask({
-      title: "Publish Branch",
-      placeholder: "Repository URL, e.g. https://github.com/you/paper.git",
-      validate: (value) =>
-        !value.trim() ||
-        /^(?:https?:\/\/|ssh:\/\/|git@|file:\/\/|\/)\S+$/.test(value.trim())
-          ? null
-          : "Enter an https:// or git@ address of an empty repository.",
-    });
-    if (!answer?.value.trim()) return;
-    await runScmAction({ kind: "publish", remoteUrl: answer.value.trim() });
-  }, [ask, refreshGitRepoInfo, runScmAction]);
 
   const stashChanges = useCallback(async () => {
     const answer = await ask({

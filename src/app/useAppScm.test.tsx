@@ -240,6 +240,74 @@ describe("source control actions", () => {
     await act(() => h.result.current.commitScm());
     expect(h.result.current.quickPick).toBeNull();
   });
+  const refuse = (kind: string, text: string, times = 1) => {
+    let left = times;
+    api.runGitAction.mockImplementation(async (_project, action) => {
+      if (action.kind === kind && left-- > 0) throw new Error(text);
+      return { message: "done" };
+    });
+  };
+  const kinds = () => api.runGitAction.mock.calls.map(([, action]) => action.kind);
+  const behind = "Can't push: the remote has commits you don't have.";
+
+  it("does not call a commit failed when only the push was", async () => {
+    const h = setup();
+    refuse("push", "No connection.");
+    await act(() => h.result.current.commitScm({ push: true }));
+    expect(h.result.current.commitState).toBe("success");
+    expect(h.ctx.setGitCommitMessage).toHaveBeenCalledWith("");
+    expect(h.result.current.scmError).toBe(
+      "Committed, but not pushed yet. No connection.",
+    );
+  });
+  it("gets newer changes first, once someone agrees", async () => {
+    const h = setup();
+    refuse("push", behind);
+    await h.start(() => h.result.current.commitScm({ push: true }));
+    await h.choose("ok");
+    await h.done();
+    expect(kinds()).toEqual(["commit", "push", "sync"]);
+    expect(h.result.current.scmError).toBe("");
+    api.runGitAction.mockClear();
+    refuse("push", behind);
+    await h.start(() => h.result.current.commitScm({ push: true }));
+    await h.choose("cancel");
+    await h.done();
+    expect(kinds()).toEqual(["commit", "push"]);
+    expect(h.result.current.scmError).toContain("Committed, but not pushed yet.");
+  });
+  it("never merges the commit that an amended one replaces", async () => {
+    const h = setup();
+    refuse("push", behind);
+    await h.start(() => h.result.current.commitScm({ amend: true, push: true }));
+    await h.choose("amend");
+    await h.done();
+    expect(h.result.current.quickPick).toBeNull();
+    expect(kinds()).toEqual(["commit", "push"]);
+  });
+  it("asks where to push a paper that is nowhere online yet", async () => {
+    api.getGitRepositoryInfo.mockResolvedValue({ ...info(), remotes: [] });
+    const h = setup();
+    await h.start(() => h.result.current.commitScm({ push: true }));
+    await h.choose(undefined, "https://github.com/you/paper.git");
+    await h.done();
+    expect(api.runGitAction).toHaveBeenLastCalledWith("p", {
+      kind: "publish",
+      remoteUrl: "https://github.com/you/paper.git",
+    });
+  });
+  it("asks who commits when Git does not know, then commits", async () => {
+    const h = setup({ aiConfig: { profile: { displayName: "Ada" } } });
+    refuse("commit", "Git does not know who you are yet.");
+    await h.start(() => h.result.current.commitScm({ push: true }));
+    expect(h.result.current.quickPick!.value).toBe("Ada");
+    await h.choose(undefined, "Ada");
+    expect(h.result.current.quickPick!.validate?.("ada")).toBeTruthy();
+    await h.choose(undefined, "ada@example.com");
+    await h.done();
+    expect(kinds()).toEqual(["commit", "set-identity", "commit", "push"]);
+    expect(h.result.current.commitState).toBe("success");
+  });
   it("requires confirmation for amend", async () => {
     const h = setup();
     await h.start(() => h.result.current.commitScm({ amend: true }));
@@ -251,8 +319,9 @@ describe("source control actions", () => {
     await h.done();
     expect(api.runGitAction).toHaveBeenCalledWith(
       "p",
-      expect.objectContaining({ kind: "commit", amend: true, push: true }),
+      expect.objectContaining({ kind: "commit", amend: true }),
     );
+    expect(api.runGitAction).toHaveBeenLastCalledWith("p", { kind: "push" });
   });
 });
 describe("branch pickers", () => {

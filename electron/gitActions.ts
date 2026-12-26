@@ -59,6 +59,8 @@ export type GitAction =
   | { kind: "merge-branch"; branch: string }
   | { kind: "commit"; message: string; amend?: boolean; all?: boolean; push?: boolean }
   | { kind: "undo-last-commit" }
+  /** Who the commits of this repository are by; nothing else on the computer. */
+  | { kind: "set-identity"; name: string; email: string }
   | { kind: "stash"; message?: string }
   | { kind: "stash-pop" }
   | { kind: "branch-at"; branch: string; commit: string }
@@ -323,6 +325,10 @@ export async function runGitAction(
       if (!action.push) return { message: done };
       return { message: `${done} ${await push(root)}` };
     }
+    case "set-identity":
+      await runGitText(root, ["config", "--local", "user.name", action.name]);
+      await runGitText(root, ["config", "--local", "user.email", action.email]);
+      return { message: "Saved." };
     case "undo-last-commit": {
       const body = (await runGitText(root, ["log", "-1", "--format=%B"])).trim();
       const hasParent = await runGitText(root, ["rev-parse", "--verify", "HEAD~1"])
@@ -524,6 +530,14 @@ export function parseGitAction(value: unknown): GitAction {
         all: flag("all"),
         push: flag("push"),
       };
+    case "set-identity": {
+      const name = (text("name", 200) ?? "").trim();
+      const email = (text("email", 320) ?? "").trim();
+      if (!name || /[\r\n<>]/.test(name) || !/^[^\s<>@]+@[^\s<>@]+$/.test(email)) {
+        throw new Error("Enter a name and an email address.");
+      }
+      return { kind: "set-identity", name, email };
+    }
     case "stash":
       return { kind: "stash", message: text("message", 500) };
     case "branch-at":

@@ -10,7 +10,7 @@ import {
   KeyRound,
   LoaderCircle,
 } from "lucide-react";
-import { LayoutOptions } from "../../components/LayoutMenu";
+import { LayoutOptions } from "../../components/LayoutOptions";
 import type { Engine } from "../../types";
 import {
   maxProjectTreeDepth,

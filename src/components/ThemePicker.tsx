@@ -22,6 +22,12 @@ const looks: Look[] = [
   { theme: "glass", look: "light", name: "Glass", kind: "Light" },
 ];
 
+export const themeLooks = looks.map(({ theme, look, name, kind }) => ({
+  theme,
+  look,
+  label: theme === "graphite" ? name : `${name} ${kind}`,
+}));
+
 /**
  * Black, white and glass, then the color. An older theme (Midnight, Forest,
  * Sepia) is offered only to those who have it. Settings and setup both use it.

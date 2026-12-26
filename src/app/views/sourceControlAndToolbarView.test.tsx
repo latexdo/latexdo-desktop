@@ -1,3 +1,4 @@
+import { defaultSettings } from "../../features/settings/settings";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { AppCtx } from "../appContext";
@@ -351,9 +352,6 @@ describe("renderSourceToolbar", () => {
     expect(captured.table!.onInsert).toBe(ctx.insertLatexTable);
     fireEvent.click(screen.getByRole("button", { name: "Bookmark current line" }));
     expect(ctx.toggleBookmarkAtCurrentLine).toHaveBeenCalled();
-    expect(
-      screen.queryByRole("button", { name: "Tidy up the LaTeX layout" }),
-    ).not.toBeInTheDocument();
     const compile = screen.getByTitle("Compile");
     expect(compile).toBeEnabled();
     fireEvent.click(compile);
@@ -418,6 +416,8 @@ describe("renderTitlebar", () => {
   function titlebar(values: Record<string, unknown> = {}) {
     const ctx = makeCtx({
       aiConfig: { profile: { displayName: "" } },
+      settings: defaultSettings,
+      resolvedAppearance: "dark",
       activeDocumentIsLatex: true,
       latexEditorView: "code",
       environment: "write",
@@ -438,70 +438,83 @@ describe("renderTitlebar", () => {
     return ctx;
   }
 
-  it("opens sharing and marks an actively shared project", () => {
-    const ctx = titlebar({ collaborationState: { enabled: true } });
-    const share = screen.getByRole("button", { name: "Share project" });
-    expect(share).toHaveClass("active");
-    fireEvent.click(share);
-    expect(ctx.openShareDialog).toHaveBeenCalledOnce();
-  });
+  const open = (name: RegExp) => fireEvent.click(screen.getByRole("button", { name }));
+  const names = () =>
+    screen.queryAllByRole("menuitem").map((item) => item.textContent?.trim());
 
-  it("offers review and sharing only inside a project", () => {
-    titlebar();
-    const names = () =>
-      screen
-        .queryAllByRole("button")
-        .map((button) => button.textContent)
-        .filter(Boolean);
-    expect(names()).toEqual(expect.arrayContaining(["Review", "Share"]));
-    cleanup();
-    // The root file is remembered from the last project.
-    titlebar({ projectId: null, activeDocumentIsLatex: false });
-    expect(names()).toEqual([]);
-  });
-
-  it("keeps what is for the paper out of the library and the reviews", () => {
-    titlebar({ environment: "review" });
-    expect(screen.queryByRole("button", { name: "Share project" })).toBeNull();
-  });
-
-  it("disables sharing when unavailable", () => {
-    const ctx = titlebar({ shareButtonDisabled: true });
-    const share = screen.getByRole("button", { name: "Share project" });
-    expect(share).toBeDisabled();
-    fireEvent.click(share);
-    expect(ctx.openShareDialog).not.toHaveBeenCalled();
-  });
-
-  it("tidies the LaTeX document from the title bar", () => {
+  it("keeps what is done with the paper behind its name", () => {
     const ctx = titlebar();
-    const tidy = screen.getByRole("button", { name: "Tidy up the LaTeX layout" });
-    expect(tidy.closest("header")).toHaveClass("titlebar");
-    fireEvent.click(tidy);
-    expect(ctx.applyLatexPrettier).toHaveBeenCalledOnce();
+    expect(screen.queryByText("Review")).toBeNull();
+    for (const [item, action] of [
+      [/^Share/, ctx.openShareDialog],
+      [/^Tidy/, ctx.applyLatexPrettier],
+      [/^Reset pane sizes/, ctx.resetPaneSizes],
+    ] as const) {
+      open(/^My paper/);
+      fireEvent.click(screen.getByRole("menuitem", { name: item }));
+      expect(action).toHaveBeenCalledOnce();
+      expect(screen.queryByRole("menu")).toBeNull();
+    }
+    open(/^My paper/);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Update" }));
+    expect(ctx.runMenuCommand).toHaveBeenCalledWith("tools.updatePaper");
+    open(/^My paper/);
+    fireEvent.click(screen.getByRole("menuitemradio", { name: /PDF only/ }));
+    expect(ctx.setLayoutMode).toHaveBeenCalledWith("pdf");
   });
 
-  it.each([{ activeDocumentIsLatex: false }, { latexEditorView: "visual" }])(
-    "hides Tidy when the LaTeX code editor is unavailable: %j",
+  it("says beside the name that others are in the paper", () => {
+    titlebar({ collaborationState: { enabled: true }, shareButtonLabel: "2 live" });
+    expect(screen.getByRole("button", { name: /^My paper/ })).toHaveTextContent(
+      "2 live",
+    );
+  });
+
+  it("offers only what works on what is open", () => {
+    titlebar({ latexEditorView: "visual", shareButtonDisabled: true });
+    open(/^My paper/);
+    expect(screen.getByRole("menuitem", { name: "Share" })).toBeDisabled();
+    expect(names()).toEqual(["Share", "Update", "Reset pane sizes"]);
+    cleanup();
+    titlebar({ activeDocumentIsLatex: false });
+    open(/^My paper/);
+    expect(names()).toEqual(["Share", "Reset pane sizes"]);
+  });
+
+  it.each([{ projectId: null }, { environment: "review" }])(
+    "has no menu without a paper to write: %j",
     (values) => {
       titlebar(values);
-      expect(
-        screen.queryByRole("button", { name: "Tidy up the LaTeX layout" }),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByRole("button", { name: /share, update/ })).toBeNull();
     },
   );
 
-  it("reviews the paper with AI", () => {
+  it("has the account, the themes and the settings behind the picture", () => {
     const ctx = titlebar();
-    fireEvent.click(screen.getByRole("button", { name: "Review this paper with AI" }));
-    expect(ctx.reviewPaperWithAi).toHaveBeenCalledOnce();
-  });
-
-  it("hides AI review without a root file", () => {
-    titlebar({ rootFile: "" });
-    expect(
-      screen.queryByRole("button", { name: "Review this paper with AI" }),
-    ).not.toBeInTheDocument();
+    open(/^Account and settings/);
+    const theme = screen.getByRole("menuitemradio", { name: "White" });
+    expect(theme).toHaveAttribute("aria-checked", "false");
+    expect(screen.getByRole("menuitemradio", { name: "Black" })).toHaveAttribute(
+      "aria-checked",
+      "true",
+    );
+    fireEvent.click(theme);
+    const change = vi.mocked(ctx.setSettings).mock.lastCall![0] as (
+      settings: object,
+    ) => object;
+    expect(change({})).toEqual({ colorTheme: "graphite", appearanceMode: "light" });
+    // It stays open to try another.
+    fireEvent.click(screen.getByRole("menuitem", { name: "Account" }));
+    expect(ctx.setProfileOpen).toHaveBeenCalledWith(true);
+    open(/^Account and settings/);
+    fireEvent.click(screen.getByRole("menuitem", { name: /^Settings/ }));
+    expect(ctx.setSettingsOpen).toHaveBeenCalledWith(true);
+    open(/^Account and settings/);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Wallpaper" }));
+    expect(ctx.setSettingsTab).toHaveBeenCalledWith("general");
+    open(/^Account and settings/);
+    fireEvent.click(screen.getByRole("menuitem", { name: "Shortcuts" }));
+    expect(ctx.runMenuCommand).toHaveBeenCalledWith("help.shortcuts");
   });
 });
 
