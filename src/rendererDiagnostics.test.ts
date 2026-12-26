@@ -54,6 +54,17 @@ describe("renderer diagnostics", () => {
     });
   });
 
+  it("ignores work the editor cancelled because typing went on", () => {
+    const report = installLatexDoStub();
+    const dispose = installRendererDiagnostics();
+    const event = new Event("unhandledrejection") as PromiseRejectionEvent;
+    const reason = Object.assign(new Error("Canceled"), { name: "Canceled" });
+    Object.defineProperty(event, "reason", { value: reason });
+    window.dispatchEvent(event);
+    dispose();
+    expect(report).not.toHaveBeenCalled();
+  });
+
   it("captures window error and unhandled rejection events", () => {
     const reportRendererIssueMock = installLatexDoStub();
     const dispose = installRendererDiagnostics();

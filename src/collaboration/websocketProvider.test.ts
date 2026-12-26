@@ -102,7 +102,24 @@ describe("LatexDoWebsocketProvider", () => {
       socket.receive(encoding.toUint8Array(hello).buffer);
       await Promise.resolve();
       expect(socket.sent.length).toBeGreaterThan(sent);
+      // The server's question is not the document: the file would look empty.
+      expect(onSynced).not.toHaveBeenCalled();
+      await expect(provider.flush()).rejects.toThrow("Not connected");
+      const answer = () => {
+        const encoder = encoding.createEncoder();
+        encoding.writeVarUint(encoder, 0);
+        sync.writeSyncStep2(encoder, remote);
+        socket.receive(encoding.toUint8Array(encoder).buffer);
+      };
+      answer();
+      await Promise.resolve();
       expect(onSynced).toHaveBeenCalledOnce();
+      let flushed = false;
+      const flush = provider.flush().then(() => (flushed = true));
+      await Promise.resolve();
+      expect(flushed).toBe(false);
+      answer();
+      await flush;
       remote.getText("content").insert(0, "Shared document");
       const update = encoding.createEncoder();
       encoding.writeVarUint(update, 0);
@@ -255,6 +272,93 @@ describe("LatexDoWebsocketProvider", () => {
     provider.destroy();
     awareness.destroy();
     doc.destroy();
+  });
+
+  it("connects again as soon as the network is back", () => {
+    vi.useFakeTimers();
+    const doc = new Y.Doc();
+    const awareness = new Awareness(doc);
+    const statuses: CollaborationConnectionStatus[] = [];
+    const provider = new LatexDoWebsocketProvider({
+      url: "wss://collab.example.org/socket",
+      doc,
+      awareness,
+      onStatusChange: (status) => statuses.push(status),
+    });
+    // Looks open, though the network behind it is gone.
+    const [stale] = FakeWebSocket.instances;
+    stale.open();
+    window.dispatchEvent(new Event("online"));
+    expect(stale.closeCode).toBe(1000);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    const second = FakeWebSocket.instances[1];
+    second.open();
+    // The replaced connection's end says nothing about the new one.
+    stale.dispatchEvent(new CloseEvent("close", { code: 1008 }));
+    stale.dispatchEvent(new Event("error"));
+    expect(statuses.at(-1)).toBe("connected");
+
+    // Waiting to try again: now instead of later, and only once.
+    second.close(1006);
+    window.dispatchEvent(new Event("online"));
+    expect(FakeWebSocket.instances).toHaveLength(3);
+    FakeWebSocket.instances[2].open();
+    vi.advanceTimersByTime(60_000);
+    expect(FakeWebSocket.instances).toHaveLength(3);
+
+    provider.destroy();
+    window.dispatchEvent(new Event("online"));
+    expect(FakeWebSocket.instances).toHaveLength(3);
+    expect(statuses.at(-1)).toBe("connected");
+    awareness.destroy();
+    doc.destroy();
+    vi.useRealTimers();
+  });
+
+  it("replaces a quiet connection that no longer answers", async () => {
+    vi.useFakeTimers();
+    const doc = new Y.Doc();
+    const awareness = new Awareness(doc);
+    const provider = new LatexDoWebsocketProvider({
+      url: "wss://collab.example.org/socket",
+      doc,
+      awareness,
+    });
+    const answer = () => {
+      const encoder = encoding.createEncoder();
+      encoding.writeVarUint(encoder, 0);
+      sync.writeSyncStep2(encoder, new Y.Doc());
+      return encoding.toUint8Array(encoder).buffer as ArrayBuffer;
+    };
+    const [socket] = FakeWebSocket.instances;
+    socket.open();
+    socket.receive(answer());
+    await vi.advanceTimersByTimeAsync(0);
+    const before = socket.sent.length;
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(socket.sent).toHaveLength(before + 1);
+    // A save asked for meanwhile has its own answer, after the one to this check.
+    let saved = false;
+    void provider.flush().then(() => {
+      saved = true;
+    });
+    socket.receive(answer());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(saved).toBe(false);
+    socket.receive(answer());
+    await vi.advanceTimersByTimeAsync(0);
+    expect(saved).toBe(true);
+    await vi.advanceTimersByTimeAsync(20_000);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+    // The next check gets no answer at all.
+    await vi.advanceTimersByTimeAsync(50_000);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    provider.destroy();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(FakeWebSocket.instances).toHaveLength(2);
+    awareness.destroy();
+    doc.destroy();
+    vi.useRealTimers();
   });
 
   it("adds jitter before reconnecting a disconnected client", () => {

@@ -77,6 +77,7 @@ describe("build-downloads-page defaults", () => {
       "utf8",
     );
     expect(html).toContain("<dd>local</dd>");
+    expect(html).not.toContain("Coming from");
     // Without a signing key the update feed is skipped.
     await expect(
       readFile(path.join(root, "public-downloads/updates/latest.json")),
@@ -84,6 +85,58 @@ describe("build-downloads-page defaults", () => {
     expect(console.log).toHaveBeenCalledWith(
       expect.stringContaining("without signed update feed"),
     );
+  });
+
+  it("tells people on the previous major version that it is retired", async () => {
+    vi.stubEnv("LATEXDO_RELEASE_VERSION", "2.0.0");
+    vi.stubEnv("LATEXDO_RELEASE_SLUG", "v2.0.0");
+    await run();
+    for (const page of ["index.html", "v2.0.0/index.html"]) {
+      expect(
+        await readFile(path.join(root, "public-downloads/downloads", page), "utf8"),
+      ).toContain("Coming from LatexDo 1?");
+    }
+  });
+
+  it("starts the Windows download on the page LatexDo 1 opens, once", async () => {
+    vi.stubEnv("LATEXDO_RELEASE_VERSION", "2.0.0");
+    vi.stubEnv("LATEXDO_RELEASE_SLUG", "v2.0.0");
+    await run();
+    const page = (file) =>
+      readFile(path.join(root, "public-downloads/downloads", file), "utf8");
+    expect(await page("index.html")).not.toContain("windows-update");
+
+    const html = await page("v2.0.0/index.html");
+    const { JSDOM } = await import("jsdom");
+    const open = (userAgent, { referrer, visited } = {}) => {
+      const clicked = [];
+      const dom = new JSDOM(html, {
+        url: "https://latexdo.org/downloads/v2.0.0/",
+        referrer,
+        runScripts: "dangerously",
+        beforeParse(window) {
+          Object.defineProperty(window.navigator, "userAgent", { value: userAgent });
+          if (visited)
+            window.sessionStorage.setItem("latexdo-download", "/downloads/v2.0.0/");
+          window.HTMLAnchorElement.prototype.click = function () {
+            clicked.push(this.href);
+          };
+        },
+      });
+      const { hidden } = dom.window.document.getElementById("windows-update");
+      dom.window.close();
+      return { clicked, hidden };
+    };
+    const windows = "Mozilla/5.0 (Windows NT 10.0; Win64; x64)";
+    expect(open(windows)).toEqual({
+      clicked: ["https://latexdo.org/downloads/v2.0.0/LatexDo-windows-x64.exe"],
+      hidden: false,
+    });
+    expect(open(windows, { visited: true })).toEqual({ clicked: [], hidden: false });
+    const none = { clicked: [], hidden: true };
+    expect(open(windows, { referrer: "https://latexdo.org/downloads/" })).toEqual(none);
+    expect(open("Mozilla/5.0 (X11; Linux x86_64)")).toEqual(none);
+    expect(open("Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7)")).toEqual(none);
   });
 
   it("takes the commit from GITHUB_SHA and a custom asset host", async () => {

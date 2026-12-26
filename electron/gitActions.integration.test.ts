@@ -234,6 +234,72 @@ describe("Graph and commit actions", () => {
     expect(auto.commits[0].hash).toBe(three);
   });
 
+  it("completes or aborts what conflicts stopped, and deletes unmerged work on request", async () => {
+    const write = (text: string) => writeFile(path.join(work, "main.tex"), text);
+    const commit = (message: string) =>
+      runGitAction(work, { kind: "commit", message, all: true });
+    const operation = async () => (await readGitRepositoryInfo(work)).operation;
+    await commit("Base");
+    await runGitAction(work, { kind: "create-branch", branch: "side" });
+    await write("side\n");
+    await commit("Side");
+    const side = (await git(work, "rev-parse", "HEAD")).trim();
+    await runGitAction(work, { kind: "checkout", branch: "main" });
+    await write("main\n");
+    await commit("Main");
+    await expect(
+      runGitAction(work, { kind: "delete-branch", branch: "side" }),
+    ).rejects.toThrow("not merged anywhere else");
+    await expect(runGitAction(work, { kind: "abort-operation" })).rejects.toThrow(
+      "nothing to complete",
+    );
+
+    const merge = () => runGitAction(work, { kind: "merge-branch", branch: "side" });
+    await expect(merge()).rejects.toThrow("merge conflicts");
+    expect(await operation()).toBe("merge");
+    await expect(runGitAction(work, { kind: "continue-operation" })).rejects.toThrow(
+      "Resolve the merge conflicts",
+    );
+    await runGitAction(work, { kind: "abort-operation" });
+    expect(await operation()).toBeUndefined();
+    expect(await readFile(path.join(work, "main.tex"), "utf8")).toBe("main\n");
+
+    // Resolved to what the branch had: nothing to commit, but it must end.
+    await expect(
+      runGitAction(work, { kind: "cherry-pick", commit: side }),
+    ).rejects.toThrow("merge conflicts");
+    expect(await operation()).toBe("cherry-pick");
+    await write("main\n");
+    await git(work, "add", "main.tex");
+    await runGitAction(work, { kind: "continue-operation" });
+    expect(await operation()).toBeUndefined();
+
+    await expect(git(work, "rebase", "side")).rejects.toThrow();
+    expect(await operation()).toBe("rebase");
+    await write("both\n");
+    await git(work, "add", "main.tex");
+    await runGitAction(work, { kind: "continue-operation" });
+    expect(await operation()).toBeUndefined();
+    await git(work, "reset", "--hard", "ORIG_HEAD");
+
+    await expect(merge()).rejects.toThrow("merge conflicts");
+    await write("both\n");
+    await git(work, "add", "main.tex");
+    expect((await runGitAction(work, { kind: "continue-operation" })).message).toBe(
+      "Completed the merge.",
+    );
+    const body = await git(work, "log", "-1", "--format=%B");
+    expect(body).toContain("Merge branch 'side'");
+    expect(body).not.toContain("Conflicts");
+
+    await runGitAction(work, { kind: "create-branch", branch: "lost" });
+    await write("lost\n");
+    await commit("Lost");
+    await runGitAction(work, { kind: "checkout", branch: "main" });
+    await runGitAction(work, { kind: "delete-branch", branch: "lost", force: true });
+    expect(await git(work, "branch")).not.toContain("lost");
+  });
+
   it("tags, reverts, cherry-picks and checks out a commit", async () => {
     const [three, two] = await threeCommits();
     await runGitAction(work, { kind: "tag", tag: "v1", commit: two });

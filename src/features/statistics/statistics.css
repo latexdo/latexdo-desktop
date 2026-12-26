@@ -1,0 +1,144 @@
+/* The Statistics panel. */
+.statistics-private.statistics-private {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+}
+
+.statistics-card {
+  padding: 16px 18px 14px;
+  border-radius: 14px;
+  margin-top: 10px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
+.statistics-card > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.statistics-card > header > strong {
+  font-size: 15px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 650;
+}
+
+.statistics-choice {
+  display: flex;
+  padding: 2px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+}
+
+.statistics .statistics-choice button {
+  height: 26px;
+  padding: 0 12px;
+  border-radius: 7px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-weight: 500;
+}
+
+.statistics .statistics-choice button[aria-pressed="true"] {
+  background: var(--surface-elevated);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 18%);
+  color: var(--text-primary);
+}
+
+.days-chart {
+  padding-top: 26px;
+}
+
+.days-chart-plot {
+  position: relative;
+  display: grid;
+  height: 170px;
+  border-bottom: 1px solid var(--border-default);
+  grid-template-columns: repeat(var(--days), minmax(0, 1fr));
+}
+
+.days-chart-line {
+  position: absolute;
+  right: 0;
+  left: 0;
+  border-top: 1px dashed color-mix(in srgb, var(--text-primary) 12%, transparent);
+  color: var(--text-muted);
+  font-size: 10.5px;
+  line-height: 16px;
+  pointer-events: none;
+  text-align: end;
+}
+
+.days-chart-day {
+  display: flex;
+  align-items: flex-end;
+  justify-content: center;
+}
+
+.days-chart-day > i {
+  position: relative;
+  width: min(62%, 34px);
+  border-radius: 4px 4px 0 0;
+  background: var(--accent-bg);
+}
+
+.days-chart-plot:has([data-over]) .days-chart-day:not([data-over]) > i {
+  opacity: 0.45;
+}
+
+.days-chart-tip {
+  position: absolute;
+  bottom: calc(100% - 14px);
+  padding: 6px 10px;
+  border-radius: 9px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-md);
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  pointer-events: none;
+  text-align: center;
+  transform: translateX(-50%);
+  white-space: nowrap;
+}
+
+.days-chart-tip strong {
+  display: block;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.days-chart-names {
+  display: grid;
+  padding-top: 7px;
+  color: var(--text-muted);
+  font-size: 11px;
+  grid-template-columns: repeat(var(--days), minmax(0, 1fr));
+}
+
+.days-chart-names span {
+  display: flex;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.days-chart-names [data-today] {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.statistics .statistics-start {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  padding: 15px 18px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+  gap: 10px;
+}
+
+.statistics .statistics-start:hover {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}

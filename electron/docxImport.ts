@@ -3,6 +3,7 @@ import { access, mkdir, readFile, readdir, stat, writeFile } from "node:fs/promi
 import path from "node:path";
 import { promisify } from "node:util";
 import { inflateRawSync } from "node:zlib";
+import { adaptPandocLatex, textEncoding } from "./textEncoding.js";
 import type { DocxImportResult } from "./types.js";
 
 const execFileAsync = promisify(execFile);
@@ -254,12 +255,15 @@ async function tryPandocImport(
       },
     );
 
+    const adapted = adaptPandocLatex(await readFile(targets.texPath, "utf8"));
+    await writeFile(targets.texPath, adapted.latex, "utf8");
     const mediaFiles = await collectMediaFiles(
       targets.projectPath,
       targets.assetDirectory,
     );
     const warnings = [
       "Converted with Pandoc. Review the generated preamble before final submission.",
+      ...adapted.warnings,
     ];
 
     return {
@@ -306,6 +310,7 @@ async function builtInImport(targets: ImportTargets): Promise<DocxImportResult> 
     coreTitle || titleFromStem(targets.sourceStem),
     blocks,
     context.mediaFiles.length > 0,
+    context.warnings,
   );
 
   await Promise.all(context.mediaWrites);
@@ -370,7 +375,7 @@ function convertParagraph(
     return {
       kind: "heading",
       headingLevel,
-      text: stripLatexCommands(text).trim(),
+      text: stripFormatting(text).trim(),
     };
   }
 
@@ -510,17 +515,27 @@ function convertDrawing(runXml: string, context: FallbackContext): string {
   return `\n\\begin{figure}[ht]\n\\centering\n\\includegraphics[width=0.8\\linewidth]{${escapeLatexPath(relativePath)}}\n\\end{figure}\n`;
 }
 
+/** A line break would end the table's row, and a figure cannot float in a cell. */
+function cellContent(latex: string): string {
+  return latex
+    .replace(
+      /\\begin\{figure\}\[ht\]\n\\centering\n(\\includegraphics.*)\n\\end\{figure\}/g,
+      "$1",
+    )
+    .replace(/\\\\\n/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+}
+
 function convertTable(xml: string, context: FallbackContext): string {
   const rows: string[][] = [];
   for (const rowMatch of xml.matchAll(/<w:tr\b[\s\S]*?<\/w:tr>/g)) {
     const cells: string[] = [];
     for (const cellMatch of rowMatch[0].matchAll(/<w:tc\b[\s\S]*?<\/w:tc>/g)) {
       const paragraphs = [...cellMatch[0].matchAll(/<w:p\b[\s\S]*?<\/w:p>/g)]
-        .map((match) =>
-          stripLatexCommands(convertInlineContent(match[0], context)).trim(),
-        )
+        .map((match) => cellContent(convertInlineContent(match[0], context)))
         .filter(Boolean);
-      cells.push(escapeLatex(paragraphs.join(" / ")));
+      cells.push(paragraphs.join(" / "));
     }
     if (cells.length) {
       rows.push(cells);
@@ -546,17 +561,22 @@ function renderLatexDocument(
   title: string,
   blocks: ConvertedBlock[],
   hasImages: boolean,
+  warnings: string[],
 ): string {
+  const body = renderBlocks(blocks);
+  const encoding = textEncoding(`${title}\n${body}`);
+  warnings.push(...encoding.warnings);
   const lines = [
+    ...encoding.header,
     "\\documentclass[11pt]{article}",
     "\\usepackage[margin=1in]{geometry}",
-    "\\usepackage[T1]{fontenc}",
-    "\\usepackage[utf8]{inputenc}",
+    // Before the languages: loading it after babel's Chinese or Japanese is an error.
+    "\\usepackage{soul}",
+    ...encoding.preamble,
     "\\usepackage{hyperref}",
     "\\usepackage{amsmath}",
     "\\usepackage{booktabs}",
     "\\usepackage[normalem]{ulem}",
-    "\\usepackage{soul}",
   ];
   if (hasImages) {
     lines.push("\\usepackage{graphicx}");
@@ -568,10 +588,12 @@ function renderLatexDocument(
     "\\date{\\today}",
     "",
     "\\begin{document}",
+    ...encoding.bodyStart,
     "\\maketitle",
     "",
-    renderBlocks(blocks),
+    body,
     "",
+    ...encoding.bodyEnd,
     "\\end{document}",
     "",
   );
@@ -633,27 +655,21 @@ function renderBlocks(blocks: ConvertedBlock[]): string {
 
 function extractTopLevelBlocks(bodyXml: string): string[] {
   const blocks: string[] = [];
-  let index = 0;
-  while (index < bodyXml.length) {
-    const paragraphIndex = bodyXml.indexOf("<w:p", index);
-    const tableIndex = bodyXml.indexOf("<w:tbl", index);
-    const candidates = [paragraphIndex, tableIndex].filter((value) => value >= 0);
-    if (!candidates.length) {
-      break;
-    }
-
-    const nextIndex = Math.min(...candidates);
-    if (nextIndex === paragraphIndex) {
-      const end = bodyXml.indexOf("</w:p>", nextIndex);
-      if (end < 0) break;
-      blocks.push(bodyXml.slice(nextIndex, end + "</w:p>".length));
-      index = end + "</w:p>".length;
-    } else {
-      const end = findMatchingEnd(bodyXml, nextIndex, "w:tbl");
-      if (end < 0) break;
-      blocks.push(bodyXml.slice(nextIndex, end));
-      index = end;
-    }
+  // Only real paragraphs and tables: Word also writes <w:proofErr/> and the like,
+  // and an empty paragraph as <w:p/>, which has no closing tag to look for.
+  const opening = /<w:(p|tbl)(?=[\s/>])[^>]*>/g;
+  for (let match = opening.exec(bodyXml); match; match = opening.exec(bodyXml)) {
+    if (match[0].endsWith("/>")) continue;
+    const close = bodyXml.indexOf("</w:p>", match.index);
+    const end =
+      match[1] === "tbl"
+        ? findMatchingEnd(bodyXml, match.index, "w:tbl")
+        : close < 0
+          ? -1
+          : close + "</w:p>".length;
+    if (end < 0) break;
+    blocks.push(bodyXml.slice(match.index, end));
+    opening.lastIndex = end;
   }
   return blocks;
 }
@@ -826,7 +842,7 @@ function hasEnabledProperty(xml: string, tag: string): boolean {
     return false;
   }
   const value = parseAttributes(match[1]).get("w:val");
-  return value !== "0" && value !== "false";
+  return value !== "0" && value !== "false" && value !== "none";
 }
 
 function normalizeWordTarget(target: string): string {
@@ -915,46 +931,65 @@ function collapseLatexWhitespace(value: string): string {
     .trim();
 }
 
-function stripLatexCommands(value: string): string {
-  return value
-    .replace(
-      /\\(?:textbf|emph|underline|sout|hl|textsuperscript|textsubscript)\{([^{}]*)\}/g,
-      "$1",
-    )
-    .replace(/[{}]/g, "");
+const formatting =
+  /\\(?:textbf|emph|underline|sout|hl|textsuperscript|textsubscript)\{((?:\\.|[^\\{}]|\{(?:\\.|[^\\{}])*\})*)\}/g;
+
+/** Headings have a style of their own. Braces that are not formatting stay. */
+function stripFormatting(latex: string): string {
+  let text = latex;
+  for (let before = ""; before !== text; ) {
+    before = text;
+    text = text.replace(formatting, "$1");
+  }
+  return text;
 }
 
+const latexCharacters: Record<string, string> = {
+  "\\": "\\textbackslash{}",
+  "^": "\\textasciicircum{}",
+  "~": "\\textasciitilde{}",
+  "“": "''",
+  "”": "''",
+  "‘": "'",
+  "’": "'",
+};
+
+/** In one pass, so the braces of \textbackslash{} are not escaped as well. */
 function escapeLatex(value: string): string {
-  return value
-    .replace(/\\/g, "\\textbackslash{}")
-    .replace(/([#$%&_{}])/g, "\\$1")
-    .replace(/\^/g, "\\textasciicircum{}")
-    .replace(/~/g, "\\textasciitilde{}")
-    .replace(/[“”]/g, "''")
-    .replace(/[‘’]/g, "'");
+  return value.replace(
+    /[\\^~“”‘’#$%&_{}]/g,
+    (character) => latexCharacters[character] ?? `\\${character}`,
+  );
 }
 
 function escapeLatexPath(value: string): string {
-  return value.replace(/\\/g, "/").replace(/([#%{}])/g, "\\$1");
+  return value.replace(/[\\#%{}]/g, (character) =>
+    character === "\\" ? "/" : `\\${character}`,
+  );
 }
 
 function escapeLatexUrl(value: string): string {
   return value.replace(/[{}]/g, "");
 }
 
+const xmlEntities: Record<string, string> = {
+  lt: "<",
+  gt: ">",
+  amp: "&",
+  quot: '"',
+  apos: "'",
+};
+
+/** In one pass: "&amp;quot;" is the text "&quot;", not a quotation mark. */
 function decodeXml(value: string): string {
-  return value
-    .replace(/&lt;/g, "<")
-    .replace(/&gt;/g, ">")
-    .replace(/&amp;/g, "&")
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&#x([0-9a-fA-F]+);/g, (_match, hex: string) =>
-      String.fromCodePoint(Number.parseInt(hex, 16)),
-    )
-    .replace(/&#([0-9]+);/g, (_match, code: string) =>
-      String.fromCodePoint(Number.parseInt(code, 10)),
-    );
+  return value.replace(
+    /&(?:(lt|gt|amp|quot|apos)|#x([0-9a-fA-F]+)|#([0-9]+));/g,
+    (entity, name?: string, hex?: string, decimal?: string) => {
+      if (name) return xmlEntities[name]!;
+      const code = hex ? Number.parseInt(hex, 16) : Number.parseInt(decimal!, 10);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+    },
+  );
 }
 
 function escapeRegExp(value: string): string {

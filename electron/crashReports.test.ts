@@ -168,6 +168,35 @@ describe("createCrashReporter", () => {
     expect(await crashes.settings()).toEqual({ mode: "never", pending: [] });
   });
 
+  it("drops an automatic report the server judged not to be a bug, and keeps one it could not take", async () => {
+    const refused = reporter({ fetch: serverReply(422, { error: "Not a bug." }) });
+    await refused.setMode("always");
+    await refused.consider(bug());
+    await vi.waitFor(async () => {
+      await refused.setMode("ask");
+      expect((await refused.settings()).pending).toEqual([]);
+    });
+
+    await rm(dir, { recursive: true, force: true, maxRetries: 5, retryDelay: 20 });
+    const down = reporter({ fetch: serverReply(500, { error: "Down." }) });
+    await down.consider(bug());
+    await down.setMode("always");
+    await down.flushAutomatic();
+    expect((await down.setMode("ask")).pending).toHaveLength(1);
+  });
+
+  it("reports a sent problem again from a new build of the same version", async () => {
+    let commit = "a".repeat(40);
+    const crashes = reporter({ getEnvironment: () => ({ ...environment, commit }) });
+    await crashes.consider(bug());
+    await crashes.send((await crashes.settings()).pending[0].id);
+    await crashes.consider(bug());
+    expect((await crashes.settings()).pending).toEqual([]);
+    commit = "b".repeat(40);
+    await crashes.consider(bug());
+    expect((await crashes.settings()).pending).toHaveLength(1);
+  });
+
   it("limits how many new problems it asks about in one session", async () => {
     const crashes = reporter();
     for (let index = 0; index < 8; index += 1) {

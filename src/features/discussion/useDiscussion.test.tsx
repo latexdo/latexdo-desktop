@@ -252,6 +252,8 @@ describe("useDiscussion", () => {
     expect(shown[0]!.title).toBe("Bob (private message)");
     act(() => shown[0]!.onclick?.());
     expect(onOpen).toHaveBeenCalledWith("bob");
+    // The conversation it came from, not the one that was open.
+    expect(result.current.conversation).toBe("bob");
 
     // Asks once when allowed to, and never when refused.
     FakeNotification.permission = "default";
@@ -494,6 +496,38 @@ describe("useDiscussion", () => {
     await act(() => result.current.loadOlder());
     act(() => result.current.send("Nobody hears", []));
     expect(result.current.messages).toEqual([]);
+  });
+
+  it("drops a reply from before sharing was turned off and on", async () => {
+    server.postAs("bob", { body: "Old" });
+    const { result, rerender, signalRef, initialProps } = renderDiscussion();
+    await waitFor(() => expect(result.current.messages).toHaveLength(1));
+    let answer!: (page: DiscussionPage) => void;
+    server.api.getDiscussion.mockImplementationOnce(
+      () => new Promise((resolve) => (answer = resolve)),
+    );
+    act(() => signalRef.current(1));
+    rerender({ ...initialProps, enabled: false });
+    rerender({ ...initialProps, enabled: true });
+    // The late answer has only what was new since "Old".
+    const late = await server.api.getDiscussion("p", { after: 1 });
+    await act(async () => answer(late));
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    expect(result.current.messages.map((item) => item.body)).toEqual(["Old"]);
+  });
+
+  it("knows a lost connection from a refused action", async () => {
+    server.postAs("bob", { body: "Hello" });
+    const { result, signalRef } = renderDiscussion({ visible: true });
+    await waitFor(() => expect(result.current.status).toBe("ready"));
+    await act(async () => result.current.remove(result.current.messages[0]!));
+    expect(result.current.error).toContain("Only an admin");
+    expect(result.current.offline).toBe(false);
+    server.api.getDiscussion.mockRejectedValueOnce(new Error("Down"));
+    act(() => signalRef.current(1));
+    await waitFor(() => expect(result.current.offline).toBe(true));
+    act(() => signalRef.current(1));
+    await waitFor(() => expect(result.current.offline).toBe(false));
   });
 
   it("refreshes when the window comes back", async () => {

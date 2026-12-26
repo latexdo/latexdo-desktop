@@ -1,3 +1,5 @@
+import { useEnvironment } from "../features/environments/environment";
+import { useEveningAppearance } from "../features/wellbeing/dayTime";
 import { hasFigureToTikzExtension } from "../extensions";
 import {
   useCallback,
@@ -28,7 +30,7 @@ import {
 import { generateStepCloud } from "../features/ai/aiCloud";
 import {
   loadCloudCredential,
-  migrateLegacyCloudApiKey,
+  cleanLegacyAiConfig,
   removeCloudCredential,
   saveCloudCredential,
 } from "../features/ai/cloudCredentials";
@@ -81,6 +83,7 @@ import {
   savePersistedAiChatTabs,
   tierAvailabilityLabel,
   useSystemPrefersDark,
+  sidebarVisibleKey,
 } from "./appShared";
 
 export function useAppWorkspaceState() {
@@ -117,8 +120,13 @@ export function useAppWorkspaceState() {
     templateCreating,
     setTemplateCreating,
   } = useProject();
-  const { documents, setDocuments, activePath, setActivePath, activeDocument } =
-    useDocuments();
+  const {
+    documents,
+    setDocuments,
+    activePath,
+    setActivePath: chooseActivePath,
+    activeDocument,
+  } = useDocuments();
   const [statusMessage, setStatusMessageState] = useState(
     () => `Welcome to ${productConfig.shortName}`,
   );
@@ -157,10 +165,10 @@ export function useAppWorkspaceState() {
     uninstallExtension,
   } = useSettings(setStatusMessage);
   const systemPrefersDark = useSystemPrefersDark();
-  const resolvedAppearance = getResolvedAppearance(
-    settings.appearanceMode,
-    systemPrefersDark,
-  );
+  // Dark in the evening, for whoever likes that.
+  const appearanceMode = useEveningAppearance(settings.appearanceMode);
+  const resolvedAppearance = getResolvedAppearance(appearanceMode, systemPrefersDark);
+  const environment = useEnvironment();
   const legalAcceptanceRequired = !hasAcceptedLegalPolicies(settings);
   const legalAcceptanceRequiredRef = useRef(legalAcceptanceRequired);
   useEffect(() => {
@@ -221,7 +229,26 @@ export function useAppWorkspaceState() {
   );
   const [enterpriseState, setEnterpriseState] =
     useState<EnterpriseState>(loadEnterpriseState);
+  /** The AI chat is a workspace tab instead of a side panel. */
   const [aiSidebarExpanded, setAiSidebarExpanded] = useState(false);
+  /**
+   * That tab is in front. The document stays the active one behind it, so the
+   * assistant still sees its selection and can edit it.
+   */
+  const [aiTabInFront, setAiTabInFrontState] = useState(false);
+  const aiTabInFrontRef = useRef(false);
+  const setAiTabInFront = useCallback((inFront: boolean) => {
+    aiTabInFrontRef.current = inFront;
+    setAiTabInFrontState(inFront);
+  }, []);
+  // Choosing any other tab, even the active document again, brings it forward.
+  const setActivePath = useCallback(
+    (path: React.SetStateAction<string>) => {
+      setAiTabInFront(false);
+      chooseActivePath(path);
+    },
+    [chooseActivePath, setAiTabInFront],
+  );
   const initialAiChatTabs = useMemo(() => loadPersistedAiChatTabs(), []);
   const [aiChats, setAiChats] = useState<AiChatTab[]>(initialAiChatTabs.chats);
   const [activeAiChatId, setActiveAiChatId] = useState(initialAiChatTabs.activeId);
@@ -275,7 +302,7 @@ export function useAppWorkspaceState() {
     void (async () => {
       try {
         const raw = window.localStorage.getItem(aiConfigStorageKey);
-        const migrated = await migrateLegacyCloudApiKey(raw);
+        const migrated = await cleanLegacyAiConfig(raw);
         if (migrated) {
           window.localStorage.setItem(aiConfigStorageKey, migrated);
         }
@@ -701,9 +728,11 @@ export function useAppWorkspaceState() {
   const editorPreviewRef = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine>(settings.defaultEngine);
   const [rootFile, setRootFile] = useState("main.tex");
-  const [sidebarVisible, setSidebarVisible] = useState(
-    () => initialWorkspaceFlags.sidebarVisible,
-  );
+  // As it was left last time; before that, as the chosen layout has it.
+  const [sidebarVisible, setSidebarVisible] = useState(() => {
+    const saved = localStorage.getItem(sidebarVisibleKey);
+    return saved ? saved === "true" : initialWorkspaceFlags.sidebarVisible;
+  });
   const [previewVisible, setPreviewVisible] = useState(
     () => initialWorkspaceFlags.previewVisible,
   );
@@ -830,7 +859,9 @@ export function useAppWorkspaceState() {
     refreshExtensionCatalog,
     installExtension,
     uninstallExtension,
+    appearanceMode,
     resolvedAppearance,
+    environment,
     legalAcceptanceRequired,
     acceptLegalPolicies,
     requireLegalAcceptance,
@@ -848,6 +879,9 @@ export function useAppWorkspaceState() {
     setEnterpriseState,
     aiSidebarExpanded,
     setAiSidebarExpanded,
+    aiTabInFront,
+    aiTabInFrontRef,
+    setAiTabInFront,
     aiChats,
     activeAiChatId,
     setActiveAiChatId,

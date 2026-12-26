@@ -81,7 +81,15 @@ export class OwnerIndex extends DurableObject<Record<string, unknown>> {
   }
 
   count(): number {
+    this.pruneExpired();
     return this.sql.exec<{ n: number }>("SELECT COUNT(*) AS n FROM projects").one().n;
+  }
+
+  private pruneExpired(): void {
+    this.sql.exec(
+      "DELETE FROM projects WHERE created <= ?",
+      Date.now() - limits.projectRetentionMs,
+    );
   }
 
   add(id: string, name: string): void {
@@ -97,13 +105,19 @@ export class OwnerIndex extends DurableObject<Record<string, unknown>> {
     this.sql.exec("DELETE FROM projects WHERE id = ?", id);
   }
 
-  list(): Array<{ id: string; name: string; updatedAt: number }> {
+  list(): Array<{ id: string; name: string; updatedAt: number; expiresAt: number }> {
+    this.pruneExpired();
     return this.sql
       .exec<{ id: string; name: string; created: number }>(
         "SELECT id, name, created FROM projects ORDER BY created DESC",
       )
       .toArray()
-      .map((row) => ({ id: row.id, name: row.name, updatedAt: row.created }));
+      .map((row) => ({
+        id: row.id,
+        name: row.name,
+        updatedAt: row.created,
+        expiresAt: row.created + limits.projectRetentionMs,
+      }));
   }
 }
 

@@ -1,14 +1,20 @@
+import { PersonMenu } from "../../components/PersonMenu";
+import { TitleMenu } from "../../components/TitleMenu";
+import { keepChosenAppearance } from "../../features/wellbeing/dayTime";
 import { AiIcon } from "../../components/AiIcon";
+import "./activityBar.css";
 import {
-  BookOpenCheck,
   BookOpenText,
   Box,
   Building2,
+  ChevronDown,
   Files,
   GitBranch,
   ImageUp,
   Link,
   ClipboardCheck,
+  ListChecks,
+  TriangleAlert,
   MessageCircleMore,
   History,
   Pencil,
@@ -16,21 +22,30 @@ import {
   MessageSquare,
   Puzzle,
   RefreshCw,
-  Settings,
   Waypoints,
-  User,
   Variable,
   X,
   WandSparkles,
 } from "lucide-react";
 import FileTree from "../../FileTree";
-import { LayoutMenu } from "../../components/LayoutMenu";
+import {
+  EnvironmentSwitch,
+  environmentNames,
+} from "../../features/environments/EnvironmentSwitch";
+import { LayoutOptions } from "../../components/LayoutOptions";
 import { ActivityItems } from "../../components/ActivityItems";
 import { productConfig, productIsPro } from "../../productConfig";
 import { AiSidebar } from "../../components/AiSidebar";
+import { ChatPlace } from "../../components/MovableChat";
+import { aiChatTabId } from "../useAppDerivedState";
 import { pathForDisplay } from "../../pathDisplay";
 import { flattenEntries } from "../../features/project/projectUtils";
-import { AppIcon, aiChatStateStorageKey, tierAvailabilityLabel } from "../appShared";
+import {
+  AppIcon,
+  aiChatStateStorageKey,
+  tierAvailabilityLabel,
+  type SidebarView,
+} from "../appShared";
 import {
   applyChatModelOption,
   buildChatModelOptions,
@@ -39,92 +54,126 @@ import { latexDoAiTiers } from "../../features/ai/product/latexDoAiTiers";
 import { toolTabIds } from "../../features/workspace/toolTabs";
 import type { AppCtx } from "../appContext";
 
+/** A Mac draws its window buttons over the title bar; elsewhere they have their own. */
+const hasWindowButtons =
+  window.latexdo?.runtime === "desktop" &&
+  /mac/i.test(`${navigator.platform} ${navigator.userAgent}`);
+
 export function renderTitlebar(ctx: AppCtx) {
-  const {
-    activeDocumentIsLatex,
-    applyLatexPrettier,
-    latexEditorView,
-    collaborationState,
-    focusMode,
-    layoutMode,
-    resetPaneSizes,
-    reviewPaperWithAi,
-    rootFile,
-    setLayoutMode,
-    toggleFocusMode,
-    openShareDialog,
-    panelVisible,
-    projectId,
-    projectName,
-    shareButtonDisabled,
-    shareButtonLabel,
-    shareButtonTitle,
-    sidebarVisible,
-    togglePanel,
-    toggleSidebar,
-  } = ctx;
+  const writing = ctx.environment === "write";
   return (
-    <header className="titlebar">
+    <header className={`titlebar ${hasWindowButtons ? "has-window-buttons" : ""}`}>
+      <EnvironmentSwitch />
       <div className="titlebar-drag">
-        <span className="title-center">
-          <AppIcon className="app-mark" />
-          <span className="title-project">{projectName}</span>
-          <span className="title-separator">—</span>
-          <span>{productConfig.shortName}</span>
+        <span className={`title-center ${writing && ctx.projectId ? "has-menu" : ""}`}>
+          {writing && ctx.projectId ? (
+            <PaperMenu ctx={ctx} />
+          ) : (
+            <>
+              <AppIcon className="app-mark" />
+              <span className="title-project">
+                {writing ? ctx.projectName : environmentNames[ctx.environment]}
+              </span>
+              <span className="title-separator">—</span>
+              <span>{productConfig.shortName}</span>
+            </>
+          )}
         </span>
       </div>
-      <div className="title-actions">
-        {rootFile ? (
-          <button
-            type="button"
-            className="title-history-button"
-            onClick={() => void reviewPaperWithAi()}
-            title="Review this paper with AI: a full peer review that follows your language, AI and project settings (Cmd/Ctrl+Alt+R)"
-            aria-label="Review this paper with AI"
-          >
-            <BookOpenCheck size={15} aria-hidden="true" />
-            <span>Review</span>
-          </button>
-        ) : null}
-
-        <button
-          type="button"
-          className={`title-history-button ${collaborationState.enabled ? "active" : ""}`}
-          onClick={openShareDialog}
-          disabled={shareButtonDisabled}
-          title={shareButtonTitle}
-          aria-label={shareButtonTitle}
-        >
-          <Link size={15} aria-hidden="true" />
-          <span>{projectId ? shareButtonLabel : "Join"}</span>
-        </button>
-        {activeDocumentIsLatex && latexEditorView === "code" ? (
-          <button
-            type="button"
-            className="title-history-button"
-            onClick={applyLatexPrettier}
-            title="Tidy the layout: one blank line around sections, indented lists and environments (Shift+Alt+F)"
-            aria-label="Tidy up the LaTeX layout"
-          >
-            <WandSparkles size={15} aria-hidden="true" />
-            <span>Tidy</span>
-          </button>
-        ) : null}
-        {projectId ? (
-          <LayoutMenu
-            mode={layoutMode}
-            focusMode={focusMode}
-            sidebarVisible={sidebarVisible}
-            panelVisible={panelVisible}
-            onSelectMode={(mode) => void setLayoutMode(mode)}
-            onToggleFocusMode={toggleFocusMode}
-            onToggleSidebar={toggleSidebar}
-            onTogglePanel={togglePanel}
-            onResetSizes={resetPaneSizes}
-          />
-        ) : null}
-      </div>
+      <PersonMenu
+        profile={ctx.aiConfig.profile}
+        colorTheme={ctx.settings.colorTheme}
+        appearance={ctx.resolvedAppearance}
+        colors={ctx.settings}
+        onTheme={(colorTheme, appearanceMode) => {
+          keepChosenAppearance();
+          ctx.setSettings((current) => ({ ...current, colorTheme, appearanceMode }));
+        }}
+        onAccount={() => ctx.setProfileOpen(true)}
+        onSettings={() => ctx.setSettingsOpen(true)}
+        onWallpaper={() => {
+          ctx.setSettingsTab("general");
+          ctx.setSettingsOpen(true);
+        }}
+        onShortcuts={() => ctx.runMenuCommand("help.shortcuts")}
+      />
     </header>
+  );
+}
+
+/** What is done with the paper, behind its name. */
+function PaperMenu({ ctx }: { ctx: AppCtx }) {
+  const shared = ctx.collaborationState.enabled;
+  const canTidy = ctx.activeDocumentIsLatex && ctx.latexEditorView === "code";
+  return (
+    <TitleMenu
+      label={`${ctx.projectName}: share, update and layout`}
+      title="Share, update, layout"
+      className="title-paper-button"
+      align="center"
+      button={
+        <>
+          <AppIcon className="app-mark" />
+          <span className="title-project">{ctx.projectName}</span>
+          {shared ? (
+            <span className="title-paper-live">{ctx.shareButtonLabel}</span>
+          ) : null}
+          <ChevronDown size={13} aria-hidden="true" />
+        </>
+      }
+    >
+      {(run) => (
+        <>
+          <button
+            type="button"
+            role="menuitem"
+            onClick={() => run(ctx.openShareDialog)}
+            disabled={ctx.shareButtonDisabled}
+            title={ctx.shareButtonTitle}
+          >
+            <Link size={15} aria-hidden="true" />
+            <span className="layout-menu-label">Share</span>
+          </button>
+          {ctx.activeDocumentIsLatex ? (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => run(() => ctx.runMenuCommand("tools.updatePaper"))}
+              title="Bring the whole paper up to date: its date, its results and its PDF"
+            >
+              <RefreshCw size={15} aria-hidden="true" />
+              <span className="layout-menu-label">Update</span>
+            </button>
+          ) : null}
+          {canTidy ? (
+            <button
+              type="button"
+              role="menuitem"
+              onClick={() => run(ctx.applyLatexPrettier)}
+              title="One blank line around sections, indented lists and environments"
+            >
+              <WandSparkles size={15} aria-hidden="true" />
+              <span className="layout-menu-label">Tidy</span>
+              <kbd>{hasWindowButtons ? "⇧⌥F" : "Shift+Alt+F"}</kbd>
+            </button>
+          ) : null}
+          <hr />
+          <LayoutOptions
+            mode={ctx.layoutMode}
+            focusMode={ctx.focusMode}
+            sidebarVisible={ctx.sidebarVisible}
+            panelVisible={ctx.panelVisible}
+            onSelectMode={(mode) => void ctx.setLayoutMode(mode)}
+            onToggleFocusMode={ctx.toggleFocusMode}
+            onToggleSidebar={ctx.toggleSidebar}
+            onTogglePanel={ctx.terminalAllowed ? ctx.togglePanel : undefined}
+            onResetSizes={ctx.resetPaneSizes}
+            menu
+            run={run}
+          />
+        </>
+      )}
+    </TitleMenu>
   );
 }
 
@@ -135,35 +184,37 @@ export function renderActivityBar(ctx: AppCtx) {
     knowledgeGraphActive,
     openKnowledgeGraph,
     openSidebar,
-    profileOpen,
-    setProfileOpen,
-    setSettingsOpen,
-    settingsOpen,
     sidebarVisible,
-    activePath,
+    toggleSidebar,
     toggleToolTab,
   } = ctx;
+  const activePath = ctx.aiTabInFront ? null : ctx.activePath;
+  const showing = (view: SidebarView) => sidebarVisible && activeSidebar === view;
+  // The icon of the open panel closes it, which leaves only the tabs.
+  const pick = (view: SidebarView) =>
+    showing(view) ? toggleSidebar() : openSidebar(view);
   const changedFileCount = new Set(
     ctx.gitStatus?.entries?.map((entry) => entry.path) ?? [],
   ).size;
   const discussionTotals = ctx.discussion.totals;
+  // Developer Mode has a panel for errors; without it, they are here as well.
+  const troubleName = ctx.terminalAllowed ? "Warnings" : "Problems";
+  const trouble = ctx.terminalAllowed ? ctx.warnings : ctx.diagnostics.length;
   return (
     <nav className="activity-bar">
-      <ActivityItems>
+      <ActivityItems dividerBefore="Knowledge graph">
         <button
-          className={`activity-button ${
-            sidebarVisible && activeSidebar === "explorer" ? "active" : ""
-          }`}
-          onClick={() => openSidebar("explorer")}
+          className={`activity-button ${showing("explorer") ? "active" : ""}`}
+          onClick={() => pick("explorer")}
+          aria-pressed={showing("explorer")}
           title="Explorer"
         >
           <Files size={22} />
         </button>
         <button
-          className={`activity-button ${
-            sidebarVisible && activeSidebar === "sourceControl" ? "active" : ""
-          }`}
-          onClick={() => openSidebar("sourceControl")}
+          className={`activity-button ${showing("sourceControl") ? "active" : ""}`}
+          onClick={() => pick("sourceControl")}
+          aria-pressed={showing("sourceControl")}
           title="Source control"
           aria-label={`Source control${changedFileCount ? ` (${changedFileCount} changed ${changedFileCount === 1 ? "file" : "files"})` : ""}`}
         >
@@ -175,8 +226,9 @@ export function renderActivityBar(ctx: AppCtx) {
           )}
         </button>
         <button
-          className={`activity-button ${sidebarVisible && activeSidebar === "reviews" ? "active" : ""}`}
-          onClick={() => openSidebar("reviews")}
+          className={`activity-button ${showing("reviews") ? "active" : ""}`}
+          onClick={() => pick("reviews")}
+          aria-pressed={showing("reviews")}
           title="Reviews"
           aria-label="Reviews"
         >
@@ -188,10 +240,31 @@ export function renderActivityBar(ctx: AppCtx) {
           ) : null}
         </button>
         <button
-          className={`activity-button ${
-            sidebarVisible && activeSidebar === "discussion" ? "active" : ""
-          }`}
-          onClick={() => openSidebar("discussion")}
+          className={`activity-button ${showing("checks") ? "active" : ""}`}
+          onClick={() => pick("checks")}
+          aria-pressed={showing("checks")}
+          title="Checks"
+        >
+          <ListChecks size={21} />
+        </button>
+        <button
+          className={`activity-button ${showing("warnings") ? "active" : ""}`}
+          onClick={() => pick("warnings")}
+          aria-pressed={showing("warnings")}
+          title={troubleName}
+          aria-label={trouble ? `${troubleName} (${trouble})` : troubleName}
+        >
+          <TriangleAlert size={21} />
+          {trouble ? (
+            <span className="activity-change-badge" aria-hidden="true">
+              {trouble > 99 ? "99+" : trouble}
+            </span>
+          ) : null}
+        </button>
+        <button
+          className={`activity-button ${showing("discussion") ? "active" : ""}`}
+          onClick={() => pick("discussion")}
+          aria-pressed={showing("discussion")}
           title="Discussion"
           aria-label={`Discussion${
             discussionTotals.unread
@@ -217,10 +290,9 @@ export function renderActivityBar(ctx: AppCtx) {
         </button>
         {ctx.discussion.available ? (
           <button
-            className={`activity-button ${
-              sidebarVisible && activeSidebar === "history" ? "active" : ""
-            }`}
-            onClick={() => openSidebar("history")}
+            className={`activity-button ${showing("history") ? "active" : ""}`}
+            onClick={() => pick("history")}
+            aria-pressed={showing("history")}
             title="History"
             aria-label="History: who changed what"
           >
@@ -229,10 +301,9 @@ export function renderActivityBar(ctx: AppCtx) {
         ) : null}
         {productIsPro ? (
           <button
-            className={`activity-button ${
-              sidebarVisible && activeSidebar === "enterprise" ? "active" : ""
-            }`}
-            onClick={() => openSidebar("enterprise")}
+            className={`activity-button ${showing("enterprise") ? "active" : ""}`}
+            onClick={() => pick("enterprise")}
+            aria-pressed={showing("enterprise")}
             title="Enterprise"
           >
             <Building2 size={21} />
@@ -246,10 +317,11 @@ export function renderActivityBar(ctx: AppCtx) {
           <Waypoints size={21} />
         </button>
         <button
-          className={`activity-button ${
-            sidebarVisible && activeSidebar === "ai" ? "active" : ""
-          }`}
-          onClick={() => openSidebar("ai")}
+          className={`activity-button ${showing("ai") || ctx.aiTabInFront ? "active" : ""}`}
+          onClick={() =>
+            ctx.aiSidebarExpanded ? ctx.setAiTabInFront(!ctx.aiTabInFront) : pick("ai")
+          }
+          aria-pressed={showing("ai") || ctx.aiTabInFront}
           title="AI assistant"
         >
           <AiIcon size={21} />
@@ -306,42 +378,20 @@ export function renderActivityBar(ctx: AppCtx) {
           </button>
         ) : null}
         <button
-          className={`activity-button ${
-            sidebarVisible && activeSidebar === "extensions" ? "active" : ""
-          }`}
-          onClick={() => openSidebar("extensions")}
+          className={`activity-button ${showing("extensions") ? "active" : ""}`}
+          onClick={() => pick("extensions")}
+          aria-pressed={showing("extensions")}
           title="Extensions"
         >
           <Puzzle size={21} />
         </button>
       </ActivityItems>
-      <div>
-        <button
-          type="button"
-          className={`activity-button ${profileOpen ? "active" : ""}`}
-          onClick={() => setProfileOpen(true)}
-          title="Account"
-          aria-label="Open account"
-          aria-pressed={profileOpen}
-        >
-          <User size={21} />
-        </button>
-        <button
-          type="button"
-          className={`activity-button ${settingsOpen ? "active" : ""}`}
-          onClick={() => setSettingsOpen(true)}
-          title="Settings"
-          aria-label="Open settings"
-          aria-pressed={settingsOpen}
-        >
-          <Settings size={21} />
-        </button>
-      </div>
     </nav>
   );
 }
 
-export function renderSidebar(ctx: AppCtx) {
+/** The chats, wherever they are shown: see MovableChat. */
+export function renderAiChat(ctx: AppCtx) {
   const {
     activeAiChatId,
     activeAiSidebarApiRef,
@@ -361,9 +411,15 @@ export function renderSidebar(ctx: AppCtx) {
     setAiSidebarExpanded,
     setAiTabTargets,
     setSidebarVisible,
-    sidebarWidthStyle,
-    workspaceTabs,
+    workspaceTabs: allTabs,
   } = ctx;
+  const workspaceTabs = allTabs.filter((tab) => tab.id !== aiChatTabId);
+  const toggleTab = () => {
+    ctx.setAiTabInFront(!aiSidebarExpanded);
+    setAiSidebarExpanded(!aiSidebarExpanded);
+    ctx.setActiveSidebar(aiSidebarExpanded ? "ai" : "explorer");
+    if (aiSidebarExpanded) setSidebarVisible(true);
+  };
   // The chat's model menu, with the same availability rules as Settings.
   const modelOptions = buildChatModelOptions({
     config: aiConfig,
@@ -389,15 +445,7 @@ export function renderSidebar(ctx: AppCtx) {
     );
   };
   return (
-    <aside
-      className={`sidebar ${aiSidebarExpanded ? "ai-sidebar-expanded" : ""}`}
-      data-view="ai"
-      style={sidebarWidthStyle}
-      data-tour-id="ai-sidebar"
-    >
-      <div className="sidebar-header">
-        <span>LatexDo AI</span>
-      </div>
+    <>
       <div className="ai-chat-navigation">
         <div className="ai-chat-tabs" role="tablist" aria-label="AI chats">
           {aiChats.map((chat) => {
@@ -481,7 +529,17 @@ export function renderSidebar(ctx: AppCtx) {
               <AiSidebar
                 storageKey={aiChatStateStorageKey(chat.id)}
                 config={aiConfig}
-                ctx={contextForWorkspaceTab(resolvedTarget)}
+                ctx={{
+                  ...contextForWorkspaceTab(resolvedTarget),
+                  library: aiIsDesktop
+                    ? {
+                        api: window.latexdo.library,
+                        searchOnline: (query) =>
+                          ctx.searchCitationsOnline(query, AbortSignal.timeout(30_000)),
+                        addToPaper: ctx.projectId ? ctx.addLibraryItemsToProject : null,
+                      }
+                    : undefined,
+                }}
                 workspaceTarget={{
                   value: targetId,
                   tabs: workspaceTabs.map((tab) => ({
@@ -499,11 +557,13 @@ export function renderSidebar(ctx: AppCtx) {
                       [chat.id]: id,
                     }));
                     workspaceTabs.find((tab) => tab.id === id)?.onSelect();
+                    // Choosing what to talk about does not leave the chat.
+                    if (ctx.aiTabInFront) ctx.setAiTabInFront(true);
                   },
                 }}
                 isDesktop={aiIsDesktop}
                 expanded={aiSidebarExpanded}
-                onToggleExpanded={() => setAiSidebarExpanded((expanded) => !expanded)}
+                onToggleExpanded={toggleTab}
                 onOpenSettings={openAiSettings}
                 onOpenExternal={openExternalLink}
                 apiRef={active ? activeAiSidebarApiRef : undefined}
@@ -517,10 +577,27 @@ export function renderSidebar(ctx: AppCtx) {
           );
         })}
       </div>
+    </>
+  );
+}
+
+/** The side panel the chat is in until it is opened in a tab. */
+export function renderAiSidebar(ctx: AppCtx, chat: HTMLElement) {
+  return (
+    <aside
+      className="sidebar"
+      data-view="ai"
+      style={ctx.sidebarWidthStyle}
+      data-tour-id="ai-sidebar"
+    >
+      <div className="sidebar-header">
+        <span>LatexDo AI</span>
+      </div>
+      <ChatPlace node={chat} when={ctx.environment !== "library"} />
       <button
         type="button"
         className="small-icon ai-sidebar-app-close"
-        onClick={() => setSidebarVisible(false)}
+        onClick={() => ctx.setSidebarVisible(false)}
         aria-label="Close AI assistant"
         title="Close AI assistant"
       >

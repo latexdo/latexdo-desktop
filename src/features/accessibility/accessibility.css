@@ -1,0 +1,202 @@
+/* Choices from "Accessibility", in setup and in Settings. */
+
+[data-easy-reading] .app-shell {
+  letter-spacing: 0.035em;
+  line-height: 1.65;
+  word-spacing: 0.14em;
+}
+
+[data-easy-reading] .app-shell :is(button, input, textarea, select) {
+  letter-spacing: inherit;
+  word-spacing: inherit;
+}
+
+/* These place every letter themselves. */
+[data-easy-reading]
+  .app-shell
+  :is(.monaco-editor, .textLayer, .xterm, .katex, .pdf-surface) {
+  letter-spacing: normal;
+  word-spacing: normal;
+}
+
+[data-high-contrast] .app-shell[data-resolved-appearance] {
+  --editor-bg: light-dark(#ffffff, #000000);
+  --text-primary: light-dark(#000000, #ffffff);
+  --text-heading: light-dark(#000000, #ffffff);
+  --text-title: light-dark(#000000, #ffffff);
+  --text-secondary: light-dark(#111827, #f3f4f6);
+  --text-muted: light-dark(#1f2937, #e5e7eb);
+  --text-subtle: light-dark(#1f2937, #e5e7eb);
+  --text-soft: light-dark(#1f2937, #e5e7eb);
+  --text-title-muted: light-dark(#1f2937, #e5e7eb);
+  --text-dim: light-dark(#374151, #d1d5db);
+  --text-placeholder: light-dark(#4b5563, #c3c8d0);
+  --separator-strong: light-dark(#4b5563, #9ca3af);
+  --separator-subtle: light-dark(#6b7280, #858d99);
+  --border-default: light-dark(#4b5563, #9ca3af);
+  --border-subtle: light-dark(#6b7280, #858d99);
+  --border-card: light-dark(#4b5563, #9ca3af);
+  --border-input: light-dark(#374151, #b6bcc6);
+  --border-dialog: light-dark(#374151, #b6bcc6);
+  --focus-ring: 0 0 0 3px var(--accent);
+}
+
+[data-reduce-motion] :is(*, *::before, *::after) {
+  scroll-behavior: auto !important;
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+}
+
+[data-large-controls] {
+  .app-shell
+    :is(button, select, summary, input:not([type="checkbox"], [type="radio"])) {
+    min-height: 36px;
+  }
+
+  .app-shell :is(.small-icon, .panel-close, .settings-close, .icon-button) {
+    min-width: 36px;
+  }
+
+  .app-shell .activity-button {
+    min-height: 48px;
+  }
+
+  /* Rows that would no longer fit in their bar. */
+  .app-shell :is(.monaco-editor, .statusbar) :is(button, select, input) {
+    min-height: 0;
+  }
+
+  :is(input[type="checkbox"], input[type="radio"]) {
+    min-width: 22px;
+    min-height: 22px;
+  }
+
+  ::-webkit-scrollbar {
+    width: 18px;
+    height: 18px;
+  }
+}
+
+[data-clear-focus] :focus-visible {
+  outline: 4px solid var(--accent, #2563eb) !important;
+  outline-offset: 2px !important;
+}
+
+/* Lines that are dragged keep the pointer that says so. */
+[data-large-pointer] :not([role="separator"]) {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='44' height='44' viewBox='0 0 22 22'%3E%3Cpath d='M2 1.5v16l4.2-3.8 2.7 6 3-1.3-2.7-5.9h5.6z' fill='%23000' stroke='%23fff' stroke-width='1.4' stroke-linejoin='round'/%3E%3C/svg%3E")
+      4 3,
+    auto !important;
+}
+
+[data-large-pointer]
+  :is(
+    textarea,
+    input:not([type="checkbox"], [type="radio"]),
+    .monaco-editor .view-lines,
+    .monaco-editor .view-lines *
+  ) {
+  cursor:
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='28' height='44' viewBox='0 0 14 22'%3E%3Cpath d='M3 2h3l1 1 1-1h3M3 20h3l1-1 1 1h3M7 3v16' fill='none' stroke='%23fff' stroke-width='3.6'/%3E%3Cpath d='M3 2h3l1 1 1-1h3M3 20h3l1-1 1 1h3M7 3v16' fill='none' stroke='%23000' stroke-width='1.7'/%3E%3C/svg%3E")
+      14 22,
+    text !important;
+}
+
+.setup-accessibility {
+  max-width: 560px;
+  margin-inline: auto;
+}
+
+.setup-accessibility-list {
+  overflow: hidden;
+  border: 1px solid var(--border-card);
+  border-radius: 14px;
+  background: var(--bg-card);
+}
+
+.setup-accessibility-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  padding: 13px 16px;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  gap: 14px;
+  text-align: left;
+}
+
+.setup-accessibility-row + .setup-accessibility-row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.setup-accessibility-row:hover {
+  background: var(--bg-surface-hover);
+}
+
+.setup-accessibility-row:is(:focus-visible, :has(:focus-visible)) {
+  outline: 3px solid var(--accent);
+  outline-offset: -3px;
+}
+
+.setup-accessibility-row > svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.setup-accessibility-row > svg:last-child {
+  color: var(--text-muted);
+}
+
+.setup-accessibility-row > span {
+  flex: 1;
+}
+
+.setup-accessibility-row :is(strong, small) {
+  display: block;
+}
+
+.setup-accessibility-row strong {
+  font-size: 14.5px;
+}
+
+.setup-accessibility-row small {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.setup-accessibility-row em {
+  color: var(--text-muted);
+  font-size: 13px;
+  font-style: normal;
+}
+
+.setup-accessibility-row input {
+  width: 20px;
+  height: 20px;
+  flex: none;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.setup-accessibility .setup-accessibility-note {
+  margin: 12px 0 0;
+  color: var(--text-secondary);
+  font-size: 13px;
+  text-align: center;
+}
+
+.setup-accessibility-back {
+  display: flex;
+}
+
+.setup-accessibility-listen {
+  display: flex;
+  margin: 14px auto 0;
+}

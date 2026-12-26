@@ -1,3 +1,4 @@
+import { isMajorUpgrade } from "../../features/pdf/updateFormatting";
 import {
   Check,
   CircleAlert,
@@ -13,6 +14,7 @@ import {
 import { CitationSearchPopup } from "../../components/CitationSearchPopup";
 import { productConfig } from "../../productConfig";
 import { ShareProjectDialog } from "../../components/ShareProjectDialog";
+import { OnlineProjectsDialog } from "../../components/OnlineProjectsDialog";
 import { collaboratorLook } from "../../collaboration/collaboratorLook";
 import { pathForDisplay } from "../../pathDisplay";
 import { collaborationClientId } from "../../collaboration/collaborationStorage";
@@ -32,13 +34,17 @@ import {
   tierAvailabilityLabel,
   tierFromSelectValue,
 } from "../appShared";
+import { ChatPlace } from "../../components/MovableChat";
 import { QuickPick } from "../../components/QuickPick";
 import type { AppCtx } from "../appContext";
 import { renderSourcePane, renderSplitHandle } from "./editorPaneView";
 import { PdfDiffHost } from "../../components/PdfDiffHost";
 import { renderPanelContent, renderPanelTabs } from "./bottomPanelView";
 
-export function renderMainArea(ctx: AppCtx) {
+const loadLibraryItems = async () =>
+  (await window.latexdo.library.snapshot()).items.filter((item) => !item.deleted);
+
+export function renderMainArea(ctx: AppCtx, chat: HTMLElement) {
   const {
     citationAnalysis,
     citationCitedKeySet,
@@ -68,8 +74,18 @@ export function renderMainArea(ctx: AppCtx) {
   } = ctx;
   const citationSearchAnchor = ctx.citationSearchAnchor!;
   return (
-    <main className="main-area">
+    <main className={`main-area ${ctx.aiTabInFront ? "ai-chat-in-front" : ""}`}>
       <WorkspaceTabs key={projectId || "no-project"} tabs={workspaceTabs} />
+
+      {ctx.aiSidebarExpanded ? (
+        <section
+          className="ai-chat-workspace"
+          aria-label="AI chat"
+          hidden={!ctx.aiTabInFront}
+        >
+          <ChatPlace node={chat} when={ctx.environment !== "library"} />
+        </section>
+      ) : null}
 
       <div
         ref={editorPreviewRef}
@@ -98,6 +114,13 @@ export function renderMainArea(ctx: AppCtx) {
           readContext={readCitationContext}
           onSearchOnline={searchCitationsOnline}
           onAddOnline={addOnlineCitation}
+          onLoadLibrary={
+            window.latexdo.runtime === "browser" || !window.latexdo.library
+              ? undefined
+              : loadLibraryItems
+          }
+          onCiteLibrary={ctx.citeLibraryItems}
+          onLookUp={ctx.lookUpAndCite}
           onDismiss={() => editorRef.current?.focus()}
           onLeave={() => {
             window.setTimeout(() => {
@@ -156,6 +179,11 @@ export function renderUpdateBanner(ctx: AppCtx) {
   const availableUpdateVersion = ctx.availableUpdateVersion!;
   const updateProgressLabel = ctx.updateProgressLabel!;
   const updateProgressPercent = ctx.updateProgressPercent!;
+  const major =
+    updateInfo?.latestVersion &&
+    isMajorUpgrade(updateInfo.currentVersion, updateInfo.latestVersion)
+      ? updateInfo.latestVersion.replace(/\.0$/, "")
+      : null;
   return (
     <section
       className="update-banner"
@@ -166,11 +194,17 @@ export function renderUpdateBanner(ctx: AppCtx) {
       <div className="update-banner-main">
         <Download size={17} />
         <span>
-          <strong>Update available</strong>
+          <strong>
+            {major
+              ? `${productConfig.shortName} ${major} is ready for you`
+              : "Update available"}
+          </strong>
           <small>
             {updateProgressActive && updateProgressLabel
               ? updateProgressLabel
-              : `A new version of ${productConfig.shortName} is ready.`}
+              : major
+                ? "It replaces your version, which gets no more updates. Your projects and settings stay."
+                : `A new version of ${productConfig.shortName} is ready.`}
           </small>
           {updateProgressActive ? (
             <div
@@ -269,7 +303,7 @@ export function renderStatusbarGroup(ctx: AppCtx) {
       {others.length ? (
         <span className="statusbar-people" aria-label="People in this project">
           {others.slice(0, 6).map((user) => {
-            const look = collaboratorLook(user.clientId);
+            const look = collaboratorLook(user.clientId, user.name);
             const state = presenceState(user);
             const line = ctx.collaboratorLines[user.clientId];
             const where = user.currentFile
@@ -288,7 +322,7 @@ export function renderStatusbarGroup(ctx: AppCtx) {
                 title={`${user.name || "Guest"} — ${presenceLabels[state]} · ${where}${user.currentFile ? " (click to go to them)" : ""}`}
                 aria-label={`${user.name || "Guest"}, ${status}, ${where}`}
               >
-                {look.emoji}
+                {look.initials}
               </button>
             );
           })}
@@ -472,6 +506,23 @@ export function renderShareProjectDialog(ctx: AppCtx) {
       adminOffer={ctx.adminOffers.offer}
       answeringAdminOffer={ctx.adminOffers.answering}
       onAnswerAdminOffer={(accept) => void ctx.adminOffers.answer(accept)}
+    />
+  );
+}
+
+export function renderOnlineProjectsDialog(ctx: AppCtx) {
+  if (!ctx.onlineProjectsOpen) return null;
+  return (
+    <OnlineProjectsDialog
+      onClose={() => ctx.setOnlineProjectsOpen(false)}
+      onOpen={ctx.recoverOnlineProject}
+      onDelete={ctx.deleteOnlineProjectFromLibrary}
+      onOpenLocal={ctx.openLocalProjectFromLibrary}
+      onJoin={ctx.joinCollaborationFromDialog}
+      joining={ctx.joinCollaborationBusy}
+      joinError={ctx.joinCollaborationError}
+      waitingMessage={ctx.joinWaitingMessage}
+      onCancelJoin={ctx.cancelJoinCollaboration}
     />
   );
 }

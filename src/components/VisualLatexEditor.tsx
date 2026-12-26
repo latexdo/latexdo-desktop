@@ -80,7 +80,7 @@ type PromptKind = "link" | "citation" | "reference" | "footnote" | "inlineMath";
 
 const promptSettings: Record<PromptKind, { label: string; placeholder: string }> = {
   link: { label: "Link address", placeholder: "https://…" },
-  citation: { label: "Citation key", placeholder: "knuth1984, lamport1994" },
+  citation: { label: "Citation key", placeholder: "key1, key2" },
   reference: { label: "Label to refer to", placeholder: "sec:intro" },
   footnote: { label: "Footnote text", placeholder: "Text of the footnote" },
   inlineMath: { label: "Math (TeX)", placeholder: "E = mc^2" },
@@ -221,6 +221,9 @@ export function VisualLatexEditor({
   const pageRef = useRef<HTMLDivElement>(null);
   const documentRef = useRef(parseDocument(content));
   const serializedRef = useRef(content.replace(/\r\n?/g, "\n"));
+  // A Windows file stays one, or every line would show as changed in Git.
+  const crlfRef = useRef(content.includes("\r\n"));
+  crlfRef.current = content.includes("\r\n");
   const onChangeRef = useRef(onChange);
   onChangeRef.current = onChange;
   const [islands, setIslands] = useState<IslandEntry[]>([]);
@@ -303,7 +306,7 @@ export function VisualLatexEditor({
       serializedRef.current = next;
       // Typing groups into one undo step only while it stays in one place.
       record(next, kind, group || `block:${captureCaret(root)?.block ?? -1}`);
-      onChangeRef.current(next);
+      onChangeRef.current(crlfRef.current ? next.replace(/\n/g, "\r\n") : next);
     },
     [record],
   );
@@ -380,7 +383,9 @@ export function VisualLatexEditor({
       serializedRef.current = entry.content;
       renderFromSource(entry.content);
       if (rootRef.current) restoreCaret(rootRef.current, entry.caret);
-      onChangeRef.current(entry.content);
+      onChangeRef.current(
+        crlfRef.current ? entry.content.replace(/\n/g, "\r\n") : entry.content,
+      );
     },
     [readOnly, renderFromSource],
   );

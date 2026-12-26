@@ -8,8 +8,15 @@ import { LatexDoWebsocketProvider } from "./websocketProvider";
 
 const yTextName = "content";
 
-function persistenceName(projectId: string, relativePath: string): string {
-  return `latexdo:${projectId}:${relativePath}`;
+function persistenceName({
+  apiBaseUrl,
+  projectId,
+  relativePath,
+}: CollaborationClientOptions): string {
+  // Projects shared from a computer used to get a new edit history each time a
+  // file was reopened. Copies kept from then would repeat the whole text.
+  const version = window.latexdo?.isAlwaysOnServer?.(apiBaseUrl) === false ? "2:" : "";
+  return `latexdo:${version}${projectId}:${relativePath}`;
 }
 
 export class CollaborationClient {
@@ -32,10 +39,7 @@ export class CollaborationClient {
       },
       file: options.relativePath,
     });
-    this.persistence = new IndexeddbPersistence(
-      persistenceName(options.projectId, options.relativePath),
-      this.doc,
-    );
+    this.persistence = new IndexeddbPersistence(persistenceName(options), this.doc);
     this.provider = new LatexDoWebsocketProvider({
       url: () => collaborationWebSocketUrl(options),
       createSocket: usesPeerBridge(options.apiBaseUrl)
@@ -51,6 +55,14 @@ export class CollaborationClient {
       onJoinRequests: options.onJoinRequests,
       onDiscussionChanged: options.onDiscussionChanged,
     });
+  }
+
+  get live(): boolean {
+    return this.provider.live;
+  }
+
+  flush(): Promise<void> {
+    return this.provider.flush();
   }
 
   destroy(): void {

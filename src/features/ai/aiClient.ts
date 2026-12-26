@@ -43,6 +43,7 @@ export interface AiBridge {
    * checks from its own catalog.
    */
   downloadModel(tierId: string): Promise<{ ok: boolean; error?: string }>;
+  cancelDownload?(tierId: string): Promise<void>;
   subscribeDownload(cb: (p: DownloadProgress) => void): () => void;
   deleteModel(fileName: string): Promise<void>;
   importModel?(): Promise<ImportedModelManifest | null>;
@@ -63,10 +64,12 @@ export interface AiBridge {
       }
   >;
   installSpeechRuntime?(): Promise<{ ok: boolean; error?: string }>;
+  cancelSpeechInstall?(): Promise<void>;
   subscribeSpeechInstall?(cb: (p: SpeechInstallProgress) => void): () => void;
   getSpeechRuntimeStatus?(): Promise<SetupRuntimeStatus>;
   getTexRuntimeStatus?(): Promise<SetupRuntimeStatus>;
   installTexRuntime?(): Promise<{ ok: boolean; error?: string }>;
+  cancelTexInstall?(): Promise<void>;
   subscribeTexInstall?(cb: (p: TexInstallProgress) => void): () => void;
   getSystemCapabilities?(): Promise<AiSystemCapabilities>;
   getTierAvailability?(tierId: LatexDoAiTier): Promise<TierAvailability>;
@@ -86,6 +89,9 @@ export function isLocalRuntimeAvailable(): boolean {
   return bridge() !== null;
 }
 
+/** Cloud requests still waiting for their key, and whether they were stopped. */
+const waitingForKey = new Map<string, { stopped: boolean }>();
+
 /** Run one generation step, streaming tokens through onToken. */
 export async function generateStep(
   req: GenerateRequest,
@@ -95,10 +101,17 @@ export async function generateStep(
   if (req.provider === "cloud") {
     // The renderer never carries the secret in persisted state. Desktop builds
     // resolve it from the main-process vault for the duration of this request.
-    const apiKey =
-      req.options.cloudCredentialId && !req.options.cloudApiKey
-        ? ((await loadCloudCredential(req.options.cloudCredentialId)) ?? "")
-        : req.options.cloudApiKey;
+    let apiKey = req.options.cloudApiKey;
+    if (req.options.cloudCredentialId && !apiKey) {
+      const waiting = { stopped: false };
+      waitingForKey.set(req.requestId, waiting);
+      try {
+        apiKey = (await loadCloudCredential(req.options.cloudCredentialId)) ?? "";
+      } finally {
+        waitingForKey.delete(req.requestId);
+      }
+      if (waiting.stopped) return { type: "text", content: "" };
+    }
     if (!apiKey) {
       return {
         type: "error",
@@ -133,6 +146,11 @@ export async function generateStep(
 }
 
 export async function abortGeneration(requestId: string): Promise<void> {
+  const waiting = waitingForKey.get(requestId);
+  if (waiting) {
+    waiting.stopped = true;
+    return;
+  }
   if (abortCloudGeneration(requestId)) return;
   await bridge()?.abort(requestId);
 }
@@ -147,6 +165,19 @@ export async function downloadModel(
   const ai = bridge();
   if (!ai) return { ok: false, error: "Model download requires the desktop app." };
   return ai.downloadModel(tierId);
+}
+
+/** Stops a download; the pending `downloadModel` then answers with an error. */
+export async function cancelModelDownload(tierId: string): Promise<void> {
+  await bridge()?.cancelDownload?.(tierId);
+}
+
+export async function cancelSpeechInstall(): Promise<void> {
+  await bridge()?.cancelSpeechInstall?.();
+}
+
+export async function cancelTexInstall(): Promise<void> {
+  await bridge()?.cancelTexInstall?.();
 }
 
 export function subscribeDownload(cb: (p: DownloadProgress) => void): () => void {

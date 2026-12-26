@@ -83,6 +83,13 @@ describe("menu shortcuts", () => {
         true,
       ),
     ).toBe("CmdOrCtrl+Alt+S");
+    // AZERTY: the key at KeyQ is labelled A, and the menu listens for the letter.
+    expect(
+      acceleratorFromInput(key({ code: "KeyQ", key: "a", meta: true }), true),
+    ).toBe("CmdOrCtrl+A");
+    expect(
+      acceleratorFromInput(key({ code: "KeyM", key: ",", meta: true }), true),
+    ).toBe("CmdOrCtrl+,");
     expect(acceleratorFromInput(key({ code: "KeyG", control: true }), true)).toBe(
       "Ctrl+G",
     );

@@ -14,6 +14,7 @@ import {
 import { recentCitationKeys } from "../features/citations/citationAssistant";
 import type { BeforeMount } from "@monaco-editor/react";
 import type * as Monaco from "monaco-editor";
+import { ClosedChapters } from "../features/editor/wordCompletion/closedChapters";
 import { registerWordCompletion } from "../features/editor/wordCompletion/registerWordCompletion";
 import { citationKeysInText } from "../latex/citationAnalysis";
 import {
@@ -47,6 +48,7 @@ import {
 import { SYMBOL_PALETTE } from "../components/mathSymbolPalette";
 import {
   buildLatexFoldingRanges,
+  extractLatexOutline,
   findLatexDocumentLinks,
   latexCommandSnippets,
 } from "../latex/editorFeatureSupport";
@@ -65,8 +67,10 @@ import {
   prepareMonacoProviderDisposables,
   setMonaco,
   citationSearchShortcutLabel,
+  getResolvedAppearance,
 } from "./appShared";
 import type { AppCtx07 } from "./appContext";
+import { defineEditorThemes } from "./editorThemes";
 
 export function useAppMonacoSetup(ctx: AppCtx07) {
   const {
@@ -145,6 +149,32 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
                   ? instance.languages.FoldingRangeKind.Comment
                   : instance.languages.FoldingRangeKind.Region,
             })),
+        }),
+      );
+      providerDisposables.push(
+        // Go to Section lists these.
+        instance.languages.registerDocumentSymbolProvider("latex", {
+          displayName: "LaTeX sections",
+          provideDocumentSymbols: (model) =>
+            extractLatexOutline(model.getValue()).map((item) => {
+              const range = {
+                startLineNumber: item.line,
+                startColumn: item.column,
+                endLineNumber: item.line,
+                endColumn: model.getLineMaxColumn(item.line),
+              };
+              return {
+                name: item.label,
+                detail: item.detail,
+                kind:
+                  item.level < 7
+                    ? instance.languages.SymbolKind.Module
+                    : instance.languages.SymbolKind.Object,
+                tags: [],
+                range,
+                selectionRange: range,
+              };
+            }),
         }),
       );
       providerDisposables.push(
@@ -358,7 +388,7 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
                     detail: citationCompletionLabelDetail(entry),
                     description:
                       recentRank >= 0
-                        ? ["📌 recent", usage].filter(Boolean).join(" · ")
+                        ? ["recent", usage].filter(Boolean).join(" · ")
                         : usage,
                   },
                   kind: instance.languages.CompletionItemKind.Reference,
@@ -394,7 +424,7 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
               if (!typedKeyIsComplete)
                 suggestions.push({
                   label: {
-                    label: "🔎 Search library, recent & online…",
+                    label: "Search library, recent & online…",
                     description: citationSearchShortcutLabel,
                   },
                   kind: instance.languages.CompletionItemKind.Event,
@@ -659,13 +689,17 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
       );
       providerDisposables.push(
         instance.languages.registerHoverProvider("latex", {
-          provideHover: (model, position) => {
+          provideHover: async (model, position) => {
             const lineContent = model.getLineContent(position.lineNumber);
             const citation = citationKeyAtPosition(lineContent, position.column - 1);
             if (!citation) return null;
             const entry = citationEntriesByKeyRef.current.get(citation.key);
             if (!entry) return null;
-            void verifyCitationCached(entry);
+            // A slow answer is there the next time; the details show meanwhile.
+            await Promise.race([
+              verifyCitationCached(entry).catch(() => null),
+              new Promise((resolve) => setTimeout(resolve, 4000)),
+            ]);
             return {
               range: new instance.Range(
                 position.lineNumber,
@@ -679,7 +713,6 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
                     entry,
                     peekCachedVerification(entry),
                   ),
-                  isTrusted: true,
                 },
               ],
             };
@@ -690,7 +723,7 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
         instance.languages.registerHoverProvider("latex", {
           provideHover: async (model, position) => {
             try {
-              const { parseMathAtPosition, mathPreviewDataUri } =
+              const { parseMathAtPosition, mathPreviewDataUri, mathPreviewMarkdown } =
                 await import("../latex/mathPreview");
               const mathTarget = parseMathAtPosition(
                 model.getValue(),
@@ -698,8 +731,22 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
                 position.column,
               );
               if (mathTarget) {
+                // As shown, which in the evening is not always as chosen.
+                const appearance =
+                  window.document
+                    .querySelector(".app-shell")
+                    ?.getAttribute("data-resolved-appearance") ??
+                  getResolvedAppearance(
+                    settingsRef.current.appearanceMode,
+                    window.matchMedia?.("(prefers-color-scheme: dark)").matches ??
+                      false,
+                  );
+                // Every light theme writes in the same dark ink.
                 const foreground =
-                  mathPreviewForegrounds[settingsRef.current.colorTheme] ?? "#d7dce5";
+                  appearance === "light"
+                    ? "#1f2937"
+                    : (mathPreviewForegrounds[settingsRef.current.colorTheme] ??
+                      "#d7dce5");
                 const rendered = mathPreviewDataUri(
                   mathTarget.tex,
                   mathTarget.display,
@@ -713,7 +760,7 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
                       mathTarget.endLine,
                       mathTarget.endColumn,
                     ),
-                    contents: [{ value: `![equation](${rendered})` }],
+                    contents: [{ value: mathPreviewMarkdown(rendered) }],
                   };
                 }
               }
@@ -845,220 +892,43 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
         }),
       );
       // After the LaTeX providers: plain words are the fallback for prose.
+      const closedChapters = new ClosedChapters((relativePath) => {
+        const project = projectIdRef.current;
+        return isSafeIpcProjectId(project)
+          ? window.latexdo.readFile(project, relativePath)
+          : Promise.reject(new Error("No project is open."));
+      });
       providerDisposables.push(
         registerWordCompletion({
           monaco: instance,
           isEnabled: () => settingsRef.current.wordCompletion,
-          getOtherDocuments: () =>
-            documentsRef.current
-              .filter(
-                (document) =>
-                  isTextDocument(document) &&
-                  document.path !== activePathRef.current &&
-                  /\.(tex|md|txt)$/i.test(document.name),
-              )
-              .map((document) => document.content),
+          getOtherDocuments: () => {
+            const open = documentsRef.current;
+            return [
+              ...open
+                .filter(
+                  (document) =>
+                    isTextDocument(document) &&
+                    document.path !== activePathRef.current &&
+                    /\.(tex|md|txt)$/i.test(document.name),
+                )
+                .map((document) => document.content),
+              ...closedChapters.get(
+                projectEntriesRef.current,
+                () =>
+                  flattenEntries(projectEntriesRef.current).filter(
+                    (entry) =>
+                      entry.type === "file" &&
+                      isSafeIpcRelativePath(entry.relativePath, [".tex"]),
+                  ),
+                new Set(open.map((document) => document.path)),
+              ),
+            ];
+          },
         }),
       );
     }
-    const sharedRules = [
-      { token: "comment", foreground: "6B7280", fontStyle: "italic" },
-      { token: "keyword", foreground: "7CA6FF" },
-      { token: "keyword.control", foreground: "C099FF" },
-      { token: "string", foreground: "8FCB9B" },
-      { token: "number", foreground: "E5A66E" },
-      { token: "delimiter", foreground: "D5DAE3" },
-    ];
-    const lightRules = [
-      { token: "comment", foreground: "667085", fontStyle: "italic" },
-      { token: "keyword", foreground: "1D5FD0" },
-      { token: "keyword.control", foreground: "7A3FB3" },
-      { token: "string", foreground: "21815F" },
-      { token: "number", foreground: "B15D22" },
-      { token: "delimiter", foreground: "374151" },
-    ];
-    const editorSurfaceColors = (background: string) => ({
-      "editor.background": background,
-      "editorGutter.background": background,
-      "editorStickyScroll.background": background,
-      "minimap.background": background,
-      "editorSuggestWidget.highlightForeground": "#8fcb9b",
-      "editorSuggestWidget.focusHighlightForeground": "#d6ffe3",
-      "editorSuggestWidget.selectedBackground": "#245c3f",
-      "editorSuggestWidget.selectedForeground": "#f2fff6",
-      "editorSuggestWidget.selectedIconForeground": "#baf3c7",
-    });
-    const themes = [
-      {
-        id: "latexdo-graphite",
-        base: "vs-dark" as const,
-        rules: sharedRules,
-        colors: {
-          ...editorSurfaceColors("#15181e"),
-          "editor.foreground": "#d7dce5",
-          "editorLineNumber.foreground": "#4f5663",
-          "editorLineNumber.activeForeground": "#aeb5c1",
-          "editor.lineHighlightBackground": "#1b1f27",
-          "editorCursor.foreground": "#7ca6ff",
-          "editor.selectionBackground": "#31538c88",
-          "editor.inactiveSelectionBackground": "#283d5f88",
-          "editorIndentGuide.background1": "#252a34",
-          "editorIndentGuide.activeBackground1": "#3b4352",
-        },
-        light: {
-          base: "vs" as const,
-          rules: lightRules,
-          colors: {
-            ...editorSurfaceColors("#f6f8fd"),
-            "editor.foreground": "#1f2937",
-            "editorLineNumber.foreground": "#9aa4b2",
-            "editorLineNumber.activeForeground": "#374151",
-            "editor.lineHighlightBackground": "#eef3fa",
-            "editorCursor.foreground": "#2f6fdb",
-            "editor.selectionBackground": "#2f6fdb3d",
-            "editor.inactiveSelectionBackground": "#d9e5fa",
-            "editorIndentGuide.background1": "#dde4ef",
-            "editorIndentGuide.activeBackground1": "#9fb2d0",
-          },
-        },
-      },
-      {
-        id: "latexdo-midnight",
-        base: "vs-dark" as const,
-        rules: [
-          { token: "comment", foreground: "64748B", fontStyle: "italic" },
-          { token: "keyword", foreground: "74B8FF" },
-          { token: "keyword.control", foreground: "BFA7FF" },
-          { token: "string", foreground: "8DE0C0" },
-          { token: "number", foreground: "F3B77A" },
-          { token: "delimiter", foreground: "D8E4F4" },
-        ],
-        colors: {
-          ...editorSurfaceColors("#0b1424"),
-          "editor.foreground": "#dce8f8",
-          "editorLineNumber.foreground": "#536176",
-          "editorLineNumber.activeForeground": "#b4c6de",
-          "editor.lineHighlightBackground": "#101d31",
-          "editorCursor.foreground": "#5fa8ff",
-          "editor.selectionBackground": "#235a9288",
-          "editor.inactiveSelectionBackground": "#1c3c6388",
-          "editorIndentGuide.background1": "#1c2b40",
-          "editorIndentGuide.activeBackground1": "#36516f",
-        },
-        light: {
-          base: "vs" as const,
-          rules: lightRules,
-          colors: {
-            ...editorSurfaceColors("#f3f8ff"),
-            "editor.foreground": "#1f2937",
-            "editorLineNumber.foreground": "#8fa0b8",
-            "editorLineNumber.activeForeground": "#3a4a66",
-            "editor.lineHighlightBackground": "#e8f0fe",
-            "editorCursor.foreground": "#2458c8",
-            "editor.selectionBackground": "#2458c83d",
-            "editor.inactiveSelectionBackground": "#d9e5f5",
-            "editorIndentGuide.background1": "#dbe5f2",
-            "editorIndentGuide.activeBackground1": "#9fb0cc",
-          },
-        },
-      },
-      {
-        id: "latexdo-forest",
-        base: "vs-dark" as const,
-        rules: [
-          { token: "comment", foreground: "6D7D73", fontStyle: "italic" },
-          { token: "keyword", foreground: "76D99B" },
-          { token: "keyword.control", foreground: "D1B3FF" },
-          { token: "string", foreground: "A9D992" },
-          { token: "number", foreground: "E7B978" },
-          { token: "delimiter", foreground: "DCE7DF" },
-        ],
-        colors: {
-          ...editorSurfaceColors("#111a16"),
-          "editor.foreground": "#e1ebe5",
-          "editorLineNumber.foreground": "#536159",
-          "editorLineNumber.activeForeground": "#b8c8bf",
-          "editor.lineHighlightBackground": "#17231d",
-          "editorCursor.foreground": "#65c28f",
-          "editor.selectionBackground": "#2f6f4c88",
-          "editor.inactiveSelectionBackground": "#24483688",
-          "editorIndentGuide.background1": "#213029",
-          "editorIndentGuide.activeBackground1": "#3a5848",
-        },
-        light: {
-          base: "vs" as const,
-          rules: lightRules,
-          colors: {
-            ...editorSurfaceColors("#f4f8f5"),
-            "editor.foreground": "#1f2937",
-            "editorLineNumber.foreground": "#96a8a0",
-            "editorLineNumber.activeForeground": "#3a4c45",
-            "editor.lineHighlightBackground": "#ebf3ee",
-            "editorCursor.foreground": "#2f8f6b",
-            "editor.selectionBackground": "#2f8f6b3d",
-            "editor.inactiveSelectionBackground": "#dbeade",
-            "editorIndentGuide.background1": "#dce6e0",
-            "editorIndentGuide.activeBackground1": "#a0b6ac",
-          },
-        },
-      },
-      {
-        id: "latexdo-sepia",
-        base: "vs-dark" as const,
-        rules: [
-          { token: "comment", foreground: "8D7C69", fontStyle: "italic" },
-          { token: "keyword", foreground: "E2A86D" },
-          { token: "keyword.control", foreground: "D9A6E8" },
-          { token: "string", foreground: "B7C982" },
-          { token: "number", foreground: "F0BD72" },
-          { token: "delimiter", foreground: "E8D9C4" },
-        ],
-        colors: {
-          ...editorSurfaceColors("#1b1510"),
-          "editor.foreground": "#eee4d4",
-          "editorLineNumber.foreground": "#6d5f50",
-          "editorLineNumber.activeForeground": "#cdbda8",
-          "editor.lineHighlightBackground": "#241b14",
-          "editorCursor.foreground": "#d69a5b",
-          "editor.selectionBackground": "#80542e88",
-          "editor.inactiveSelectionBackground": "#5d3e2688",
-          "editorIndentGuide.background1": "#31261d",
-          "editorIndentGuide.activeBackground1": "#5d4633",
-        },
-        light: {
-          base: "vs" as const,
-          rules: lightRules,
-          colors: {
-            ...editorSurfaceColors("#faf5ec"),
-            "editor.foreground": "#1f2937",
-            "editorLineNumber.foreground": "#a69888",
-            "editorLineNumber.activeForeground": "#4a3d2e",
-            "editor.lineHighlightBackground": "#f5edde",
-            "editorCursor.foreground": "#a06a26",
-            "editor.selectionBackground": "#a06a2633",
-            "editor.inactiveSelectionBackground": "#ead9c8",
-            "editorIndentGuide.background1": "#e7dbca",
-            "editorIndentGuide.activeBackground1": "#b3a28b",
-          },
-        },
-      },
-    ];
-
-    for (const theme of themes) {
-      instance.editor.defineTheme(theme.id, {
-        base: theme.base,
-        inherit: true,
-        rules: theme.rules,
-        colors: theme.colors,
-      });
-      const lightId = `latexdo-light-${theme.id.slice("latexdo-".length)}`;
-      instance.editor.defineTheme(lightId, {
-        base: theme.light.base,
-        inherit: true,
-        rules: theme.light.rules,
-        colors: theme.light.colors,
-      });
-    }
+    defineEditorThemes(instance);
   };
 
   return { configureMonaco };

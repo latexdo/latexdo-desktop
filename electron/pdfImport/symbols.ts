@@ -9,6 +9,7 @@
  * published TeX encoding tables.
  */
 
+import { timesExtension } from "./delimiters.js";
 import type { FontDescriptor } from "./model.js";
 
 export type MathClass =
@@ -589,20 +590,20 @@ const omxEncoding: Record<number, number> = {
   0x1f: 0x005c,
   0x20: 0x0028,
   0x21: 0x0029,
-  0x22: 0x0028,
-  0x23: 0x0029,
-  0x24: 0x005b,
-  0x25: 0x005d,
-  0x26: 0x0000,
-  0x27: 0x0000,
-  0x28: 0x0000,
-  0x29: 0x0000,
-  0x2a: 0x0000,
-  0x2b: 0x0000,
-  0x2c: 0x0000,
-  0x2d: 0x0000,
-  0x2e: 0x007b,
-  0x2f: 0x007d,
+  0x22: 0x005b,
+  0x23: 0x005d,
+  0x24: 0x230a,
+  0x25: 0x230b,
+  0x26: 0x2308,
+  0x27: 0x2309,
+  0x28: 0x007b,
+  0x29: 0x007d,
+  0x2a: 0x27e8,
+  0x2b: 0x27e9,
+  0x2c: 0x002f,
+  0x2d: 0x005c,
+  0x2e: 0x002f,
+  0x2f: 0x005c,
   0x30: 0x0000,
   0x31: 0x0000,
   0x32: 0x0000,
@@ -623,18 +624,18 @@ const omxEncoding: Record<number, number> = {
   0x41: 0x0000,
   0x42: 0x0000,
   0x43: 0x0000,
-  0x44: 0x0000,
-  0x45: 0x0000,
-  0x46: 0x0000,
-  0x47: 0x0000,
-  0x48: 0x221a,
-  0x49: 0x0000,
-  0x4a: 0x0000,
-  0x4b: 0x0000,
-  0x4c: 0x0000,
-  0x4d: 0x0000,
-  0x4e: 0x0000,
-  0x4f: 0x0000,
+  0x44: 0x27e8,
+  0x45: 0x27e9,
+  0x46: 0x2a06,
+  0x47: 0x2a06,
+  0x48: 0x222e,
+  0x49: 0x222e,
+  0x4a: 0x2a00,
+  0x4b: 0x2a00,
+  0x4c: 0x2a01,
+  0x4d: 0x2a01,
+  0x4e: 0x2a02,
+  0x4f: 0x2a02,
   0x50: 0x2211,
   0x51: 0x220f,
   0x52: 0x222b,
@@ -693,6 +694,7 @@ function isUnusableUnicode(text: string): boolean {
   return (
     code < 0x20 ||
     code === 0x7f ||
+    (code & 0xfffe) === 0xfffe ||
     code === 0xfffd ||
     // Private use areas, where pdf.js parks glyphs it could not identify.
     (code >= 0xe000 && code <= 0xf8ff) ||
@@ -706,15 +708,106 @@ function encodingForFont(
   if (/^CM(MI|MIB)/.test(font.family) || /^LMMATHITALIC/.test(font.family)) {
     return { table: omlEncoding, authoritative: false };
   }
-  if (/^CM(SY|BSY)/.test(font.family) || /^LMMATHSYMBOLS/.test(font.family)) {
+  if (
+    /^CM(SY|BSY)/.test(font.family) ||
+    /^(LMMATHSYMBOLS|(TX|PX|NEWTX|NEWPX)SYS?\d*$)/.test(font.family)
+  ) {
     return { table: omsEncoding, authoritative: false };
   }
   // Nothing maps the extension font's glyph names to Unicode, so its encoding is
   // the only source of truth.
-  if (/^CMEX/.test(font.family) || /^LMMATHEXTENSION/.test(font.family)) {
+  if (/^(CMEX|LMMATHEXTENSION|(TX|PX|NEWTX|NEWPX)EX)/.test(font.family)) {
     return { table: omxEncoding, authoritative: true };
   }
   return null;
+}
+
+/** Larger operators that newtx and newpx add to OMX: symbol and depth in ems. */
+const timesOperators = new Map<number, [string, number]>();
+for (const [text, display, symbol, textDepth] of [
+  [0xc3, 0xc4, "\u2a06", 0.89],
+  [0xc7, 0xc8, "\u2a00", 1.07],
+  [0xc9, 0xca, "\u2a01", 1.07],
+  [0xcb, 0xcc, "\u2a02", 1.07],
+  [0xcd, 0xd5, "\u2211", 0.89],
+  [0xce, 0xd6, "\u220f", 0.89],
+  [0xd0, 0xd8, "\u22c3", 0.89],
+  [0xd1, 0xd9, "\u22c2", 0.89],
+  [0xd2, 0xda, "\u2a04", 0.89],
+  [0xd3, 0xdb, "\u22c0", 0.89],
+  [0xd4, 0xdc, "\u22c1", 0.89],
+  [0xdd, 0xde, "\u2210", 0.89],
+] as const) {
+  timesOperators.set(text, [symbol, textDepth]);
+  timesOperators.set(display, [symbol, 1.53]);
+}
+
+function timesOperator(font: FontDescriptor, code: number): [string, number] | null {
+  return timesExtension.test(font.family) ? (timesOperators.get(code) ?? null) : null;
+}
+
+/**
+ * Depth in ems of the OMX glyphs that hang below their origin. TeX centres them on
+ * the maths axis by moving the origin up, so the position in the PDF is near the
+ * top of the symbol instead of on the baseline of the formula.
+ */
+function omxDepth(code: number, times: boolean): number | null {
+  if (code >= 0x46 && code <= 0x61) {
+    if (code === 0x48 || code === 0x52) return 1.11;
+    if (code === 0x49 || code === 0x5a) return 2.22;
+    const text =
+      code === 0x46 ||
+      code === 0x4a ||
+      code === 0x4c ||
+      code === 0x4e ||
+      (code >= 0x50 && code <= 0x57) ||
+      code === 0x60;
+    // The Times fonts of newtx draw their operators a little smaller.
+    return text ? (times ? 0.78 : 1) : times ? 1.24 : 1.4;
+  }
+  if (code === 0x0c || code === 0x0d) return 0.6;
+  if (code <= 0x0f) return 1.16;
+  if (code <= 0x11 || code === 0x2e || code === 0x2f) return 1.76;
+  if (code <= 0x1f) return 2.36;
+  if (code <= 0x2d) return 2.96;
+  if (code === 0x44 || code === 0x45) return 1.76;
+  if (code >= 0x68 && code <= 0x6f) return 1.76;
+  if (code >= 0x70 && code <= 0x73) return 1.16 + (code - 0x70) * 0.6;
+  return null;
+}
+
+/** Height in ems of a large bracket; null for every other glyph. */
+export function delimiterHeight(font: FontDescriptor, charCode: number): number | null {
+  const code = charCode & 0xff;
+  if (encodingForFont(font)?.table !== omxEncoding) return null;
+  return code < 0x30 || code === 0x44 || code === 0x45 || (code >= 0x68 && code <= 0x6f)
+    ? omxDepth(code, false)
+    : null;
+}
+
+/** True for a part of a bracket that is stacked from several glyphs. */
+export function isDelimiterPiece(font: FontDescriptor, charCode: number): boolean {
+  const code = charCode & 0xff;
+  return (
+    encodingForFont(font)?.table === omxEncoding &&
+    ((code >= 0x30 && code <= 0x43) ||
+      (code >= 0xa9 && code <= 0xae && timesExtension.test(font.family)))
+  );
+}
+
+/** How far below its origin, in ems, the baseline of a hanging symbol really is. */
+export function hangingBaselineShift(font: FontDescriptor, charCode: number): number {
+  const code = charCode & 0xff;
+  const table = encodingForFont(font)?.table;
+  const depth =
+    table === omxEncoding
+      ? (timesOperator(font, code)?.[1] ??
+        omxDepth(code, /^(TX|NEWTX)/.test(font.family)))
+      : table === omsEncoding && code === 0x70
+        ? 0.92
+        : null;
+  // Half the depth down to the axis, and a quarter em from there to the baseline.
+  return depth === null ? 0 : depth / 2 + 0.25;
 }
 
 /**
@@ -727,6 +820,9 @@ export function repairGlyphText(
   charCode: number,
   unicode: string,
 ): string {
+  if (isDelimiterPiece(font, charCode)) return "";
+  const operator = timesOperator(font, charCode & 0xff);
+  if (operator) return operator[0];
   const encoding = encodingForFont(font);
   const mapped = encoding?.table[charCode & 0xff];
 
@@ -742,8 +838,36 @@ export function repairGlyphText(
   return "";
 }
 
+/** The ordinary letter or digit behind a styled maths character such as "𝑥". */
+export function plainMathLetter(
+  character: string,
+): { letter: string; alphabet: string | null; italic: boolean } | null {
+  const code = character.codePointAt(0) ?? 0;
+  if (code < 0x1d400 || code > 0x1d7ff) {
+    return null;
+  }
+  const letter = character.normalize("NFKC");
+  const capital = /^[A-Z]$/.test(letter);
+  const ranges: Array<[number, string | null, boolean]> = [
+    [0x1d433, "mathbf", false],
+    [0x1d467, null, true],
+    [0x1d49b, "mathbf", true],
+    [0x1d503, capital ? "mathcal" : null, true],
+    [0x1d537, "mathfrak", false],
+    [0x1d56b, capital ? "mathbb" : null, false],
+    [0x1d59f, "mathfrak", false],
+    [0x1d66f, "mathsf", false],
+    [0x1d6a3, "mathtt", false],
+    [0x1d7ff, null, true],
+  ];
+  const [, alphabet, italic] = ranges.find(([last]) => code <= last)!;
+  return { letter, alphabet, italic };
+}
+
 export function normalizeTextRun(value: string): string {
-  let result = value;
+  let result = value.replace(/[\u{1D400}-\u{1D7FF}]/gu, (character) =>
+    character.normalize("NFKC"),
+  );
   for (const [pattern, replacement] of textNormalizations) {
     result = result.replace(pattern, replacement);
   }

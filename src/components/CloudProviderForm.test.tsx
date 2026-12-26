@@ -170,13 +170,28 @@ describe("CloudProviderForm", () => {
     );
   });
 
+  it("picks a model from the list, or takes one typed by hand", () => {
+    const onChange = vi.fn();
+    render(<CloudProviderForm cloud={cloud()} onChange={onChange} />);
+    const model = screen.getByRole("combobox", { name: "Model" });
+    expect(model).toHaveValue("claude-opus-5-5");
+    fireEvent.change(model, { target: { value: "" } });
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.change(screen.getByRole("textbox", { name: "Model" }), {
+      target: { value: "my-model" },
+    });
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ model: "my-model" }),
+    );
+  });
+
   it("tests a cloud connection and reports success", async () => {
     render(<CloudProviderForm cloud={cloud()} onChange={vi.fn()} />);
 
     fireEvent.click(screen.getByRole("button", { name: /Test connection/i }));
 
     await waitFor(() => {
-      expect(screen.getByText("ok")).toBeVisible();
+      expect(screen.getByText("It works")).toBeVisible();
     });
     expect(credentialMock.loadCredential).toHaveBeenCalledWith(
       "credential-anthropic-primary",

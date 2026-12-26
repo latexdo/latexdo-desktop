@@ -1,3 +1,4 @@
+import { StampLink } from "./features/pdf/StampLink";
 import {
   GlobalWorkerOptions,
   TextLayer,
@@ -7,7 +8,7 @@ import {
 } from "pdfjs-dist";
 import { MessageSquareText } from "lucide-react";
 import pdfWorkerUrl from "pdfjs-dist/build/pdf.worker.min.mjs?url";
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { SyncTexBox, SyncTexPdfLocation } from "./types";
 import {
   contextAt,
@@ -242,11 +243,46 @@ function distanceToRect(x: number, y: number, rect: HighlightRect): number {
  * The exact occurrence of the source word on this page: same word, same
  * neighbours, closest to the lines SyncTeX named.
  */
+/** Where a rectangle of the upright page is on the page as it is turned. */
+function turnRect(
+  rect: HighlightRect,
+  rotation: number,
+  page: { width: number; height: number },
+): HighlightRect {
+  const { left, top, width, height } = rect;
+  switch (((rotation % 360) + 360) % 360) {
+    case 90:
+      return {
+        left: page.height - top - height,
+        top: left,
+        width: height,
+        height: width,
+      };
+    case 180:
+      return {
+        left: page.width - left - width,
+        top: page.height - top - height,
+        width,
+        height,
+      };
+    case 270:
+      return {
+        left: top,
+        top: page.width - left - width,
+        width: height,
+        height: width,
+      };
+    default:
+      return rect;
+  }
+}
+
 function findWordHighlight(
   textLayer: HTMLElement,
   pageElement: HTMLElement,
   target: SyncTexPdfLocation,
   cssScale: number,
+  turn: (rect: HighlightRect) => HighlightRect,
 ): HighlightRect | null {
   if (!target.word) return null;
   const wanted = normalizeWord(target.word);
@@ -260,8 +296,11 @@ function findWordHighlight(
     target.boxes?.length
       ? target.boxes
       : [{ h: target.h, v: target.v, width: target.width, height: target.height }]
-  ).map((box) => boxRect(box, cssScale));
-  const lineHeight = Math.max(8, ...boxes.map((box) => box.height));
+  ).map((box) => turn(boxRect(box, cssScale)));
+  const lineHeight = Math.max(
+    8,
+    ...boxes.map((box) => Math.min(box.width, box.height)),
+  );
   const words = pageWords(textLayer);
   let best: { score: number; rect: HighlightRect } | null = null;
   words.forEach((word, index) => {
@@ -294,93 +333,128 @@ function PdfPage({
   onReviewMarkerClick,
 }: PdfPageProps) {
   const pageRef = useRef<HTMLDivElement | null>(null);
-  const canvasRef = useRef<HTMLCanvasElement | null>(null);
+  const pictureRef = useRef<HTMLDivElement | null>(null);
   const textLayerRef = useRef<HTMLDivElement | null>(null);
   const [rendered, setRendered] = useState(false);
+  /** In the units of the page, so that it grows with it. */
   const [highlight, setHighlight] = useState<HighlightRect | null>(null);
   const [pageSize, setPageSize] = useState({ width: 0, height: 0 });
   const cssScale = scale / 100;
+  const cssScaleRef = useRef(cssScale);
+  cssScaleRef.current = cssScale;
   // Only pages near the visible area are drawn. Every page still gets its
   // size up front, so scrolling and the scrollbar behave as before.
   const nearViewport = useNearViewport(pageRef);
+  const sideways = rotation % 180 !== 0;
+  const width = (sideways ? pageSize.height : pageSize.width) * cssScale;
+  const height = (sideways ? pageSize.width : pageSize.height) * cssScale;
 
+  const failed = useCallback(
+    (error: unknown) => {
+      if ((error as { name?: string }).name !== "RenderingCancelledException")
+        console.error(`Could not render PDF page ${pageNumber}`, error);
+    },
+    [pageNumber],
+  );
+
+  // The picture. While the size changes, the old one is stretched: the page is
+  // never empty, and a sharp picture takes its place once the zoom rests.
+  const drawnFor = useRef<{ document: PDFDocumentProxy; rotation: number } | null>(
+    null,
+  );
   useEffect(() => {
-    const pageElement = pageRef.current;
-    const canvas = canvasRef.current;
-    const textLayerElement = textLayerRef.current;
-    if (!pageElement || !canvas || !textLayerElement) {
-      return;
-    }
-
+    const picture = pictureRef.current;
+    if (!picture) return;
     let cancelled = false;
     let renderTask: RenderTask | undefined;
+    const draw = async () => {
+      const page = await pdfDocument.getPage(pageNumber);
+      if (cancelled) return;
+      const base = page.getViewport({ scale: 1, rotation: 0 });
+      setPageSize((size) =>
+        size.width === base.width && size.height === base.height
+          ? size
+          : { width: base.width, height: base.height },
+      );
+      if (!nearViewport) {
+        // Free the drawing of a page far away; it is drawn again when needed.
+        for (const old of picture.querySelectorAll("canvas")) {
+          old.width = 0;
+          old.height = 0;
+          old.remove();
+        }
+        drawnFor.current = null;
+        return;
+      }
+      const viewport = page.getViewport({ scale: cssScale, rotation });
+      const outputScale = window.devicePixelRatio || 1;
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.floor(viewport.width * outputScale);
+      canvas.height = Math.floor(viewport.height * outputScale);
+      const canvasContext = canvas.getContext("2d");
+      if (!canvasContext) {
+        throw new Error("Could not create the PDF canvas context.");
+      }
+      const first = !drawnFor.current;
+      // The first time it may be seen being drawn; later it is swapped in.
+      if (first) picture.replaceChildren(canvas);
+      renderTask = page.render({
+        canvasContext,
+        viewport,
+        transform:
+          outputScale === 1 ? undefined : [outputScale, 0, 0, outputScale, 0, 0],
+      });
+      await renderTask.promise;
+      if (cancelled) return;
+      if (!first) picture.replaceChildren(canvas);
+      drawnFor.current = { document: pdfDocument, rotation };
+    };
+    const known = drawnFor.current;
+    const onlyZoomed = known?.document === pdfDocument && known.rotation === rotation;
+    if (known && known.rotation !== rotation) {
+      drawnFor.current = null;
+      picture.replaceChildren();
+    }
+    const timer = window.setTimeout(
+      () => void draw().catch((error: unknown) => cancelled || failed(error)),
+      onlyZoomed && nearViewport ? 140 : 0,
+    );
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+      renderTask?.cancel();
+    };
+  }, [cssScale, failed, nearViewport, pageNumber, pdfDocument, rotation]);
+
+  // The text over it. PDF.js sizes it by --scale-factor, so it follows a zoom
+  // by itself, and a selection stays.
+  useEffect(() => {
+    const container = textLayerRef.current;
+    if (!container) return;
+    let cancelled = false;
     let textLayer: TextLayer | undefined;
     setRendered(false);
     setHighlight(null);
-    textLayerElement.replaceChildren();
-
-    void pdfDocument
-      .getPage(pageNumber)
-      .then(async (page) => {
-        if (cancelled) {
-          return;
-        }
-
-        const baseViewport = page.getViewport({ scale: 1, rotation: 0 });
-        setPageSize({ width: baseViewport.width, height: baseViewport.height });
-        const viewport = page.getViewport({ scale: cssScale, rotation });
-        const outputScale = window.devicePixelRatio || 1;
-        pageElement.style.width = `${viewport.width}px`;
-        pageElement.style.height = `${viewport.height}px`;
-        pageElement.style.setProperty("--scale-factor", String(cssScale));
-        pageElement.style.setProperty("--total-scale-factor", String(cssScale));
-        if (!nearViewport) {
-          // Free the drawing of a page far away; it is drawn again when needed.
-          canvas.width = 0;
-          canvas.height = 0;
-          return;
-        }
-        canvas.width = Math.floor(viewport.width * outputScale);
-        canvas.height = Math.floor(viewport.height * outputScale);
-        canvas.style.width = `${viewport.width}px`;
-        canvas.style.height = `${viewport.height}px`;
-        const canvasContext = canvas.getContext("2d");
-        if (!canvasContext) {
-          throw new Error("Could not create the PDF canvas context.");
-        }
-
-        renderTask = page.render({
-          canvasContext,
-          viewport,
-          transform:
-            outputScale === 1 ? undefined : [outputScale, 0, 0, outputScale, 0, 0],
-        });
-        textLayer = new TextLayer({
-          textContentSource: await page.getTextContent(),
-          container: textLayerElement,
-          viewport,
-        });
-
-        await Promise.all([renderTask.promise, textLayer.render()]);
-        if (!cancelled) {
-          setRendered(true);
-        }
-      })
-      .catch((error: unknown) => {
-        if (
-          !cancelled &&
-          (error as { name?: string }).name !== "RenderingCancelledException"
-        ) {
-          console.error(`Could not render PDF page ${pageNumber}`, error);
-        }
+    container.replaceChildren();
+    if (!nearViewport) return;
+    const write = async () => {
+      const page = await pdfDocument.getPage(pageNumber);
+      const textContentSource = await page.getTextContent();
+      if (cancelled) return;
+      textLayer = new TextLayer({
+        textContentSource,
+        container,
+        viewport: page.getViewport({ scale: cssScaleRef.current, rotation }),
       });
-
+      await textLayer.render();
+      if (!cancelled) setRendered(true);
+    };
+    write().catch((error: unknown) => cancelled || failed(error));
     return () => {
       cancelled = true;
-      renderTask?.cancel();
       textLayer?.cancel();
     };
-  }, [cssScale, nearViewport, pageNumber, pdfDocument, rotation]);
+  }, [failed, nearViewport, pageNumber, pdfDocument, rotation]);
 
   useEffect(() => {
     if (!rendered || target?.page !== pageNumber || !pageRef.current) {
@@ -390,21 +464,33 @@ function PdfPage({
       return;
     }
 
+    const cssScale = cssScaleRef.current;
     const targetX = target.x * cssScale;
     const targetY = target.y * cssScale;
+    const turn = (rect: HighlightRect) =>
+      turnRect(rect, rotation, {
+        width: pageSize.width * cssScale,
+        height: pageSize.height * cssScale,
+      });
     const exactHighlight = textLayerRef.current
-      ? findWordHighlight(textLayerRef.current, pageRef.current, target, cssScale)
+      ? findWordHighlight(textLayerRef.current, pageRef.current, target, cssScale, turn)
       : null;
-    setHighlight(
-      exactHighlight ?? {
+    const place =
+      exactHighlight ??
+      turn({
         left: Math.max(0, targetX - 4),
         top: Math.max(0, targetY - Math.max(10, target.height * cssScale)),
         width: Math.max(8, Math.min(120, target.width * cssScale)),
         height: Math.max(12, target.height * cssScale),
-      },
-    );
+      });
+    setHighlight({
+      left: place.left / cssScale,
+      top: place.top / cssScale,
+      width: place.width / cssScale,
+      height: place.height / cssScale,
+    });
     pageRef.current.scrollIntoView({ behavior: "smooth", block: "center" });
-  }, [cssScale, pageNumber, rendered, target]);
+  }, [pageNumber, pageSize, rendered, rotation, target]);
 
   const mouseDownRef = useRef<{ x: number; y: number } | null>(null);
   const handleClick = (event: React.MouseEvent<HTMLDivElement>) => {
@@ -448,6 +534,13 @@ function PdfPage({
       ref={pageRef}
       className={`pdf-page ${onNavigate ? "pdf-page-interactive" : ""}`}
       data-page-number={pageNumber}
+      style={
+        {
+          "--scale-factor": cssScale,
+          "--total-scale-factor": cssScale,
+          ...(pageSize.width ? { width, height } : {}),
+        } as React.CSSProperties
+      }
       title={onNavigate ? "Click a word to jump to its TeX source" : undefined}
       onMouseDown={
         onNavigate
@@ -458,8 +551,11 @@ function PdfPage({
       }
       onClick={onNavigate ? handleClick : undefined}
     >
-      <canvas ref={canvasRef} />
+      <div ref={pictureRef} className="pdf-page-picture" />
       <div ref={textLayerRef} className="textLayer" />
+      {pageNumber === 1 ? (
+        <StampLink document={pdfDocument} rotation={rotation} />
+      ) : null}
       {overlays.length ? (
         <div className="pdf-user-annotation-layer" aria-hidden="true">
           {overlays.flatMap((overlay) =>
@@ -540,10 +636,10 @@ function PdfPage({
         <div
           className="pdf-sync-highlight"
           style={{
-            left: highlight.left,
-            top: highlight.top,
-            width: highlight.width,
-            height: highlight.height,
+            left: highlight.left * cssScale,
+            top: highlight.top * cssScale,
+            width: highlight.width * cssScale,
+            height: highlight.height * cssScale,
           }}
         />
       ) : null}
@@ -564,6 +660,12 @@ export default function PdfPreview({
 }: PdfPreviewProps) {
   const [pdfDocument, setPdfDocument] = useState<PDFDocumentProxy | null>(null);
   const [error, setError] = useState("");
+  // Set while a protected PDF waits for its password, which is never saved.
+  const [locked, setLocked] = useState<{
+    wrong: boolean;
+    open: (password: string) => void;
+  } | null>(null);
+  const [password, setPassword] = useState("");
   const pdfDocumentRef = useRef<PDFDocumentProxy | null>(null);
 
   useEffect(() => {
@@ -571,6 +673,11 @@ export default function PdfPreview({
     let active = true;
     let loadedDocument: PDFDocumentProxy | null = null;
     setError("");
+    setLocked(null);
+    // Reason 2 is pdf.js's INCORRECT_PASSWORD.
+    loadingTask.onPassword = (open: (password: string) => void, reason: number) => {
+      if (active) setLocked({ wrong: reason === 2, open });
+    };
 
     void loadingTask.promise
       .then((document) => {
@@ -581,6 +688,8 @@ export default function PdfPreview({
             void previousDocument.destroy();
           }
           pdfDocumentRef.current = document;
+          setLocked(null);
+          setPassword("");
           setPdfDocument(document);
         } else {
           void document.destroy();
@@ -588,6 +697,7 @@ export default function PdfPreview({
       })
       .catch((loadError: unknown) => {
         if (active) {
+          setLocked(null);
           setError(
             loadError instanceof Error ? loadError.message : "Could not load PDF",
           );
@@ -615,6 +725,32 @@ export default function PdfPreview({
 
   if (error) {
     return <div className="pdf-error">{error}</div>;
+  }
+  if (locked) {
+    return (
+      <form
+        className="pdf-password"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (password) locked.open(password);
+        }}
+      >
+        <label>
+          This PDF is protected. Enter its password to read it.
+          <input
+            type="password"
+            autoComplete="off"
+            autoFocus
+            value={password}
+            onChange={(event) => setPassword(event.target.value)}
+          />
+        </label>
+        <button type="submit" disabled={!password}>
+          Open
+        </button>
+        {locked.wrong ? <p role="alert">That password is not right.</p> : null}
+      </form>
+    );
   }
   if (!pdfDocument) {
     return <div className="pdf-loading">Loading PDF…</div>;

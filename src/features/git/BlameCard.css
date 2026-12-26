@@ -1,0 +1,107 @@
+.blame-card {
+  position: fixed;
+  z-index: 800;
+  display: grid;
+  box-sizing: border-box;
+  width: 340px;
+  padding: 14px;
+  border: 1px solid var(--border-dialog);
+  border-radius: 12px;
+  animation: blame-card-in 0.14s ease-out;
+  background: var(--bg-dialog);
+  box-shadow: 0 12px 36px rgb(0 0 0 / 22%);
+  color: var(--text-primary);
+  font-size: 13px;
+  gap: 11px;
+}
+
+.blame-card header {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.blame-card header > span:last-child {
+  display: grid;
+  min-width: 0;
+  gap: 1px;
+}
+
+.blame-card strong {
+  overflow: hidden;
+  font-weight: 600;
+  text-overflow: ellipsis;
+}
+
+.blame-card :is(small, p) {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.45;
+}
+
+.blame-face {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 600;
+  place-items: center;
+}
+
+.blame-card .blame-title {
+  overflow: auto;
+  max-height: 84px;
+  color: var(--text-primary);
+  font-size: 13px;
+  overflow-wrap: anywhere;
+  user-select: text;
+}
+
+.blame-card footer {
+  display: flex;
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
+  gap: 6px;
+}
+
+.blame-card button {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border: 0;
+  border-radius: 7px;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  gap: 6px;
+}
+
+.blame-card button:hover {
+  background: color-mix(in srgb, var(--text-primary) 12%, transparent);
+}
+
+.blame-card button:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+@keyframes blame-card-in {
+  from {
+    opacity: 0;
+    transform: translateY(-3px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .blame-card {
+    animation: none;
+  }
+}

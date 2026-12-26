@@ -5,6 +5,9 @@ const llama = vi.hoisted(() => {
   const state = {
     wrapperName: "Qwen3ChatWrapper" as string | undefined,
     generate: vi.fn(),
+    infillSupported: true,
+    infill: vi.fn(),
+    writeOn: vi.fn(),
     chats: [] as Array<{ dispose: ReturnType<typeof vi.fn> }>,
     createContext: vi.fn(),
     contextDispose: vi.fn(async () => {}),
@@ -23,12 +26,24 @@ const llama = vi.hoisted(() => {
       return state.generate(...args);
     }
   }
-  return { state, LlamaChat };
+  class LlamaCompletion {
+    get infillSupported() {
+      return state.infillSupported;
+    }
+    generateInfillCompletionWithMeta(...args: unknown[]) {
+      return state.infill(...args);
+    }
+    generateCompletionWithMeta(...args: unknown[]) {
+      return state.writeOn(...args);
+    }
+  }
+  return { state, LlamaChat, LlamaCompletion };
 });
 
 vi.mock("node-llama-cpp", () => ({
   getLlama: llama.state.getLlama,
   LlamaChat: llama.LlamaChat,
+  LlamaCompletion: llama.LlamaCompletion,
 }));
 vi.mock("./models.js", () => ({ modelPath: (file: string) => `/models/${file}` }));
 
@@ -260,6 +275,8 @@ describe("local LLM generation", () => {
   it("disposes the previous engine when switching models and on unload", async () => {
     llama.state.generate.mockResolvedValue({ response: "ok" });
     await mod.generateLocalStep(user, { fileName: "a.gguf" }, () => {});
+    expect(mod.loadedLocalModel("a.gguf")).toBe("this");
+    expect(mod.loadedLocalModel("b.gguf")).toBe("other");
     const firstChats = [...llama.state.chats];
     firstChats[0].dispose.mockImplementation(() => {
       throw new Error("already gone");
@@ -275,6 +292,7 @@ describe("local LLM generation", () => {
     });
 
     await mod.unloadLocalModel();
+    expect(mod.loadedLocalModel("b.gguf")).toBe("none");
     expect(llama.state.modelDispose).toHaveBeenCalledTimes(2);
     await mod.unloadLocalModel();
     expect(llama.state.modelDispose).toHaveBeenCalledTimes(2);
@@ -384,6 +402,55 @@ describe("history mapping edge cases", () => {
         },
       },
       none: { description: "n", params: undefined },
+    });
+  });
+});
+
+describe("local grey text", () => {
+  const infill = { prefix: "We show that ", suffix: "\n\nNext." };
+  beforeEach(() => {
+    llama.state.infillSupported = true;
+    llama.state.infill.mockReset();
+    llama.state.writeOn.mockReset();
+  });
+
+  it("fills in between the text before and after, without a chat", async () => {
+    llama.state.infill.mockResolvedValue({ response: " it works", metadata: {} });
+    expect(await mod.generateLocalInfill("m.gguf", infill, vi.fn())).toEqual({
+      type: "text",
+      content: " it works",
+      truncated: false,
+    });
+    expect(llama.state.infill).toHaveBeenCalledWith(
+      "We show that",
+      "\n\nNext.",
+      expect.objectContaining({ maxTokens: 60, temperature: 0 }),
+    );
+    expect(llama.state.generate).not.toHaveBeenCalled();
+  });
+
+  it("lets a model that cannot fill in write on, and drops a cut-off word", async () => {
+    llama.state.infillSupported = false;
+    llama.state.writeOn.mockResolvedValue({
+      response: " it works we",
+      metadata: { stopReason: "maxTokens" },
+    });
+    expect(await mod.generateLocalInfill("m.gguf", infill, vi.fn())).toMatchObject({
+      content: " it works",
+      truncated: true,
+    });
+  });
+
+  it("skips a question that was withdrawn and reports failures", async () => {
+    const stopped = AbortSignal.abort();
+    expect(
+      await mod.generateLocalInfill("m.gguf", infill, vi.fn(), stopped),
+    ).toMatchObject({ type: "text", content: "" });
+    expect(llama.state.infill).not.toHaveBeenCalled();
+    llama.state.infill.mockRejectedValue(new Error("broken"));
+    expect(await mod.generateLocalInfill("m.gguf", infill, vi.fn())).toEqual({
+      type: "error",
+      content: "Local model error: broken",
     });
   });
 });

@@ -148,8 +148,63 @@ describe("agent tool execution", () => {
       await executeTool("read_file", { path: "main.tex" }, ctx, { autoApprove: false }),
     ).toMatchObject({ ok: false, content: expect.stringContaining(expected) });
   });
+  it("adds the author's own check, and says when it cannot", async () => {
+    const addCheck = vi.fn((rule: string): string | null => rule);
+    const ctx = { ...context(), addCheck };
+    const add = (rule: string) =>
+      executeTool("add_check", { rule }, ctx, { autoApprove: false });
+    expect(await add("Figures are explained")).toMatchObject({
+      ok: true,
+      content: expect.stringContaining("Figures are explained"),
+    });
+    expect(await add(" ")).toMatchObject({ ok: false });
+    addCheck.mockReturnValue(null);
+    expect(await add("One more")).toMatchObject({ ok: false });
+  });
+
   it("rejects unknown tools", async () =>
     expect(
       await executeTool("shell", {}, context(), { autoApprove: true }),
     ).toMatchObject({ ok: false, content: "Unknown tool: shell" }));
+});
+
+describe("files that change while an edit waits for approval", () => {
+  it.each([
+    ["write_file", { path: "main.tex", content: "new" }],
+    ["replace_in_file", { path: "main.tex", old_text: "original", new_text: "new" }],
+  ])("%s keeps what the person typed", async (name, args) => {
+    const ctx = context();
+    ctx.requestApproval.mockImplementation(async () => {
+      ctx.readFile.mockResolvedValue("original and more");
+      return true;
+    });
+    expect(await executeTool(name, args, ctx, { autoApprove: false })).toMatchObject({
+      ok: false,
+      content: expect.stringContaining("changed while"),
+    });
+    expect(ctx.writeFile).not.toHaveBeenCalled();
+  });
+
+  it("never replaces an existing file it could not read", async () => {
+    const ctx = context();
+    ctx.readFile.mockRejectedValue(new Error("The file is too large."));
+    const write = (path: string) =>
+      executeTool("write_file", { path, content: "new" }, ctx, { autoApprove: true });
+    expect((await write("./main.tex")).ok).toBe(false);
+    expect(ctx.writeFile).not.toHaveBeenCalled();
+    expect((await write("new.tex")).ok).toBe(true);
+  });
+});
+
+it("replaces a passage in a file with Windows line ends", async () => {
+  const ctx = context();
+  ctx.readFile.mockResolvedValue("one\r\ntwo\r\nthree\r\n");
+  const result = await executeTool(
+    "replace_in_file",
+    { path: "main.tex", old_text: "one\ntwo", new_text: "1\n2" },
+    ctx,
+    { autoApprove: true },
+  );
+  expect(result.ok).toBe(true);
+  expect(ctx.writeFile).toHaveBeenCalledWith("main.tex", "1\r\n2\r\nthree\r\n");
 });

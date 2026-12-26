@@ -1,0 +1,433 @@
+/* The Review environment. */
+.reviewing {
+  position: relative;
+  display: flex;
+  height: 100%;
+  background: var(--bg-root);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.reviewing[data-drop]::after {
+  position: absolute;
+  z-index: 5;
+  border: 2px solid var(--accent);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  content: "";
+  inset: 8px;
+  pointer-events: none;
+}
+
+.reviewing button,
+.reviewing input,
+.reviewing select {
+  font: inherit;
+}
+
+.reviewing button {
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+}
+
+.reviewing button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.outcome-icon {
+  flex: none;
+  margin-top: 1px;
+}
+
+.outcome-icon {
+  color: var(--text-muted);
+}
+
+.outcome-icon.is-accepted {
+  color: light-dark(#1f8a4c, #4cc38a);
+}
+
+.reviewing .sr-only {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.reviewing-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+/* No paper yet. */
+.reviewing-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin: auto;
+  text-align: center;
+}
+
+.reviewing-empty > svg {
+  color: var(--accent);
+}
+
+.reviewing-empty h1,
+.review-overview h1 {
+  margin: 14px 0 0;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+}
+
+.reviewing-empty p {
+  margin: 4px 0 22px;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+.reviewing .reviewing-choose {
+  height: 40px;
+  padding: 0 28px;
+  border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+  font-size: 14.5px;
+  font-weight: 600;
+}
+
+.reviewing-empty small {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 16px;
+  color: var(--text-muted);
+  font-size: 12px;
+  gap: 5px;
+}
+
+/* One bar: all papers, a tab for each open one, and the tools of the reader. */
+.reviewing-bar {
+  display: flex;
+  height: 44px;
+  flex: none;
+  align-items: center;
+  padding: 0 10px 0 8px;
+  border-bottom: 1px solid var(--border-subtle);
+  gap: 4px;
+}
+
+.reviewing .reviewing-tool {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  padding: 0;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  place-items: center;
+}
+
+.reviewing .reviewing-tool:hover {
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-primary);
+}
+
+.reviewing .reviewing-tool[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.reviewing-tools {
+  flex: none;
+  padding-left: 8px;
+  margin-left: auto;
+}
+
+.reviewing-bar .document-tabs.document-tabs {
+  flex: 0 1 auto;
+  border: 0;
+  background: none;
+  gap: 3px;
+  scrollbar-width: none;
+}
+
+.reviewing-bar .tabs-fill {
+  display: none;
+}
+
+.reviewing-bar .workspace-tab-shell {
+  min-width: 84px;
+  flex: 0 1 230px;
+}
+
+.reviewing .reviewing-bar .document-tab {
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  font-size: 12.5px;
+  text-align: start;
+}
+
+.reviewing .reviewing-bar .document-tab:hover {
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.reviewing .reviewing-bar .document-tab.active {
+  background: color-mix(in srgb, var(--text-primary) 11%, transparent);
+  color: var(--text-primary);
+}
+
+.reviewing .reviewing-bar .workspace-tab-close {
+  top: 7px;
+  display: grid;
+  opacity: 0;
+}
+
+.reviewing-bar .workspace-tab-shell:hover .workspace-tab-close,
+.reviewing-bar .document-tab.active + .workspace-tab-close,
+.reviewing-bar .workspace-tab-close:focus-visible {
+  opacity: 1;
+}
+
+.reviewing-papers {
+  position: relative;
+  min-height: 0;
+  flex: 1;
+}
+
+.reviewing-paper {
+  position: absolute;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg-root);
+  inset: 0;
+}
+
+.reviewing-paper > * {
+  min-height: 0;
+  flex: 1;
+}
+
+.reviewing-paper[inert] {
+  visibility: hidden;
+}
+
+/* The papers, one under the other. */
+.reviewing .reviewing-choose.is-small {
+  display: inline-flex;
+  height: 34px;
+  align-items: center;
+  padding: 0 16px 0 12px;
+  font-size: 13px;
+  gap: 6px;
+}
+
+.review-papers {
+  overflow: hidden;
+  padding: 0;
+  margin: 22px 0 0;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  list-style: none;
+}
+
+.review-papers li {
+  display: flex;
+  align-items: center;
+  padding-right: 12px;
+  gap: 8px;
+}
+
+.review-papers li + li {
+  border-top: 1px solid color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+.review-papers li:hover {
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+}
+
+.reviewing .review-paper-open {
+  min-width: 0;
+  flex: 1;
+  padding: 15px 8px 15px 16px;
+  font-size: 14px;
+  font-weight: 500;
+  line-height: 1.35;
+  text-align: start;
+}
+
+.reviewing .review-paper-name {
+  box-sizing: border-box;
+  min-width: 0;
+  height: 34px;
+  flex: 1;
+  padding: 0 9px;
+  border: 1px solid var(--accent);
+  border-radius: 8px;
+  margin: 7px 0 7px 6px;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-size: 14px;
+  outline: none;
+}
+
+.reviewing .review-paper-tool {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  padding: 0;
+  border-radius: 7px;
+  color: var(--text-muted);
+  opacity: 0;
+  place-items: center;
+}
+
+.review-papers li:hover .review-paper-tool,
+.reviewing .review-paper-tool:focus-visible {
+  opacity: 1;
+}
+
+.reviewing .review-paper-tool:hover {
+  color: var(--text-primary);
+}
+
+.reviewing .review-paper-tool.is-delete:hover {
+  color: var(--error);
+}
+
+.reviewing-outcome {
+  display: flex;
+  flex: none;
+  padding: 2px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+}
+
+.reviewing-outcome button {
+  display: grid;
+  width: 32px;
+  height: 25px;
+  padding: 0;
+  border-radius: 7px;
+  opacity: 0.6;
+  place-items: center;
+}
+
+.reviewing-outcome button:hover {
+  opacity: 1;
+}
+
+.reviewing-outcome button[aria-pressed="true"] {
+  background: var(--surface-elevated);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 18%);
+  opacity: 1;
+}
+
+.reviewing-outcome button[aria-pressed="true"] .outcome-icon:not(.is-accepted) {
+  color: var(--text-primary);
+}
+
+.reviewing-reader {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+}
+
+.reviewing-reader > * {
+  min-width: 0;
+  flex: 1;
+}
+
+.reviewing-problem {
+  align-self: center;
+  color: var(--text-secondary);
+  text-align: center;
+}
+
+/* How they did. */
+.review-overview {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 820px;
+  padding: 34px 40px 48px;
+  margin: 0 auto;
+  overflow-y: auto;
+}
+
+.review-overview > header {
+  display: flex;
+  align-items: center;
+  margin-bottom: 20px;
+  gap: 10px;
+}
+
+.review-overview h1 {
+  flex: 1;
+  margin: 0;
+}
+
+.review-overview > header span {
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.review-overview h2 {
+  margin: 34px 4px 10px;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.review-tiles {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
+}
+
+.reviewing .review-tile {
+  display: flex;
+  box-sizing: border-box;
+  min-width: 0;
+  flex-direction: column;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  gap: 3px;
+  text-align: start;
+}
+
+.review-tile strong {
+  font-size: 26px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
+  white-space: nowrap;
+}
+
+.review-tile span {
+  display: inline-flex;
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  gap: 5px;
+}
+
+.reviewing button.review-tile:disabled {
+  cursor: default;
+}
+
+.reviewing button.review-tile:hover:not(:disabled),
+.reviewing button.review-tile[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+}

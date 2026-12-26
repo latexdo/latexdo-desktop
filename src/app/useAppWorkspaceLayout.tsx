@@ -1,5 +1,6 @@
+import { getEnvironment } from "../features/environments/environment";
 import { normalizeRelativePath } from "../features/project/projectUtils";
-import { useCallback, useEffect } from "react";
+import { useCallback, useEffect, useRef } from "react";
 import { isAiConfigured } from "../components/AiSidebar";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
 import type { TourStep } from "../features/onboarding/core/TourTypes";
@@ -376,6 +377,8 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
 
   useEffect(() => {
     return window.latexdo.onCloseTabMenu(() => {
+      // The tabs are out of sight: nothing there is meant.
+      if (getEnvironment() !== "write") return;
       if (requireLegalAcceptance()) {
         return;
       }
@@ -387,20 +390,31 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
     setSidebarVisible((visible) => !visible);
   };
 
+  const { terminalAllowed } = ctx;
   const togglePanel = () => {
-    setPanelVisible((visible) => !visible);
+    if (terminalAllowed) setPanelVisible((visible) => !visible);
+    else openPanel("problems");
   };
 
-  const openPanel = useCallback((panel: PanelKind) => {
-    if (panel === "terminal") {
-      setTerminalStarted(true);
-    }
-    setPanelVisible(true);
-    setActivePanel(panel);
-    if (panel === "problems") {
-      emitProductEvent({ type: "problems:opened" });
-    }
-  }, []);
+  const openPanel = useCallback(
+    (panel: PanelKind) => {
+      if (panel === "terminal") {
+        if (!terminalAllowed) return;
+        setTerminalStarted(true);
+      }
+      if (terminalAllowed) {
+        setPanelVisible(true);
+        setActivePanel(panel);
+      } else {
+        setActiveSidebar("warnings");
+        setSidebarVisible(true);
+      }
+      if (panel === "problems") {
+        emitProductEvent({ type: "problems:opened" });
+      }
+    },
+    [setActiveSidebar, setSidebarVisible, terminalAllowed],
+  );
 
   const refreshGitStatus = useCallback(async () => {
     const currentProject = projectIdRef.current;
@@ -409,13 +423,12 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
       return;
     }
 
-    setGitLoading(true);
-    try {
-      const status = await window.latexdo.getGitStatus(currentProject);
-      setGitStatus(status);
-    } finally {
-      setGitLoading(false);
-    }
+    const status = await window.latexdo.getGitStatus(currentProject);
+    if (projectIdRef.current !== currentProject) return;
+    // The same answer keeps the same object, so nothing is drawn again.
+    setGitStatus((current) =>
+      JSON.stringify(current) === JSON.stringify(status) ? current : status,
+    );
   }, []);
 
   const refreshGitHistories = useCallback(async () => {
@@ -755,6 +768,9 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
     void window.latexdo.openReleaseNotesPage();
   }, []);
 
+  /** The Source Control panel's messages; its hook is created further down. */
+  const scmRef = useRef<ReturnType<typeof useAppScm> | null>(null);
+
   const stageGitEntry = useCallback(
     async (relativePath: string) => {
       const currentProject = projectIdRef.current;
@@ -770,9 +786,10 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
           closeGitDiffSession();
         }
         await refreshGitData();
+        scmRef.current?.setScmError("");
         setStatusMessage(`Staged ${pathForDisplay(relativePath)}`);
       } catch (error) {
-        setStatusMessage(ipcErrorMessage(error, "Could not stage the file"));
+        scmRef.current?.failScm(ipcErrorMessage(error, "Could not stage the file"));
       } finally {
         setGitActionBusy(null);
       }
@@ -795,9 +812,10 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
           closeGitDiffSession();
         }
         await refreshGitData();
+        scmRef.current?.setScmError("");
         setStatusMessage(`Unstaged ${pathForDisplay(relativePath)}`);
       } catch (error) {
-        setStatusMessage(ipcErrorMessage(error, "Could not unstage the file"));
+        scmRef.current?.failScm(ipcErrorMessage(error, "Could not unstage the file"));
       } finally {
         setGitActionBusy(null);
       }
@@ -816,10 +834,10 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
       setGitCommitMessage("");
       closeGitDiffSession();
       await refreshGitData();
-      setStatusMessage("Created commit");
+      scmRef.current?.notifyScm("Created commit");
       return true;
     } catch (error) {
-      setStatusMessage(ipcErrorMessage(error, "Git commit failed"));
+      scmRef.current?.failScm(ipcErrorMessage(error, "Git commit failed"));
       return false;
     } finally {
       setGitActionBusy(null);
@@ -833,7 +851,14 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
    * are closed.
    */
   const reloadOpenDocumentsFromDisk = useCallback(
-    async (options: { paths?: readonly string[]; includeUnsaved?: boolean } = {}) => {
+    async (
+      options: {
+        paths?: readonly string[];
+        includeUnsaved?: boolean;
+        /** Leaves a tab open when its file is gone, perhaps only for a moment. */
+        keepMissing?: boolean;
+      } = {},
+    ) => {
       const currentProject = projectIdRef.current;
       if (!currentProject) return;
       const wanted = options.paths
@@ -871,8 +896,27 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
             : [],
         ),
       );
+      // Typing went on while the files were read: those tabs keep it.
+      const typedIn = new Set(
+        options.includeUnsaved
+          ? []
+          : results
+              .filter(({ document }) => {
+                const now = documentsRef.current.find(
+                  (item) => item.path === document.path,
+                );
+                return now?.content !== document.content;
+              })
+              .map(({ document }) => document.path),
+      );
+      for (const path of typedIn) reloaded.delete(path);
       const missing = results
-        .filter((result) => result.missing)
+        .filter(
+          (result) =>
+            result.missing &&
+            !options.keepMissing &&
+            !typedIn.has(result.document.path),
+        )
         .map((result) => result.document.path);
       if (reloaded.size || missing.length) {
         setDocuments((documents) => {
@@ -898,13 +942,20 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
   const refreshSourceControl = useCallback(async () => {
     const currentProject = projectIdRef.current;
     if (!currentProject) return;
+    // Only a refresh someone asked for turns the icon; the ones that follow
+    // every saved file stay silent.
+    setGitLoading(true);
     try {
       await refreshProject(currentProject);
       await reloadOpenDocumentsFromDisk();
       await refreshGitData();
-      setStatusMessage("Source control refreshed");
+      scmRef.current?.notifyScm("Source control refreshed");
     } catch (error) {
-      setStatusMessage(ipcErrorMessage(error, "Could not refresh source control"));
+      scmRef.current?.failScm(
+        ipcErrorMessage(error, "Could not refresh source control"),
+      );
+    } finally {
+      setGitLoading(false);
     }
   }, [refreshGitData, refreshProject, reloadOpenDocumentsFromDisk]);
 
@@ -936,7 +987,7 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
           relativePath,
         );
         if (!result.discarded) {
-          setStatusMessage("Discard canceled.");
+          scmRef.current?.notifyScm("Discard canceled.");
           return;
         }
         // Without this the tab keeps the discarded text, and the next save
@@ -950,14 +1001,16 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
           closeGitDiffSession();
         }
         await refreshGitData();
-        setStatusMessage(
+        scmRef.current?.notifyScm(
           gitDiscardStatusMessage(
             result,
             `Discarded changes in ${pathForDisplay(relativePath)}`,
           ),
         );
       } catch (error) {
-        setStatusMessage(ipcErrorMessage(error, "Could not discard the changes"));
+        scmRef.current?.failScm(
+          ipcErrorMessage(error, "Could not discard the changes"),
+        );
       } finally {
         setGitActionBusy(null);
       }
@@ -980,9 +1033,10 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
       await window.latexdo.stageAllGit(currentProject);
       closeGitDiffSession();
       await refreshGitData();
+      scmRef.current?.setScmError("");
       setStatusMessage("Staged all changes");
     } catch (error) {
-      setStatusMessage(ipcErrorMessage(error, "Could not stage the changes"));
+      scmRef.current?.failScm(ipcErrorMessage(error, "Could not stage the changes"));
     } finally {
       setGitActionBusy(null);
     }
@@ -997,9 +1051,10 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
       await window.latexdo.unstageAllGit(currentProject);
       closeGitDiffSession();
       await refreshGitData();
+      scmRef.current?.setScmError("");
       setStatusMessage("Unstaged all changes");
     } catch (error) {
-      setStatusMessage(ipcErrorMessage(error, "Could not unstage the changes"));
+      scmRef.current?.failScm(ipcErrorMessage(error, "Could not unstage the changes"));
     } finally {
       setGitActionBusy(null);
     }
@@ -1011,6 +1066,7 @@ export function useAppWorkspaceLayout(ctx: AppCtx11) {
     closeGitDiffSession,
     commitGitChanges,
   });
+  scmRef.current = scm;
 
   return {
     ...scm,

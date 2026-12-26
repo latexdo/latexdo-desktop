@@ -103,10 +103,10 @@ export async function removeCloudCredential(credentialId: string): Promise<void>
 /**
  * One-time migration for configs saved before credentials moved to the secure
  * vault. If the raw AiConfig JSON still holds a plaintext cloud.apiKey it is
- * moved into the vault and stripped from storage. Returns the migrated config
- * JSON so callers can persist the sanitized version.
+ * moved into the vault and stripped from storage. Returns the config JSON without
+ * the key, so callers can persist it.
  */
-export async function migrateLegacyCloudApiKey(
+export async function cleanLegacyAiConfig(
   rawJson: string | null,
 ): Promise<string | null> {
   if (!rawJson) return null;

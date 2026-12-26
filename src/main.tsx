@@ -1,13 +1,10 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
 import appIconUrl from "../build/icon.svg";
-import App from "./App";
 import { installBrowserApis } from "./browserApi";
-import { CollaborationProvider } from "./collaboration/CollaborationProvider";
 import { RendererErrorBoundary } from "./RendererErrorBoundary";
+import { liteIsOn } from "./lite/lite";
 import { installRendererDiagnostics } from "./rendererDiagnostics";
-import "./styles/tokens.css";
-import "./styles.css";
 
 const favicon =
   document.querySelector<HTMLLinkElement>("link[rel='icon']") ??
@@ -33,12 +30,15 @@ window.addEventListener(
   { passive: true },
 );
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <RendererErrorBoundary>
-      <CollaborationProvider>
-        <App />
-      </CollaborationProvider>
-    </RendererErrorBoundary>
-  </StrictMode>,
+// Only one of the two is ever loaded: that is what makes Lite light.
+const loaded = liteIsOn() ? import("./lite/LiteApp") : import("./FullApp");
+
+void loaded.then(({ default: Root }) =>
+  createRoot(document.getElementById("root")!).render(
+    <StrictMode>
+      <RendererErrorBoundary>
+        <Root />
+      </RendererErrorBoundary>
+    </StrictMode>,
+  ),
 );

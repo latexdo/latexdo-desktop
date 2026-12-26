@@ -1,0 +1,62 @@
+.code-panel-handle {
+  position: relative;
+  z-index: 5;
+  width: 1px;
+  flex: none;
+  background: var(--border-default);
+  cursor: col-resize;
+  touch-action: none;
+}
+
+/* A line one can see, with an area around it one can catch. */
+.code-panel-handle::after {
+  position: absolute;
+  background: transparent;
+  content: "";
+  inset: 0 -5px;
+  transition: background 0.12s ease;
+}
+
+.code-panel-handle:hover::after,
+.code-panel-handle:focus-visible::after,
+.code-panel-handle.dragging::after {
+  background: linear-gradient(
+    to right,
+    transparent 4px,
+    var(--accent, #2f6fe4) 4px 7px,
+    transparent 7px
+  );
+}
+
+.code-panel-handle:focus {
+  outline: none;
+}
+
+.tikz-canvas-root:focus {
+  outline: none;
+}
+
+.tikz-canvas-root .tikz-draw-area {
+  flex: 1 1 0;
+  border-right: 0;
+}
+
+/* A narrow window shrinks the code before it pushes the canvas away. */
+.tikz-canvas-root .tikz-code-panel {
+  width: var(--code-panel-width, 380px);
+  min-width: 0;
+  max-width: calc(100% - 260px);
+  flex: none;
+}
+
+@media (max-width: 1000px) {
+  .code-panel-handle {
+    display: none;
+  }
+
+  .tikz-canvas-root .tikz-code-panel {
+    width: 100%;
+    max-width: none;
+    flex: 0 0 240px;
+  }
+}

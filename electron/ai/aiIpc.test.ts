@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => ({
   handlers: new Map<string, (...args: any[]) => any>(),
   local: vi.fn(),
   ollama: vi.fn(),
+  ollamaInfill: vi.fn(),
   detect: vi.fn(),
   download: vi.fn(),
   exists: vi.fn(),
@@ -20,8 +21,11 @@ const mocks = vi.hoisted(() => ({
     delete: vi.fn(),
     supported: vi.fn(),
   },
+  loaded: vi.fn((): string => "none"),
+  unload: vi.fn(async () => undefined),
   speech: vi.fn(),
   install: vi.fn(),
+  installTex: vi.fn(),
   dialog: vi.fn(),
   window: vi.fn(),
   system: {
@@ -43,10 +47,12 @@ vi.mock("electron", () => ({
 }));
 vi.mock("./localLlm.js", () => ({
   generateLocalStep: mocks.local,
-  unloadLocalModel: async () => undefined,
+  loadedLocalModel: mocks.loaded,
+  unloadLocalModel: mocks.unload,
 }));
 vi.mock("./ollama.js", () => ({
   generateOllamaStep: mocks.ollama,
+  generateOllamaInfill: mocks.ollamaInfill,
   detectOllama: mocks.detect,
 }));
 vi.mock("./models.js", () => ({
@@ -75,6 +81,11 @@ vi.mock("./secretStorage.js", () => ({
 }));
 vi.mock("../voiceStt.js", () => ({ ensureBundledSpeechServer: mocks.speech }));
 vi.mock("../speechRuntime.js", () => ({ installSpeechRuntime: mocks.install }));
+vi.mock("../texRuntime.js", () => ({
+  installTexRuntime: mocks.installTex,
+  findBundledTexBinDirectory: async () => null,
+  texDownloadBytes: () => 100,
+}));
 import { registerAiIpc } from "./aiIpc.js";
 import { latexDoAiTiers } from "./productTiers.js";
 const sender = { isDestroyed: vi.fn(() => false), send: vi.fn() };
@@ -184,6 +195,27 @@ describe("AI IPC generation and credentials", () => {
       expect(mocks.local).not.toHaveBeenCalled();
     },
   );
+  it("does not stop an answer because of the memory its own model uses", async () => {
+    const pressure = { compatibility: { state: "memory-pressure" } };
+    mocks.find.mockResolvedValue(pressure);
+    mocks.local.mockResolvedValue({ type: "text", content: "next step" });
+    mocks.loaded.mockReturnValueOnce("this");
+    expect(await call("ai:generate-step", request())).toMatchObject({
+      content: "next step",
+    });
+    expect(mocks.unload).not.toHaveBeenCalled();
+    // Another model in memory makes room first.
+    mocks.loaded.mockReturnValueOnce("other");
+    mocks.unload.mockImplementationOnce(async () => {
+      mocks.find.mockResolvedValue({ compatibility: { state: "compatible" } });
+      return undefined;
+    });
+    expect(await call("ai:generate-step", request())).toMatchObject({
+      content: "next step",
+    });
+    mocks.find.mockResolvedValue(pressure);
+    expect(await call("ai:generate-step", request())).toMatchObject({ type: "error" });
+  });
   it.each([
     "ai:credential-get",
     "ai:credential-has",
@@ -272,6 +304,27 @@ describe("catalog downloads and local model management", () => {
     });
     await call("ai:cancel-download", tier.id);
     expect(await first).toEqual({ ok: false, error: "cancelled" });
+  });
+  it.each([
+    ["ai:install-speech-runtime", "ai:cancel-speech-install", "install"],
+    ["setup:install-tex", "setup:cancel-tex-install", "installTex"],
+  ] as const)("cancels %s and lets it start again", async (start, cancel, name) => {
+    const install = mocks[name];
+    await call(cancel);
+    let ready!: () => void;
+    const started = new Promise<void>((r) => (ready = r));
+    install.mockImplementationOnce(async ({ signal }: { signal: AbortSignal }) => {
+      ready();
+      await new Promise<void>((_r, reject) =>
+        signal.addEventListener("abort", () => reject(new Error("cancelled"))),
+      );
+    });
+    const first = call(start);
+    await started;
+    await call(cancel);
+    expect(await first).toEqual({ ok: false, error: "cancelled" });
+    install.mockResolvedValueOnce(undefined);
+    expect(await call(start)).toEqual({ ok: true });
   });
   it.each(["ram", "free", "storage", "runtime"])(
     "blocks unavailable tiers due to %s",

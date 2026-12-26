@@ -1,4 +1,4 @@
-import { contextBridge, ipcRenderer, webUtils } from "electron";
+import { contextBridge, ipcRenderer, webFrame, webUtils } from "electron";
 import type {
   AsymptoteCompileRequest,
   CompileRequest,
@@ -54,6 +54,9 @@ import type {
   UpdateAttemptResolution,
   WhatsNewResult,
 } from "./types.js" with { "resolution-mode": "import" };
+import type { PdfToLatexResult } from "./pdfToLatex.js" with {
+  "resolution-mode": "import",
+};
 import type {
   GitAction,
   GitActionResult,
@@ -64,6 +67,73 @@ import type {
   CrashReportSendResult,
   CrashReportSettings,
 } from "./crashReports.js" with { "resolution-mode": "import" };
+import type {
+  ExperimentCode,
+  ExperimentCommand,
+  ExperimentFile,
+  ExperimentPaper,
+  ExperimentProgress,
+  ExperimentRun,
+} from "./paperExperiment.js" with { "resolution-mode": "import" };
+import type { SharingStatus } from "./sharingStatus.js" with {
+  "resolution-mode": "import",
+};
+import type { CompileInsight } from "./compileInsight.js" with {
+  "resolution-mode": "import",
+};
+import type { RecordedProblem } from "./problemLog.js" with {
+  "resolution-mode": "import",
+};
+import type { ConsoleMessage, NetworkContact } from "./developerWatch.js" with {
+  "resolution-mode": "import",
+};
+import type { DeveloperTrial, EngineResult } from "./developerMode.js" with {
+  "resolution-mode": "import",
+};
+import type { DeveloperReport, DeveloperState } from "./developerMode.js" with {
+  "resolution-mode": "import",
+};
+import type { LinkReport, WebText } from "./paperTools.js" with {
+  "resolution-mode": "import",
+};
+import type { PaperVersion } from "./paperVersions.js" with {
+  "resolution-mode": "import",
+};
+import type { ReproductionOutcome } from "./linkedResultsReproduce.js" with {
+  "resolution-mode": "import",
+};
+import type { PdfResultsReport } from "./linkedResultsPdf.js" with {
+  "resolution-mode": "import",
+};
+import type { LinkedResultsRunOutcome } from "./linkedResultsRun.js" with {
+  "resolution-mode": "import",
+};
+import type {
+  AddOutcome,
+  Annotation,
+  Collection,
+  CommentFormat,
+  ExportFormat,
+  FindPdfResult,
+  ImportResult,
+  Item,
+  ItemChanges,
+  ItemMove,
+  LibraryInfo,
+  LibrarySettings,
+  LibrarySettingsState,
+  LibrarySnapshot,
+  PaperMatch,
+  PdfFacts,
+  PdfImport,
+  Reading,
+  SourceKind,
+  SourceListing,
+  AuthorSearch,
+} from "./library/types.js" with { "resolution-mode": "import" };
+import type { LinkedResultsReport } from "./linkedResults.js" with {
+  "resolution-mode": "import",
+};
 import type { TikzPreviewResult } from "./tikzPreview.js" with {
   "resolution-mode": "import",
 };
@@ -487,6 +557,7 @@ function filePathQuery(relativePath: string): string {
 async function normalizeCloudState(
   projectId: string,
   state: CollaborationState,
+  origin = cloudOriginForProject(projectId),
 ): Promise<CollaborationState> {
   // The server reports the current invite token; removing someone or resetting
   // the invite changes it, so keep the stored copy in step.
@@ -494,7 +565,6 @@ async function normalizeCloudState(
     rememberCloudShareToken(projectId, state.token);
   }
   const token = state.token ?? cloudShareTokenForProject(projectId);
-  const origin = cloudOriginForProject(projectId);
   const normalized: CollaborationState = {
     ...state,
     ...(token ? { token } : {}),
@@ -777,6 +847,98 @@ async function restoreCloudProject(): Promise<OpenProject | null> {
   }
 }
 
+/** Only this installation's owned projects, through the encrypted main-process bridge. */
+async function listOnlineProjects(): Promise<
+  Array<{ id: string; name: string; expiresAt: number | null; needsKey: boolean }>
+> {
+  const directory = await cloudRequestJson<{
+    projects?: Array<{ id?: unknown; name?: unknown; expiresAt?: unknown }>;
+  }>(
+    "/api/projects",
+    {},
+    undefined,
+    cloudRequestTimeoutMs,
+    internetCollaborationOrigin,
+  );
+  if (!Array.isArray(directory.projects))
+    throw new Error("Could not read your online projects.");
+  return directory.projects.flatMap((project) => {
+    if (
+      !project ||
+      typeof project.id !== "string" ||
+      !/^project_[0-9a-f]{32}$/.test(project.id) ||
+      typeof project.name !== "string"
+    )
+      return [];
+    const needsKey = project.name.startsWith("enc1:");
+    return [
+      {
+        id: project.id,
+        name: needsKey ? "Encrypted project — invite key required" : project.name,
+        expiresAt:
+          typeof project.expiresAt === "number" && Number.isFinite(project.expiresAt)
+            ? project.expiresAt
+            : null,
+        needsKey,
+      },
+    ];
+  });
+}
+
+async function openOnlineProject(projectId: string): Promise<{
+  project: OpenProject;
+  collaboration: CollaborationState;
+}> {
+  // Recheck ownership; a renderer-supplied id is never a credential.
+  const owned = (await listOnlineProjects()).find(
+    (project) => project.id === projectId,
+  );
+  if (!owned)
+    throw new Error(
+      "This project is unavailable or does not belong to this installation. Use a valid invite to join it.",
+    );
+  if (owned.needsKey)
+    throw new Error(
+      "The encryption key is missing on this computer. Paste your saved complete invite below.",
+    );
+  // This request also requires the saved encryption key and live server access.
+  const state = await cloudRequestJson<CollaborationState>(
+    `/api/projects/${encodeURIComponent(projectId)}/share`,
+    {},
+    undefined,
+    cloudRequestTimeoutMs,
+    internetCollaborationOrigin,
+  );
+  const collaboration = await normalizeCloudState(
+    projectId,
+    state,
+    internetCollaborationOrigin,
+  );
+  markCloudProject(projectId, state.token ?? undefined, internetCollaborationOrigin);
+  return { project: cloudProjectFromSummary(owned), collaboration };
+}
+
+async function deleteOnlineProject(projectId: string): Promise<void> {
+  if (!(await listOnlineProjects()).some((project) => project.id === projectId)) {
+    throw new Error("Only your own online projects can be deleted.");
+  }
+  // Always use the owner's private session and the online service, never an
+  // invite token or a renderer-supplied origin. The server rechecks ownership.
+  await cloudRequestJson(
+    `/api/projects/${encodeURIComponent(projectId)}`,
+    { method: "DELETE" },
+    undefined,
+    cloudRequestTimeoutMs,
+    internetCollaborationOrigin,
+  );
+  forgetCloudShareToken(projectId);
+  cloudProjectIds.delete(projectId);
+  liveHostedProjectIds.delete(projectId);
+  if (storageGet(cloudActiveProjectKey)?.trim() === projectId) {
+    storageRemove(cloudActiveProjectKey);
+  }
+}
+
 function formatSize(bytes: number): string {
   const megabytes = bytes / 1024 / 1024;
   if (megabytes < 1) return `${Math.max(1, Math.round(bytes / 1024))} KB`;
@@ -1039,6 +1201,7 @@ async function compileCloudProject(request: CompileRequest): Promise<CompileResu
       projectId: request.projectId,
       rootFile: request.rootFile,
       engine: request.engine,
+      stamp: request.stamp,
       files,
     })) as CompileResult;
   } finally {
@@ -1131,9 +1294,24 @@ const api = {
     };
   },
   openProject: (): Promise<OpenProject | null> => ipcRenderer.invoke("project:open"),
+  listLocalProjects: (): Promise<
+    Array<{
+      rootPath: string;
+      name: string;
+      lastOpened: number | null;
+      available: boolean;
+    }>
+  > => ipcRenderer.invoke("project:list-local"),
+  openLocalProject: (rootPath: string): Promise<OpenProject | null> =>
+    ipcRenderer.invoke("project:open-local", rootPath),
+  forgetLocalProject: (rootPath: string): Promise<void> =>
+    ipcRenderer.invoke("project:forget-local", rootPath),
   reopenLastProject: (): Promise<OpenProject | null> =>
     ipcRenderer.invoke("project:reopen-last"),
   restoreCloudProject,
+  listOnlineProjects,
+  openOnlineProject,
+  deleteOnlineProject,
   rememberActiveProject: (projectId: string): void => {
     if (isCloudProject(projectId)) storageSet(cloudActiveProjectKey, projectId);
     else storageRemove(cloudActiveProjectKey);
@@ -1589,6 +1767,8 @@ const api = {
     };
   },
   usesCollaborationBridge,
+  /** False for a project shared from someone's own computer. */
+  isAlwaysOnServer: (origin: string): boolean => origin === internetCollaborationOrigin,
   // A WebSocket to a host, carried by the main process. Mirrors the small part
   // of the WebSocket API that the collaboration provider uses.
   connectCollaborationSocket: (
@@ -1907,6 +2087,20 @@ const api = {
     isCloudProject(projectId)
       ? Promise.reject(new Error(gitInSharedCopyMessage))
       : ipcRenderer.invoke("git:action", projectId, action),
+  /** Named versions of the paper (Git tags), the newest first. */
+  listPaperVersions: (projectId: string): Promise<PaperVersion[]> =>
+    isCloudProject(projectId)
+      ? Promise.reject(new Error(gitInSharedCopyMessage))
+      : ipcRenderer.invoke("git:versions", projectId),
+  /** Saves a version's files as a .zip; null when the person cancels. */
+  exportPaperVersion: (
+    projectId: string,
+    commit: string,
+    name: string,
+  ): Promise<string | null> =>
+    isCloudProject(projectId)
+      ? Promise.reject(new Error(gitInSharedCopyMessage))
+      : ipcRenderer.invoke("git:export-version", projectId, commit, name),
   getGitPatch: (
     projectId: string,
     relativePath: string,
@@ -2009,9 +2203,209 @@ const api = {
       ipcRenderer.removeListener("git:changed", listener);
     };
   },
+  /** The person's own reference library, shared by all their projects. */
+  library: {
+    snapshot: (): Promise<LibrarySnapshot> => ipcRenderer.invoke("library:snapshot"),
+    /** Something changed in the library (here, in another window, or later on). */
+    onChanged: (callback: () => void) => {
+      const listener = () => callback();
+      ipcRenderer.on("library:changed", listener);
+      return () => {
+        ipcRenderer.removeListener("library:changed", listener);
+      };
+    },
+    /**
+     * DOIs, ISBNs, arXiv and PubMed IDs, or links, pasted in any form. It
+     * answers once they are saved; a PDF link follows when one is found.
+     */
+    add: (
+      text: string,
+      collectionId: string | null,
+      /** Here and below: where it goes when no collection says so. */
+      libraryId?: string,
+    ): Promise<AddOutcome[]> =>
+      ipcRenderer.invoke("library:add", text, collectionId, libraryId),
+    /** The people an author's name can stand for. */
+    findAuthors: (name: string): Promise<AuthorSearch> =>
+      ipcRenderer.invoke("library:authors-find", name),
+    /**
+     * The papers of an ORCID record, an arXiv author, topic or category, a HAL
+     * author, a public Zotero group, or a .bib file on the web.
+     */
+    listSource: (
+      text: string,
+      kind: SourceKind,
+      libraryId?: string,
+    ): Promise<SourceListing> =>
+      ipcRenderer.invoke("library:source-list", text, kind, libraryId),
+    /** Saves entries of such a list, by their place in it. */
+    addFromSource: (
+      listingId: string,
+      indexes: number[],
+      collectionId: string | null,
+      libraryId?: string,
+    ): Promise<ImportResult> =>
+      ipcRenderer.invoke(
+        "library:source-add",
+        listingId,
+        indexes,
+        collectionId,
+        libraryId,
+      ),
+    create: (collectionId: string | null, libraryId?: string): Promise<string> =>
+      ipcRenderer.invoke("library:create", collectionId, libraryId),
+    update: (id: string, changes: ItemChanges): Promise<Item> =>
+      ipcRenderer.invoke("library:update", id, changes),
+    regenerateKey: (id: string): Promise<Item> =>
+      ipcRenderer.invoke("library:regenerate-key", id),
+    trash: (ids: string[], deleted = true): Promise<void> =>
+      ipcRenderer.invoke("library:trash", ids, deleted),
+    emptyTrash: (ids: string[] | null = null): Promise<number> =>
+      ipcRenderer.invoke("library:empty-trash", ids),
+    createLibrary: (name: string): Promise<LibraryInfo> =>
+      ipcRenderer.invoke("library:library-create", name),
+    renameLibrary: (id: string, name: string): Promise<void> =>
+      ipcRenderer.invoke("library:library-rename", id, name),
+    /** What is in it moves to the main library. */
+    deleteLibrary: (id: string): Promise<void> =>
+      ipcRenderer.invoke("library:library-delete", id),
+    /** Several items that are one paper become the first; the rest are trashed. */
+    mergeItems: (keepId: string, ids: string[]): Promise<Item> =>
+      ipcRenderer.invoke("library:items-merge", keepId, ids),
+    saveReading: (
+      itemId: string,
+      attachmentId: string,
+      reading: Omit<Reading, "openedAt">,
+    ): Promise<void> =>
+      ipcRenderer.invoke("library:reading-save", itemId, attachmentId, reading),
+    setFinished: (ids: string[], finished: boolean): Promise<void> =>
+      ipcRenderer.invoke("library:finished", ids, finished),
+    saveAnnotation: (
+      itemId: string,
+      annotation: Omit<Annotation, "id" | "createdAt" | "modifiedAt"> & { id?: string },
+    ): Promise<Annotation> =>
+      ipcRenderer.invoke("library:annotation-save", itemId, annotation),
+    deleteAnnotation: (itemId: string, annotationId: string): Promise<void> =>
+      ipcRenderer.invoke("library:annotation-delete", itemId, annotationId),
+    commentsText: (ids: string[], format: CommentFormat): Promise<string> =>
+      ipcRenderer.invoke("library:comments-text", ids, format),
+    commentsFile: (
+      ids: string[],
+      format: CommentFormat,
+      name: string,
+    ): Promise<string | null> =>
+      ipcRenderer.invoke("library:comments-file", ids, format, name),
+    readPdf: (itemId: string, attachmentId: string): Promise<Uint8Array> =>
+      ipcRenderer.invoke("library:pdf-read", itemId, attachmentId),
+    /** Looks for the published record of an item; changes nothing. */
+    matchOnline: (itemId: string, facts: PdfFacts): Promise<PaperMatch | null> =>
+      ipcRenderer.invoke("library:pdf-match", itemId, facts),
+    writePdfInfo: (itemId: string, attachmentId: string): Promise<void> =>
+      ipcRenderer.invoke("library:pdf-write-info", itemId, attachmentId),
+    /** Opens the file dialog, or takes PDFs dropped on the window. */
+    importPdfs: (
+      dropped: File[] | null,
+      collectionId: string | null,
+      libraryId?: string,
+    ): Promise<PdfImport[]> =>
+      ipcRenderer.invoke(
+        "library:pdf-import",
+        dropped?.map((file) => webUtils.getPathForFile(file)).filter(Boolean) ?? null,
+        collectionId,
+        libraryId,
+      ),
+    createCollection: (
+      name: string,
+      parentId: string | null,
+      libraryId?: string,
+    ): Promise<Collection> =>
+      ipcRenderer.invoke("library:collection-create", name, parentId, libraryId),
+    renameCollection: (id: string, name: string): Promise<void> =>
+      ipcRenderer.invoke("library:collection-rename", id, name),
+    deleteCollection: (id: string): Promise<void> =>
+      ipcRenderer.invoke("library:collection-delete", id),
+    addToCollection: (ids: string[], collectionId: string): Promise<void> =>
+      ipcRenderer.invoke("library:collection-add", ids, collectionId),
+    removeFromCollection: (ids: string[], collectionId: string): Promise<void> =>
+      ipcRenderer.invoke("library:collection-remove", ids, collectionId),
+    /** Puts a folder inside another one, or (null) at the top level. */
+    moveCollection: (
+      id: string,
+      parentId: string | null,
+      libraryId?: string,
+    ): Promise<void> =>
+      ipcRenderer.invoke("library:collection-move", id, parentId, libraryId),
+    /**
+     * Files items in folders, taking them out of `from` first: a folder with
+     * its subfolders, "all" folders, or (null) none.
+     */
+    fileItems: (moves: ItemMove[], from: string | null): Promise<void> =>
+      ipcRenderer.invoke("library:items-file", moves, from),
+    findPdf: (itemId: string): Promise<FindPdfResult> =>
+      ipcRenderer.invoke("library:pdf-find", itemId),
+    /** Resolves to the id of the attachment with the copy. */
+    keepPdfCopy: (itemId: string, attachmentId: string): Promise<string> =>
+      ipcRenderer.invoke("library:pdf-keep", itemId, attachmentId),
+    addPdfLink: (itemId: string, url: string): Promise<void> =>
+      ipcRenderer.invoke("library:pdf-link", itemId, url),
+    /** Opens the file dialog, or takes files dropped on the window. */
+    attachFiles: (
+      itemId: string,
+      kind: "stored" | "file",
+      dropped: File[] | null = null,
+    ): Promise<number> =>
+      ipcRenderer.invoke(
+        "library:pdf-attach",
+        itemId,
+        kind,
+        dropped?.map((file) => webUtils.getPathForFile(file)).filter(Boolean) ?? null,
+      ),
+    removeAttachment: (itemId: string, attachmentId: string): Promise<void> =>
+      ipcRenderer.invoke("library:pdf-remove", itemId, attachmentId),
+    openAttachment: (itemId: string, attachmentId: string): Promise<void> =>
+      ipcRenderer.invoke("library:pdf-open", itemId, attachmentId),
+    revealAttachment: (itemId: string, attachmentId: string): Promise<void> =>
+      ipcRenderer.invoke("library:pdf-reveal", itemId, attachmentId),
+    exportText: (ids: string[] | null, format: ExportFormat): Promise<string> =>
+      ipcRenderer.invoke("library:export-text", ids, format),
+    exportFile: (
+      ids: string[] | null,
+      format: ExportFormat,
+      name?: string,
+    ): Promise<string | null> =>
+      ipcRenderer.invoke("library:export-file", ids, format, name),
+    importFile: (
+      collectionId: string | null,
+      libraryId?: string,
+    ): Promise<ImportResult | null> =>
+      ipcRenderer.invoke("library:import-file", collectionId, libraryId),
+    importText: (
+      text: string,
+      collectionId: string | null,
+      libraryId?: string,
+    ): Promise<ImportResult> =>
+      ipcRenderer.invoke("library:import-text", text, collectionId, libraryId),
+    getSettings: (): Promise<LibrarySettingsState> =>
+      ipcRenderer.invoke("library:settings-get"),
+    saveSettings: (settings: LibrarySettings): Promise<LibrarySettingsState> =>
+      ipcRenderer.invoke("library:settings-save", settings),
+    openFolder: (): Promise<void> => ipcRenderer.invoke("library:open-folder"),
+  },
   /** Shows the number of unread discussion messages on the app icon. */
   setUnreadBadge: (count: number): Promise<void> =>
     ipcRenderer.invoke("app:set-unread-badge", count),
+  /** Shows this PNG (a data URL) as the app icon while LatexDo runs; null for its own. */
+  setAppIcon: (picture: string | null): Promise<void> =>
+    ipcRenderer.invoke("app:set-icon", picture),
+  /** A save failed, so the window stays open: the quit it was part of is off. */
+  closeCancelled: (): Promise<void> => ipcRenderer.invoke("app:close-cancelled"),
+  /**
+   * Closes the window once everything is saved. A page that closes itself is gone
+   * at once, and a reload that waited for the save would never come.
+   */
+  finishClose: (): Promise<void> => ipcRenderer.invoke("app:close-finished"),
+  /** A page may not navigate by itself here, not even to where it already is. */
+  reloadWindow: (): Promise<void> => ipcRenderer.invoke("app:reload-window"),
   checkForUpdates: (): Promise<UpdateCheckResult> =>
     ipcRenderer.invoke("app:check-updates"),
   updateNow: (): Promise<UpdateInstallResult> => ipcRenderer.invoke("app:update-now"),
@@ -2029,6 +2423,54 @@ const api = {
   /** Restores one command's default keys, or all of them with null. */
   resetMenuShortcut: (id: string | null): Promise<MenuShortcut[]> =>
     ipcRenderer.invoke("app:reset-menu-shortcut", id),
+  /** Developer Mode: tools for people who build or test LatexDo. */
+  getDeveloperState: (): Promise<DeveloperState> =>
+    ipcRenderer.invoke("app:developer-state"),
+  setDeveloperMode: (enabled: boolean): Promise<DeveloperState> =>
+    ipcRenderer.invoke("app:developer-set", enabled),
+  getDeveloperReport: (): Promise<DeveloperReport> =>
+    ipcRenderer.invoke("app:developer-report"),
+  /** The crashes and errors recorded on this computer. */
+  getDeveloperProblems: (): Promise<RecordedProblem[]> =>
+    ipcRenderer.invoke("app:developer-problems"),
+  /** Opens a filled-in GitHub issue in the browser; nothing is sent. */
+  openDeveloperProblemIssue: (id: string): Promise<void> =>
+    ipcRenderer.invoke("app:developer-problem-issue", id),
+  /** What status.latexdo.org says about sharing. */
+  getSharingStatus: (): Promise<SharingStatus> =>
+    ipcRenderer.invoke("app:sharing-status"),
+  getDeveloperNetwork: (): Promise<NetworkContact[]> =>
+    ipcRenderer.invoke("app:developer-network"),
+  getDeveloperConsole: (): Promise<ConsoleMessage[]> =>
+    ipcRenderer.invoke("app:developer-console"),
+  clearDeveloperList: (what: "network" | "console"): Promise<void> =>
+    ipcRenderer.invoke("app:developer-clear", what),
+  changeDeveloperTrial: (
+    patch: Partial<DeveloperTrial & { borders: boolean }>,
+  ): Promise<void> => ipcRenderer.invoke("app:developer-change", patch),
+  /** Opens the browser's tools on what is at this place in the window. */
+  inspectDeveloperElement: (x: number, y: number): Promise<void> =>
+    ipcRenderer.invoke("app:developer-inspect", x, y),
+  /** Compiles the last paper with each engine, one after the other. */
+  compareDeveloperEngines: (): Promise<EngineResult[]> =>
+    ipcRenderer.invoke("app:developer-compare-engines"),
+  getDeveloperCompiles: (): Promise<CompileInsight[]> =>
+    ipcRenderer.invoke("app:developer-compiles"),
+  onDeveloperChanged: (callback: (state: DeveloperState) => void): (() => void) => {
+    const listener = (_event: unknown, state: DeveloperState) => callback(state);
+    ipcRenderer.on("app:developer-changed", listener);
+    return () => {
+      ipcRenderer.removeListener("app:developer-changed", listener);
+    };
+  },
+  /** The menu asks this window to show the question or the panel. */
+  onDeveloperOpen: (callback: (what: "consent" | "panel") => void): (() => void) => {
+    const listener = (_event: unknown, what: "consent" | "panel") => callback(what);
+    ipcRenderer.on("app:developer-open", listener);
+    return () => {
+      ipcRenderer.removeListener("app:developer-open", listener);
+    };
+  },
   /** Resolves with the next key press in this window. */
   recordMenuShortcut: (): Promise<MenuShortcutRecording> =>
     ipcRenderer.invoke("app:record-menu-shortcut"),
@@ -2063,10 +2505,28 @@ const api = {
   },
   openReleasesPage: (releaseUrl?: string): Promise<void> =>
     ipcRenderer.invoke("app:open-releases", releaseUrl),
+  /** Makes everything in the window bigger; 1 is the normal size. */
+  setTextScale: (scale: number): void => {
+    if (scale >= 1 && scale <= 2) webFrame.setZoomFactor(scale);
+  },
   openExternalUrl: (url: string): Promise<void> =>
     ipcRenderer.invoke("app:open-external", url),
   fetchScholarlyJson: (url: string): Promise<unknown> =>
     ipcRenderer.invoke("scholarly:fetch-json", url),
+  /** Null when the person closed the question of where to keep it. */
+  pdfToProject: (pdf: {
+    fileName: string;
+    title: string;
+    firstPage: string;
+    data: Uint8Array;
+  }): Promise<(PdfToLatexResult & { project: OpenProject }) | null> =>
+    ipcRenderer.invoke(
+      "pdf:to-project",
+      pdf.fileName,
+      pdf.title,
+      pdf.firstPage,
+      pdf.data,
+    ),
   fetchOrcidProfile: (orcidInput: string): Promise<OrcidProfileResult> =>
     ipcRenderer.invoke("orcid:fetch-profile", orcidInput),
   fetchExtensionCatalog: (): Promise<unknown> =>
@@ -2165,6 +2625,105 @@ const api = {
   ): Promise<TikzPreviewResult> => ipcRenderer.invoke("tikz:compile", code, engine),
   readPdf: (projectId: string, pdfRelativePath: string): Promise<Uint8Array> =>
     ipcRenderer.invoke("pdf:read", projectId, pdfRelativePath),
+  /** Numbers from latexdo-results.json, checked against their script and data. */
+  getLinkedResults: (
+    projectId: string,
+    rootFile: string,
+  ): Promise<LinkedResultsReport> =>
+    isCloudProject(projectId)
+      ? Promise.resolve({ exists: false, results: [], problems: [] })
+      : ipcRenderer.invoke("results:status", projectId, rootFile),
+  recordLinkedResults: (
+    projectId: string,
+    rootFile: string,
+    names: string[],
+  ): Promise<LinkedResultsReport> =>
+    ipcRenderer.invoke("results:record", projectId, rootFile, names),
+  /** Asks first, then runs the scripts. Changes nothing until accepted. */
+  runLinkedResults: (
+    projectId: string,
+    rootFile: string,
+    names: string[],
+  ): Promise<LinkedResultsRunOutcome> =>
+    ipcRenderer.invoke("results:run", projectId, rootFile, names),
+  /** Lets the person pick a PDF; null when they cancel. Runs nothing. */
+  inspectPdfResults: (
+    projectId: string | null,
+    rootFile: string | null,
+  ): Promise<(PdfResultsReport & { fileName: string; inspectionId: string }) | null> =>
+    ipcRenderer.invoke("results:inspect-pdf", projectId, rootFile),
+  /** Copies values from an inspected PDF, to compare with. Returns their names. */
+  addBaselines: (
+    projectId: string,
+    rootFile: string,
+    inspectionId: string,
+    choices: Array<{ result: string; compareWith: string }>,
+  ): Promise<string[]> =>
+    ipcRenderer.invoke(
+      "results:add-baselines",
+      projectId,
+      rootFile,
+      inspectionId,
+      choices,
+    ),
+  /** Downloads an inspected PDF's paper and code; null when cancelled. */
+  openPaperFromPdf: (
+    inspectionId: string,
+  ): Promise<{ project: OpenProject; found: boolean } | null> =>
+    ipcRenderer.invoke("results:open-paper", inspectionId),
+  /** Asks first, then runs the code behind an inspected PDF in Docker. */
+  reproducePdfResults: (inspectionId: string): Promise<ReproductionOutcome> =>
+    ipcRenderer.invoke("results:reproduce", inspectionId),
+  cancelReproduction: (): Promise<boolean> =>
+    ipcRenderer.invoke("results:cancel-reproduction"),
+  onReproductionProgress: (callback: (message: string) => void) => {
+    const listener = (_event: unknown, message: string) => callback(message);
+    ipcRenderer.on("results:reproduce-progress", listener);
+    return () => {
+      ipcRenderer.removeListener("results:reproduce-progress", listener);
+    };
+  },
+  /** The text of the first address that serves a readable PDF. */
+  fetchPaperText: (urls: string[]): Promise<WebText | null> =>
+    ipcRenderer.invoke("paper-tools:paper-text", urls),
+  /** A web page or PDF as plain text, such as a call for papers. */
+  fetchWebText: (url: string): Promise<WebText> =>
+    ipcRenderer.invoke("paper-tools:web-text", url),
+  checkArtifactLinks: (urls: string[]): Promise<LinkReport[]> =>
+    ipcRenderer.invoke("paper-tools:check-links", urls),
+  /** From an arXiv link, or a PDF the person picks; null when they cancel. */
+  openExperimentPaper: (arxivLink: string | null): Promise<ExperimentPaper | null> =>
+    ipcRenderer.invoke("experiment:open-paper", arxivLink),
+  fetchExperimentCode: (paperId: string, repository: string): Promise<ExperimentCode> =>
+    ipcRenderer.invoke("experiment:fetch-code", paperId, repository),
+  readExperimentFiles: (paperId: string, paths: string[]): Promise<ExperimentFile[]> =>
+    ipcRenderer.invoke("experiment:read-files", paperId, paths),
+  /** Asks first, then builds and runs the plan in Docker. */
+  runExperiment: (
+    paperId: string,
+    plan: ExperimentCommand,
+    correction: boolean,
+  ): Promise<ExperimentRun> =>
+    ipcRenderer.invoke("experiment:run", paperId, plan, correction),
+  cancelExperiment: (): Promise<boolean> => ipcRenderer.invoke("experiment:cancel"),
+  closeExperiment: (): Promise<void> => ipcRenderer.invoke("experiment:close"),
+  onExperimentProgress: (callback: (progress: ExperimentProgress) => void) => {
+    const listener = (_event: unknown, progress: ExperimentProgress) =>
+      callback(progress);
+    ipcRenderer.on("experiment:progress", listener);
+    return () => {
+      ipcRenderer.removeListener("experiment:progress", listener);
+    };
+  },
+  cancelLinkedResultsRun: (projectId: string, rootFile: string): Promise<boolean> =>
+    ipcRenderer.invoke("results:cancel-run", projectId, rootFile),
+  acceptLinkedResults: (
+    projectId: string,
+    rootFile: string,
+    runId: string,
+    names: string[],
+  ): Promise<LinkedResultsReport> =>
+    ipcRenderer.invoke("results:accept", projectId, rootFile, runId, names),
   collectGarbage: (
     projectId: string,
     options?: { maxBuildBytes?: number },
@@ -2344,6 +2903,8 @@ const terminalApi = {
     ipcRenderer.invoke("terminal:create", options) as Promise<{
       id: number;
       mode: "pty" | "pipe";
+      shell?: string;
+      windowsBuild?: number;
     }>,
 
   write: (id: number, data: string) => ipcRenderer.send("terminal:write", { id, data }),
@@ -2438,6 +2999,9 @@ const aiApi = {
   installSpeechRuntime: (): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke("ai:install-speech-runtime"),
 
+  cancelSpeechInstall: (): Promise<void> =>
+    ipcRenderer.invoke("ai:cancel-speech-install"),
+
   subscribeSpeechInstall: (callback: (payload: unknown) => void) => {
     const listener = (_event: unknown, payload: unknown) => callback(payload);
     ipcRenderer.on("ai:speech-install-progress", listener);
@@ -2451,6 +3015,8 @@ const aiApi = {
 
   installTexRuntime: (): Promise<{ ok: boolean; error?: string }> =>
     ipcRenderer.invoke("setup:install-tex"),
+
+  cancelTexInstall: (): Promise<void> => ipcRenderer.invoke("setup:cancel-tex-install"),
 
   subscribeTexInstall: (callback: (payload: unknown) => void) => {
     const listener = (_event: unknown, payload: unknown) => callback(payload);

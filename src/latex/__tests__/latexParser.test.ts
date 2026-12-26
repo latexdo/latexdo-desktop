@@ -306,7 +306,7 @@ const labelEdgeCases = [
     content: "\\label{fig:{braced}}",
     expectedCount: 1,
   },
-  { desc: "label in comment", content: "%\\label{fig:commented}", expectedCount: 1 },
+  { desc: "label in comment", content: "%\\label{fig:commented}", expectedCount: 0 },
   { desc: "unicode in label", content: "\\label{fig:über}", expectedCount: 1 },
   { desc: "label with dots", content: "\\label{fig.1.a}", expectedCount: 1 },
   {
@@ -451,5 +451,35 @@ describe("BuildLatexIndex — large inputs", () => {
     expect(index.citations.length).toBe(2);
     expect(index.citedKeys).toEqual(["k"]);
     expect(index.labels.length).toBe(2);
+  });
+});
+
+describe("labels and their float", () => {
+  it("uses the caption, kind and section of the float a label is in", () => {
+    const source = [
+      "% \\label{hidden}",
+      "\\section{First \\emph{one}}",
+      "\\begin{figure*}[t]",
+      "\\label{early}\\caption[S]{A \\textbf{bold} thing}",
+      "\\end{figure*}",
+      "\\begin{table}\\caption{Other}\\end{table}",
+      "\\label{after}",
+      "\\begin{lstlisting}[caption={Code},label={lst:a}]",
+      "\\label{shown}",
+      "\\end{lstlisting}",
+    ].join("\r\n");
+    expect(
+      parseTexLabels(source, "a.tex").map(({ key, kind, caption, title, line }) => [
+        key,
+        kind,
+        caption,
+        title,
+        line,
+      ]),
+    ).toEqual([
+      ["early", "figure", "A \\textbf{bold} thing", "First \\emph{one}", 4],
+      ["after", "unknown", undefined, "First \\emph{one}", 7],
+      ["lst:a", "unknown", "Code", "First \\emph{one}", 8],
+    ]);
   });
 });

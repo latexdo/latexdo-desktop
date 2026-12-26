@@ -124,7 +124,7 @@ export function findEnvironmentEnd(
   startIndex: number,
   name: string,
 ): number {
-  const escaped = name.replace(/[*]/g, "\\*");
+  const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
   const begin = new RegExp(`\\\\begin\\{${escaped}\\}`, "g");
   const end = new RegExp(`\\\\end\\{${escaped}\\}`, "g");
   let depth = 0;

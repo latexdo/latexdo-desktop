@@ -1,6 +1,15 @@
+import { setEnvironment, type Environment } from "../features/environments/environment";
+import { grammarConsentMessage } from "../features/proofreading/proofreading";
+import { notify } from "../features/notifications/notifications";
 import { figureToTikzExtensionId } from "../extensions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FileText } from "lucide-react";
+import type { OpenDocument, OpenProject } from "../types";
+import type { PdfResultsReport } from "../../electron/linkedResultsPdf";
+import type { LinkedResult, LinkedResultsReport } from "../../electron/linkedResults";
+import { describeLinkedResult, describeReuse } from "../checks/linkedResults";
+import { applyPaperDates, findPaperDates } from "../features/paperUpdate/paperDates";
+import type { PaperUpdate } from "../features/paperUpdate/UpdatePaperDialog";
 import { requestFind } from "../components/FindPanel";
 import { openPdfDiff } from "../features/pdfDiff/pdfDiffStore";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
@@ -10,6 +19,7 @@ import type { LayoutPreset } from "../features/ai/aiConfig";
 import type { LatexToolbarCommand, PanelKind, SidebarView } from "./appShared";
 import { isTextDocument } from "./appShared";
 import type { AppCtx20 } from "./appContext";
+import type { PaperAgentTab } from "../features/paperAgents/PaperAgentsPanel";
 import type { ViewLayoutMode } from "./useAppViewLayout";
 
 const editorCommandPrefix = "editor:";
@@ -21,6 +31,8 @@ const sidebarCommands: Record<string, SidebarView> = {
   "view.ai": "ai",
   "view.discussion": "discussion",
   "view.history": "history",
+  "view.checks": "checks",
+  "view.warnings": "warnings",
 };
 
 const panelCommands: Record<string, PanelKind> = {
@@ -41,6 +53,14 @@ const viewModeCommands: Record<string, ViewLayoutMode> = {
   "view.mode.pdf": "pdf",
 };
 
+const paperAgentCommands: Record<string, PaperAgentTab> = {
+  "tools.checkClaims": "claims",
+  "tools.suggestReferences": "references",
+  "tools.checkSubmission": "submission",
+  "tools.checkArtifacts": "artifacts",
+  "tools.paperVersions": "versions",
+};
+
 const insertCommands: Record<string, LatexToolbarCommand> = {
   "insert.underline": "underline",
   "insert.math": "math",
@@ -55,6 +75,20 @@ const insertCommands: Record<string, LatexToolbarCommand> = {
   "insert.formatTable": "formatTable",
 };
 
+const environmentPrefix = "view.environment.";
+/** Commands that mean the same in the library and among the reviews. */
+const staysInPlace =
+  /^(?:app\.|help\.shortcuts|tools\.(?:reviewPdf|aiSettings)|edit\.|file\.save|view\.toggle(?:WordWrap|Minimap))/;
+
+/** Scripts read the disk, not the editor. The paper's text does not matter. */
+const unsavedScriptFile = (documents: OpenDocument[]) =>
+  documents.find(
+    (document) =>
+      isTextDocument(document) &&
+      document.content !== document.savedContent &&
+      !/\.(tex|ltx|bib|sty|cls)$/i.test(document.relativePath),
+  );
+
 /**
  * Carries out the application menu (File, Edit, Selection, View, Go, Build,
  * Insert, Tools, Help). The main process owns the menu and its shortcuts and
@@ -62,6 +96,20 @@ const insertCommands: Record<string, LatexToolbarCommand> = {
  */
 export function useAppMenuCommands(ctx: AppCtx20) {
   const [shortcutsOpen, setShortcutsOpen] = useState(false);
+  const [linkedResultsUpdate, setLinkedResultsUpdate] = useState<{
+    projectId: string;
+    rootFile: string;
+    results: LinkedResult[];
+    embedding: LinkedResultsReport["embedding"];
+    /** Part of updating the whole paper: every result, without asking which. */
+    wholePaper?: boolean;
+  } | null>(null);
+  const [paperUpdate, setPaperUpdate] = useState<PaperUpdate | null>(null);
+  const [pdfResults, setPdfResults] = useState<
+    (PdfResultsReport & { fileName: string; inspectionId: string }) | null
+  >(null);
+  const [experimentOpen, setExperimentOpen] = useState(false);
+  const [paperAgentTab, setPaperAgentTab] = useState<PaperAgentTab | null>(null);
   const runMenuCommandRef = useRef<(command: string) => void>(() => undefined);
   // The listener is registered once; commands always see the latest state.
   const latest = useRef(ctx);
@@ -75,7 +123,17 @@ export function useAppMenuCommands(ctx: AppCtx20) {
         return;
       }
       editor.focus();
-      void editor.getAction(actionId)?.run();
+      const action = editor.getAction(actionId);
+      if (!action?.isSupported()) {
+        const needsSelection = /selection/i.test(actionId) && !!action;
+        latest.current.setStatusMessage(
+          needsSelection
+            ? "Select some text first."
+            : "Open a LaTeX file to use this command.",
+        );
+        return;
+      }
+      void action.run();
     };
 
     const goToFile = async () => {
@@ -155,11 +213,141 @@ export function useAppMenuCommands(ctx: AppCtx20) {
       }
     };
 
+    const recordResults = async () => {
+      const c = latest.current;
+      const { projectId, rootFile, setStatusMessage } = c;
+      if (!projectId || c.hideProjectEntries) {
+        setStatusMessage("Open a project first.");
+        return;
+      }
+      const report = await window.latexdo.getLinkedResults(projectId, rootFile);
+      if (!report.exists) {
+        setStatusMessage(
+          "Add a latexdo-results.json to the paper folder to link its results.",
+        );
+        return;
+      }
+      const recordable = report.results.filter((result) =>
+        ["outdated", "changed", "unrecorded"].includes(result.status),
+      );
+      if (!recordable.length) {
+        const blocked = report.results.some((result) => result.status !== "current");
+        setStatusMessage(
+          report.problems[0] ??
+            (blocked
+              ? "Some results have no readable script or data. See Problems."
+              : "All linked results are up to date."),
+        );
+        return;
+      }
+      const allId = "all results";
+      const choice = await c.askQuickPick({
+        title: "Record Linked Results",
+        placeholder: "Which values come from the current script and data?",
+        items: [
+          ...recordable.map((result) => ({
+            id: result.name,
+            label: result.name,
+            description: result.value,
+            detail: describeLinkedResult(result),
+          })),
+          ...(recordable.length > 1
+            ? [{ id: allId, label: `All ${recordable.length} results` }]
+            : []),
+        ],
+      });
+      const picked = choice?.item?.id;
+      if (!picked) return;
+      const unsaved = latest.current.documentsRef.current.some(
+        (document) =>
+          isTextDocument(document) &&
+          /(^|\/)latexdo-results\.json$/.test(document.relativePath) &&
+          document.content !== document.savedContent,
+      );
+      if (unsaved) {
+        setStatusMessage("Save latexdo-results.json first.");
+        return;
+      }
+      const names =
+        picked === allId ? recordable.map((result) => result.name) : [picked];
+      const recorded = await window.latexdo.recordLinkedResults(
+        projectId,
+        rootFile,
+        names,
+      );
+      await latest.current.reloadOpenDocumentsFromDisk();
+      latest.current.recheckLinkedResults();
+      setStatusMessage(
+        `Recorded ${names.length} result${names.length === 1 ? "" : "s"}.${describeReuse(report, recorded)}`,
+      );
+    };
+
+    const askToUpdatePaper = async () => {
+      const c = latest.current;
+      if (!c.projectId || c.hideProjectEntries) {
+        c.setStatusMessage("Open a project first.");
+        return;
+      }
+      const [source, report] = await Promise.all([
+        c.readPaperFile(c.rootFile),
+        window.latexdo.getLinkedResults(c.projectId, c.rootFile),
+      ]);
+      setPaperUpdate({
+        dates: findPaperDates(source ?? "", new Date()),
+        results: report.results.filter((item) => item.command && item.inputs.length)
+          .length,
+      });
+    };
+
+    const updateResults = async () => {
+      const c = latest.current;
+      const { projectId, rootFile, setStatusMessage } = c;
+      if (!projectId || c.hideProjectEntries) {
+        setStatusMessage("Open a project first.");
+        return;
+      }
+      const unsaved = unsavedScriptFile(c.documentsRef.current);
+      if (unsaved) {
+        setStatusMessage(`Save ${unsaved.relativePath} first.`);
+        return;
+      }
+      const report = await window.latexdo.getLinkedResults(projectId, rootFile);
+      if (!report.exists) {
+        setStatusMessage(
+          "Add a latexdo-results.json to the paper folder to link its results.",
+        );
+        return;
+      }
+      const results = report.results.filter(
+        (result) => result.command && result.inputs.length,
+      );
+      if (!results.length) {
+        setStatusMessage(
+          report.problems[0] ??
+            'Give a result a "script" in latexdo-results.json first.',
+        );
+        return;
+      }
+      setLinkedResultsUpdate({
+        projectId,
+        rootFile,
+        results,
+        embedding: report.embedding,
+      });
+    };
+
     const run = async (command: string) => {
       const c = latest.current;
       if (c.requireLegalAcceptance()) return;
       // Tells feature tips what has been used.
       emitProductEvent({ type: "command:run", command });
+
+      if (command.startsWith(environmentPrefix)) {
+        setEnvironment(command.slice(environmentPrefix.length) as Environment);
+        return;
+      }
+      // The rest is done to the paper, so that is where it is shown.
+      if (!staysInPlace.test(command)) setEnvironment("write");
 
       if (command.startsWith(editorCommandPrefix)) {
         runEditorAction(command.slice(editorCommandPrefix.length));
@@ -184,6 +372,14 @@ export function useAppMenuCommands(ctx: AppCtx20) {
       if (command in insertCommands) {
         c.editorRef.current?.focus();
         c.applyLatexToolbarCommand(insertCommands[command]);
+        return;
+      }
+      if (command in paperAgentCommands) {
+        if (!c.projectId || c.hideProjectEntries) {
+          c.setStatusMessage("Open a project first.");
+          return;
+        }
+        setPaperAgentTab(paperAgentCommands[command]);
         return;
       }
       if (command.startsWith("view.tool.")) {
@@ -235,6 +431,9 @@ export function useAppMenuCommands(ctx: AppCtx20) {
           return;
         case "file.share":
           c.openShareDialog();
+          return;
+        case "file.onlineProjects":
+          c.setOnlineProjectsOpen(true);
           return;
         case "file.exportSharedProject":
           await c.exportSharedProject();
@@ -310,8 +509,40 @@ export function useAppMenuCommands(ctx: AppCtx20) {
         case "tools.reviewPdf":
           c.reviewPaper();
           return;
+        case "tools.updatePaper":
+          await askToUpdatePaper();
+          return;
+        case "tools.updateResults":
+          await updateResults();
+          return;
+        case "tools.inspectPdfResults": {
+          const open = Boolean(c.projectId) && !c.hideProjectEntries;
+          const report = await window.latexdo.inspectPdfResults(
+            open ? c.projectId : null,
+            open ? c.rootFile : null,
+          );
+          if (report) setPdfResults(report);
+          return;
+        }
+        case "tools.runExperiment":
+          setExperimentOpen(true);
+          return;
+        case "tools.recordResults":
+          await recordResults();
+          return;
         case "tools.proofread":
-          await c.runProofreading();
+          if (c.proofreadingSettings && !c.proofreadingSettings.enabled) {
+            if (
+              !window.confirm(grammarConsentMessage(c.proofreadingSettings.serverUrl))
+            )
+              return;
+            await c.saveProofreadingSettings({
+              ...c.proofreadingSettings,
+              enabled: true,
+            });
+          }
+          // Asked for by hand, so the answer is shown, not only listed.
+          notify(await c.runProofreading(), { popup: true });
           return;
         case "tools.aiSettings":
           c.openAiSettings();
@@ -346,5 +577,179 @@ export function useAppMenuCommands(ctx: AppCtx20) {
     [],
   );
 
-  return { shortcutsOpen, setShortcutsOpen, runMenuCommand };
+  /** Before the window is loaded anew. Throws when a file could not be saved. */
+  const saveEverything = useCallback(async () => {
+    const { documentsRef, saveDocument } = latest.current;
+    for (const document of documentsRef.current)
+      if (isTextDocument(document) && document.content !== document.savedContent)
+        await saveDocument(document);
+  }, []);
+
+  /** Date first, then the numbers, and the PDF last so that it shows both. */
+  const updatePaper = useCallback(
+    async (choice: { dates: boolean; results: boolean }) => {
+      const c = latest.current;
+      const { projectId, rootFile } = c;
+      if (!projectId) return;
+      const unsaved = choice.results && unsavedScriptFile(c.documentsRef.current);
+      if (unsaved) throw new Error(`Save ${unsaved.relativePath} first.`);
+      if (choice.dates) {
+        const isRoot = (document: { relativePath: string }) =>
+          document.relativePath === rootFile;
+        const active = c.documentsRef.current.find(
+          (document) => document.path === c.activePathRef.current,
+        );
+        const editor = c.editorRef.current;
+        const model = editor?.getModel();
+        if (editor && model && active && isRoot(active)) {
+          // In the editor, so Undo takes it back and co-authors see it.
+          const dates = findPaperDates(model.getValue(), new Date());
+          editor.pushUndoStop();
+          editor.executeEdits(
+            "latexdo-update-paper",
+            dates.map(({ start, end, after }) => {
+              const from = model.getPositionAt(start);
+              const to = model.getPositionAt(end);
+              return {
+                range: {
+                  startLineNumber: from.lineNumber,
+                  startColumn: from.column,
+                  endLineNumber: to.lineNumber,
+                  endColumn: to.column,
+                },
+                text: after,
+              };
+            }),
+          );
+          editor.pushUndoStop();
+        } else {
+          if (c.collaborationState.enabled || c.collaborationState.hosted)
+            throw new Error(
+              `Open ${rootFile} first, so your co-authors see the change.`,
+            );
+          const open = c.documentsRef.current.find(isRoot);
+          if (open && isTextDocument(open) && open.content !== open.savedContent)
+            await c.saveDocument(open);
+          const source = await window.latexdo.readFile(projectId, rootFile);
+          await window.latexdo.writeFile(
+            projectId,
+            rootFile,
+            applyPaperDates(source, findPaperDates(source, new Date())),
+          );
+          await c.reloadOpenDocumentsFromDisk();
+        }
+      }
+      if (choice.results) {
+        const report = await window.latexdo.getLinkedResults(projectId, rootFile);
+        setPaperUpdate(null);
+        setLinkedResultsUpdate({
+          projectId,
+          rootFile,
+          results: report.results.filter((item) => item.command && item.inputs.length),
+          embedding: report.embedding,
+          wholePaper: true,
+        });
+        return;
+      }
+      setPaperUpdate(null);
+      // The editor hands over its new text first.
+      await new Promise((resolve) => setTimeout(resolve));
+      await latest.current.compile();
+    },
+    [],
+  );
+
+  /** Left without new numbers: the paper still gets its PDF with the new date. */
+  const closeLinkedResults = useCallback(() => {
+    const whole = linkedResultsUpdate?.wholePaper;
+    setLinkedResultsUpdate(null);
+    if (whole) void latest.current.compile();
+  }, [linkedResultsUpdate]);
+
+  const linkedResultsAccepted = useCallback(async () => {
+    const accepted = linkedResultsUpdate;
+    setLinkedResultsUpdate(null);
+    const c = latest.current;
+    // Another project may have been opened meanwhile.
+    if (!accepted || c.projectId !== accepted.projectId) return;
+    await c.reloadOpenDocumentsFromDisk();
+    c.recheckLinkedResults();
+    await c.compile();
+    const report = await window.latexdo.getLinkedResults(
+      accepted.projectId,
+      accepted.rootFile,
+    );
+    const reuse = describeReuse(accepted, report).trim();
+    if (reuse) c.setStatusMessage(reuse);
+  }, [linkedResultsUpdate]);
+
+  const savePdfBaselines = useCallback(
+    async (choices: Array<{ result: string; compareWith: string }>) => {
+      const c = latest.current;
+      if (!pdfResults || !c.projectId) return;
+      const unsaved = c.documentsRef.current.some(
+        (document) =>
+          isTextDocument(document) &&
+          /(^|\/)latexdo-results\.json$/.test(document.relativePath) &&
+          document.content !== document.savedContent,
+      );
+      if (unsaved) throw new Error("Save latexdo-results.json first.");
+      await window.latexdo.addBaselines(
+        c.projectId,
+        c.rootFile,
+        pdfResults.inspectionId,
+        choices,
+      );
+      setPdfResults(null);
+      await c.reloadOpenDocumentsFromDisk();
+      c.recheckLinkedResults();
+      c.setStatusMessage(
+        `Saved. Write \\resultdiff{${choices[0]!.compareWith}} in the paper to print the difference.`,
+      );
+    },
+    [pdfResults],
+  );
+
+  /** Switches to a paper that was just downloaded from its PDF. */
+  const openedPaperFromPdf = useCallback(
+    async ({ project, found }: { project: OpenProject; found: boolean }) => {
+      const c = latest.current;
+      for (const document of c.documentsRef.current) {
+        if (isTextDocument(document) && document.content !== document.savedContent) {
+          await c.saveDocument(document);
+        }
+      }
+      setPdfResults(null);
+      await c.loadProject(project, true, false);
+      c.setWelcomeOpen(false);
+      await c.loadCollaborationPermissions(project.id);
+      c.setStatusMessage(
+        found
+          ? "This is your own copy. Edit the paper or its code, then choose Tools > Update Linked Results."
+          : "The authors' repository has the code, but not the paper with its latexdo-results.json.",
+      );
+    },
+    [],
+  );
+
+  return {
+    shortcutsOpen,
+    setShortcutsOpen,
+    runMenuCommand,
+    saveEverything,
+    linkedResultsUpdate,
+    closeLinkedResults,
+    linkedResultsAccepted,
+    paperUpdate,
+    setPaperUpdate,
+    updatePaper,
+    pdfResults,
+    setPdfResults,
+    savePdfBaselines,
+    openedPaperFromPdf,
+    experimentOpen,
+    setExperimentOpen,
+    paperAgentTab,
+    setPaperAgentTab,
+  };
 }

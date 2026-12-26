@@ -46,7 +46,7 @@ export function FeatureTipCard({
         <X size={14} />
       </button>
       <div className="feature-tip-badge" aria-hidden="true">
-        {tip.emoji}
+        <tip.icon size={20} strokeWidth={1.8} />
       </div>
       <div className="feature-tip-text">
         <span className="feature-tip-eyebrow">Did you know?</span>

@@ -14,6 +14,27 @@ function fixture(): WorkspaceTab[] {
 }
 
 describe("Workspace tabs", () => {
+  it("scrolls to the active tab, but not on every render", () => {
+    const scrolled: Array<string | null> = [];
+    const original = Element.prototype.scrollIntoView;
+    Element.prototype.scrollIntoView = function (this: Element) {
+      scrolled.push(this.textContent);
+    };
+    try {
+      const tabs = fixture();
+      const { rerender } = render(<WorkspaceTabs tabs={tabs} />);
+      rerender(<WorkspaceTabs tabs={[...tabs]} />);
+      rerender(
+        <WorkspaceTabs
+          tabs={tabs.map((tab, index) => ({ ...tab, active: index === 2 }))}
+        />,
+      );
+      expect(scrolled).toEqual(["main.tex", "chapter.tex"]);
+    } finally {
+      Element.prototype.scrollIntoView = original;
+    }
+  });
+
   it("reorders mixed tabs by dragging and keyboard without activating or closing them", () => {
     const tabs = fixture();
     render(<WorkspaceTabs tabs={tabs} />);

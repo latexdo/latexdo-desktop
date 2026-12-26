@@ -151,10 +151,81 @@ describe("browser capabilities are explicit", () => {
     "unstageAllGit",
     "revealGitFile",
     "collectGarbage",
+    "sendCrashReport",
+    "openCrashReportIssue",
+    "forgetLocalProject",
+    "openLocalProject",
+    "openOnlineProject",
+    "saveResearchSpaceAs",
+    "openDroppedFolders",
+    "addFolderToResearchSpace",
+    "setCollaborationApproval",
+    "resolveCollaborationRequest",
+    "getProjectHistory",
+    "answerAdminOffer",
+    "withdrawAdminOffer",
+    "getGitRepositoryInfo",
+    "runGitAction",
+    "getGitDiffForCommitMessage",
+    "getGitPatch",
+    "runLinkedResults",
+    "inspectPdfResults",
+    "addBaselines",
+    "openPaperFromPdf",
+    "reproducePdfResults",
+    "exportPaperVersion",
+    "fetchWebText",
+    "checkArtifactLinks",
+    "openExperimentPaper",
+    "fetchExperimentCode",
+    "readExperimentFiles",
+    "runExperiment",
+    "acceptLinkedResults",
+    "recordLinkedResults",
   ] as const)("%s rejects desktop-only operations", async (method) => {
     await expect(
       (api[method] as (...args: unknown[]) => Promise<unknown>)("project", "main.tex"),
     ).rejects.toThrow("desktop app");
+  });
+  it("answers with nothing where the app would have something", async () => {
+    const ask = (method: string) =>
+      (api as unknown as Record<string, (...args: unknown[]) => unknown>)[method]("p");
+    for (const [method, expected] of [
+      ["getCrashReports", { mode: "never", pending: [] }],
+      ["setCrashReportMode", { mode: "never", pending: [] }],
+      ["dismissCrashReport", undefined],
+      ["listOnlineProjects", []],
+      ["listLocalProjects", []],
+      ["restoreCloudProject", null],
+      ["openRequestedProject", null],
+      ["saveSharedProjectToFolder", { saved: false }],
+      ["deleteSharedProject", undefined],
+      ["openSharedProjectFolder", null],
+      ["usesCollaborationBridge", false],
+      ["isAlwaysOnServer", false],
+      ["sendProjectHistory", undefined],
+      ["exportSharedProject", { exported: false, notShared: true }],
+      ["getMenuShortcuts", []],
+      ["resetMenuShortcut", []],
+      ["recordMenuShortcut", { status: "cancelled" }],
+      ["cancelMenuShortcutRecording", undefined],
+      ["getLinkedResults", { exists: false, results: [], problems: [] }],
+      ["cancelReproduction", false],
+      ["listPaperVersions", []],
+      ["fetchPaperText", null],
+      ["cancelExperiment", false],
+      ["closeExperiment", undefined],
+      ["closeCancelled", undefined],
+      ["cancelLinkedResultsRun", false],
+      ["takeJoinRequest", null],
+      ["setUnreadBadge", undefined],
+      ["setAppIcon", undefined],
+    ] as const)
+      expect(await ask(method), method).toEqual(expected);
+    expect(await ask("setMenuShortcut")).toMatchObject({ ok: false });
+    expect(await ask("getGitGraph")).toMatchObject({ commits: [] });
+    expect(() => ask("connectCollaborationSocket")).toThrow("desktop app");
+    await expect(api.library.snapshot()).rejects.toThrow("LatexDo app");
   });
   it("returns unavailable states for compilation, git, updates and collaboration", async () => {
     const { id } = (await api.openProject())!;
@@ -207,6 +278,13 @@ describe("browser capabilities are explicit", () => {
     expect(await api.openReleaseNotesPage()).toEqual({ opened: true });
     expect(api.getDroppedFilePaths([])).toEqual([]);
   });
+  it("closes the browser window when everything is saved", async () => {
+    const close = vi.spyOn(window, "close").mockImplementation(() => {});
+    await window.latexdo.finishClose();
+    expect(close).toHaveBeenCalledOnce();
+    close.mockRestore();
+  });
+
   it("opens external links without exposing window.opener and reports fetch errors", async () => {
     await api.openExternalUrl("https://example.org/");
     expect(window.open).toHaveBeenCalledWith(

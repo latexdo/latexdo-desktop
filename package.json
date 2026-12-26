@@ -1,6 +1,6 @@
 {
   "name": "latexdo",
-  "version": "1.0.0",
+  "version": "2.0.0",
   "private": true,
   "description": "A focused desktop LaTeX editor with live PDF preview.",
   "author": "LatexDo",
@@ -45,6 +45,7 @@
     "@xterm/addon-fit": "^0.11.0",
     "@xterm/xterm": "^6.0.0",
     "bibtex-parse": "2.1.0",
+    "dompurify": "^3.5.2",
     "lib0": "^0.2.117",
     "lucide-react": "^0.468.0",
     "mathjax-full": "^3.2.1",
@@ -82,7 +83,7 @@
     "prettier": "^3.8.4",
     "typescript": "~5.7.2",
     "typescript-eslint": "^8.61.1",
-    "vite": "^6.4.5",
+    "vite": "^6.4.6",
     "vitest": "^4.1.12",
     "wait-on": "^8.0.1"
   },
@@ -90,28 +91,37 @@
     "@electron/asar": "4.2.1",
     "@electron/get": "5.0.0",
     "@electron/universal": "3.0.6",
+    "app-builder-lib": {
+      "semver": "7.8.6",
+      "tiny-async-pool": {
+        "semver": "5.7.3"
+      }
+    },
+    "axios": "1.22.0",
     "baseline-browser-mapping": "2.11.24",
-    "brace-expansion": "5.0.12",
+    "brace-expansion": "5.1.6",
     "browserslist": "4.29.0",
+    "cmake-js": "9.0.0",
+    "cross-spawn": "7.1.2",
     "dir-compare": "5.0.0",
     "electron-winstaller": "5.4.4",
     "fast-uri": "4.2.3",
     "filelist": "2.0.2",
-    "glob": "14.0.2",
+    "glob": "14.0.9",
     "joi": "18.3.1",
     "js-yaml": "5.4.2",
-    "minimatch": "11.0.1",
+    "minimatch": "11.0.22",
+    "node-gyp": "13.2.0",
     "node-llama-cpp": {
       "simple-git": "4.0.2"
     },
-    "plist": {
-      "@xmldom/xmldom": "0.8.15"
-    },
+    "parse5": "8.1.1",
+    "plist": "5.2.2",
     "postcss": "8.5.23",
     "speech-rule-engine": {
       "@xmldom/xmldom": "0.9.12"
     },
-    "tar": "7.5.22"
+    "tar": "8.1.12"
   },
   "build": {
     "appId": "com.latexdo.editor",
@@ -157,8 +167,12 @@
       "collaborations/security.mjs",
       "collaborations/discussion.mjs",
       "collaborations/reviewData.mjs",
+      "collaborations/adminOffers.mjs",
+      "collaborations/history.mjs",
+      "collaborations/liveText.mjs",
       "build/icon.png",
-      "package.json"
+      "package.json",
+      "!**/node_modules/@node-llama-cpp/linux-{arm64,armv7l,x64-cuda,x64-cuda-ext}/**"
     ],
     "extraResources": [
       {

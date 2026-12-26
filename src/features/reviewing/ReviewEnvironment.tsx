@@ -1,0 +1,329 @@
+import { FileText, LayoutGrid, LoaderCircle, Lock, Plus } from "lucide-react";
+import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { WorkspaceTabs } from "../../components/WorkspaceTabs";
+import type { AiConfig } from "../ai/aiConfig";
+import type { AgentContext } from "../ai/aiTools";
+import type { PdfReadingTheme } from "../pdf/readingThemes";
+import {
+  researchDocumentId,
+  type ResearchDocument,
+} from "../pdfResearch/domain/ResearchDocument";
+import { notify } from "../notifications/notifications";
+import { saved } from "../wellbeing/saved";
+import { readKeptPdf } from "./pdfStore";
+import {
+  addReviewedPaper,
+  changeReviewedPaper,
+  deleteReviewedPaper,
+  useReviewedPapers,
+  type ReviewedPaper,
+} from "./reviewedPapers";
+import { ReviewOverview } from "./ReviewOverview";
+import { onReviewRequest, takeReviewRequest } from "./reviewRequest";
+import "./reviewing.css";
+
+const ResearchPdfReader = lazy(() =>
+  import("../pdfResearch/reader/ResearchPdfReader").then((module) => ({
+    default: module.ResearchPdfReader,
+  })),
+);
+
+const errorText = (error: unknown) =>
+  error instanceof Error ? error.message : "That did not work.";
+
+interface ReviewEnvironmentProps {
+  config: AiConfig;
+  agentContext: AgentContext;
+  isDesktop: boolean;
+  onOpenSettings: () => void;
+  pdfTheme: PdfReadingTheme;
+  onPdfThemeChange: (theme: PdfReadingTheme) => void;
+}
+
+/** The papers that have a tab, also after a restart. */
+export const reviewTabs = saved<string[]>("latexdo.review-tabs.v1", (stored) =>
+  Array.isArray(stored) ? stored.filter((id) => typeof id === "string") : [],
+);
+
+/** Everything about the papers someone reviews for others. */
+export function ReviewEnvironment(props: ReviewEnvironmentProps) {
+  const papers = useReviewedPapers();
+  const [openId, setOpenId] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [over, setOver] = useState(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const tabs = reviewTabs
+    .use()
+    .flatMap((id) => papers.find((paper) => paper.id === id) ?? []);
+  const open = tabs.find((paper) => paper.id === openId) ?? null;
+  // Once looked at, a paper stays as it was left: its page, its size, its chat.
+  const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
+  if (open && !seen.has(open.id)) setSeen(new Set(seen).add(open.id));
+  const [toolsPlace, setToolsPlace] = useState<HTMLElement | null>(null);
+
+  const show = (id: string) => {
+    reviewTabs.set((ids) => (ids.includes(id) ? ids : [...ids, id]));
+    setOpenId(id);
+    changeReviewedPaper(id, { openedAt: Date.now() });
+  };
+  const close = (id: string) => {
+    const at = tabs.findIndex((paper) => paper.id === id);
+    if (openId === id) setOpenId((tabs[at + 1] ?? tabs[at - 1])?.id ?? null);
+    reviewTabs.set((ids) => ids.filter((other) => other !== id));
+    setSeen((ids) => new Set([...ids].filter((other) => other !== id)));
+  };
+
+  const add = async (files: File[]) => {
+    setAdding(true);
+    try {
+      for (const file of files) show((await addReviewedPaper(file)).id);
+    } catch (error) {
+      notify(errorText(error), { severity: "error", source: "Review" });
+    } finally {
+      setAdding(false);
+    }
+  };
+  // A PDF chosen elsewhere in LatexDo.
+  const addRef = useRef(add);
+  addRef.current = add;
+  useEffect(() => {
+    const take = () => {
+      const request = takeReviewRequest();
+      if (!request) return;
+      if (request.file) void addRef.current([request.file]);
+      else setOpenId(null);
+    };
+    take();
+    return onReviewRequest(take);
+  }, []);
+
+  const remove = async (paper: ReviewedPaper) => {
+    if (
+      !window.confirm(
+        `Delete "${paper.title}" with your notes and your review? This cannot be undone.`,
+      )
+    )
+      return;
+    try {
+      await deleteReviewedPaper(paper.id);
+      close(paper.id);
+    } catch (error) {
+      notify(errorText(error), { severity: "error", source: "Review" });
+    }
+  };
+
+  return (
+    <div
+      className="reviewing"
+      data-drop={over || undefined}
+      onDragOver={(event) => {
+        if (![...event.dataTransfer.types].includes("Files")) return;
+        event.preventDefault();
+        setOver(true);
+      }}
+      onDragLeave={(event) => {
+        if (!event.currentTarget.contains(event.relatedTarget as Node | null))
+          setOver(false);
+      }}
+      onDrop={(event) => {
+        setOver(false);
+        const files = [...event.dataTransfer.files];
+        if (!files.length) return;
+        event.preventDefault();
+        void add(files);
+      }}
+    >
+      <input
+        ref={inputRef}
+        type="file"
+        accept="application/pdf,.pdf"
+        multiple
+        hidden
+        aria-label="Choose papers to review"
+        onChange={(event) => {
+          const files = [...(event.target.files ?? [])];
+          event.target.value = "";
+          if (files.length) void add(files);
+        }}
+      />
+      <div className="reviewing-main">
+        {tabs.length ? (
+          <header className="reviewing-bar">
+            <button
+              type="button"
+              className="reviewing-tool"
+              aria-label="Your reviews"
+              title="Your reviews"
+              aria-pressed={!open}
+              onClick={() => setOpenId(null)}
+            >
+              <LayoutGrid size={16} aria-hidden="true" />
+            </button>
+            <WorkspaceTabs
+              label="Open papers"
+              tabs={tabs.map((paper) => ({
+                id: paper.id,
+                label: paper.title,
+                icon: <FileText className="tab-file-icon" size={14} />,
+                active: paper === open,
+                onSelect: () => show(paper.id),
+                onClose: () => close(paper.id),
+              }))}
+            />
+            {open ? (
+              <button
+                type="button"
+                className="reviewing-tool"
+                aria-label="Add a paper"
+                title="Add a paper"
+                disabled={adding}
+                onClick={() => inputRef.current?.click()}
+              >
+                {adding ? (
+                  <LoaderCircle className="spin" size={16} aria-hidden="true" />
+                ) : (
+                  <Plus size={16} aria-hidden="true" />
+                )}
+              </button>
+            ) : null}
+            <div className="reviewing-tools" ref={setToolsPlace} />
+          </header>
+        ) : null}
+        <div className="reviewing-papers">
+          {tabs
+            .filter((paper) => seen.has(paper.id))
+            .map((paper) => (
+              <div
+                key={paper.id}
+                className="reviewing-paper"
+                inert={paper !== open}
+                aria-label={paper.title}
+                role="tabpanel"
+              >
+                <OpenPaper
+                  paper={paper}
+                  toolsInto={paper === open ? toolsPlace : null}
+                  {...props}
+                />
+              </div>
+            ))}
+          {open ? null : papers.length ? (
+            <ReviewOverview
+              papers={papers}
+              adding={adding}
+              onAdd={() => inputRef.current?.click()}
+              onOpen={(paper) => show(paper.id)}
+              onDelete={(paper) => void remove(paper)}
+            />
+          ) : (
+            <div className="reviewing-empty">
+              {adding ? (
+                <LoaderCircle className="spin" size={44} strokeWidth={1.2} />
+              ) : (
+                <FileCheck />
+              )}
+              <h1>Review a paper</h1>
+              <p>Drop its PDF here.</p>
+              <button
+                type="button"
+                className="reviewing-choose"
+                disabled={adding}
+                onClick={() => inputRef.current?.click()}
+              >
+                Choose PDF
+              </button>
+              <small>
+                <Lock size={12} aria-hidden="true" /> Kept on this computer
+              </small>
+            </div>
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function FileCheck() {
+  return (
+    <svg
+      viewBox="0 0 48 48"
+      width="64"
+      height="64"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="1.6"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M12 6h17l9 9v25a2 2 0 0 1-2 2H12a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" />
+      <path d="M29 6v9h9M17 23h14M17 29h8M24 36l3 3 6-7" />
+    </svg>
+  );
+}
+
+function OpenPaper({
+  paper,
+  toolsInto,
+  config,
+  agentContext,
+  isDesktop,
+  onOpenSettings,
+  pdfTheme,
+  onPdfThemeChange,
+}: ReviewEnvironmentProps & { paper: ReviewedPaper; toolsInto: HTMLElement | null }) {
+  const [data, setData] = useState<Uint8Array<ArrayBuffer> | null>(null);
+  const [problem, setProblem] = useState("");
+  useEffect(() => {
+    let current = true;
+    readKeptPdf(paper.id).then(
+      (bytes) => {
+        if (!current) return;
+        if (bytes) setData(bytes);
+        else setProblem("The PDF of this paper is gone. Add it again to read it.");
+      },
+      (error: unknown) => current && setProblem(errorText(error)),
+    );
+    return () => {
+      current = false;
+    };
+  }, [paper.id]);
+  // The reader keeps its place as long as its document is the same object.
+  const [document] = useState<ResearchDocument>(() => ({
+    id: researchDocumentId(undefined, paper.id),
+    name: paper.fileName,
+    source: { type: "uploaded", fileId: paper.id },
+    metadata: { title: paper.title },
+    processing: { status: "indexed" },
+    permissions: { canAnnotate: true, canExport: true },
+  }));
+  if (problem)
+    return (
+      <p className="reviewing-problem" role="alert">
+        {problem}
+      </p>
+    );
+  if (!data) return <Loading />;
+  return (
+    <Suspense fallback={<Loading />}>
+      <ResearchPdfReader
+        document={document}
+        data={data}
+        scale={100}
+        config={config}
+        agentContext={agentContext}
+        isDesktop={isDesktop}
+        onOpenSettings={onOpenSettings}
+        pdfReadingTheme={pdfTheme}
+        onPdfReadingThemeChange={onPdfThemeChange}
+        toolsInto={toolsInto}
+      />
+    </Suspense>
+  );
+}
+
+const Loading = () => (
+  <div className="preview-empty" aria-label="Loading PDF">
+    <LoaderCircle className="spin" size={18} />
+  </div>
+);

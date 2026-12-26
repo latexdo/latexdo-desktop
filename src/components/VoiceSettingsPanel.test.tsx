@@ -6,8 +6,14 @@ import {
   defaultVoiceSettings,
   type VoiceSettings,
 } from "../features/voice/voiceSettings";
+import { useLocalSpeechInstall } from "../features/voice/useLocalSpeechInstall";
 import { VoiceSettingsPanel } from "./VoiceSettingsPanel";
 
+vi.mock("../features/voice/useLocalSpeechInstall", async (importOriginal) => {
+  const actual =
+    await importOriginal<typeof import("../features/voice/useLocalSpeechInstall")>();
+  return { ...actual, useLocalSpeechInstall: vi.fn(actual.useLocalSpeechInstall) };
+});
 vi.mock("../features/voice/localTranscriptionDetection", () => ({
   detectLocalTranscriptionServers: vi.fn(),
 }));
@@ -135,5 +141,24 @@ describe("VoiceSettingsPanel", () => {
     fireEvent.click(screen.getByRole("button", { name: /Find/i }));
 
     await screen.findByText(/No speech server is running/i);
+  });
+
+  it("installs local speech from its own row", async () => {
+    const installLocalSpeech = vi.fn(async () => undefined);
+    vi.mocked(useLocalSpeechInstall).mockReturnValue({
+      state: { phase: "missing", downloadBytes: 150_000_000 },
+      install: installLocalSpeech,
+      refresh: vi.fn(async () => undefined),
+    } as never);
+    const onSave = vi.fn();
+    render(
+      <VoiceSettingsPanel
+        settings={{ ...defaultVoiceSettings, sttMode: "openai" }}
+        onSave={onSave}
+      />,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Install · 150 MB" }));
+    expect(installLocalSpeech).toHaveBeenCalledOnce();
+    expect(onSave.mock.calls[0]![0].sttMode).toBe("local");
   });
 });

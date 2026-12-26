@@ -192,9 +192,7 @@ describe("TikzCanvas interactions", () => {
       await act(async () =>
         fireEvent.click(screen.getByLabelText("Copy to clipboard")),
       );
-      expect(clipboard).toHaveBeenCalledWith(
-        expect.stringContaining("\\begin{tikzpicture}"),
-      );
+      expect(clipboard).toHaveBeenCalledWith("unsupported code");
       expect(screen.getByLabelText("Copied")).toBeVisible();
       act(() => vi.advanceTimersByTime(2000));
       expect(screen.getByLabelText("Copy to clipboard")).toBeVisible();

@@ -1,3 +1,6 @@
+import { keepChosenAppearance } from "../../features/wellbeing/dayTime";
+import { NumberField } from "../../components/NumberField";
+import { IgnoredNamesInput } from "./IgnoredNamesInput";
 import { pdfReadingThemes } from "../../features/pdf/readingThemes";
 import {
   AlertTriangle,
@@ -7,19 +10,21 @@ import {
   KeyRound,
   LoaderCircle,
 } from "lucide-react";
-import { LayoutOptions } from "../../components/LayoutMenu";
+import { LayoutOptions } from "../../components/LayoutOptions";
 import type { Engine } from "../../types";
 import {
-  boundedInteger,
-  defaultSettings,
   maxProjectTreeDepth,
   maxProjectTreeEntries,
   minProjectTreeDepth,
   minProjectTreeEntries,
-  parseProjectTreeIgnoredNamesText,
 } from "../../features/settings/settings";
+import { PdfStampPicture } from "../../features/settings/PdfStampPicture";
 import { supportsProofreading } from "../../features/proofreading/proofreading";
+import { WallpaperChoice } from "../../features/wallpaper/WallpaperChoice";
 import { ThemePicker } from "../../components/ThemePicker";
+import { Fragment } from "react";
+import { AccessibilityOptions } from "../../features/accessibility/AccessibilityOptions";
+import { accessibilityGroups } from "../../features/accessibility/accessibility";
 import type { AppCtx } from "../appContext";
 
 export function renderCloudForm(ctx: AppCtx) {
@@ -207,10 +212,20 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
         <ThemePicker
           colorTheme={settings.colorTheme}
           appearance={resolvedAppearance}
-          onChoose={(colorTheme, appearanceMode) =>
-            setSettings((current) => ({ ...current, colorTheme, appearanceMode }))
-          }
+          onChoose={(colorTheme, appearanceMode) => {
+            keepChosenAppearance();
+            setSettings((current) => ({ ...current, colorTheme, appearanceMode }));
+          }}
+          colors={settings}
+          onColors={(part) => setSettings((current) => ({ ...current, ...part }))}
         />
+      </div>
+
+      <div className="settings-row settings-row-stack">
+        <span>
+          <strong>Wallpaper</strong>
+        </span>
+        <WallpaperChoice />
       </div>
 
       <div className="settings-row settings-row-stack">
@@ -249,6 +264,10 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
         </div>
       </div>
 
+      <div className="settings-section-heading">
+        <strong>Workspace</strong>
+      </div>
+
       <div className="settings-row settings-row-stack">
         <span>
           <strong>Workspace layout</strong>
@@ -270,7 +289,7 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
             onSelectMode={(mode) => void ctx.setLayoutMode(mode)}
             onToggleFocusMode={ctx.toggleFocusMode}
             onToggleSidebar={ctx.toggleSidebar}
-            onTogglePanel={ctx.togglePanel}
+            onTogglePanel={ctx.terminalAllowed ? ctx.togglePanel : undefined}
             onResetSizes={ctx.resetPaneSizes}
           />
         </div>
@@ -319,6 +338,27 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
         />
       </label>
 
+      <label className="settings-row settings-toggle settings-stamp">
+        <span>
+          <strong>Stamp my PDF</strong>
+          <small>
+            A small “Done in LatexDo” in the margin of page 1. Your template stays as it
+            is.
+          </small>
+        </span>
+        <PdfStampPicture />
+        <input
+          type="checkbox"
+          checked={settings.pdfStamp}
+          onChange={(event) =>
+            setSettings((current) => ({
+              ...current,
+              pdfStamp: event.target.checked,
+            }))
+          }
+        />
+      </label>
+
       <label className="settings-row">
         <span>
           <strong>Editor font size</strong>
@@ -360,8 +400,8 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
         <span>
           <strong>Word completion</strong>
           <small>
-            Suggest words as you type, from your project first and then common English
-            words. Tab or Enter accepts.
+            Suggest the word you are typing and, in grey, the words likely to follow. It
+            learns from your project, on this computer, without AI. Tab accepts.
           </small>
         </span>
         <input
@@ -380,8 +420,8 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
         <span>
           <strong>Intelligent completion</strong>
           <small>
-            AI text that continues your sentence and predictions of repeat edits. Off by
-            default; needs an AI model.
+            Let AI finish your sentence in grey and predict repeat edits. Tab accepts,
+            ⌘/Ctrl+→ takes one word. Off by default; needs an AI model.
           </small>
         </span>
         <input
@@ -399,7 +439,10 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
       <label className="settings-row settings-toggle">
         <span>
           <strong>Feature tips</strong>
-          <small>Now and then, suggest a feature you have not tried yet.</small>
+          <small>
+            Now and then, suggest a feature you have not tried yet, or following
+            LatexDo.
+          </small>
         </span>
         <input
           type="checkbox"
@@ -477,19 +520,11 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
           <strong>Ignored folders and files</strong>
           <small>One name per line. Names apply anywhere in the project tree.</small>
         </span>
-        <textarea
-          className="settings-textarea project-tree-ignore-input"
-          value={settings.projectTreeIgnoredNames.join("\n")}
-          onChange={(event) =>
-            setSettings((current) => ({
-              ...current,
-              projectTreeIgnoredNames: parseProjectTreeIgnoredNamesText(
-                event.target.value,
-              ),
-            }))
+        <IgnoredNamesInput
+          names={settings.projectTreeIgnoredNames}
+          onChange={(projectTreeIgnoredNames) =>
+            setSettings((current) => ({ ...current, projectTreeIgnoredNames }))
           }
-          spellCheck={false}
-          aria-label="Ignored project tree names"
         />
       </div>
 
@@ -501,44 +536,26 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
         <div className="project-tree-limit-grid">
           <label>
             <span>Max depth</span>
-            <input
-              type="number"
+            <NumberField
               className="settings-number-input"
               min={minProjectTreeDepth}
               max={maxProjectTreeDepth}
               value={settings.projectTreeMaxDepth}
-              onChange={(event) =>
-                setSettings((current) => ({
-                  ...current,
-                  projectTreeMaxDepth: boundedInteger(
-                    Number(event.target.value),
-                    defaultSettings.projectTreeMaxDepth,
-                    minProjectTreeDepth,
-                    maxProjectTreeDepth,
-                  ),
-                }))
+              onCommit={(projectTreeMaxDepth) =>
+                setSettings((current) => ({ ...current, projectTreeMaxDepth }))
               }
             />
           </label>
           <label>
             <span>Max entries</span>
-            <input
-              type="number"
+            <NumberField
               className="settings-number-input settings-wide-number-input"
               min={minProjectTreeEntries}
               max={maxProjectTreeEntries}
               step={100}
               value={settings.projectTreeMaxEntries}
-              onChange={(event) =>
-                setSettings((current) => ({
-                  ...current,
-                  projectTreeMaxEntries: boundedInteger(
-                    Number(event.target.value),
-                    defaultSettings.projectTreeMaxEntries,
-                    minProjectTreeEntries,
-                    maxProjectTreeEntries,
-                  ),
-                }))
+              onCommit={(projectTreeMaxEntries) =>
+                setSettings((current) => ({ ...current, projectTreeMaxEntries }))
               }
             />
           </label>
@@ -702,13 +719,14 @@ export function renderSettingsSectionHeading2(ctx: AppCtx) {
         <span>
           <strong>Grammar and style checking</strong>
           <small>
-            Run LanguageTool-compatible proofreading on natural-language text while
-            ignoring LaTeX commands, math, and citations.
+            Checks your sentences while you write and ignores LaTeX commands, math, and
+            citations. The text of the open file is sent to the service below, so it is
+            off until you turn it on.
           </small>
         </span>
         <input
           type="checkbox"
-          checked={proofreadingSettings?.enabled ?? true}
+          checked={proofreadingSettings?.enabled ?? false}
           onChange={(event) => {
             if (!proofreadingSettings) return;
             void saveProofreadingSettings(
@@ -854,6 +872,29 @@ export function renderSettingsSectionHeading2(ctx: AppCtx) {
           </div>
         </div>
       ) : null}
+    </>
+  );
+}
+
+/** Settings, Accessibility: the choices from setup, group by group. */
+export function renderAccessibilitySettings(ctx: AppCtx) {
+  const { settings, setSettings } = ctx;
+  return (
+    <>
+      {accessibilityGroups.map(({ id, label }) => (
+        <Fragment key={id}>
+          <div className="settings-section-heading">
+            <strong>{label}</strong>
+          </div>
+          <AccessibilityOptions
+            group={id}
+            settings={settings}
+            onChange={(key, on) =>
+              setSettings((current) => ({ ...current, [key]: on }))
+            }
+          />
+        </Fragment>
+      ))}
     </>
   );
 }

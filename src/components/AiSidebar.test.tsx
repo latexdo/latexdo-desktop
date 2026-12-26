@@ -1,5 +1,13 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultAiConfig, type AiConfig } from "../features/ai/aiConfig";
 import type { AgentContext, EditProposal } from "../features/ai/aiTools";
@@ -144,10 +152,9 @@ describe("AiSidebar", () => {
     );
 
     expect(screen.getAllByText("Cloud · claude-opus-5-5")[0]).toBeVisible();
-    expect(screen.getByText("AI isn't ready yet.")).toBeVisible();
-    expect(screen.getByText("Add your API key in AI settings.")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Add your API key" })).toBeVisible();
 
-    fireEvent.click(screen.getByRole("button", { name: /Open AI settings/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Add the key" }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
   });
 
@@ -157,7 +164,7 @@ describe("AiSidebar", () => {
     );
 
     expect(screen.getByRole("button", { name: "Start voice dictation" })).toBeEnabled();
-    expect(screen.getByText(/Voice dictation works without an AI/)).toBeVisible();
+    expect(screen.getByText(/Dictation needs no assistant/)).toBeVisible();
     const input = screen.getByPlaceholderText("Ask the AI anything");
     fireEvent.change(input, { target: { value: "Fix my abstract" } });
     fireEvent.keyDown(input, { key: "Enter" });
@@ -165,16 +172,52 @@ describe("AiSidebar", () => {
     // Nothing is sent and nothing is lost: the text stays, with the reason.
     expect(input).toHaveValue("Fix my abstract");
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Your message is kept here. To send it, please set up an AI first: add your API key in AI settings.",
+      /^Your message is saved here\. .* needs a key from your account/,
     );
     fireEvent.click(
       within(screen.getByRole("status")).getByRole("button", {
-        name: "Open AI settings",
+        name: "Add the key",
       }),
     );
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByText(/Your message is kept here/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Your message is saved here/)).not.toBeInTheDocument();
+  });
+
+  it("says in one step what an assistant still needs", () => {
+    renderSidebar(makeConfig({ provider: "off" }));
+    expect(
+      screen.getByRole("heading", { name: "Set up your assistant" }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Choose an assistant" })).toBeVisible();
+    cleanup();
+    renderSidebar(makeConfig({ provider: "local", modelDownloaded: false }));
+    expect(screen.getByRole("heading", { name: "One download left" })).toBeVisible();
+  });
+
+  it("talks about the library until told to stop", () => {
+    const base = makeConfig({ provider: "ollama", ollamaModel: "llama" });
+    const apiRef = renderSidebarWithApi({
+      ...base,
+      access: { ...base.access, bibliography: false },
+    });
+    act(() => apiRef.current!.startAbout("library"));
+    expect(screen.getByText("About: your reference library")).toBeVisible();
+    expect(screen.getByText("What should I read next?")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Allow it in AI settings" }),
+    ).toBeVisible();
+    const input = screen.getByPlaceholderText(/code completion/);
+    fireEvent.change(input, { target: { value: "Find papers" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(agentMock.state.send).toHaveBeenCalledWith(
+      "About my reference library: Find papers",
+      { displayText: "Find papers" },
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Stop talking about the library" }),
+    );
+    expect(screen.queryByText("About: your reference library")).toBeNull();
   });
 
   it("explains desktop-only local setup in the browser", () => {
@@ -182,9 +225,7 @@ describe("AiSidebar", () => {
 
     expect(screen.getAllByText("LatexDo AI Plus")[0]).toBeVisible();
     expect(
-      screen.getByText(
-        "Local models need the desktop app. Switch to a cloud provider for the browser.",
-      ),
+      screen.getByRole("heading", { name: "This model needs the desktop app" }),
     ).toBeVisible();
   });
 
@@ -215,7 +256,7 @@ describe("AiSidebar", () => {
     fireEvent.click(screen.getByTitle("AI settings"));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByTitle("Expand AI chat"));
+    fireEvent.click(screen.getByTitle("Open the chat in a tab"));
     expect(onToggleExpanded).toHaveBeenCalledTimes(1);
 
     expect(screen.queryByTitle("New chat")).not.toBeInTheDocument();
@@ -399,6 +440,29 @@ describe("AiSidebar", () => {
     fireEvent.click(screen.getByRole("button", { name: /Decline/i }));
     expect(agentMock.state.resolveApproval).toHaveBeenNthCalledWith(1, true);
     expect(agentMock.state.resolveApproval).toHaveBeenNthCalledWith(2, false);
+  });
+
+  it("shows only the lines that a change to a whole file touches", () => {
+    const paper = (end: string) => `${"line\n".repeat(300)}${end}\n\\end{document}\n`;
+    const pendingApproval = (newText: string) => ({
+      path: "main.tex",
+      kind: "replace-file" as const,
+      oldText: paper("Old sentence."),
+      newText,
+    });
+    resetAgent({ pendingApproval: pendingApproval(paper("New sentence.")) });
+    renderSidebar(makeConfig({ provider: "local", modelDownloaded: true }));
+    expect(screen.getByText("Change file · main.tex, line 301")).toBeVisible();
+    expect(screen.getByText("Old sentence.")).toBeVisible();
+    expect(screen.getByText("New sentence.")).toBeVisible();
+    cleanup();
+    resetAgent({
+      pendingApproval: pendingApproval(
+        paper("Old sentence.").replace("Old sentence.\n", ""),
+      ),
+    });
+    renderSidebar(makeConfig({ provider: "local", modelDownloaded: true }));
+    expect(screen.getByText("These lines are removed.")).toBeVisible();
   });
 
   it("labels reformulate proposals distinctly from agent edits", () => {

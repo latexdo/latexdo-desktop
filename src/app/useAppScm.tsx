@@ -59,10 +59,15 @@ const changesFiles = new Set<GitAction["kind"]>([
   "pull",
   "sync",
   "checkout",
-  "merge-branch",
   "stash",
   "stash-pop",
   "publish",
+  "merge-branch",
+  "cherry-pick",
+  "revert",
+  "checkout-commit",
+  "continue-operation",
+  "abort-operation",
 ]);
 
 interface ScmDeps {
@@ -93,6 +98,29 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
   );
   const [gitRepoInfo, setGitRepoInfo] = useState<GitRepositoryInfo | null>(null);
   const [scmError, setScmError] = useState("");
+  /** What the last action did, shown in the panel for a few seconds. */
+  const [scmNotice, setScmNotice] = useState("");
+  const noticeTimer = useRef<number | null>(null);
+  const notifyScm = useCallback((text: string) => {
+    latest.current.ctx.setStatusMessage(text);
+    setScmError("");
+    setScmNotice(text);
+    if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
+    noticeTimer.current = window.setTimeout(() => setScmNotice(""), 5000);
+  }, []);
+  const lastErrorRef = useRef("");
+  const failScm = useCallback((text: string) => {
+    lastErrorRef.current = text;
+    latest.current.ctx.setStatusMessage(text);
+    setScmNotice("");
+    setScmError(text);
+  }, []);
+  useEffect(
+    () => () => {
+      if (noticeTimer.current !== null) window.clearTimeout(noticeTimer.current);
+    },
+    [],
+  );
   const [quickPick, setQuickPick] = useState<QuickPickRequest | null>(null);
   /** Shows a quick pick and resolves with the choice, or null on Escape. */
   const ask = useCallback(
@@ -149,6 +177,8 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
   }, []);
 
   refreshGitRepoInfoRef.current = refreshGitRepoInfo;
+  const gitRepoInfoRef = useRef(gitRepoInfo);
+  gitRepoInfoRef.current = gitRepoInfo;
   const isRepo = Boolean(gitStatus?.isRepo);
   const statusKey = gitStatus
     ? `${gitStatus.branch}:${gitStatus.headHash}:${gitStatus.upstream}:${gitStatus.ahead}:${gitStatus.behind}:${gitStatus.entries.length}`
@@ -194,19 +224,101 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
         await d.refreshGitData();
         await refreshGitRepoInfo();
         void refreshGraphRef.current();
-        c.setStatusMessage(result.message);
+        notifyScm(result.message);
         return true;
       } catch (error) {
         const message = ipcErrorMessage(error, "Git could not complete the action");
-        setScmError(message);
-        c.setStatusMessage(message);
+        failScm(message);
         await d.refreshGitData().catch(() => undefined);
+        // Stopped on conflicts: the files changed, and the panel now offers to
+        // complete or abort, which says more than the error.
+        if ((await refreshGitRepoInfo())?.operation && changesFiles.has(action.kind)) {
+          setScmError("");
+          await c.refreshProject(project);
+          await d.reloadOpenDocumentsFromDisk();
+        }
+        void refreshGraphRef.current();
         return false;
       } finally {
         c.setGitActionBusy(null);
       }
     },
-    [refreshGitRepoInfo, saveDirtyDocuments],
+    [failScm, notifyScm, refreshGitRepoInfo, saveDirtyDocuments],
+  );
+
+  const publishBranch = useCallback(async () => {
+    const info = await refreshGitRepoInfo();
+    if (info?.remotes.length) {
+      await runScmAction({ kind: "publish" });
+      return;
+    }
+    const answer = await ask({
+      title: "Publish Branch",
+      placeholder: "Repository URL, e.g. https://github.com/you/paper.git",
+      validate: (value) =>
+        !value.trim() ||
+        /^(?:https?:\/\/|ssh:\/\/|git@|file:\/\/|\/)\S+$/.test(value.trim())
+          ? null
+          : "Enter an https:// or git@ address of an empty repository.",
+    });
+    if (!answer?.value.trim()) return;
+    await runScmAction({ kind: "publish", remoteUrl: answer.value.trim() });
+  }, [ask, refreshGitRepoInfo, runScmAction]);
+
+  /** Git signs every commit with a name; the first time, someone gives theirs. */
+  const askWhoCommits = useCallback(async () => {
+    const name = await ask({
+      title: "Your name, for your commits",
+      placeholder: "Your name",
+      value: latest.current.ctx.aiConfig.profile?.displayName ?? "",
+      validate: (value) => (value.trim() ? null : "Enter your name."),
+    });
+    if (!name?.value.trim()) return false;
+    const email = await ask({
+      title: "Your email, as on GitHub",
+      placeholder: "you@example.com",
+      validate: (value) =>
+        !value.trim() || /^[^\s<>@]+@[^\s<>@]+$/.test(value.trim())
+          ? null
+          : "Enter an email address.",
+    });
+    if (!email?.value.trim()) return false;
+    return runScmAction({
+      kind: "set-identity",
+      name: name.value.trim(),
+      email: email.value.trim(),
+    });
+  }, [ask, runScmAction]);
+
+  /** Sends a commit that is already made; what goes wrong here never undoes it. */
+  const sendCommit = useCallback(
+    async ({ sync, amend }: ScmCommitOptions) => {
+      const info = await refreshGitRepoInfo();
+      lastErrorRef.current = "";
+      let sent: boolean;
+      if (info && !info.remotes.length) {
+        await publishBranch();
+        sent = !lastErrorRef.current;
+      } else {
+        sent = await runScmAction({ kind: sync ? "sync" : "push" });
+        const behind = /remote has commits you don't have/.test(lastErrorRef.current);
+        // An amended commit is refused for the one it replaces: never merge that.
+        if (!sent && behind && !amend) {
+          setScmError("");
+          if (
+            await confirm(
+              "Someone changed the online copy since. Get those changes first?",
+              "Get them, then push",
+            )
+          )
+            sent = await runScmAction({ kind: "sync" });
+        }
+      }
+      // Stopped on conflicts, the panel says what to do.
+      if (!sent && lastErrorRef.current && !gitRepoInfoRef.current?.operation)
+        setScmError(`Committed, but not pushed yet. ${lastErrorRef.current}`);
+    },
+    [confirm, publishBranch, refreshGitRepoInfo, runScmAction],
   );
 
   /** VS Code's commit: smart commit when nothing is staged, then push or sync. */
@@ -216,16 +328,25 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
       const status = c.gitStatus;
       if (!status?.isRepo || c.gitActionBusy) return;
       const message = c.gitCommitMessage.trim();
+      const conflicted = status.entries.some((entry) => entry.conflicted);
+      // Finishing a merge: Git has already prepared the message.
+      if (
+        gitRepoInfoRef.current?.operation &&
+        !conflicted &&
+        (!message || !status.entries.length)
+      ) {
+        await runScmAction({ kind: "continue-operation" });
+        return;
+      }
       if (!message && !options.amend) {
-        setScmError("");
-        c.setStatusMessage("Enter a commit message.");
+        notifyScm("Write a commit message first.");
         document.querySelector<HTMLTextAreaElement>(".scm-input textarea")?.focus();
         return;
       }
       const staged = status.entries.filter(
         (entry) => entry.staged && !entry.conflicted,
       );
-      if (status.entries.some((entry) => entry.conflicted)) {
+      if (conflicted) {
         setScmError(
           "Resolve the merge conflicts and stage the files before committing.",
         );
@@ -245,7 +366,7 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
       let all = Boolean(options.all);
       if (!all && !staged.length && !options.amend) {
         if (!status.entries.length) {
-          c.setStatusMessage("There are no changes to commit.");
+          notifyScm("There are no changes to commit.");
           return;
         }
         let always = false;
@@ -275,27 +396,36 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
         }
         all = true;
       }
-      setCommitState("busy");
-      let committed: boolean;
-      if (!all && !options.amend && !options.push && !options.sync) {
+      const commit = async () => {
+        setCommitState("busy");
+        lastErrorRef.current = "";
+        if (all || options.amend || options.push || options.sync)
+          return runScmAction({ kind: "commit", message, amend: options.amend, all });
         await saveDirtyDocuments();
-        committed = await d.commitGitChanges();
+        const done = await d.commitGitChanges();
         await refreshGitRepoInfo();
-      } else {
-        committed = await runScmAction({
-          kind: "commit",
-          message,
-          amend: options.amend,
-          all,
-          push: options.push,
-        });
-        if (committed && options.sync) await runScmAction({ kind: "sync" });
+        return done;
+      };
+      let committed = await commit();
+      if (!committed && /does not know who you are/.test(lastErrorRef.current)) {
+        setScmError("");
+        if (await askWhoCommits()) committed = await commit();
       }
       if (committed && message) rememberMessage(message);
       flashCommitState(committed ? "success" : "error");
-      if (committed) void refreshGraphRef.current();
+      if (!committed) return;
+      void refreshGraphRef.current();
+      if (options.push || options.sync) await sendCommit(options);
     },
-    [ask, refreshGitRepoInfo, runScmAction, saveDirtyDocuments],
+    [
+      ask,
+      askWhoCommits,
+      notifyScm,
+      refreshGitRepoInfo,
+      runScmAction,
+      saveDirtyDocuments,
+      sendCommit,
+    ],
   );
 
   const createBranch = useCallback(async () => {
@@ -307,6 +437,23 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
     if (!answer?.value.trim()) return;
     await runScmAction({ kind: "create-branch", branch: answer.value.trim() });
   }, [ask, runScmAction]);
+
+  /** Git refuses to delete unmerged work; then it takes a second, clear yes. */
+  const removeBranch = useCallback(
+    async (branch: string) => {
+      if (await runScmAction({ kind: "delete-branch", branch })) return;
+      if (!/not merged anywhere else/.test(lastErrorRef.current)) return;
+      if (
+        await confirm(
+          `${branch} has commits that are not merged anywhere else. Deleting it loses them.`,
+          "Delete anyway",
+        )
+      ) {
+        await runScmAction({ kind: "delete-branch", branch, force: true });
+      } else setScmError("");
+    },
+    [confirm, runScmAction],
+  );
 
   /** Right-click on a branch: checkout, merge, rename or delete it. */
   const branchActions = useCallback(
@@ -373,11 +520,11 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
         }
         case "delete":
           if (await confirm(`Delete the branch ${name}?`, "Delete"))
-            await runScmAction({ kind: "delete-branch", branch: name });
+            await removeBranch(name);
           return;
       }
     },
-    [ask, confirm, refreshGitRepoInfo, runScmAction],
+    [ask, confirm, refreshGitRepoInfo, removeBranch, runScmAction],
   );
 
   const branchItems = (
@@ -431,7 +578,7 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
       return;
     }
     if (answer.button === "delete") {
-      await runScmAction({ kind: "delete-branch", branch: answer.item.id });
+      await removeBranch(answer.item.id);
       return;
     }
     if (answer.item.id === "+create") {
@@ -441,7 +588,14 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
     const target = info.branches.find((branch) => branch.name === answer.item!.id);
     if (target?.current) return;
     await runScmAction({ kind: "checkout", branch: answer.item.id });
-  }, [ask, branchActions, createBranch, refreshGitRepoInfo, runScmAction]);
+  }, [
+    ask,
+    branchActions,
+    createBranch,
+    refreshGitRepoInfo,
+    removeBranch,
+    runScmAction,
+  ]);
 
   const deleteBranch = useCallback(async () => {
     const info = await refreshGitRepoInfo();
@@ -453,35 +607,27 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
       ),
     };
     if (!others.branches.length) {
-      latest.current.ctx.setStatusMessage("There is no other local branch to delete.");
+      notifyScm("There is no other local branch to delete.");
       return;
     }
     const answer = await ask({
       placeholder: "Select a branch to delete",
       items: branchItems(others, ["local"]),
     });
-    if (answer?.item)
-      await runScmAction({ kind: "delete-branch", branch: answer.item.id });
-  }, [ask, refreshGitRepoInfo, runScmAction]);
+    if (answer?.item) await removeBranch(answer.item.id);
+  }, [ask, notifyScm, refreshGitRepoInfo, removeBranch]);
 
-  const publishBranch = useCallback(async () => {
-    const info = await refreshGitRepoInfo();
-    if (info?.remotes.length) {
-      await runScmAction({ kind: "publish" });
-      return;
-    }
-    const answer = await ask({
-      title: "Publish Branch",
-      placeholder: "Repository URL, e.g. https://github.com/you/paper.git",
-      validate: (value) =>
-        !value.trim() ||
-        /^(?:https?:\/\/|ssh:\/\/|git@|file:\/\/|\/)\S+$/.test(value.trim())
-          ? null
-          : "Enter an https:// or git@ address of an empty repository.",
-    });
-    if (!answer?.value.trim()) return;
-    await runScmAction({ kind: "publish", remoteUrl: answer.value.trim() });
-  }, [ask, refreshGitRepoInfo, runScmAction]);
+  const abortOperation = useCallback(async () => {
+    const operation = gitRepoInfoRef.current?.operation;
+    if (!operation) return;
+    if (
+      await confirm(
+        `Abort the ${operation}? Your files go back to how they were before it.`,
+        `Abort the ${operation}`,
+      )
+    )
+      await runScmAction({ kind: "abort-operation" });
+  }, [confirm, runScmAction]);
 
   const stashChanges = useCallback(async () => {
     const answer = await ask({
@@ -525,11 +671,12 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
   const graphRequest = useRef(0);
 
   const refreshGraph = useCallback(
-    async (options: { limit?: number; refs?: string } = {}) => {
+    async (options: { limit?: number; refs?: string; quiet?: boolean } = {}) => {
       const project = latest.current.ctx.projectIdRef.current;
       if (!project || !window.latexdo.getGitGraph) return;
       const request = ++graphRequest.current;
-      setGraphLoading(true);
+      // After a commit or a fetch the graph updates without a turning icon.
+      if (!options.quiet) setGraphLoading(true);
       try {
         const result = await window.latexdo.getGitGraph(project, {
           limit: options.limit ?? graphLimit,
@@ -554,7 +701,7 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
   );
 
   useEffect(() => {
-    if (isRepoForGraph) void refreshGraph();
+    if (isRepoForGraph) void refreshGraph({ quiet: graphCommits.length > 0 });
     else {
       setGraphCommits([]);
       setGraphHasMore(false);
@@ -562,7 +709,7 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [isRepoForGraph, graphStatusKey, graphRefs]);
 
-  refreshGraphRef.current = () => refreshGraph();
+  refreshGraphRef.current = () => refreshGraph({ quiet: true });
 
   const loadMoreGraph = useCallback(() => {
     if (graphLoading) return;
@@ -674,7 +821,7 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
     try {
       const diff = await window.latexdo.getGitDiffForCommitMessage(project);
       if (!diff.trim()) {
-        c.setStatusMessage("There are no changes to describe.");
+        notifyScm("There are no changes to describe.");
         return;
       }
       c.setGitCommitMessage(await generateCommitMessage(c.aiConfig, diff));
@@ -683,7 +830,7 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
     } finally {
       setSuggestingMessage(false);
     }
-  }, [ask]);
+  }, [ask, notifyScm]);
 
   // --- Commit actions from the graph ---------------------------------------
   const [commitMenu, setCommitMenu] = useState<{
@@ -710,7 +857,7 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
         await navigator.clipboard?.writeText(
           kind === "copy-hash" ? commit.hash : commit.subject,
         );
-        latest.current.ctx.setStatusMessage(
+        notifyScm(
           kind === "copy-hash" ? `Copied ${short}` : "Copied the commit message",
         );
         return;
@@ -776,6 +923,11 @@ export function useAppScm(ctx: AppCtx11, deps: ScmDeps) {
     gitRepoInfo,
     scmError,
     setScmError,
+    scmNotice,
+    notifyScm,
+    failScm,
+    askScm: ask,
+    abortOperation,
     quickPick,
     askQuickPick: ask,
     runScmAction,

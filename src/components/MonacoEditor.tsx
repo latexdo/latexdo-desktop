@@ -1,8 +1,15 @@
 import Editor, { DiffEditor, loader } from "@monaco-editor/react";
 import type { DiffEditorProps, EditorProps } from "@monaco-editor/react";
 import * as monaco from "monaco-editor";
+import EditorWorker from "monaco-editor/esm/vs/editor/editor.worker?worker";
+import JsonWorker from "monaco-editor/esm/vs/language/json/json.worker?worker";
 import { useLayoutEffect, useRef } from "react";
 
+// Without its workers the editor compares versions, finds links and checks
+// JSON on the main thread, where a long file makes typing stutter.
+self.MonacoEnvironment = {
+  getWorker: (_id, label) => (label === "json" ? new JsonWorker() : new EditorWorker()),
+};
 loader.config({ monaco });
 
 export function MonacoEditor(props: EditorProps) {

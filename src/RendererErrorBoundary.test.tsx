@@ -33,9 +33,9 @@ describe("RendererErrorBoundary", () => {
     );
 
     expect(
-      screen.getByRole("heading", { name: "LatexDo hit a renderer error" }),
+      screen.getByRole("heading", { name: "LatexDo needs to reload" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Reload Editor" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reload LatexDo" })).toBeInTheDocument();
 
     await waitFor(() => {
       expect(reportRendererIssue).toHaveBeenCalledWith(
@@ -50,30 +50,22 @@ describe("RendererErrorBoundary", () => {
   });
 
   it("reloads the window from the recovery state", () => {
+    // By the app: in its window, a page may not navigate by itself.
+    const reloadWindow = vi.fn().mockResolvedValue(undefined);
     Object.defineProperty(window, "latexdo", {
       configurable: true,
-      value: { reportRendererIssue: vi.fn().mockResolvedValue(undefined) },
+      value: {
+        reportRendererIssue: vi.fn().mockResolvedValue(undefined),
+        reloadWindow,
+      },
     });
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const originalLocation = window.location;
-    const reload = vi.fn();
-    Object.defineProperty(window, "location", {
-      configurable: true,
-      value: { ...originalLocation, reload },
-    });
-    try {
-      render(
-        <RendererErrorBoundary>
-          <BrokenChild />
-        </RendererErrorBoundary>,
-      );
-      fireEvent.click(screen.getByRole("button", { name: "Reload Editor" }));
-      expect(reload).toHaveBeenCalledOnce();
-    } finally {
-      Object.defineProperty(window, "location", {
-        configurable: true,
-        value: originalLocation,
-      });
-    }
+    render(
+      <RendererErrorBoundary>
+        <BrokenChild />
+      </RendererErrorBoundary>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reload LatexDo" }));
+    expect(reloadWindow).toHaveBeenCalledOnce();
   });
 });

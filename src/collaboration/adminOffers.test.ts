@@ -124,4 +124,80 @@ describe("checking for admin invitations", () => {
     expect(notify).toHaveBeenCalledTimes(1);
     expect(result.current.offer?.fromName).toBe("Ada");
   });
+
+  it("answers, withdraws and says when that failed", async () => {
+    const notify = vi.spyOn(notifications, "notify");
+    const answerAdminOffer = vi.fn().mockResolvedValue({});
+    const withdrawAdminOffer = vi.fn().mockResolvedValue(undefined);
+    window.latexdo = {
+      getCollaborationPermissions: vi.fn(async () => ({
+        permissions: people({ bob: { adminOffer: offer } }),
+        isAdmin: false,
+      })),
+      answerAdminOffer,
+      withdrawAdminOffer,
+    } as unknown as typeof window.latexdo;
+    const reload = vi.fn(async () => {});
+    const { result } = renderHook(() =>
+      useAdminOffers({
+        projectId: "p",
+        onPermissions: vi.fn(),
+        openShare: vi.fn(),
+        reload,
+      }),
+    );
+    await act(async () => {});
+    await act(() => result.current.answer(true));
+    expect(answerAdminOffer).toHaveBeenLastCalledWith("p", true);
+    expect(notify.mock.lastCall![0]).toBe("You are now an admin of this project.");
+    expect(result.current.offer).toBeNull();
+    await act(() => result.current.answer(false));
+    expect(notify.mock.lastCall![0]).toBe("You declined the admin invitation.");
+    answerAdminOffer.mockRejectedValue(new Error("It was withdrawn."));
+    await act(() => result.current.answer(true));
+    expect(notify.mock.lastCall![0]).toBe("It was withdrawn.");
+    expect(result.current.answering).toBe(false);
+    await act(() => result.current.withdraw("eve"));
+    expect(withdrawAdminOffer).toHaveBeenCalledWith("p", "eve");
+    expect(reload).toHaveBeenCalledTimes(4);
+  });
+
+  it("shows a system notification that opens Share", async () => {
+    const shown: Array<{ onclick: () => void; close: () => void }> = [];
+    vi.stubGlobal(
+      "Notification",
+      Object.assign(
+        class {
+          onclick = () => {};
+          close = vi.fn();
+          constructor() {
+            shown.push(this);
+          }
+        },
+        { permission: "granted" },
+      ),
+    );
+    vi.spyOn(window, "focus").mockImplementation(() => {});
+    const openShare = vi.fn();
+    window.latexdo = {
+      getCollaborationPermissions: vi.fn(async () => ({
+        permissions: people({ bob: { adminOffer: offer } }),
+        isAdmin: false,
+      })),
+    } as unknown as typeof window.latexdo;
+    renderHook(() =>
+      useAdminOffers({
+        projectId: "p",
+        onPermissions: vi.fn(),
+        openShare,
+        reload: vi.fn(async () => {}),
+      }),
+    );
+    await act(async () => {});
+    expect(shown).toHaveLength(1);
+    shown[0].onclick();
+    expect(openShare).toHaveBeenCalledOnce();
+    expect(shown[0].close).toHaveBeenCalledOnce();
+    vi.unstubAllGlobals();
+  });
 });

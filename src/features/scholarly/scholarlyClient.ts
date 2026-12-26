@@ -8,6 +8,8 @@ import type {
 export const defaultScholarlyTimeoutMs = 9000;
 export const defaultScholarlyRetryDelayMs = 300;
 export const defaultProviderCooldownMs = 10 * 60 * 1000;
+/** Names kept per paper; a few collaborations have thousands. */
+const maxAuthors = 100;
 
 export class ScholarlyHttpError extends Error {
   retryable: boolean;
@@ -95,12 +97,17 @@ function cleanText(value: string): string {
 }
 
 export function normalizeDoi(value: string | undefined): string {
-  return (value ?? "")
-    .trim()
-    .toLowerCase()
-    .replace(/^https?:\/\/(?:dx\.)?doi\.org\//, "")
-    .replace(/^doi:/, "")
-    .trim();
+  return (
+    (value ?? "")
+      .trim()
+      .toLowerCase()
+      // A .bib file may write "_" as "\_" and wrap the DOI in braces.
+      .replace(/[\\{}]/g, "")
+      .replace(/^(?:https?:\/\/)?(?:(?:dx|www)\.)?doi\.org\//, "")
+      .replace(/^doi:/, "")
+      .trim()
+      .replace(/[.,;]+$/, "")
+  );
 }
 
 export function doiToUrl(doi: string | undefined): string | undefined {
@@ -216,6 +223,31 @@ export function scholarlyFetcher(custom?: typeof fetch): typeof fetch | undefine
   );
 }
 
+/*
+ * Crossref answers one request at a time: one search, or five lookups of a
+ * known DOI, per second. More are refused, and a refusal is not an answer.
+ */
+let crossrefTurn: Promise<void> = Promise.resolve();
+
+async function crossrefSlot(
+  url: URL,
+  signal: AbortSignal | undefined,
+): Promise<() => void> {
+  const previous = crossrefTurn;
+  let finish = () => {};
+  crossrefTurn = new Promise((resolve) => {
+    finish = resolve;
+  });
+  await previous;
+  if (signal?.aborted) {
+    finish();
+    throw abortError();
+  }
+  const pause = url.pathname === "/works" ? 1000 : 200;
+  const started = Date.now();
+  return () => setTimeout(finish, Math.max(0, started + pause - Date.now()));
+}
+
 function wait(ms: number, signal: AbortSignal | undefined): Promise<void> {
   if (ms <= 0) return Promise.resolve();
   if (signal?.aborted) {
@@ -247,8 +279,12 @@ export async function fetchJson(
 
   const timeoutMs = options.timeoutMs ?? defaultScholarlyTimeoutMs;
   const retryDelayMs = options.retryDelayMs ?? defaultScholarlyRetryDelayMs;
+  const address = new URL(url);
+  const queued = !options.fetcher && address.hostname === "api.crossref.org";
   let lastError: unknown;
   for (let attempt = 0; attempt < 2; attempt += 1) {
+    // The time limit starts once it is this request's turn.
+    const release = queued ? await crossrefSlot(address, options.signal) : undefined;
     const controller = new AbortController();
     const timeout = setTimeout(() => controller.abort(), timeoutMs);
     const onAbort = () => controller.abort();
@@ -262,21 +298,27 @@ export async function fetchJson(
       if (!response.ok) {
         const retryAfterMs = Number(response.headers.get("x-latexdo-retry-after-ms"));
         throw new ScholarlyHttpError(
-          `HTTP ${response.status} from ${new URL(url).hostname}`,
-          response.status >= 500,
+          `HTTP ${response.status} from ${address.hostname}`,
+          response.status >= 500 || (queued && response.status === 429),
           response.status,
           Number.isFinite(retryAfterMs) && retryAfterMs > 0 ? retryAfterMs : undefined,
         );
       }
       return await response.json();
     } catch (error) {
-      if (isAbortError(error) || options.signal?.aborted) throw error;
+      if (options.signal?.aborted) throw error;
+      // Our own time limit, not the person's wish to stop.
+      if (isAbortError(error) && controller.signal.aborted) {
+        throw new ScholarlyHttpError(`${address.hostname} took too long`, false);
+      }
+      if (isAbortError(error)) throw error;
       lastError = error;
       const retryable =
         error instanceof ScholarlyHttpError ? error.retryable : attempt === 0;
       if (!retryable || attempt === 1) break;
       await wait(retryDelayMs, options.signal);
     } finally {
+      release?.();
       clearTimeout(timeout);
       options.signal?.removeEventListener("abort", onAbort);
     }
@@ -285,6 +327,17 @@ export async function fetchJson(
   throw lastError instanceof Error
     ? lastError
     : new Error("Scholarly metadata request failed");
+}
+
+function searchWords(value: string): string {
+  return value
+    .replace(/[^\p{L}\p{M}\p{N}]+/gu, " ")
+    .trim()
+    .slice(0, 300);
+}
+
+function isNotFound(error: unknown): boolean {
+  return error instanceof ScholarlyHttpError && error.status === 404;
 }
 
 // ── OpenAlex ──────────────────────────────────────────────────────────────
@@ -296,8 +349,7 @@ function openAlexAuthors(work: Record<string, unknown>): string[] {
       if (!isRecord(authorship) || !isRecord(authorship.author)) return undefined;
       return readString(authorship.author.display_name);
     })
-    .filter((author): author is string => Boolean(author))
-    .slice(0, 12);
+    .filter((author): author is string => Boolean(author));
 }
 
 function openAlexVenue(work: Record<string, unknown>): string | undefined {
@@ -318,9 +370,21 @@ function openAlexVenue(work: Record<string, unknown>): string | undefined {
   );
 }
 
+/** OpenAlex gives an abstract as each word with the places it stands at. */
+function openAlexAbstract(index: unknown): string {
+  if (!isRecord(index)) return "";
+  const words: string[] = [];
+  for (const [word, places] of Object.entries(index)) {
+    if (!Array.isArray(places)) continue;
+    for (const place of places)
+      if (typeof place === "number" && place >= 0 && place < 5000) words[place] = word;
+  }
+  return cleanText(words.filter(Boolean).join(" "));
+}
+
 export function paperFromOpenAlex(work: unknown): ScholarlyPaper | null {
   if (!isRecord(work)) return null;
-  if (work.is_retracted === true || work.is_paratext === true) return null;
+  if (work.is_paratext === true) return null;
   const title = cleanText(
     readString(work.display_name) ?? readString(work.title) ?? "",
   );
@@ -337,18 +401,24 @@ export function paperFromOpenAlex(work: unknown): ScholarlyPaper | null {
     readString(primaryLocation?.landing_page_url) ??
     readString(bestOa?.landing_page_url) ??
     readString(work.id);
+  const authors = openAlexAuthors(work);
   const pdfUrl = readString(primaryLocation?.pdf_url) ?? readString(bestOa?.pdf_url);
+  const abstract = openAlexAbstract(work.abstract_inverted_index);
 
   return {
     provider: "OpenAlex",
     sourceId: readString(work.id),
     title,
-    authors: openAlexAuthors(work),
+    authors: authors.slice(0, maxAuthors),
+    // OpenAlex itself stops at 100 names.
+    ...(authors.length >= maxAuthors ? { moreAuthors: true } : {}),
+    ...(work.is_retracted === true ? { retracted: true } : {}),
     year: readNumber(work.publication_year) ?? null,
     venue: openAlexVenue(work),
     doi: doi || undefined,
     url: landingUrl,
     pdfUrl,
+    ...(abstract ? { abstract } : {}),
     citationCount: readNumber(work.cited_by_count),
     providerScore: readNumber(work.relevance_score),
   };
@@ -366,7 +436,8 @@ async function openAlexWorks(
   if (!isRecord(json) || !Array.isArray(json.results)) return [];
   return json.results
     .map(paperFromOpenAlex)
-    .filter((paper): paper is ScholarlyPaper => Boolean(paper));
+    .filter((paper): paper is ScholarlyPaper => Boolean(paper))
+    .filter((paper) => options.includeRetracted || !paper.retracted);
 }
 
 export function searchOpenAlex(
@@ -376,6 +447,21 @@ export function searchOpenAlex(
   return openAlexWorks(
     {
       search: query,
+      "per-page": String(options.perProviderLimit ?? 5),
+    },
+    options,
+  );
+}
+
+/** Searches titles only; the names and the year do not blur the result. */
+export function searchOpenAlexByTitle(
+  title: string,
+  options: ScholarlySearchOptions = {},
+): Promise<ScholarlyPaper[]> {
+  return openAlexWorks(
+    {
+      // Commas, colons and bars are part of the filter's own language.
+      filter: `title.search:${searchWords(title)}`,
       "per-page": String(options.perProviderLimit ?? 5),
     },
     options,
@@ -398,16 +484,34 @@ export function lookupOpenAlexByDoi(
 // ── Crossref ──────────────────────────────────────────────────────────────
 
 function crossrefAuthors(item: Record<string, unknown>): string[] {
-  const authors = Array.isArray(item.author) ? item.author : [];
+  const authors =
+    Array.isArray(item.author) && item.author.length
+      ? item.author
+      : Array.isArray(item.editor)
+        ? item.editor
+        : [];
   return authors
     .map((author) => {
       if (!isRecord(author)) return undefined;
       const given = readString(author.given);
       const family = readString(author.family);
-      return [given ?? "", family ?? ""].join(" ").replace(/\s+/g, " ").trim();
+      return (
+        [given ?? "", family ?? ""].join(" ").replace(/\s+/g, " ").trim() ||
+        // A group, such as "The ATLAS Collaboration".
+        readString(author.name)
+      );
     })
-    .filter((author): author is string => Boolean(author))
-    .slice(0, 12);
+    .filter((author): author is string => Boolean(author));
+}
+
+function crossrefRetracted(item: Record<string, unknown>, title: string): boolean {
+  if (/^(?:retracted|withdrawn)\b/i.test(title)) return true;
+  const updates = Array.isArray(item["updated-by"]) ? item["updated-by"] : [];
+  return updates.some(
+    (update) =>
+      isRecord(update) &&
+      /^(?:retraction|withdrawal|removal)$/.test(readString(update.type) ?? ""),
+  );
 }
 
 function crossrefYear(item: Record<string, unknown>): number | null {
@@ -422,20 +526,33 @@ function crossrefYear(item: Record<string, unknown>): number | null {
 
 export function paperFromCrossref(item: unknown): ScholarlyPaper | null {
   if (!isRecord(item)) return null;
-  const title = cleanText(firstString(item.title) ?? "");
-  if (!title) return null;
+  const mainTitle = cleanText(firstString(item.title) ?? "");
+  if (!mainTitle) return null;
+  // Crossref keeps "BERT: Pre-training…" whole, but some publishers split it.
+  const subtitle = cleanText(firstString(item.subtitle) ?? "");
+  const title =
+    subtitle && !normalizeTitle(mainTitle).includes(normalizeTitle(subtitle))
+      ? `${mainTitle}: ${subtitle}`
+      : mainTitle;
+  const authors = crossrefAuthors(item);
   const doi = normalizeDoi(readString(item.DOI));
   const type = readString(item.type);
   const venue = cleanText(firstString(item["container-title"]) ?? "");
+  const abstract = cleanText(
+    (readString(item.abstract) ?? "").replace(/<[^>]*>/g, " "),
+  );
   return {
     provider: "Crossref",
     sourceId: doi || readString(item.URL),
     title,
-    authors: crossrefAuthors(item),
+    authors: authors.slice(0, maxAuthors),
+    ...(authors.length > maxAuthors ? { moreAuthors: true } : {}),
+    ...(crossrefRetracted(item, mainTitle) ? { retracted: true } : {}),
     year: crossrefYear(item),
     venue: venue || undefined,
     doi: doi || undefined,
     url: doiToUrl(doi) ?? readString(item.URL),
+    ...(abstract ? { abstract } : {}),
     citationCount: readNumber(item["is-referenced-by-count"]),
     providerScore: readNumber(item.score),
     sourceType: type,
@@ -460,7 +577,8 @@ async function crossrefWorks(
   }
   return json.message.items
     .map(paperFromCrossref)
-    .filter((paper): paper is ScholarlyPaper => Boolean(paper));
+    .filter((paper): paper is ScholarlyPaper => Boolean(paper))
+    .filter((paper) => options.includeRetracted || !paper.retracted);
 }
 
 export function searchCrossref(
@@ -476,15 +594,129 @@ export function searchCrossref(
   );
 }
 
-export function lookupCrossrefByDoi(
-  doi: string,
+/** Finds a paper by its title and its first authors' family names. */
+export function searchCrossrefByTitle(
+  title: string,
+  authors: string[],
   options: ScholarlySearchOptions = {},
 ): Promise<ScholarlyPaper[]> {
   return crossrefWorks(
     {
-      filter: `doi:${normalizeDoi(doi)}`,
-      rows: "5",
+      "query.title": searchWords(title),
+      ...(authors.length ? { "query.author": searchWords(authors.join(" ")) } : {}),
+      rows: String(options.perProviderLimit ?? 5),
     },
     options,
   );
+}
+
+/** The paper behind a DOI, or none when Crossref does not know it. */
+export async function lookupCrossrefByDoi(
+  doi: string,
+  options: ScholarlySearchOptions = {},
+): Promise<ScholarlyPaper[]> {
+  try {
+    const json = await fetchJson(
+      `https://api.crossref.org/works/${encodeURIComponent(normalizeDoi(doi))}`,
+      options,
+    );
+    const paper = isRecord(json) ? paperFromCrossref(json.message) : null;
+    return paper ? [paper] : [];
+  } catch (error) {
+    if (isNotFound(error)) return [];
+    throw error;
+  }
+}
+
+// ── DataCite: arXiv, Zenodo and other repositories ────────────────────────
+
+const dataCiteFields = "titles,creators,publicationYear,doi,url,publisher";
+
+export function paperFromDataCite(record: unknown): ScholarlyPaper | null {
+  const item = isRecord(record) ? record.attributes : undefined;
+  if (!isRecord(item)) return null;
+  const titles = Array.isArray(item.titles) ? item.titles : [];
+  const title = cleanText(
+    (isRecord(titles[0]) ? readString(titles[0].title) : undefined) ?? "",
+  );
+  if (!title) return null;
+  const authors = (Array.isArray(item.creators) ? item.creators : []).flatMap(
+    (creator) => {
+      if (!isRecord(creator)) return [];
+      const family = readString(creator.familyName);
+      const name = family
+        ? `${readString(creator.givenName) ?? ""} ${family}`.trim()
+        : readString(creator.name);
+      return name ? [name] : [];
+    },
+  );
+  const doi = normalizeDoi(readString(item.doi));
+  const publisher = isRecord(item.publisher) ? item.publisher.name : item.publisher;
+  return {
+    provider: "DataCite",
+    sourceId: doi || undefined,
+    title,
+    authors: authors.slice(0, maxAuthors),
+    ...(authors.length > maxAuthors ? { moreAuthors: true } : {}),
+    year: readNumber(item.publicationYear) ?? null,
+    venue: readString(publisher),
+    doi: doi || undefined,
+    url: doiToUrl(doi) ?? readString(item.url),
+  };
+}
+
+export async function lookupDataCiteByDoi(
+  doi: string,
+  options: ScholarlySearchOptions = {},
+): Promise<ScholarlyPaper[]> {
+  try {
+    const json = await fetchJson(
+      `https://api.datacite.org/dois/${encodeURIComponent(normalizeDoi(doi))}`,
+      options,
+    );
+    const paper = isRecord(json) ? paperFromDataCite(json.data) : null;
+    return paper ? [paper] : [];
+  } catch (error) {
+    if (isNotFound(error)) return [];
+    throw error;
+  }
+}
+
+export async function searchDataCiteByTitle(
+  title: string,
+  authors: string[],
+  options: ScholarlySearchOptions = {},
+): Promise<ScholarlyPaper[]> {
+  const url = new URL("https://api.datacite.org/dois");
+  const names = authors.map((name) => `"${searchWords(name)}"`).join(" OR ");
+  url.searchParams.set(
+    "query",
+    `titles.title:"${searchWords(title)}"${names ? ` AND creators.name:(${names})` : ""}`,
+  );
+  url.searchParams.set("page[size]", String(options.perProviderLimit ?? 5));
+  url.searchParams.set("fields[dois]", dataCiteFields);
+  const json = await fetchJson(url.toString(), options);
+  if (!isRecord(json) || !Array.isArray(json.data)) return [];
+  return json.data
+    .map(paperFromDataCite)
+    .filter((paper): paper is ScholarlyPaper => Boolean(paper));
+}
+
+// ── doi.org ───────────────────────────────────────────────────────────────
+
+/** Whether anybody registered this DOI, with any agency. */
+export async function doiExists(
+  doi: string,
+  options: ScholarlyFetchOptions = {},
+): Promise<boolean> {
+  try {
+    const json = await fetchJson(
+      `https://doi.org/api/handles/${encodeURIComponent(normalizeDoi(doi))}`,
+      options,
+    );
+    return isRecord(json) && json.responseCode === 1;
+  } catch (error) {
+    if (isNotFound(error)) return false;
+    throw error;
+  }
 }

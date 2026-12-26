@@ -54,6 +54,131 @@ describe("AI conversation lifecycle", () => {
     expect(onComplete).not.toHaveBeenCalled();
   });
 
+  it("answers a reader without tools, and without a word of the project", async () => {
+    const { result, ctx } = setup();
+    await act(async () =>
+      result.current.send("I do not understand", { reading: "Help them read." }),
+    );
+    expect(result.current.messages.at(-1)?.text).toBe("Answer");
+    const [request] = vi.mocked(generateStep).mock.calls[0];
+    const sent = JSON.stringify(request);
+    expect(sent).toContain("Help them read.");
+    expect(sent).toContain("I do not understand");
+    expect(sent).not.toMatch(/main\.tex|original document|selected|write_file/);
+    expect(ctx.readFile).not.toHaveBeenCalled();
+  });
+
+  it("sends only local models the library, and only its newest state", async () => {
+    let title = "First";
+    const library = {
+      api: {
+        snapshot: async () => ({
+          items: [],
+          collections: [],
+          libraries: [{ id: "MAIN2222", name: title }],
+        }),
+      },
+    } as unknown as AgentContext["library"];
+    const sent = () =>
+      vi
+        .mocked(generateStep)
+        .mock.calls.at(-1)![0]
+        .messages.map((message) => message.content)
+        .join("\n");
+    const local = setup({}, "local-library", { library });
+    await act(async () => local.result.current.send("What is in my library?"));
+    expect(sent()).toContain("Libraries: First (main)");
+    title = "Second";
+    await act(async () => local.result.current.send("And in my library now?"));
+    expect(sent()).toContain("Libraries: Second (main)");
+    expect(sent()).not.toContain("Libraries: First");
+    expect(sent()).toContain("What is in my library?");
+
+    const cloud = setup({ provider: "cloud" }, "cloud-library", { library });
+    await act(async () => cloud.result.current.send("What is in my library?"));
+    expect(sent()).not.toContain("<reference_library>");
+  });
+
+  // Each switch of "Context access": what the model gets with it and without it.
+  it.each([
+    ["currentEditor", "open-now.tex", ["get_selection", "get_active_document"]],
+    ["projectFiles", "chapter-two.tex", ["read_file", "list_files", "write_file"]],
+    ["bibliography", null, ["insert_citation", "recommend_citations"]],
+    ["researcherProfile", "Example University", []],
+    ["chatHistory", "First question", []],
+  ] as const)(
+    "%s access off keeps its data and tools away",
+    async (key, data, tools) => {
+      const requestWith = async (allowed: boolean) => {
+        const hook = setup(
+          {
+            access: { ...defaultAiConfig.access, [key]: allowed },
+            profile: {
+              ...defaultAiConfig.profile,
+              includeInContext: true,
+              affiliation: "Example University",
+            },
+          },
+          `${key}-${allowed}`,
+          {
+            activeFilePath: () => "open-now.tex",
+            listFiles: vi.fn(async () => ["main.tex", "chapter-two.tex"]),
+          },
+        );
+        await act(async () => hook.result.current.send("First question"));
+        await act(async () => hook.result.current.send("Second question"));
+        const request = vi.mocked(generateStep).mock.calls.at(-1)![0];
+        return {
+          text: JSON.stringify(request.messages),
+          tools: (request.tools ?? []).map((tool) => tool.name),
+        };
+      };
+      const on = await requestWith(true);
+      const off = await requestWith(false);
+      if (data) {
+        expect(on.text).toContain(data);
+        expect(off.text).not.toContain(data);
+      }
+      for (const tool of tools) {
+        expect(on.tools).toContain(tool);
+        expect(off.tools).not.toContain(tool);
+      }
+      expect(off.text).toContain("Second question");
+    },
+  );
+
+  it("sends the person's name only with researcher profile access", async () => {
+    const sent = () => JSON.stringify(vi.mocked(generateStep).mock.calls.at(-1)![0]);
+    const on = setup({ userName: "Ada Example" }, "profile-on");
+    await act(async () => on.result.current.send("Hello"));
+    expect(sent()).toContain("Ada Example");
+
+    const off = setup(
+      {
+        userName: "Ada Example",
+        access: { ...defaultAiConfig.access, researcherProfile: false },
+      },
+      "profile-off",
+    );
+    await act(async () => off.result.current.send("Hello"));
+    expect(sent()).not.toContain("Ada Example");
+
+    // "Tell the AI who I am", in the account window.
+    const untold = setup(
+      {
+        userName: "Ada Example",
+        profile: {
+          ...defaultAiConfig.profile,
+          displayName: "Ada Example",
+          includeInContext: false,
+        },
+      },
+      "profile-untold",
+    );
+    await act(async () => untold.result.current.send("Hello"));
+    expect(sent()).not.toContain("Ada Example");
+  });
+
   it.each(["local", "cloud"] as const)(
     "supports graph actions with the %s protocol and no text-editor target",
     async (provider) => {
@@ -290,6 +415,100 @@ describe("AI conversation lifecycle", () => {
     expect(result.current.messages).toEqual([]);
     expect(localStorage.getItem("chat")).toBeNull();
   });
+  /** A provider that answers when told to. */
+  const answers = () => {
+    const pending: Array<(text: string) => void> = [];
+    vi.mocked(generateStep).mockImplementation(
+      () =>
+        new Promise((resolve) => {
+          pending.push((content) => resolve({ type: "text", content }));
+        }),
+    );
+    return pending;
+  };
+
+  it("does not bring the old chat back into a new one", async () => {
+    const pending = answers();
+    const { result } = setup();
+    let first!: Promise<void>;
+    act(() => {
+      first = result.current.send("My secret question");
+    });
+    await waitFor(() => expect(pending).toHaveLength(1));
+    act(() => result.current.reset());
+    await act(async () => {
+      pending[0]("Late answer");
+      await first;
+    });
+    expect(result.current.messages).toEqual([]);
+    let second!: Promise<void>;
+    act(() => {
+      second = result.current.send("Hello");
+    });
+    await waitFor(() => expect(pending).toHaveLength(2));
+    expect(JSON.stringify(vi.mocked(generateStep).mock.lastCall![0])).not.toContain(
+      "secret",
+    );
+    await act(async () => {
+      pending[1]("Hi");
+      await second;
+    });
+    expect(result.current.messages.at(-1)?.text).toBe("Hi");
+  });
+
+  it("lets a stopped turn end without disturbing the next one", async () => {
+    const pending = answers();
+    const { result } = setup();
+    let first!: Promise<void>;
+    let second!: Promise<void>;
+    act(() => {
+      first = result.current.send("One");
+    });
+    await waitFor(() => expect(pending).toHaveLength(1));
+    act(() => result.current.abort());
+    act(() => {
+      second = result.current.send("Two");
+    });
+    await waitFor(() => expect(pending).toHaveLength(2));
+    await act(async () => {
+      pending[0]("Late answer");
+      await first;
+    });
+    expect(result.current.isRunning).toBe(true);
+    await act(async () => {
+      pending[1]("Second answer");
+      await second;
+    });
+    expect(result.current.isRunning).toBe(false);
+    expect(result.current.messages.some((message) => message.pending)).toBe(false);
+    expect(result.current.messages.at(-1)?.text).toBe("Second answer");
+  });
+
+  it("writes nothing after Stop, even with approval turned off", async () => {
+    vi.mocked(generateStep).mockResolvedValue({
+      type: "tool_calls",
+      content: "",
+      toolCalls: [
+        { id: "w", name: "write_file", args: { path: "main.tex", content: "new" } },
+      ],
+    });
+    let read!: (text: string) => void;
+    const readFile = vi.fn(() => new Promise<string>((resolve) => (read = resolve)));
+    const { result, ctx } = setup({ autoApproveEdits: true }, "chat", { readFile });
+    let sending!: Promise<void>;
+    act(() => {
+      sending = result.current.send("Write");
+    });
+    await waitFor(() => expect(readFile).toHaveBeenCalled());
+    await act(async () => {
+      result.current.abort();
+      readFile.mockResolvedValue("old");
+      read("old");
+      await sending;
+    });
+    expect(ctx.writeFile).not.toHaveBeenCalled();
+  });
+
   it("streams output and reports provider failures without a stuck pending state", async () => {
     vi.mocked(generateStep).mockImplementationOnce(async (_request, onToken) => {
       onToken("partial");

@@ -26,9 +26,25 @@ export interface ResearchDocument {
   };
 }
 
+const localPdfScheme = "local-pdf://";
+
 export function researchDocumentId(
   projectId: string | undefined,
   fileId: string,
 ): string {
-  return `pdf:${projectId ?? "local"}:${fileId}`;
+  // A PDF from outside the project is the same document whichever project is open.
+  const owner = fileId.startsWith(localPdfScheme) ? "local" : (projectId ?? "local");
+  return `pdf:${owner}:${fileId}`;
+}
+
+/**
+ * Names a PDF opened from outside the project after its contents, so its
+ * highlights and notes are found again the next time it is opened.
+ */
+export async function localPdfPath(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
+  const digest = await crypto.subtle.digest("SHA-256", bytes);
+  const hash = Array.from(new Uint8Array(digest), (byte) =>
+    byte.toString(16).padStart(2, "0"),
+  ).join("");
+  return `${localPdfScheme}${hash}`;
 }

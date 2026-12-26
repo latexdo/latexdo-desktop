@@ -1,5 +1,6 @@
 import type { PdfAnnotation } from "../domain/PdfAnnotation";
 import type { ResearchDocument } from "../domain/ResearchDocument";
+import { placeText, type NotePlace } from "./notePlaces";
 
 function reviewFileStem(value: string): string {
   return (
@@ -15,52 +16,41 @@ export function pdfReviewFileName(document: ResearchDocument): string {
   return `${reviewFileStem(document.metadata.title || document.name)}-review.txt`;
 }
 
+/** Every note with its exact place, in the order of the paper. */
 export function buildPdfReviewText(
   document: ResearchDocument,
-  annotations: PdfAnnotation[],
-  generatedAt = new Date(),
+  annotations: readonly PdfAnnotation[],
+  places: Readonly<Record<string, NotePlace>> = {},
 ): string {
-  const title = document.metadata.title || document.name;
-  const sortedAnnotations = [...annotations].sort(
-    (left, right) =>
-      left.pageNumber - right.pageNumber || left.createdAt - right.createdAt,
+  const top = ({ anchor }: PdfAnnotation) => anchor.geometry?.[0]?.y ?? 0;
+  const left = ({ anchor }: PdfAnnotation) =>
+    (anchor.geometry?.[0]?.x ?? 0) < 0.48 ? 0 : 1;
+  const sorted = [...annotations].sort(
+    (a, b) =>
+      a.pageNumber - b.pageNumber ||
+      left(a) - left(b) ||
+      top(a) - top(b) ||
+      a.createdAt - b.createdAt,
   );
-  const notes = sortedAnnotations.filter((annotation) => annotation.type === "note");
-  const highlights = sortedAnnotations.filter(
-    (annotation) => annotation.type === "highlight",
-  );
-  const lines = [
-    "LatexDo PDF Review",
-    "",
-    `Paper: ${title}`,
-    `File: ${document.source.relativePath || document.name}`,
-    `Generated: ${generatedAt.toISOString()}`,
-    "AI used: No. This file contains only saved Reader Mode annotations.",
-    "",
-    `Notes: ${notes.length}`,
-    `Highlights: ${highlights.length}`,
-  ];
-
-  if (sortedAnnotations.length === 0) {
-    lines.push("", "No annotations were saved for this paper.");
-    return lines.join("\n");
-  }
-
-  lines.push("", "Review Items");
-  sortedAnnotations.forEach((annotation, index) => {
-    const label = annotation.type === "note" ? "Note" : "Highlight";
-    lines.push(
-      "",
-      `${index + 1}. ${label} - p.${annotation.pageNumber}`,
-      "Source:",
-      `"${annotation.anchor.quote.exact}"`,
-    );
-    if (annotation.comment?.trim()) {
-      lines.push("", "Your note:", annotation.comment.trim());
-    }
+  const items = sorted.map((annotation, index) => {
+    const { id, pageNumber, anchor, comment } = annotation;
+    const place = places[id];
+    const where = placeText(pageNumber, place);
+    return [
+      `${index + 1}. ${where[0].toUpperCase()}${where.slice(1)}`,
+      place?.section ? `   Section: ${place.section}` : "",
+      `   Text: "${anchor.quote.exact}"`,
+      comment?.trim()
+        ? `   Comment: ${comment.trim().replace(/\n/g, "\n   ")}`
+        : "   (highlighted)",
+    ]
+      .filter(Boolean)
+      .join("\n");
   });
-
-  return lines.join("\n");
+  return `${[
+    `Review of "${document.metadata.title || document.name}"`,
+    ...(items.length ? items : ["No notes yet."]),
+  ].join("\n\n")}\n`;
 }
 
 export function downloadTextFile(fileName: string, text: string): void {

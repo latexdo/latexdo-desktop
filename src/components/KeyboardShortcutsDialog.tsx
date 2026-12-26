@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RotateCcw, Search, X } from "lucide-react";
 import type { MenuShortcut } from "../../electron/types";
+import { refreshMenuKeys } from "../features/shortcuts/menuKeys";
 
 export interface KeyboardShortcutsDialogProps {
   open: boolean;
@@ -23,6 +24,11 @@ export function KeyboardShortcutsDialog({
   const [recordingId, setRecordingId] = useState<string | null>(null);
   const [error, setError] = useState<{ id: string; message: string } | null>(null);
   const recordingRef = useRef<string | null>(null);
+
+  // The page must learn the new keys, or it would keep acting on the old ones.
+  useEffect(() => {
+    if (shortcuts) void refreshMenuKeys();
+  }, [shortcuts]);
 
   const cancelRecording = useCallback(() => {
     if (!recordingRef.current) return;

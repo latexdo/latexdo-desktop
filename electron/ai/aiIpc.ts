@@ -5,8 +5,14 @@
 import { BrowserWindow, dialog, type IpcMainInvokeEvent } from "electron";
 import { ipcMain } from "../trustedIpc.js";
 import { stat } from "node:fs/promises";
-import { generateLocalStep, unloadLocalModel, type LocalEffort } from "./localLlm.js";
-import { detectOllama, generateOllamaStep } from "./ollama.js";
+import {
+  generateLocalInfill,
+  generateLocalStep,
+  loadedLocalModel,
+  unloadLocalModel,
+  type LocalEffort,
+} from "./localLlm.js";
+import { detectOllama, generateOllamaInfill, generateOllamaStep } from "./ollama.js";
 import {
   deleteModelFile,
   downloadModelFile,
@@ -106,6 +112,8 @@ interface GenerateRequest {
     temperature?: number;
     maxTokens?: number;
     effort?: LocalEffort;
+    quick?: boolean;
+    infill?: { prefix: string; suffix: string };
     ollamaBaseUrl?: string;
     ollamaModel?: string;
   };
@@ -150,7 +158,24 @@ function tierAvailabilityMessage(
   return `${tierName} is not available on this computer. ${availability.reason}`;
 }
 
+/**
+ * Why a local model cannot run now. One that is loaded already has its memory,
+ * so what is free besides says nothing about it: checking again would stop an
+ * answer halfway. Another model's memory is given back before saying no.
+ */
 async function localModelBlockReason(
+  modelId: string | undefined,
+  fileName: string,
+): Promise<string | null> {
+  const loaded = loadedLocalModel(fileName);
+  if (loaded === "this") return null;
+  const reason = await newModelBlockReason(modelId, fileName);
+  if (!reason || loaded === "none") return reason;
+  await unloadLocalModel();
+  return newModelBlockReason(modelId, fileName);
+}
+
+async function newModelBlockReason(
   modelId: string | undefined,
   fileName: string,
 ): Promise<string | null> {
@@ -211,6 +236,16 @@ export function registerAiIpc(): void {
         }
       };
       try {
+        if (req.provider === "ollama" && req.options.infill) {
+          return await generateOllamaInfill(
+            req.options.ollamaBaseUrl ?? "http://127.0.0.1:11434",
+            req.options.ollamaModel ?? "qwen2.5-coder:3b",
+            req.options.infill,
+            onToken,
+            controller.signal,
+            req.options.maxTokens,
+          );
+        }
         if (req.provider === "ollama") {
           return await generateOllamaStep(
             req.options.ollamaBaseUrl ?? "http://127.0.0.1:11434",
@@ -219,7 +254,11 @@ export function registerAiIpc(): void {
             req.tools,
             onToken,
             controller.signal,
-            { maxTokens: req.options.maxTokens, onActivity },
+            {
+              maxTokens: req.options.maxTokens,
+              quick: req.options.quick === true,
+              onActivity,
+            },
           );
         }
         if (req.provider === "local") {
@@ -232,6 +271,15 @@ export function registerAiIpc(): void {
           );
           if (blocked) {
             return { type: "error", content: blocked };
+          }
+          if (req.options.infill) {
+            return await generateLocalInfill(
+              req.options.fileName,
+              req.options.infill,
+              onToken,
+              controller.signal,
+              req.options.maxTokens,
+            );
           }
           return await generateLocalStep(
             req.messages,
@@ -300,13 +348,7 @@ export function registerAiIpc(): void {
       if (activeDownloads.has(tierId)) {
         return { ok: false, error: "This model is already downloading." };
       }
-      if (await modelExists(fileName)) return { ok: true };
-      const blocked = tierAvailabilityMessage(
-        tier.name,
-        fastTierAvailability(tier, getAiSystemCapabilities()),
-      );
-      if (blocked) return { ok: false, error: blocked };
-
+      // Known from the start, so a cancel that comes right away is not missed.
       const controller = new AbortController();
       activeDownloads.set(tierId, controller);
       const sendProgress = (progress: {
@@ -320,6 +362,12 @@ export function registerAiIpc(): void {
         event.sender.send("ai:download-progress", { modelId, ...progress });
       };
       try {
+        if (await modelExists(fileName)) return { ok: true };
+        const blocked = tierAvailabilityMessage(
+          tier.name,
+          fastTierAvailability(tier, getAiSystemCapabilities()),
+        );
+        if (blocked) return { ok: false, error: blocked };
         await downloadModelFile(
           downloadUrl,
           fileName,
@@ -360,8 +408,8 @@ export function registerAiIpc(): void {
   );
 
   ipcMain.handle("ai:cancel-download", async (_event, modelId: string) => {
+    // The download itself lets go of its entry once it has stopped.
     activeDownloads.get(modelId)?.abort();
-    activeDownloads.delete(modelId);
   });
 
   ipcMain.handle("ai:delete-model", async (_event, fileName: string) => {
@@ -423,6 +471,8 @@ export function registerAiIpc(): void {
     }
   });
 
+  ipcMain.handle("ai:cancel-speech-install", () => activeSpeechInstall?.abort());
+
   ipcMain.handle("setup:speech-status", async () => ({
     installed: await isSpeechRuntimeInstalled(),
     downloadBytes: speechDownloadBytes(),
@@ -464,6 +514,8 @@ export function registerAiIpc(): void {
       activeTexInstall = null;
     }
   });
+
+  ipcMain.handle("setup:cancel-tex-install", () => activeTexInstall?.abort());
 
   ipcMain.handle("ai:system-capabilities", async () => {
     return getAiSystemCapabilities();

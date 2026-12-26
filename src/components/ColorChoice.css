@@ -1,0 +1,209 @@
+/* The accent color, as one card of rows: the dots, the circle, the switch. */
+.color-choice {
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.color-choice > * {
+  position: relative;
+  padding: 10px 14px;
+}
+
+.color-choice > * + *::before {
+  position: absolute;
+  top: 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  content: "";
+  inset-inline: 14px 0;
+}
+
+/* In Settings the row around it is already the card. */
+.settings-shell .color-choice {
+  border-radius: 0;
+  background: none;
+}
+
+.settings-shell .color-choice > * {
+  padding-inline: 0;
+}
+
+.settings-shell .color-choice > * + *::before {
+  inset-inline: 0;
+}
+
+.color-choice-line {
+  display: flex;
+  min-height: 24px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.color-choice-dots {
+  display: flex;
+  gap: 10px;
+}
+
+.color-dot {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 14%);
+  color: #fff;
+  cursor: pointer;
+  place-items: center;
+}
+
+.color-dot-default {
+  background: linear-gradient(#6f97f5, #4a74d6);
+}
+
+.color-dot-empty {
+  background: conic-gradient(
+    #f43f5e,
+    #f59e0b,
+    #84cc16,
+    #14b8a6,
+    #3b82f6,
+    #a855f7,
+    #f43f5e
+  );
+}
+
+.color-dot-empty svg {
+  filter: drop-shadow(0 0 1px rgb(0 0 0 / 60%));
+  stroke-width: 3;
+}
+
+/* The chosen one has a white center, dark enough around it on any color. */
+.color-dot[aria-checked="true"]::after {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 0 2px rgb(0 0 0 / 55%);
+  content: "";
+}
+
+.color-dot:focus-visible,
+.color-circle:focus-visible,
+.color-choice-remove:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 3px;
+}
+
+.color-circle-panel {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding-block: 16px;
+  gap: 16px 24px;
+}
+
+.color-circle {
+  position: relative;
+  width: 124px;
+  height: 124px;
+  flex: none;
+  border-radius: 50%;
+  background:
+    radial-gradient(closest-side, #fff, transparent),
+    conic-gradient(#f00, #ff0, #0f0, #0ff, #00f, #f0f, #f00);
+  box-shadow: inset 0 0 0 1px rgb(0 0 0 / 12%);
+  cursor: crosshair;
+  touch-action: none;
+}
+
+.color-circle-dot {
+  position: absolute;
+  width: 20px;
+  height: 20px;
+  box-sizing: border-box;
+  border: 3px solid #fff;
+  border-radius: 50%;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 40%);
+  pointer-events: none;
+  transform: translate(-50%, -50%);
+}
+
+.color-circle-fields {
+  display: grid;
+  min-width: 200px;
+  max-width: 400px;
+  flex: 1;
+  gap: 18px;
+}
+
+.color-circle-fields label > span {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.color-circle-fields > label {
+  display: grid;
+  gap: 8px;
+}
+
+.color-circle-code,
+.color-circle-code label {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.color-circle-code {
+  justify-content: space-between;
+}
+
+.color-circle-fields input[type="range"] {
+  width: 100%;
+  height: 8px;
+  margin: 0;
+  border-radius: 999px;
+  appearance: none;
+  cursor: pointer;
+}
+
+.color-circle-fields input[type="range"]::-webkit-slider-thumb {
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  appearance: none;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 12%),
+    0 1px 4px rgb(0 0 0 / 30%);
+}
+
+.color-circle-fields input[type="text"] {
+  width: 84px;
+  box-sizing: border-box;
+  padding: 5px 8px;
+  border: 1px solid var(--border-input);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+.color-choice-remove {
+  padding: 5px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--status-destructive);
+  cursor: pointer;
+  font: inherit;
+}
+
+.color-choice-remove:hover {
+  background: color-mix(in srgb, var(--text-primary) 13%, transparent);
+}

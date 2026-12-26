@@ -36,7 +36,7 @@ export type AiSuggestionUsage = Record<string, AiSuggestionUsageEntry>;
 
 export interface AiSuggestionSignals {
   hasProject: boolean;
-  workspaceKind: "document" | "knowledge-graph" | "other" | null;
+  workspaceKind: "document" | "knowledge-graph" | "library" | "needs" | "other" | null;
   activeFile: string | null;
   compiling: boolean;
   /** Last build of the project, or null before the first one. */
@@ -255,6 +255,83 @@ function selectionCandidates(s: AiSuggestionSignals): Candidate[] {
 }
 
 function documentCandidates(s: AiSuggestionSignals): Candidate[] {
+  if (s.workspaceKind === "needs") {
+    const about = (request: string) =>
+      `About what LatexDo should show me on its own: ${request}`;
+    return [
+      {
+        id: "needs-ask",
+        group: "needs",
+        kind: "review",
+        label: "Ask me what I need",
+        reason: "Three short questions",
+        prompt: about(
+          "Look at what you show me now. Then ask me up to three short questions, one at a time, to find out what I need. Change it when I have answered.",
+        ),
+        score: 120,
+      },
+      {
+        id: "needs-less",
+        group: "needs-less",
+        kind: "write",
+        label: "Show me less",
+        reason: "Only what matters most",
+        prompt: about(
+          "I get too much. Look at what you show me and suggest in one or two lines what to leave out. Change it only when I agree.",
+        ),
+        score: 119,
+      },
+      {
+        id: "needs-learned",
+        group: "needs-learned",
+        kind: "sources",
+        label: "What did you learn about me?",
+        reason: "From what you open and save",
+        prompt: about(
+          "Tell me in a few lines what you learned about what I like and do not like, and ask me whether it is right.",
+        ),
+        score: 118,
+      },
+    ];
+  }
+  if (s.workspaceKind === "library") {
+    const about = (request: string) => `About my reference library: ${request}`;
+    return [
+      {
+        id: "library-sort",
+        group: "library",
+        kind: "sources",
+        label: "Sort my papers into collections",
+        reason: "By topic, reusing the ones you have",
+        prompt: about(
+          "Sort my library into collections by topic. Reuse the collections that fit and create the ones that are missing.",
+        ),
+        score: 120,
+      },
+      {
+        id: "library-next",
+        group: "library",
+        kind: "review",
+        label: "What should I read next?",
+        reason: "From what you have not read yet",
+        prompt: about(
+          "Look at what I have read, what I am reading and what is still to read. Suggest the three papers to read next and say why in one line each. Do not change anything.",
+        ),
+        score: 119,
+      },
+      {
+        id: "library-more",
+        group: "library-find",
+        kind: "write",
+        label: "Find papers I am missing",
+        reason: "Close to the ones in your library",
+        prompt: about(
+          "From the topics of my library, search online for five important papers I do not have yet. List them with one line on why each matters, then offer to add them.",
+        ),
+        score: 118,
+      },
+    ];
+  }
   if (s.workspaceKind === "knowledge-graph") {
     return [
       {

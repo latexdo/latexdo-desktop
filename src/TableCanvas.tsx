@@ -1,5 +1,8 @@
+import { NumberField } from "./components/NumberField";
 import { useState, useMemo, useRef, useEffect } from "react";
 import type { ClipboardEvent, KeyboardEvent, MouseEvent } from "react";
+import { CodePanelHandle } from "./components/CodePanelHandle";
+import "./canvasTools.css";
 import {
   AlignCenter,
   AlignLeft,
@@ -392,23 +395,23 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
           <div className="table-size">
             <label>
               Rows
-              <input
-                type="number"
+              <NumberField
                 min={1}
                 max={MAX_ROWS}
                 value={rows}
-                onChange={(e) => resize(Number(e.target.value) || 1, cols)}
+                commitOnLeave
+                onCommit={(value) => resize(value, cols)}
               />
             </label>
             <span className="table-size-x">×</span>
             <label>
               Cols
-              <input
-                type="number"
+              <NumberField
                 min={1}
                 max={MAX_COLS}
                 value={cols}
-                onChange={(e) => resize(rows, Number(e.target.value) || 1)}
+                commitOnLeave
+                onCommit={(value) => resize(rows, value)}
               />
             </label>
           </div>
@@ -782,6 +785,7 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
         </div>
       </div>
 
+      <CodePanelHandle />
       <div className="tikz-code-panel">
         <div className="tikz-code-header">
           <div className="tikz-code-title">

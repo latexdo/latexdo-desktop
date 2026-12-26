@@ -5,8 +5,14 @@
 import type { ChatMessage } from "../../ai/aiTypes";
 import { customDictionaryPromptSection } from "../../proofreading/customDictionary";
 
-/** Characters before the cursor sent to the model. */
+/** Characters before the cursor sent to the model, at least (if there are). */
 export const inlineCompletionPrefixChars = 3_000;
+/**
+ * The text sent starts at a multiple of this, not a fixed way back. So it only
+ * grows while someone types: a model that has read it reads just the new
+ * letters, and a suggestion made a moment ago is still recognised.
+ */
+const prefixStep = 1_500;
 /** Characters after the cursor sent to the model. */
 export const inlineCompletionSuffixChars = 1_000;
 const maxCompletionLines = 8;
@@ -17,7 +23,7 @@ const minEchoChars = 6;
 export const cursorMarker = "<CURSOR>";
 
 export interface InlineCompletionContext {
-  /** Text before the cursor, at most inlineCompletionPrefixChars. */
+  /** Text before the cursor: the last inlineCompletionPrefixChars or a bit more. */
   prefix: string;
   /** Text after the cursor, at most inlineCompletionSuffixChars. */
   suffix: string;
@@ -32,7 +38,13 @@ export function inlineCompletionContext(
   const suffix = text.slice(offset, offset + inlineCompletionSuffixChars);
   const lineBreak = suffix.indexOf("\n");
   return {
-    prefix: text.slice(Math.max(0, offset - inlineCompletionPrefixChars), offset),
+    prefix: text.slice(
+      Math.max(
+        0,
+        Math.floor((offset - inlineCompletionPrefixChars) / prefixStep) * prefixStep,
+      ),
+      offset,
+    ),
     suffix,
     lineSuffix: lineBreak < 0 ? suffix : suffix.slice(0, lineBreak),
   };
@@ -89,6 +101,29 @@ export function buildInlineCompletionMessages(
   ];
 }
 
+/**
+ * Cuts the text before the first citation or reference whose key is nowhere in
+ * the document: the model made it up. Null when nothing is left.
+ */
+export function withoutInventedKeys(text: string, source: string): string | null {
+  const keys = /~?\\[a-zA-Z]*(?:cite|ref)[a-zA-Z]*\*?(?:\[[^\]]*\])*\{([^}]*)\}?/g;
+  const keyList = new Set(
+    [...source.matchAll(/\{([^{}]*)\}/g)].flatMap(([, list]) =>
+      list.split(",").map((key) => key.trim()),
+    ),
+  );
+  for (const match of text.matchAll(keys)) {
+    const known = match[1]
+      .split(",")
+      .map((key) => key.trim())
+      // Between braces or commas: an author's name in the text is not a key.
+      .every((key) => key && keyList.has(key));
+    if (!known) text = text.slice(0, match.index).trimEnd();
+    if (!known) break;
+  }
+  return text.trim() ? text : null;
+}
+
 const abbreviations =
   /(?:\b(?:e\.g|i\.e|et al|cf|vs|etc|Fig|Figs|Eq|Eqs|Sec|Tab|resp|approx|No|Dr|Prof)|\b[A-Z])\.$/;
 
@@ -99,6 +134,38 @@ function firstSentenceEnd(text: string): number {
     if (!abbreviations.test(text.slice(0, end))) return end;
   }
   return -1;
+}
+
+/** Without a first word that only says the word before the cursor again. */
+function withoutRepeatedWord(text: string, prefix: string): string {
+  const last = /(\p{L}{2,})\s*$/u.exec(prefix)?.[1];
+  const first = /^\s*(\p{L}+)(?=\s)/u.exec(text);
+  if (!last || !first || first[1].toLowerCase() !== last.toLowerCase()) return text;
+  // "has" + "has shown" repeats; "the" + "the" inside one word does not.
+  if (/\S$/.test(prefix) && !/^\s/.test(text)) return text;
+  return text.slice(first[0].length);
+}
+
+/** Up to the end of the environment the cursor is in; what follows is a new thought. */
+function withinEnvironment(text: string): string {
+  let depth = 0;
+  for (const match of text.matchAll(/\\(begin|end)\s*\{[^}]*\}/g)) {
+    depth += match[1] === "begin" ? 1 : -1;
+    if (depth < 0) return text.slice(0, match.index + match[0].length);
+  }
+  return text;
+}
+
+/** A sentence this long that is in the text already was copied, not thought up. */
+const minCopiedChars = 30;
+
+function isCopy(text: string, { prefix, suffix }: InlineCompletionContext): boolean {
+  const plain = (part: string) => part.replace(/\s+/g, " ").trim();
+  const sentence = plain(text);
+  return (
+    sentence.length >= minCopiedChars &&
+    plain(`${prefix}\n${suffix}`).includes(sentence)
+  );
 }
 
 /**
@@ -132,6 +199,8 @@ export function cleanInlineCompletion(
     }
   }
 
+  text = withinEnvironment(withoutRepeatedWord(text, context.prefix));
+
   // Stop at the end of the paragraph.
   const paragraphEnd = text.search(/\n[ \t]*\n/);
   if (paragraphEnd >= 0) text = text.slice(0, paragraphEnd);
@@ -144,8 +213,8 @@ export function cleanInlineCompletion(
     text = lines.slice(0, maxCompletionLines).join("\n");
   }
 
-  // Prose on one line ends with its sentence.
-  if (!text.includes("\n") && !/\\(begin|item)\b/.test(text)) {
+  // Prose ends with its sentence, also when its lines are wrapped.
+  if (!/\\(begin|item)\b/.test(text)) {
     const end = firstSentenceEnd(text);
     if (end >= 0) text = text.slice(0, end);
   }
@@ -162,5 +231,5 @@ export function cleanInlineCompletion(
   if (/[ \t]$/.test(context.prefix)) text = text.replace(/^[ \t]+/, "");
   text = text.replace(/[ \t]+$/, "");
   if (!text.trim() || text.length > maxCompletionChars) return null;
-  return text;
+  return isCopy(text, context) ? null : text;
 }

@@ -1,301 +1,152 @@
-import { describe, it, expect } from "vitest";
-import { runCitationChecks } from "../citationAssistant";
-import type { CitationAssistantSettings } from "../../types";
+import { describe, expect, it } from "vitest";
+import type { CitationEntry } from "../../latex/latexIndex";
+import { messages, paper, words } from "./paperFixture";
 
-const defaultSettings: CitationAssistantSettings = {
-  enabled: true,
-  detectMissingCitations: true,
-  detectUnusedEntries: true,
-  detectDuplicateReferences: true,
-  detectBrokenLinks: true,
-  suggestCitationKeys: true,
-  importMetadataSources: true,
-  warnOldCitations: true,
-};
+const body = (text: string) => messages(paper({ body: text }));
+const entry = (key: string, fields: Partial<CitationEntry>): CitationEntry => ({
+  key,
+  type: "article",
+  raw: "",
+  sourceFile: "refs.bib",
+  ...fields,
+});
 
-function makeDoc(body: string): string {
-  return "\\documentclass{article}\n\\begin{document}\n" + body + "\n\\end{document}\n";
-}
+describe("claims about other work", () => {
+  it.each([
+    ["Several studies have shown that order matters.", "Several studies have"],
+    ["Green et al. water by hand.", "et al"],
+    ["It is well known that soil dries.", "It is well known that"],
+  ])("reports: %s", (sentence, quoted) => {
+    expect(body(`${words(40)} ${sentence} ${words(40)}`)).toEqual([
+      `"${quoted}" has no citation nearby`,
+    ]);
+  });
 
-describe("runCitationChecks", () => {
-  it("returns empty when disabled", () => {
+  it.each([
+    "Green et al.~\\cite[p.~3]{green} water by hand.",
+    "Several studies have shown this \\parencite{a}.",
+    "Several studies have looked at this. One is by Green \\autocite{a}.",
+    "Green waters by hand~\\cite{a}. Green et al. explain why.",
+    "The planner is novel and achieves good results. These studies show little.",
+    "We recommend that future garden studies report the soil.",
+    "Our method is efficient, robust and outperforms the baseline.",
+  ])("accepts: %s", (sentence) => {
+    expect(body(`${words(40)} ${sentence} ${words(40)}`)).toEqual([]);
+  });
+
+  it("understands citation macros of the author", () => {
     expect(
-      runCitationChecks("content", { ...defaultSettings, enabled: false }),
-    ).toHaveLength(0);
+      body(`${words(40)} Several studies have shown this~\\citeA{x}. ${words(40)}`),
+    ).toEqual([]);
+  });
+});
+
+describe("reference list", () => {
+  const list = (items: string) => ({
+    end: `\\begin{thebibliography}{9}\n${items}\n\\end{thebibliography}`,
+  });
+  const green = "\\bibitem{green2021} Green. Soil and water in small gardens. 2021.";
+
+  it("reports a printed reference nobody cites, once, on its line", () => {
+    expect(
+      messages(paper(list(`${green}\n\\bibitem{b} Other. A different thing.`))),
+    ).toEqual(['Reference "b" is never cited']);
+    expect(
+      messages(paper({ ...list(`${green}\n\\bibitem{b} B.`), body: "\\nocite{*}" })),
+    ).toEqual([]);
   });
 
-  it("returns empty for empty content", () => {
-    expect(runCitationChecks("", defaultSettings)).toHaveLength(0);
+  it("finds repeated entries but not similar keys", () => {
+    const cite = "\\cite{smith2020a,smith2020b}";
+    const smith = (key: string, title: string) =>
+      `\\bibitem{${key}} Smith. ${title}. 2020.`;
+    expect(
+      messages(
+        paper({
+          ...list(
+            `${green}\n${smith("smith2020a", "On the planning of rounds")}\n${smith("smith2020b", "On the planning of rounds")}`,
+          ),
+          body: cite,
+        }),
+      ),
+    ).toEqual(['"smith2020a" and "smith2020b" are the same reference']);
+    expect(
+      messages(
+        paper({
+          ...list(
+            `${green}\n${smith("smith2020a", "First topic")}\n${smith("smith2020b", "Second topic")}`,
+          ),
+          body: cite,
+        }),
+      ),
+    ).toEqual([]);
   });
 
-  describe("Missing citations", () => {
-    it("detects missing citations in claim paragraphs", () => {
-      const doc = makeDoc(
-        "Our proposed method achieves state-of-the-art results on all benchmarks.",
-      );
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(
-        result.some((d) => d.message.includes("without supporting citations")),
-      ).toBe(true);
-    });
-
-    it("passes when claims have citations", () => {
-      const doc = makeDoc(
-        "Our proposed method achieves state-of-the-art results \\cite{ref1}.",
-      );
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(
-        result.some((d) => d.message.includes("without supporting citations")),
-      ).toBe(false);
-    });
-
-    it("skips when disabled", () => {
-      const doc = makeDoc("Our proposed method is novel.");
-      const result = runCitationChecks(doc, {
-        ...defaultSettings,
-        detectMissingCitations: false,
-      });
-      expect(result.some((d) => d.message.includes("without supporting"))).toBe(false);
-    });
+  it("finds one work cited under two .bib keys", () => {
+    const text = paper({ body: "\\cite{a,b}" });
+    const title = "Watering plants in the right order";
+    const run = (...bibliography: CitationEntry[]) =>
+      messages(text, {}, { bibliography });
+    expect(
+      run(entry("a", { doi: "10.1/X" }), entry("b", { doi: "https://doi.org/10.1/x" })),
+    ).toEqual(['"a" and "b" are the same work']);
+    expect(
+      run(
+        entry("a", { title, author: "Green, A.", year: "2021" }),
+        entry("b", { title: `${title}.`, author: "Green, A.", year: "2021" }),
+      ),
+    ).toEqual(['"a" and "b" are the same work']);
+    // An uncited double in a shared .bib changes nothing in the paper.
+    expect(run(entry("a", { doi: "10.1/x" }), entry("z", { doi: "10.1/x" }))).toEqual(
+      [],
+    );
+    expect(
+      run(
+        entry("a", { title, author: "Green, A.", year: "2021" }),
+        entry("b", { title, author: "Green, A.", year: "2023" }),
+      ),
+    ).toEqual([]);
   });
 
-  describe("Unused bibliography entries", () => {
-    it("detects unused bibitem", () => {
-      const doc = makeDoc(
-        "\\begin{thebibliography}\\bibitem{ref1} Author.\\end{thebibliography}",
-      );
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("Unused"))).toBe(true);
-    });
+  it("mentions it when nothing cited is recent", () => {
+    const keys = ["a", "b", "c", "d", "e"];
+    const text = paper({ body: `\\cite{${keys.join(",")}}` });
+    const old = keys.map((key) => entry(key, { year: "1999" }));
+    expect(messages(text, {}, { bibliography: old })).toEqual([
+      "The newest work cited is from 1999",
+    ]);
+    const recent = entry("a", { year: String(new Date().getFullYear()) });
+    expect(messages(text, {}, { bibliography: [recent, ...old.slice(1)] })).toEqual([]);
+  });
+});
 
-    it("passes when all bibitems are cited", () => {
-      const doc = makeDoc(
-        "See \\cite{ref1}.\\begin{thebibliography}\\bibitem{ref1} Author.\\end{thebibliography}",
-      );
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("Unused"))).toBe(false);
-    });
-
-    it("handles nocite star", () => {
-      const doc = makeDoc(
-        "\\nocite{*}\\begin{thebibliography}\\bibitem{ref1} Author.\\end{thebibliography}",
-      );
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("Unused"))).toBe(false);
-    });
-
-    it("skips when disabled", () => {
-      const doc = makeDoc(
-        "\\begin{thebibliography}\\bibitem{ref1} A.\\end{thebibliography}",
-      );
-      const result = runCitationChecks(doc, {
-        ...defaultSettings,
-        detectUnusedEntries: false,
-      });
-      expect(result.some((d) => d.message.includes("Unused"))).toBe(false);
-    });
+describe("addresses", () => {
+  it.each([
+    ["\\url{http:/a.org}", '"http:/a.org" has a mistyped beginning'],
+    ["\\url{htps://a.org}", '"htps://a.org" has a mistyped beginning'],
+    ["\\href{}{x}", "Empty address in \\href"],
+    ["\\href{www.a.org}{x}", '"www.a.org" needs https:// to work as a link'],
+    ["\\url{https://a.org/b c}", '"https://a.org/b c" contains a space'],
+    [
+      "\\url{https://example.com/tool}",
+      '"https://example.com/tool" looks like a placeholder',
+    ],
+    ["\\doi{11.123/x}", '"11.123/x" is not a valid DOI'],
+  ])("reports %s", (link, message) => {
+    expect(body(link)).toEqual([message]);
   });
 
-  describe("Duplicate references", () => {
-    it("detects duplicate bibitem keys", () => {
-      const doc = makeDoc(
-        "\\begin{thebibliography}\\bibitem{ref1} A.\\bibitem{ref1} B.\\end{thebibliography}",
-      );
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("Duplicate"))).toBe(true);
-    });
-
-    it("reports the duplicate bibitem at the line of the repeated entry", () => {
-      const doc = makeDoc(
-        [
-          "\\begin{thebibliography}{9}",
-          "\\bibitem{ref1} First entry.",
-          "\\bibitem{ref2} Second entry.",
-          "\\bibitem{ref1} Duplicate entry.",
-          "\\end{thebibliography}",
-        ].join("\n"),
-      );
-      const duplicate = runCitationChecks(doc, defaultSettings).find((d) =>
-        d.message.includes("Duplicate"),
-      );
-      const expectedLine =
-        doc.split("\n").findIndex((line) => line.includes("Duplicate entry")) + 1;
-
-      expect(duplicate).toBeDefined();
-      expect(duplicate?.line).toBe(expectedLine);
-    });
-
-    it("detects similar citation keys", () => {
-      const doc = makeDoc("\\cite{kingma2014adam}. \\cite{kingma2015adam}.");
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(
-        result.some(
-          (d) => d.message.includes("duplicate") || d.message.includes("similar"),
-        ),
-      ).toBe(true);
-    });
-
-    it("skips when disabled", () => {
-      const doc = makeDoc("\\cite{ref1}. \\cite{ref1}.");
-      const result = runCitationChecks(doc, {
-        ...defaultSettings,
-        detectDuplicateReferences: false,
-      });
-      expect(result.some((d) => d.message.includes("duplicate"))).toBe(false);
-    });
-  });
-
-  describe("Broken links", () => {
-    it("detects URL without scheme", () => {
-      const doc = makeDoc("\\href{example.com}{link}");
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("missing scheme"))).toBe(true);
-    });
-
-    it("detects URL with spaces", () => {
-      const doc = makeDoc("\\href{https://example.com/path with spaces}{link}");
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("spaces"))).toBe(true);
-    });
-
-    it("passes valid URLs", () => {
-      const doc = makeDoc("\\href{https://example.com}{link}");
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("missing scheme"))).toBe(false);
-    });
-
-    it("detects URL without scheme in url command", () => {
-      const doc = makeDoc("\\url{example.com}");
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(
-        result.some(
-          (d) =>
-            d.message.includes("missing scheme") || d.message.includes("no scheme"),
-        ),
-      ).toBe(true);
-    });
-
-    it("detects bare DOI in text", () => {
-      const doc = makeDoc("See 10.1234/abcd1234 for details.");
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("Bare DOI"))).toBe(true);
-    });
-
-    it("skips when disabled", () => {
-      const doc = makeDoc("\\href{bad-url}{link}");
-      const result = runCitationChecks(doc, {
-        ...defaultSettings,
-        detectBrokenLinks: false,
-      });
-      expect(result.some((d) => d.message.includes("URL"))).toBe(false);
-    });
-  });
-
-  describe("Citation key suggestions", () => {
-    it("suggests citations for claim sentences", () => {
-      const doc = makeDoc(
-        "As demonstrated in previous work, this approach works well.",
-      );
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("may need a citation"))).toBe(true);
-    });
-
-    it("skips sentences already with citations", () => {
-      const doc = makeDoc("As demonstrated in \\cite{ref1}, this approach works well.");
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("may need a citation"))).toBe(false);
-    });
-
-    it("skips when disabled", () => {
-      const doc = makeDoc("As shown in previous work.");
-      const result = runCitationChecks(doc, {
-        ...defaultSettings,
-        suggestCitationKeys: false,
-      });
-      expect(result.some((d) => d.message.includes("may need"))).toBe(false);
-    });
-  });
-
-  describe("Old citations", () => {
-    it("warns about old citations (pre-2020)", () => {
-      const doc = makeDoc(
-        "\\begin{thebibliography}\\bibitem{oldref} Author, 1999.\\end{thebibliography}",
-      );
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(
-        result.some(
-          (d) => d.message.includes("Old citation") || d.message.includes("old"),
-        ),
-      ).toBe(true);
-    });
-
-    it("passes recent citations", () => {
-      const doc = makeDoc(
-        "\\begin{thebibliography}\\bibitem{newref} Author, 2025.\\end{thebibliography}",
-      );
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(
-        result.some(
-          (d) =>
-            d.message.includes("Old citation") ||
-            d.message.includes("old") ||
-            d.message.includes("predates"),
-        ),
-      ).toBe(false);
-    });
-
-    it("skips when disabled", () => {
-      const doc = makeDoc(
-        "\\begin{thebibliography}\\bibitem{old} Author, 1980.\\end{thebibliography}",
-      );
-      const result = runCitationChecks(doc, {
-        ...defaultSettings,
-        warnOldCitations: false,
-      });
-      expect(result.some((d) => d.message.includes("Old citation"))).toBe(false);
-    });
-
-    it("summarizes with the newest citation year even when it is not last", () => {
-      const doc = makeDoc(
-        [
-          "\\begin{thebibliography}{9}",
-          "\\bibitem{newer} Author, 2015.",
-          "\\bibitem{older} Author, 2001.",
-          "\\end{thebibliography}",
-        ].join("\n"),
-      );
-      const summary = runCitationChecks(doc, defaultSettings).find((d) =>
-        d.message.startsWith("All citations are from"),
-      );
-
-      expect(summary).toBeDefined();
-      expect(summary?.message).toContain("2015");
-    });
-  });
-
-  describe("Edge cases", () => {
-    it("handles empty bibliography", () => {
-      const doc = makeDoc("Hello.");
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(Array.isArray(result)).toBe(true);
-    });
-
-    it("handles very large content", () => {
-      const doc = makeDoc(Array(5000).fill("word").join(" ") + " \\cite{ref1} ");
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(Array.isArray(result)).toBe(true);
-    });
-
-    it("handles multiple citation commands", () => {
-      const doc = makeDoc("\\cite{ref1,ref2,ref3} and \\citep{ref4}.");
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(Array.isArray(result)).toBe(true);
-    });
-
-    it("handles document with no content issues", () => {
-      const doc = makeDoc("Simple text without claims.");
-      const result = runCitationChecks(doc, defaultSettings);
-      expect(Array.isArray(result)).toBe(true);
-    });
+  it.each([
+    "\\url{https://a.org/~x/b%20c?d=1&e=2#f}",
+    "\\url{www.a.org}",
+    "\\href{mailto:a@b.org}{mail}",
+    "\\href{#section}{here}",
+    "\\href{\\repo/tree}{code}",
+    "\\href{files/data.csv}{data}",
+    "\\doi{10.1145/1234567.8901}",
+    "\\doi{https://doi.org/10.1145/12}",
+    "The DOI 10.1145/1234567 is plain text.",
+  ])("accepts %s", (link) => {
+    expect(body(link)).toEqual([]);
   });
 });

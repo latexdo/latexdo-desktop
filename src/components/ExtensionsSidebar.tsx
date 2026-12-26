@@ -337,7 +337,7 @@ export function ExtensionDetailPanel({
               <ul>
                 {snippets.map((snippet) => (
                   <li key={snippet.label}>
-                    <code>{snippet.label}</code>
+                    <code>{`\\${snippet.label}`}</code>
                     {snippet.detail ? <span> — {snippet.detail}</span> : null}
                   </li>
                 ))}

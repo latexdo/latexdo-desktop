@@ -294,7 +294,7 @@ describe("parseReference", () => {
     );
     expect(ref.authorSurnames).toEqual(["B"]);
     expect(ref.fields.title).toContain(
-      "100\\% of \\$cost \\& more\\_stuff \\#1 \\{x\\}",
+      "100\\% of \\$cost \\& more\\_stuff \\#1 \\textbraceleft{}x\\textbraceright{}",
     );
     expect(ref.fields.title).toContain(
       "\\textasciitilde{}\\textasciicircum{}\\textbackslash{}",

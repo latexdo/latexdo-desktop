@@ -1,4 +1,12 @@
-import { useCallback, useEffect } from "react";
+import { findMainFile } from "../features/project/findMainFile";
+import { rememberResearchSpace } from "../features/project/projectDataPath";
+import {
+  FileChangedError,
+  replaceChangedFile,
+  saveOpenDocument,
+  writeProjectFile,
+} from "../collaboration/liveDocuments";
+import { useCallback, useEffect, useRef } from "react";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
 import type { CompileResult, OpenProject, OpenDocument, ProjectEntry } from "../types";
 import { pathForDisplay } from "../pathDisplay";
@@ -12,7 +20,12 @@ import {
   flattenEntries,
   formatDuration,
 } from "../features/project/projectUtils";
-import { compilerSetupIssue, isTextDocument, rememberClosedTab } from "./appShared";
+import {
+  compilerSetupIssue,
+  ipcErrorMessage,
+  isTextDocument,
+  rememberClosedTab,
+} from "./appShared";
 import type { AppCtx03 } from "./appContext";
 import { toolTabKey } from "../features/workspace/toolTabs";
 
@@ -60,12 +73,16 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
     setActiveResearchSpace,
     setCompileJobCount,
     setCompileProgress,
+    setCompilingInBackground,
     setCompileResult,
     setDocuments,
     setGitBlameLines,
     setGitCommitDetails,
     setGitCommitParentHash,
     setGitDiffSession,
+    aiTabInFrontRef,
+    setAiTabInFront,
+    setAiSidebarExpanded,
     setGitFileHistory,
     setGitFileHistoryPath,
     setGitRepoHistory,
@@ -114,7 +131,7 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
       }
 
       content = ensurePreambleMacros(content);
-      await window.latexdo.writeFile(currentProject, rebuttalRoot, content);
+      await writeProjectFile(currentProject, rebuttalRoot, content);
       setStatusMessage(`Generated rebuttal version: ${rebuttalRoot}`);
       await refreshProject(currentProject);
     } catch (e) {
@@ -122,8 +139,43 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
     }
   }, [allProjectEntries, refreshProject, rootFile]);
 
+  const saveDocumentRef = useRef<(document: OpenDocument) => Promise<void>>(
+    async () => undefined,
+  );
+
+  /** Opening another project closes every tab, so unsaved ones are saved first. */
+  const saveBeforeLeaving = useCallback(async () => {
+    if (!projectIdRef.current) return;
+    const unsaved = documentsRef.current.filter(
+      (document) =>
+        isTextDocument(document) && document.content !== document.savedContent,
+    );
+    const failed: string[] = [];
+    let reason = "";
+    for (const document of unsaved) {
+      try {
+        await saveDocumentRef.current(document);
+      } catch (error) {
+        failed.push(pathForDisplay(document.relativePath));
+        reason = ipcErrorMessage(error, "The file could not be written.");
+      }
+    }
+    if (
+      failed.length &&
+      !window.confirm(
+        `Could not save ${failed.join(", ")}: ${reason}\n\nOpen the other project anyway and lose those changes?`,
+      )
+    ) {
+      throw new Error(`Stayed in this project: ${failed.join(", ")} is not saved.`);
+    }
+  }, []);
+
+  /** The file to compile: main.tex, else the topmost one that is a whole document. */
   const loadProject = useCallback(
     async (project: OpenProject, openFirstDocument = false, hideEntries = false) => {
+      await saveBeforeLeaving();
+      // A build still running belongs to the project being left.
+      compileRunIdRef.current += 1;
       setStatusMessage("Loading project…");
       ctx.reviewDataReadyRef.current = false;
       ctx.setReviewChats([]);
@@ -133,8 +185,12 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
       setProjectPath(project.rootPath);
       projectPathRef.current = project.rootPath;
       setProjectDisplayName(project.name || fileName(project.rootPath) || "Project");
+      rememberResearchSpace(project.id, project.researchSpace);
       setActiveResearchSpace(project.researchSpace ?? null);
       setHideProjectEntries(hideEntries);
+      // The old files must go too: restoring this project's tabs would otherwise
+      // open the previous project's main.tex in it.
+      setProjectEntries([]);
       setDocuments([]);
       documentsRef.current = [];
       setActivePath("");
@@ -172,11 +228,8 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
       await loadReviewData(project.id);
       if (projectIdRef.current !== project.id) return;
       const allFiles = flattenEntries(entries);
-      const main =
-        allFiles.find(
-          (entry) => entry.type === "file" && entry.relativePath === "main.tex",
-        ) ??
-        allFiles.find((entry) => entry.type === "file" && entry.name.endsWith(".tex"));
+      const main = await findMainFile(project.id, allFiles);
+      if (projectIdRef.current !== project.id) return;
 
       if (main) {
         setRootFile(main.relativePath);
@@ -192,7 +245,7 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
           : "Ready",
       );
     },
-    [loadReviewData, openDocument],
+    [loadReviewData, openDocument, saveBeforeLeaving],
   );
 
   useEffect(() => {
@@ -270,11 +323,24 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
               : "Wait for secure collaboration sync before saving."),
         );
       }
-      await window.latexdo.writeFile(
-        currentProject,
-        document.relativePath,
-        document.content,
-      );
+      let message = `Saved ${pathForDisplay(document.relativePath)}`;
+      try {
+        await saveOpenDocument(currentProject, document);
+      } catch (error) {
+        if (!(error instanceof FileChangedError)) throw error;
+        const name = pathForDisplay(document.relativePath);
+        if (
+          !window.confirm(
+            `Another program changed ${name} while you had unsaved changes.\n\nReplace it with your version? The other version is kept in .latexdo/recovery.\n\nCancel saves nothing. To use the other version, close this tab without saving and open the file again.`,
+          )
+        ) {
+          throw new Error(
+            `${name} is not saved: another program changed it. Your text is still in the tab.`,
+          );
+        }
+        const backup = await replaceChangedFile(currentProject, document, error.onDisk);
+        message += `. The other version is in ${backup}`;
+      }
       // Mark only what was written: edits typed during the write stay unsaved.
       setDocuments((current) => {
         const nextDocuments = current.map((item) =>
@@ -286,138 +352,157 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
         return nextDocuments;
       });
       scheduleGitRefreshRef.current();
-      setStatusMessage(`Saved ${pathForDisplay(document.relativePath)}`);
+      setStatusMessage(message);
     },
     [collaborationState.enabled, collaborationState.token, currentUserRole],
   );
 
-  const compile = useCallback(async (): Promise<CompileResult | null> => {
-    const currentProject = projectIdRef.current;
-    if (!currentProject || hideProjectEntriesRef.current) {
-      setStatusMessage("Create or open a project before compiling.");
-      emitProductEvent({ type: "compile:failed" });
-      return null;
-    }
+  saveDocumentRef.current = saveDocument;
 
-    const compileRunId = compileRunIdRef.current + 1;
-    compileRunIdRef.current = compileRunId;
-    const activeCompileDocument = documentsRef.current.find(
-      (document) => document.path === activePathRef.current,
-    );
-    const asymptoteDocument =
-      activeCompileDocument && activeCompileDocument.name.endsWith(".asy")
-        ? activeCompileDocument
-        : null;
-    lastAutoCompileSignatureRef.current = buildAutoCompileSignature(
-      documentsRef.current,
-      currentProject,
-      rootFileRef.current,
-      engineRef.current,
-    );
-    setCompileJobCount((count) => count + 1);
-    setCompileProgress(0);
-    setStatusMessage(
-      asymptoteDocument
-        ? `Compiling ${pathForDisplay(asymptoteDocument.relativePath)} with Asymptote...`
-        : `Compiling ${pathForDisplay(rootFileRef.current)} in the background...`,
-    );
-    try {
-      const result = asymptoteDocument
-        ? await (async () => {
-            if (asymptoteDocument.content !== asymptoteDocument.savedContent) {
-              await window.latexdo.writeFile(
-                currentProject,
-                asymptoteDocument.relativePath,
-                asymptoteDocument.content,
-              );
-              setDocuments((current) => {
-                const nextDocuments = current.map((document) =>
-                  document.path === asymptoteDocument.path
-                    ? { ...document, savedContent: asymptoteDocument.content }
-                    : document,
-                );
-                documentsRef.current = nextDocuments;
-                return nextDocuments;
-              });
-            }
-            return window.latexdo.compileAsymptote({
-              projectId: currentProject,
-              relativePath: asymptoteDocument.relativePath,
-            });
-          })()
-        : await (async () => {
-            const dirtyDocuments = documentsRef.current.filter(
-              (document) => document.content !== document.savedContent,
-            );
-            await saveDocumentsForCompile(currentProject, dirtyDocuments);
-
-            return window.latexdo.compile({
-              projectId: currentProject,
-              rootFile: rootFileRef.current,
-              engine: engineRef.current,
-            });
-          })();
-
-      const isLatestCompile = compileRunId === compileRunIdRef.current;
-      if (isLatestCompile) {
-        setCompileResult(result);
-        if (result.ok) {
-          setCompileProgress(100);
-          emitProductEvent({ type: "compile:succeeded" });
-        } else {
-          emitProductEvent({ type: "compile:failed" });
-        }
+  const stampRef = useRef(settings.pdfStamp);
+  stampRef.current = settings.pdfStamp;
+  const compile = useCallback(
+    async (options?: {
+      /** Started by itself while typing. */
+      background?: boolean;
+    }): Promise<CompileResult | null> => {
+      const currentProject = projectIdRef.current;
+      if (!currentProject || hideProjectEntriesRef.current) {
+        setStatusMessage("Create or open a project before compiling.");
+        emitProductEvent({ type: "compile:failed" });
+        return null;
       }
 
-      if (result.ok && result.pdfPath) {
-        const bytes = await window.latexdo.readPdf(currentProject, result.pdfPath);
+      const compileRunId = compileRunIdRef.current + 1;
+      compileRunIdRef.current = compileRunId;
+      const activeCompileDocument = documentsRef.current.find(
+        (document) => document.path === activePathRef.current,
+      );
+      const asymptoteDocument =
+        activeCompileDocument && activeCompileDocument.name.endsWith(".asy")
+          ? activeCompileDocument
+          : null;
+      lastAutoCompileSignatureRef.current = buildAutoCompileSignature(
+        documentsRef.current,
+        currentProject,
+        rootFileRef.current,
+        engineRef.current,
+      );
+      setCompileJobCount((count) => count + 1);
+      setCompileProgress(0);
+      setCompilingInBackground(options?.background === true);
+      setStatusMessage(
+        asymptoteDocument
+          ? `Compiling ${pathForDisplay(asymptoteDocument.relativePath)} with Asymptote...`
+          : `Compiling ${pathForDisplay(rootFileRef.current)} in the background...`,
+      );
+      try {
+        const result = asymptoteDocument
+          ? await (async () => {
+              if (asymptoteDocument.content !== asymptoteDocument.savedContent) {
+                await writeProjectFile(
+                  currentProject,
+                  asymptoteDocument.relativePath,
+                  asymptoteDocument.content,
+                );
+                setDocuments((current) => {
+                  const nextDocuments = current.map((document) =>
+                    document.path === asymptoteDocument.path
+                      ? { ...document, savedContent: asymptoteDocument.content }
+                      : document,
+                  );
+                  documentsRef.current = nextDocuments;
+                  return nextDocuments;
+                });
+              }
+              return window.latexdo.compileAsymptote({
+                projectId: currentProject,
+                relativePath: asymptoteDocument.relativePath,
+              });
+            })()
+          : await (async () => {
+              const dirtyDocuments = documentsRef.current.filter(
+                (document) => document.content !== document.savedContent,
+              );
+              await saveDocumentsForCompile(currentProject, dirtyDocuments);
+
+              return window.latexdo.compile({
+                projectId: currentProject,
+                rootFile: rootFileRef.current,
+                engine: engineRef.current,
+                ...(stampRef.current ? { stamp: true } : {}),
+              });
+            })();
+
+        const isLatestCompile = compileRunId === compileRunIdRef.current;
         if (isLatestCompile) {
-          pdfPathRef.current = result.pdfPath;
-          setPdfData(new Uint8Array(bytes));
-          setPdfTarget(null);
-          setLastPdfLocation(null);
-          setPreviewVisible(true);
-          setStatusMessage(
-            asymptoteDocument
-              ? `Built ${pathForDisplay(asymptoteDocument.relativePath)} in ${formatDuration(
-                  result.durationMs,
-                )}`
-              : `Built successfully in ${formatDuration(result.durationMs)}`,
-          );
+          setCompileResult(result);
+          if (result.ok) {
+            setCompileProgress(100);
+            emitProductEvent({ type: "compile:succeeded" });
+          } else {
+            emitProductEvent({ type: "compile:failed" });
+          }
         }
-      } else {
-        if (isLatestCompile) {
+
+        if (result.ok && result.pdfPath) {
+          const bytes = await window.latexdo.readPdf(currentProject, result.pdfPath);
+          if (isLatestCompile) {
+            pdfPathRef.current = result.pdfPath;
+            setPdfData(new Uint8Array(bytes));
+            setPdfTarget(null);
+            setLastPdfLocation(null);
+            setPreviewVisible(true);
+            setStatusMessage(
+              asymptoteDocument
+                ? `Built ${pathForDisplay(asymptoteDocument.relativePath)} in ${formatDuration(
+                    result.durationMs,
+                  )}`
+                : result.stamp && result.stamp !== "stamped"
+                  ? result.stamp === "no-room"
+                    ? "Built without the stamp: page 1 has no free margin."
+                    : "Built without the stamp: this PDF cannot take one."
+                  : `Built successfully in ${formatDuration(result.durationMs)}`,
+            );
+          }
+        } else {
+          if (isLatestCompile) {
+            pdfPathRef.current = "";
+            setPdfTarget(null);
+            setLastPdfLocation(null);
+            setPanelVisible(true);
+            setActivePanel(result.diagnostics.length ? "problems" : "output");
+            if (compilerSetupIssue(result)) {
+              setPanelHeight((height) => Math.max(height, 300));
+            }
+            setStatusMessage(result.error ?? "Compilation failed");
+          }
+        }
+        return result;
+      } catch (error) {
+        if (compileRunId === compileRunIdRef.current) {
           pdfPathRef.current = "";
           setPdfTarget(null);
           setLastPdfLocation(null);
           setPanelVisible(true);
-          setActivePanel(result.diagnostics.length ? "problems" : "output");
-          if (compilerSetupIssue(result)) {
-            setPanelHeight((height) => Math.max(height, 300));
-          }
-          setStatusMessage(result.error ?? "Compilation failed");
+          setActivePanel("output");
+          setStatusMessage(
+            error instanceof Error ? error.message : "Compilation failed",
+          );
+          emitProductEvent({ type: "compile:failed" });
         }
+        return null;
+      } finally {
+        setCompileJobCount((count) => Math.max(0, count - 1));
       }
-      return result;
-    } catch (error) {
-      if (compileRunId === compileRunIdRef.current) {
-        pdfPathRef.current = "";
-        setPdfTarget(null);
-        setLastPdfLocation(null);
-        setPanelVisible(true);
-        setActivePanel("output");
-        setStatusMessage(error instanceof Error ? error.message : "Compilation failed");
-        emitProductEvent({ type: "compile:failed" });
-      }
-      return null;
-    } finally {
-      setCompileJobCount((count) => Math.max(0, count - 1));
-    }
-  }, []);
+    },
+    [],
+  );
 
   const cancelCompile = useCallback(async () => {
     const currentProject = projectIdRef.current;
     if (!currentProject || !compiling) {
+      setStatusMessage("No active compile to cancel.");
       return;
     }
 
@@ -439,12 +524,22 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
       (item) => item.path === activePathRef.current,
     );
     if (document) {
-      await saveDocument(document);
+      try {
+        await saveDocument(document);
+      } catch (error) {
+        setStatusMessage(ipcErrorMessage(error, "The file could not be saved."));
+        return;
+      }
     }
     await compile();
   }, [compile, saveDocument]);
 
   const closeActiveTab = useCallback(() => {
+    if (aiTabInFrontRef.current) {
+      setAiTabInFront(false);
+      setAiSidebarExpanded(false);
+      return;
+    }
     const currentPath = activePathRef.current;
     // Tool tabs close their tool; the tab hook then returns to a document.
     const toolKey = toolTabKey(currentPath);
@@ -620,7 +715,7 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
 
     const timeout = window.setTimeout(() => {
       lastAutoCompileSignatureRef.current = autoCompileSignature;
-      void compile();
+      void compile({ background: true });
     }, 100);
 
     return () => {
@@ -638,6 +733,22 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
     showBlankWorkspace,
     showWelcome,
   ]);
+
+  // Seen at once on the PDF that is open, unless that would save someone's
+  // unfinished text: then it comes with their next PDF.
+  const stampShown = useRef(settings.pdfStamp);
+  useEffect(() => {
+    if (stampShown.current === settings.pdfStamp) return;
+    stampShown.current = settings.pdfStamp;
+    if (
+      pdfPathRef.current &&
+      hasVisibleProject &&
+      documentsRef.current.every(
+        ({ content, savedContent }) => content === savedContent,
+      )
+    )
+      void compile({ background: true });
+  }, [compile, documentsRef, hasVisibleProject, pdfPathRef, settings.pdfStamp]);
 
   return {
     loadProject,

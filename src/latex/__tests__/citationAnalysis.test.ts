@@ -166,3 +166,49 @@ describe("citation analysis edge cases", () => {
     expect(citationVenue({ key: "a" } as never)).toBe("No venue");
   });
 });
+
+describe("reading citations the way LaTeX does", () => {
+  const keys = (content: string) =>
+    analyzeCitationLibrary([{ path: "main.tex", content }]).citedKeys;
+
+  it.each([
+    ["\\Citet{a} \\Textcite{b} \\fullcite{c} \\nocite{d}", ["a", "b", "c", "d"]],
+    ["\\cites{a}{b} \\parencites[1]{c}[2]{d}", ["a", "b", "c", "d"]],
+    ["\\cite{a,% note\n  b}", ["a", "b"]],
+    ["\\cite[{see [x]}]{a}", ["a"]],
+    ["% \\cite{a}\n\\iffalse\\cite{b}\\fi \\verb|\\cite{c}|", []],
+    ["\\newcommand{\\mine}[1]{\\cite{#1}}", []],
+  ])("%j", (content, expected) => {
+    expect(keys(content)).toEqual(expected);
+  });
+
+  it("knows references written in the paper, and \\nocite{*}", () => {
+    const inPaper =
+      "\\cite{a}\\begin{thebibliography}{9}\\bibitem[A]{a}X\\end{thebibliography}";
+    expect(
+      analyzeCitationLibrary([{ path: "m.tex", content: inPaper }]).missingKeys,
+    ).toEqual([]);
+    const all = analyzeCitationLibrary([
+      { path: "m.tex", content: "\\nocite{*}" },
+      { path: "r.bib", content: "@misc{a,title={A}}" },
+    ]);
+    expect([all.unusedKeys, all.missingKeys]).toEqual([[], []]);
+  });
+
+  it("accepts biblatex fields and inherited ones", () => {
+    const { entries, qualityIssues } = analyzeCitationLibrary(
+      [
+        {
+          path: "r.bib",
+          content:
+            "@article{j,title={T},author={B},date={2025-03},journaltitle={J},doi={1}}\n" +
+            "@online{o,title={S},author={A},date={2025},url={http://x}}\n" +
+            "@inproceedings{p,title={T},author={B},crossref={q},doi={1}}",
+        },
+      ],
+      2026,
+    );
+    expect(entries[0]).toMatchObject({ year: "2025", journal: "J" });
+    expect(qualityIssues).toEqual([]);
+  });
+});

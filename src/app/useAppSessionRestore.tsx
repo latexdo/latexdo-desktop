@@ -88,6 +88,7 @@ export function useAppSessionRestore(ctx: AppCtx17) {
           for (const document of unsaved) await saveDocumentRef.current(document);
         } catch (error) {
           closingRef.current = false;
+          void window.latexdo.closeCancelled().catch(() => undefined);
           setStatusMessage(
             `LatexDo stayed open: ${
               error instanceof Error ? error.message : "a file could not be saved"
@@ -95,7 +96,7 @@ export function useAppSessionRestore(ctx: AppCtx17) {
           );
           return;
         }
-        window.close();
+        await window.latexdo.finishClose();
       })();
     };
     window.addEventListener("beforeunload", onBeforeUnload);

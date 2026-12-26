@@ -1,7 +1,8 @@
 // @vitest-environment node
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import { once } from "node:events";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import net from "node:net";
 import path from "node:path";
 import os from "node:os";
 import * as Y from "yjs";
@@ -1347,4 +1348,210 @@ describe("sharing server refuses malformed and unsafe requests", () => {
       ).status,
     ).toBe(400);
   });
+});
+
+describe("live documents never repeat or lose text", () => {
+  const settle = () => new Promise((resolve) => setTimeout(resolve, 120));
+  const contentRoute = (id) => `/api/projects/${id}/files/content?path=main.tex`;
+
+  /** An editor as LatexDo has it: its document outlives the connection. */
+  async function editor(project, doc = new Y.Doc()) {
+    const query = new URLSearchParams({
+      session: owner.session,
+      clientId: owner.client,
+      name: "Ada",
+      share: project.token,
+      path: "main.tex",
+    });
+    const socket = new WebSocket(
+      `${origin.replace("http", "ws")}/api/projects/${project.id}/files/collaborate?${query}`,
+    );
+    socket.binaryType = "arraybuffer";
+    sockets.add(socket);
+    const first = [];
+    const send = (write) => {
+      const encoder = encoding.createEncoder();
+      encoding.writeVarUint(encoder, 0);
+      write(encoder);
+      if (encoding.length(encoder) > 1 && socket.readyState === 1)
+        socket.send(encoding.toUint8Array(encoder));
+    };
+    const onUpdate = (update, from) => {
+      if (from !== socket) send((encoder) => sync.writeUpdate(encoder, update));
+    };
+    doc.on("update", onUpdate);
+    socket.addEventListener("message", ({ data }) => {
+      const decoder = decoding.createDecoder(new Uint8Array(data));
+      if (decoding.readVarUint(decoder) !== 0) return;
+      send((encoder) => {
+        first.push(sync.readSyncMessage(decoder, encoder, doc, socket));
+      });
+    });
+    await once(socket, "open");
+    send((encoder) => sync.writeSyncStep1(encoder, doc));
+    await settle();
+    return {
+      doc,
+      first,
+      text: doc.getText("content"),
+      async close() {
+        doc.off("update", onUpdate);
+        socket.close();
+        await settle();
+      },
+    };
+  }
+
+  it("does not double a document that is reopened after its room was released", async () => {
+    const project = await shared();
+    await request(contentRoute(project.id), owner, "PUT", { content: "Hello world" });
+    const first = await editor(project);
+    expect(first.text.toString()).toBe("Hello world");
+    await first.close();
+    const again = await editor(project, first.doc);
+    expect(again.text.toString()).toBe("Hello world");
+    await again.close();
+    // The same after someone replaced the file while nobody had it open.
+    await request(contentRoute(project.id), owner, "PUT", { content: "Hello moon" });
+    const last = await editor(project, first.doc);
+    expect(last.text.toString()).toBe("Hello moon");
+    await last.close();
+  });
+
+  it("asks before it answers, so the first message is not the document", async () => {
+    const project = await shared();
+    const open = await editor(project);
+    expect(open.first[0]).toBe(sync.messageYjsSyncStep1);
+    expect(open.first).toContain(sync.messageYjsSyncStep2);
+    await open.close();
+  });
+
+  it("keeps other people's edits when someone replaces the file", async () => {
+    const project = await shared();
+    await request(contentRoute(project.id), owner, "PUT", { content: "one 🦊 two" });
+    const open = await editor(project);
+    const place = Y.createRelativePositionFromTypeIndex(open.text, 7);
+    await request(contentRoute(project.id), owner, "PUT", { content: "one 🦉 two" });
+    await settle();
+    expect(open.text.toString()).toBe("one 🦉 two");
+    expect(Y.createAbsolutePositionFromRelativePosition(place, open.doc).index).toBe(7);
+    await open.close();
+  });
+
+  it("has the last words in the file as soon as sharing has stopped", async () => {
+    const project = await shared();
+    await request(contentRoute(project.id), owner, "PUT", { content: "Start" });
+    const open = await editor(project);
+    open.text.insert(5, " and end");
+    // It has reached the server, which has not necessarily saved it yet.
+    await vi.waitFor(
+      async () =>
+        expect(await (await request(contentRoute(project.id))).json()).toEqual({
+          content: "Start and end",
+        }),
+      { interval: 1 },
+    );
+    await request(`/api/projects/${project.id}/share`, owner, "DELETE");
+    const file = path.join(directory, "projects", project.id, "files", "main.tex");
+    expect(await readFile(file, "utf8")).toBe("Start and end");
+    await open.close();
+  });
+
+  it("does not bring deleted text back when a file is created again", async () => {
+    const project = await shared();
+    await request(contentRoute(project.id), owner, "PUT", { content: "Old" });
+    const open = await editor(project);
+    await request(`/api/projects/${project.id}/files?path=main.tex`, owner, "DELETE");
+    await open.close();
+    await request(contentRoute(project.id), owner, "PUT", { content: "New" });
+    const again = await editor(project, open.doc);
+    expect(again.text.toString()).toBe("New");
+    await again.close();
+  });
+});
+
+describe("when something goes wrong", () => {
+  it("survives people who drop off while they are connecting", async () => {
+    const project = await shared();
+    const uncaught = vi.fn();
+    process.on("uncaughtException", uncaught);
+    try {
+      const port = captured.server.address().port;
+      await Promise.all(
+        Array.from({ length: 60 }, (_, index) => {
+          const id = index % 2 ? project.id : "project_doesnotexist";
+          return new Promise((resolve) => {
+            const socket = net.connect(port, "127.0.0.1", () => {
+              socket.write(
+                [
+                  `GET /api/projects/${id}/files/collaborate?path=main.tex&session=${owner.session}&clientId=${owner.client} HTTP/1.1`,
+                  "Host: 127.0.0.1",
+                  "Upgrade: websocket",
+                  "Connection: Upgrade",
+                  "Sec-WebSocket-Key: dGhlIHNhbXBsZSBub25jZQ==",
+                  "Sec-WebSocket-Version: 13",
+                  "\r\n",
+                ].join("\r\n"),
+                () => setTimeout(() => socket.resetAndDestroy(), index % 5),
+              );
+            });
+            socket.on("error", () => undefined);
+            socket.on("close", resolve);
+          });
+        }),
+      );
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    } finally {
+      process.off("uncaughtException", uncaught);
+    }
+    expect(uncaught).not.toHaveBeenCalled();
+    expect((await request("/api/health")).status).toBe(200);
+  });
+
+  it("sets a damaged history aside instead of writing over it", async () => {
+    const project = await shared();
+    const file = path.join(directory, "projects", project.id, "history.json");
+    await writeFile(file, '{"schemaVersion":1,"entries":[{"se');
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const route = `/api/projects/${project.id}/history`;
+    const sent = await request(route, owner, "POST", { entries: [{ data: "new" }] });
+    quiet.mockRestore();
+    expect(sent.status).toBe(200);
+    expect(await readFile(`${file}.damaged`, "utf8")).toContain('"entries":[{"se');
+  });
+
+  it("does not take a discussion it cannot read for an empty one", async () => {
+    const project = await shared();
+    // A folder in its place fails to read on every system, even for root.
+    const file = path.join(directory, "projects", project.id, "discussion.json");
+    await mkdir(file);
+    const quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+    const route = `/api/projects/${project.id}/discussion`;
+    expect((await request(route)).status).toBe(500);
+    quiet.mockRestore();
+    await rm(file, { recursive: true });
+    expect((await request(route)).status).toBe(200);
+  });
+});
+
+it("ships every file the server needs, in the app and on servers", async () => {
+  const here = import.meta.dirname;
+  const read = (file) => readFile(path.join(here, file), "utf8");
+  const needed = new Set();
+  const visit = async (file) => {
+    if (needed.has(file)) return;
+    needed.add(file);
+    for (const [, next] of (await read(file)).matchAll(/from "\.\/([\w.-]+)"/g)) {
+      await visit(next);
+    }
+  };
+  await visit("server.mjs");
+  expect(needed.size).toBeGreaterThan(4);
+  const app = JSON.parse(await read("../package.json")).build.files;
+  const [dockerfile, installer] = [await read("Dockerfile"), await read("install.sh")];
+  for (const file of needed) {
+    expect(app).toContain(`collaborations/${file}`);
+    expect(dockerfile).toContain(`collaborations/${file} `);
+    expect(installer).toContain(`"${"$"}{SRC_DIR}/${file}"`);
+  }
 });

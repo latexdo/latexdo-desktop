@@ -13,7 +13,7 @@ describe("built-in tools migration", () => {
     expect(migrated.tableGeneratorEnabled).toBe(true);
     expect(migrated.tikzConverterEnabled).toBe(true);
     expect(migrated.notationManagerEnabled).toBe(true);
-    expect(migrated.builtInToolsVersion).toBe(1);
+    expect(migrated.builtInToolsVersion).toBe(2);
 
     // After the migration the user's own choice is kept.
     window.localStorage.setItem(
@@ -21,6 +21,31 @@ describe("built-in tools migration", () => {
       JSON.stringify({ ...migrated, tableGeneratorEnabled: false }),
     );
     expect(loadSettings().tableGeneratorEnabled).toBe(false);
+  });
+
+  it("turns the citation checks on once and lets the paper decide the venue", () => {
+    const save = (settings: object) =>
+      window.localStorage.setItem(settingsStorageKey, JSON.stringify(settings));
+    save({
+      builtInToolsVersion: 1,
+      tableGeneratorEnabled: false,
+      citationAssistantEnabled: false,
+      conferenceTemplate: "ieee",
+    });
+    const migrated = loadSettings();
+    expect(migrated).toMatchObject({
+      citationAssistantEnabled: true,
+      detectBrokenLinks: true,
+      conferenceTemplate: "auto",
+      // An earlier choice about another tool stays.
+      tableGeneratorEnabled: false,
+    });
+
+    save({ ...migrated, citationAssistantEnabled: false, conferenceTemplate: "ieee" });
+    expect(loadSettings()).toMatchObject({
+      citationAssistantEnabled: false,
+      conferenceTemplate: "ieee",
+    });
   });
 });
 

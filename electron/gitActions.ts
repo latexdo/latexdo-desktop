@@ -10,6 +10,8 @@
  *   https://github.com/microsoft/vscode/blob/main/LICENSE.txt
  */
 
+import { existsSync } from "node:fs";
+import path from "node:path";
 import { getGitRepositoryContext, runGitText } from "./git.js";
 import { assertBranchName } from "./gitBranchName.js";
 
@@ -27,7 +29,12 @@ export interface GitBranchInfo {
   subject: string;
 }
 
+/** A Git command that stopped halfway, usually on conflicts. */
+export type GitOperation = "merge" | "cherry-pick" | "revert" | "rebase";
+
 export interface GitRepositoryInfo {
+  /** Waiting to be completed or aborted. */
+  operation?: GitOperation;
   remotes: string[];
   branches: GitBranchInfo[];
   stashCount: number;
@@ -45,15 +52,22 @@ export type GitAction =
   | { kind: "publish"; remoteUrl?: string }
   | { kind: "checkout"; branch: string }
   | { kind: "create-branch"; branch: string }
-  | { kind: "delete-branch"; branch: string }
+  | { kind: "delete-branch"; branch: string; force?: boolean }
+  | { kind: "continue-operation" }
+  | { kind: "abort-operation" }
   | { kind: "rename-branch"; branch: string; newName: string }
   | { kind: "merge-branch"; branch: string }
   | { kind: "commit"; message: string; amend?: boolean; all?: boolean; push?: boolean }
   | { kind: "undo-last-commit" }
+  /** Who the commits of this repository are by; nothing else on the computer. */
+  | { kind: "set-identity"; name: string; email: string }
   | { kind: "stash"; message?: string }
   | { kind: "stash-pop" }
   | { kind: "branch-at"; branch: string; commit: string }
   | { kind: "tag"; tag: string; commit: string }
+  /** Commits every change, then names the result with an annotated tag. */
+  | { kind: "create-version"; tag: string; title: string; notes?: string }
+  | { kind: "push-version"; tag: string }
   | { kind: "cherry-pick"; commit: string }
   | { kind: "revert"; commit: string }
   | { kind: "checkout-commit"; commit: string };
@@ -96,6 +110,39 @@ async function upstreamOf(root: string): Promise<string | null> {
     "@{u}",
   ]).catch(() => "");
   return upstream.trim() || null;
+}
+
+async function operationInProgress(
+  projectPath: string,
+): Promise<GitOperation | undefined> {
+  const { gitDirectory } = await getGitRepositoryContext(projectPath);
+  const has = (name: string) => existsSync(path.join(gitDirectory, name));
+  // A rebase picks commits one by one, so it is looked for first.
+  if (has("rebase-merge") || has("rebase-apply")) return "rebase";
+  if (has("MERGE_HEAD")) return "merge";
+  if (has("CHERRY_PICK_HEAD")) return "cherry-pick";
+  if (has("REVERT_HEAD")) return "revert";
+  return undefined;
+}
+
+/** Completes what conflicts had stopped, with the message Git prepared. */
+async function continueOperation(root: string, operation: GitOperation) {
+  if ((await runGitText(root, ["ls-files", "--unmerged"])).trim()) {
+    throw new Error("Resolve the merge conflicts and stage the files first.");
+  }
+  if (operation === "rebase") {
+    await runGitText(root, ["-c", "core.editor=true", "rebase", "--continue"]);
+    return;
+  }
+  const nothingLeft = !(
+    await runGitText(root, ["diff", "--cached", "--name-only"])
+  ).trim();
+  // Resolved to what the branch already had: there is nothing to commit.
+  if (nothingLeft && operation !== "merge") {
+    await runGitText(root, [operation, "--skip"]);
+    return;
+  }
+  await runGitText(root, ["commit", "--no-edit", "--cleanup=strip"]);
 }
 
 /** `git pull`, merging unless the user configured rebase (like VS Code). */
@@ -159,6 +206,7 @@ export async function readGitRepositoryInfo(
     await runGitText(root, ["log", "-1", "--format=%B"]).catch(() => "")
   ).trim();
   return {
+    operation: await operationInProgress(projectPath),
     remotes: await remotes(root),
     branches,
     stashCount: stashes.split("\n").filter(Boolean).length,
@@ -234,7 +282,7 @@ export async function runGitAction(
     }
     case "delete-branch": {
       const branch = assertBranchName(action.branch);
-      await runGitText(root, ["branch", "-d", branch]);
+      await runGitText(root, ["branch", action.force ? "-D" : "-d", branch]);
       return { message: `Deleted ${branch}.` };
     }
     case "rename-branch": {
@@ -249,6 +297,17 @@ export async function runGitAction(
       const into = await currentBranch(root);
       await runGitText(root, ["merge", "--no-edit", branch]);
       return { message: `Merged ${branch} into ${into}.` };
+    }
+    case "continue-operation":
+    case "abort-operation": {
+      const operation = await operationInProgress(projectPath);
+      if (!operation) throw new Error("There is nothing to complete or abort.");
+      if (action.kind === "abort-operation") {
+        await runGitText(root, [operation, "--abort"]);
+        return { message: `Aborted the ${operation}.` };
+      }
+      await continueOperation(root, operation);
+      return { message: `Completed the ${operation}.` };
     }
     case "commit": {
       const message = action.message.trim();
@@ -266,6 +325,10 @@ export async function runGitAction(
       if (!action.push) return { message: done };
       return { message: `${done} ${await push(root)}` };
     }
+    case "set-identity":
+      await runGitText(root, ["config", "--local", "user.name", action.name]);
+      await runGitText(root, ["config", "--local", "user.email", action.email]);
+      return { message: "Saved." };
     case "undo-last-commit": {
       const body = (await runGitText(root, ["log", "-1", "--format=%B"])).trim();
       const hasParent = await runGitText(root, ["rev-parse", "--verify", "HEAD~1"])
@@ -305,6 +368,55 @@ export async function runGitAction(
       const tag = assertBranchName(action.tag);
       await runGitText(root, ["tag", tag, assertCommit(action.commit)]);
       return { message: `Tagged ${action.commit.slice(0, 7)} as ${tag}.` };
+    }
+    case "create-version": {
+      const tag = assertBranchName(action.tag);
+      const title = action.title.replace(/\s+/g, " ").trim();
+      if (!title) throw new Error("Give the version a name.");
+      // Before committing, so a name in use leaves everything as it was.
+      if ((await runGitText(root, ["tag", "--list", tag])).trim()) {
+        throw new Error(`There is already a version called ${tag}.`);
+      }
+      if (await operationInProgress(projectPath)) {
+        throw new Error("Complete or abort the merge in progress first.");
+      }
+      const context = await getGitRepositoryContext(projectPath);
+      const scope = ["--", context.projectPrefix || "."];
+      await runGitText(root, ["add", "--all", ...scope]);
+      const changed = await runGitText(root, [
+        "diff",
+        "--cached",
+        "--name-only",
+        ...scope,
+      ]);
+      // Only the paper's folder: other staged work in the repository stays out.
+      if (changed.trim()) {
+        await runGitText(root, ["commit", "-m", title, ...scope]);
+      }
+      await runGitText(root, [
+        "tag",
+        "--annotate",
+        // Lines that start with "#" are the author's, not comments.
+        "--cleanup=whitespace",
+        "-m",
+        title,
+        ...(action.notes?.trim() ? ["-m", action.notes.trim()] : []),
+        tag,
+        "HEAD",
+      ]);
+      return { message: `Saved the version "${title}".` };
+    }
+    case "push-version": {
+      const tag = assertBranchName(action.tag);
+      const list = await remotes(root);
+      const remote = list.includes("origin") ? "origin" : list[0];
+      if (!remote) {
+        throw new Error("Publish the project to a remote repository first.");
+      }
+      await runGitText(root, ["push", remote, `refs/tags/${tag}`], {
+        timeoutMs: networkTimeoutMs,
+      });
+      return { message: `Shared ${tag} on ${remote}.` };
     }
     case "cherry-pick":
       await runGitText(root, ["cherry-pick", assertCommit(action.commit)]);
@@ -385,13 +497,20 @@ export function parseGitAction(value: unknown): GitAction {
     case "sync":
     case "undo-last-commit":
     case "stash-pop":
+    case "continue-operation":
+    case "abort-operation":
       return { kind: raw.kind };
     case "publish":
       return { kind: "publish", remoteUrl: text("remoteUrl", 2048) };
     case "checkout":
     case "create-branch":
-    case "delete-branch":
       return { kind: raw.kind, branch: assertBranchName(text("branch", 250) ?? "") };
+    case "delete-branch":
+      return {
+        kind: "delete-branch",
+        branch: assertBranchName(text("branch", 250) ?? ""),
+        ...(flag("force") ? { force: true } : {}),
+      };
     case "rename-branch":
       return {
         kind: "rename-branch",
@@ -411,6 +530,14 @@ export function parseGitAction(value: unknown): GitAction {
         all: flag("all"),
         push: flag("push"),
       };
+    case "set-identity": {
+      const name = (text("name", 200) ?? "").trim();
+      const email = (text("email", 320) ?? "").trim();
+      if (!name || /[\r\n<>]/.test(name) || !/^[^\s<>@]+@[^\s<>@]+$/.test(email)) {
+        throw new Error("Enter a name and an email address.");
+      }
+      return { kind: "set-identity", name, email };
+    }
     case "stash":
       return { kind: "stash", message: text("message", 500) };
     case "branch-at":
@@ -425,6 +552,15 @@ export function parseGitAction(value: unknown): GitAction {
         tag: assertBranchName(text("tag", 250) ?? ""),
         commit: assertCommit(text("commit", 64) ?? ""),
       };
+    case "create-version":
+      return {
+        kind: "create-version",
+        tag: assertBranchName(text("tag", 250) ?? ""),
+        title: text("title", 200) ?? "",
+        notes: text("notes", 20_000),
+      };
+    case "push-version":
+      return { kind: "push-version", tag: assertBranchName(text("tag", 250) ?? "") };
     case "cherry-pick":
     case "revert":
     case "checkout-commit":

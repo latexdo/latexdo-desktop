@@ -20,6 +20,7 @@ const doc = (path = "main.tex", content = "hello world"): OpenDocument => ({
 });
 const api = {
   readFile: vi.fn(),
+  getLinkedResults: vi.fn(),
   moveEntry: vi.fn(),
   copyEntry: vi.fn(),
   trashEntry: vi.fn(),
@@ -89,7 +90,6 @@ function setup(overrides: Record<string, unknown> = {}) {
     setAssistantDiagnostics: vi.fn(),
     setCompileResult: vi.fn(),
     setDocuments: vi.fn(),
-    setErrorDoctorResult: vi.fn(),
     setLastPdfLocation: vi.fn(),
     setPdfComplianceDiagnostics: vi.fn(),
     setPdfData: vi.fn(),
@@ -117,6 +117,9 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.spyOn(window, "confirm").mockReturnValue(true);
   api.readFile.mockReset().mockResolvedValue("");
+  api.getLinkedResults
+    .mockReset()
+    .mockResolvedValue({ exists: false, results: [], problems: [] });
   api.moveEntry.mockReset().mockImplementation(async (_p, _from, to) => to);
   api.copyEntry.mockReset().mockResolvedValue(undefined);
   api.trashEntry.mockReset().mockResolvedValue(undefined);
@@ -482,6 +485,37 @@ describe("scroll sync and paper checks", () => {
     h.result.current.schedulePdfScrollSync();
     await act(() => vi.advanceTimersByTimeAsync(160));
     expect(api.backwardSyncTex).toHaveBeenCalledTimes(1);
+  });
+  it("flags outdated linked results and checks again once they are recorded", async () => {
+    const result = { name: "acc", value: "94.2", inputs: ["eval.py"] };
+    api.getLinkedResults.mockResolvedValueOnce({
+      exists: true,
+      problems: [],
+      results: [{ ...result, status: "outdated", affectedInputs: ["eval.py"] }],
+    });
+    const paper = doc("main.tex", "\\input{latexdo-results}\n\\result{acc}");
+    const h = setup({
+      activeDocument: paper,
+      documentsRef: { current: [paper] },
+      settings: { ...defaultSettings, reproducibilityEnabled: true },
+    });
+    const linked = () =>
+      h.ctx.setAssistantDiagnostics.mock.lastCall![0].filter(
+        (d: { category: string }) => d.category === "Linked results",
+      );
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    expect(linked()).toMatchObject([
+      { file: "main.tex", line: 2, severity: "warning" },
+    ]);
+
+    api.getLinkedResults.mockResolvedValueOnce({
+      exists: true,
+      problems: [],
+      results: [{ ...result, status: "current", affectedInputs: [] }],
+    });
+    act(() => h.result.current.recheckLinkedResults());
+    await act(() => vi.advanceTimersByTimeAsync(600));
+    expect(linked()).toEqual([]);
   });
   it("runs enabled paper checks across the root and clears them without a project", async () => {
     const h = setup({

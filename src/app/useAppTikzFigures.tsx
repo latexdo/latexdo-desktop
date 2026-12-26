@@ -1,7 +1,9 @@
+import { writeProjectFile } from "../collaboration/liveDocuments";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
 import type * as Monaco from "monaco-editor";
 import { useCallback, useEffect, useRef } from "react";
 import {
+  containsTikz,
   figureInsertionText,
   preambleEditFor,
   prepareTikzSnippet,
@@ -158,7 +160,9 @@ export function useAppTikzFigures(ctx: AppCtx10) {
   /** Activity bar button: opens the tab, or goes back to the document from it. */
   const toggleToolTab = useCallback(
     (id: ToolTabId) => {
-      if (latest.current.activePathRef.current === id) leaveToolTab();
+      const { activePathRef, aiTabInFrontRef } = latest.current;
+      // Behind the AI chat, the tool is wanted in front, not closed.
+      if (activePathRef.current === id && !aiTabInFrontRef.current) leaveToolTab();
       else openToolTab(id);
     },
     [leaveToolTab, openToolTab],
@@ -282,11 +286,7 @@ export function useAppTikzFigures(ctx: AppCtx10) {
         const edit = preambleEditFor(content, requirements, snippetLines);
         if (!edit) return null;
         if (edit.text) {
-          await window.latexdo.writeFile(
-            project,
-            rootFile,
-            withPreambleEdit(content, edit),
-          );
+          await writeProjectFile(project, rootFile, withPreambleEdit(content, edit));
         }
         return edit.lines;
       } catch {
@@ -413,6 +413,39 @@ export function useAppTikzFigures(ctx: AppCtx10) {
     [patchRootPreamble, syncDocumentContent],
   );
 
+  /**
+   * TikZ pasted straight into the text compiles too: the packages and libraries
+   * it needs go into the preamble, here or in the main file.
+   */
+  const addPreambleForPaste = useCallback(
+    async (editor: CodeEditor, pasted: string) => {
+      const model = editor.getModel();
+      const { activeCollaborationReadOnlyMessage, setStatusMessage } = latest.current;
+      if (!model || activeCollaborationReadOnlyMessage || !containsTikz(pasted)) return;
+      // A whole document brings its own preamble.
+      if (pasted.includes("\\documentclass")) return;
+      const requirements = tikzRequirements(pasted);
+      const edit = preambleEditFor(model.getValue(), requirements);
+      let lines = edit?.lines ?? [];
+      if (edit?.text) {
+        const at = model.getPositionAt(edit.offset);
+        // No undo stop: one undo takes back the figure and its packages.
+        editor.executeEdits("latexdo-tikz", [
+          {
+            range: new monaco.Range(at.lineNumber, at.column, at.lineNumber, at.column),
+            text: edit.text,
+            forceMoveMarkers: true,
+          },
+        ]);
+      } else if (!edit) {
+        lines = (await patchRootPreamble(requirements, [])) ?? [];
+      }
+      if (lines.length)
+        setStatusMessage(`Added ${lines.join(" ")} so the pasted figure compiles.`);
+    },
+    [patchRootPreamble],
+  );
+
   /** Compiles and scrolls the PDF to the cursor, which sits on the new figure. */
   const showFigureInPreview = useCallback(async () => {
     const { compile, handleEditorCursorToPdf, setPreviewVisible } = latest.current;
@@ -476,6 +509,7 @@ export function useAppTikzFigures(ctx: AppCtx10) {
     toolTabOpen: toolOpen,
     toolReturnPath: () => returnTargetRef.current.path,
     insertFigureInEditor,
+    addPreambleForPaste,
     applyPendingFigure,
     showFigureInPreview,
   };

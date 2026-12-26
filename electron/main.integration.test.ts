@@ -15,6 +15,7 @@ import {
   mkdir,
   readFile,
   readdir,
+  rename,
   rm,
   writeFile,
   symlink,
@@ -106,6 +107,7 @@ vi.mock("electron", async () => {
     }
   }
   return {
+    crashReporter: { start: vi.fn() },
     app: {
       name: "LatexDo",
       get isPackaged() {
@@ -136,6 +138,12 @@ vi.mock("electron", async () => {
     },
     Menu: { buildFromTemplate: native.menu, setApplicationMenu: vi.fn() },
     nativeTheme: {},
+    nativeImage: {
+      createFromDataURL: (url: string) => ({
+        url,
+        isEmpty: () => url.endsWith("AAAA"),
+      }),
+    },
     protocol: { registerSchemesAsPrivileged: vi.fn(), handle: native.protocol },
     shell: {
       openExternal: native.external,
@@ -246,7 +254,7 @@ beforeEach(() => {
   native.external.mockClear();
 });
 afterAll(async () => {
-  native.appEvents.get("before-quit")?.();
+  native.appEvents.get("will-quit")?.({ preventDefault: () => undefined });
   if (originalResourcesPath)
     Object.defineProperty(process, "resourcesPath", originalResourcesPath);
   else Reflect.deleteProperty(process, "resourcesPath");
@@ -458,6 +466,86 @@ describe("project files and data preservation", () => {
       expect((await call("project:reopen-last"))?.rootPath).toBe(opened.rootPath),
     );
   });
+  it("lists saved local projects, reopens them and rejects paths outside the library", async () => {
+    native.open.mockResolvedValueOnce({
+      canceled: false,
+      filePaths: [project.rootPath],
+    });
+    await call("project:open");
+    const listed = await call("project:list-local");
+    expect(listed).toContainEqual(
+      expect.objectContaining({
+        rootPath: project.rootPath,
+        available: true,
+        lastOpened: expect.any(Number),
+      }),
+    );
+    expect((await call("project:open-local", project.rootPath)).rootPath).toBe(
+      project.rootPath,
+    );
+    expect(
+      (await call("project:list-local")).filter(
+        (item: { rootPath: string }) => item.rootPath === project.rootPath,
+      ),
+    ).toHaveLength(1);
+    const persisted = JSON.parse(
+      await readFile(path.join(native.path, "local-projects.json"), "utf8"),
+    );
+    expect(persisted[0].rootPath).toBe(project.rootPath);
+    await expect(
+      call("project:open-local", path.join(root, "never-opened")),
+    ).rejects.toThrow("Choose a saved local project");
+  });
+  it("marks a removed local folder unavailable instead of recreating it", async () => {
+    const moved = path.join(root, "moved-project");
+    await mkdir(moved);
+    native.open.mockResolvedValueOnce({ canceled: false, filePaths: [moved] });
+    await call("project:open");
+    await rm(moved, { recursive: true });
+    expect(await call("project:list-local")).toContainEqual(
+      expect.objectContaining({ rootPath: moved, available: false }),
+    );
+    await expect(call("project:open-local", moved)).rejects.toThrow(
+      "moved or is unavailable",
+    );
+  });
+  it("forgets a local library entry without deleting files or re-importing it on refresh", async () => {
+    native.open.mockResolvedValueOnce({
+      canceled: false,
+      filePaths: [project.rootPath],
+    });
+    await call("project:open");
+    const before = await readFile(path.join(project.rootPath, "main.tex"), "utf8");
+    await call("project:forget-local", project.rootPath);
+    for (let i = 0; i < 2; i++) {
+      expect(
+        (await call("project:list-local")).some(
+          (item: { rootPath: string }) => item.rootPath === project.rootPath,
+        ),
+      ).toBe(false);
+    }
+    expect(await readFile(path.join(project.rootPath, "main.tex"), "utf8")).toBe(
+      before,
+    );
+    const persisted = JSON.parse(
+      await readFile(path.join(native.path, "local-projects.json"), "utf8"),
+    );
+    expect(
+      persisted.some(
+        (item: { rootPath: string }) => item.rootPath === project.rootPath,
+      ),
+    ).toBe(false);
+    native.open.mockResolvedValueOnce({
+      canceled: false,
+      filePaths: [project.rootPath],
+    });
+    await call("project:open");
+    expect(
+      (await call("project:list-local")).some(
+        (item: { rootPath: string }) => item.rootPath === project.rootPath,
+      ),
+    ).toBe(true);
+  });
   it("remembers a newly created project instead of the previously opened folder", async () => {
     native.open.mockResolvedValueOnce({
       canceled: false,
@@ -527,6 +615,78 @@ describe("compilation and settings", () => {
     await expect(call("latex:compile", request)).rejects.toThrow("tool crashed");
     expect(await call("latex:compile-cancel", project.id)).toBe(false);
   });
+  it("links results to their data and refreshes them before compiling", async () => {
+    const file = (name: string) => path.join(project.rootPath, name);
+    await writeFile(file("scores.csv"), "1");
+    await writeFile(
+      file("latexdo-results.json"),
+      JSON.stringify({ results: { acc: { value: "94.2%", data: "scores.csv" } } }),
+    );
+    const status = async () =>
+      (await call("results:status", project.id, "main.tex")).results[0].status;
+    try {
+      expect(await status()).toBe("unrecorded");
+      await call("latex:compile", {
+        projectId: project.id,
+        rootFile: "main.tex",
+        engine: "pdflatex",
+      });
+      expect(await readFile(file("latexdo-results.tex"), "utf8")).toContain("94.2\\%");
+      await call("results:record", project.id, "main.tex", ["acc"]);
+      expect(await status()).toBe("current");
+      await writeFile(file("scores.csv"), "22");
+      expect(await status()).toBe("outdated");
+      await expect(
+        call("results:record", project.id, "main.tex", []),
+      ).rejects.toThrow();
+    } finally {
+      for (const name of ["scores.csv", "latexdo-results.json", "latexdo-results.tex"])
+        await rm(file(name), { force: true });
+    }
+  });
+  it("reproduces only a PDF that was inspected in this window", async () => {
+    expect(await call("results:inspect-pdf", project.id, "main.tex")).toBeNull();
+    expect(await call("results:inspect-pdf", null, null)).toBeNull();
+    await expect(call("results:reproduce", "made-up")).rejects.toThrow("again");
+    await expect(call("results:open-paper", "made-up")).rejects.toThrow("again");
+    await expect(
+      call("results:add-baselines", project.id, "main.tex", "made-up", [
+        { result: "a", compareWith: "b" },
+      ]),
+    ).rejects.toThrow("again");
+    expect(await call("results:cancel-reproduction")).toBe(false);
+  });
+  it("runs a linked result's command only after confirmation", async () => {
+    const file = (name: string) => path.join(project.rootPath, name);
+    await writeFile(file("eval.js"), "");
+    await writeFile(
+      file("latexdo-results.json"),
+      JSON.stringify({
+        results: { acc: { value: 1, script: "eval.js", run: "exit 7" } },
+      }),
+    );
+    try {
+      native.message.mockResolvedValueOnce({ response: 1 });
+      expect(await call("results:run", project.id, "main.tex", ["acc"])).toEqual({
+        status: "cancelled",
+      });
+      expect(native.message.mock.lastCall?.at(-1)).toMatchObject({
+        detail: expect.stringContaining("exit 7"),
+        defaultId: 1,
+      });
+      native.message.mockResolvedValueOnce({ response: 0 });
+      expect(await call("results:run", project.id, "main.tex", ["acc"])).toMatchObject({
+        status: "failed",
+      });
+      expect(await call("results:cancel-run", project.id, "main.tex")).toBe(false);
+      await expect(
+        call("results:accept", project.id, "main.tex", "old", ["acc"]),
+      ).rejects.toThrow("earlier run");
+    } finally {
+      for (const name of ["eval.js", "latexdo-results.json"])
+        await rm(file(name), { force: true });
+    }
+  }, 30_000);
   it("saves proofreading preferences and maps server findings to source positions", async () => {
     const settings = {
       enabled: true,
@@ -558,6 +718,17 @@ describe("compilation and settings", () => {
       ),
     );
     const result = await call("proofread:check", "main.tex", "Thsi is text.");
+    // Every choice on the Language page reaches the service.
+    const [address, request] = fetchMock.mock.lastCall!;
+    expect(String(address)).toMatch(/^http:\/\/127\.0\.0\.1:8010\//);
+    const sent = () =>
+      Object.fromEntries(new URLSearchParams(String(fetchMock.mock.lastCall![1].body)));
+    expect(request.method).toBe("POST");
+    expect(sent()).toMatchObject({
+      language: "en-US",
+      level: "picky",
+      motherTongue: "fr",
+    });
     expect(result.diagnostics).toEqual(
       expect.arrayContaining([expect.objectContaining({ file: "main.tex", line: 1 })]),
     );
@@ -659,6 +830,11 @@ describe("network and external navigation policy", () => {
     "http://127.0.0.1/private",
     "https://evil.example/",
     "https://api.crossref.org.evil.example/",
+    "https://api.crossref.org/members/1",
+    "https://api.crossref.org/works/../members",
+    "https://api.datacite.org/clients",
+    "https://doi.org/10.1000/xyz",
+    "https://doi.org:8443/api/handles/10.1000%2Fxyz",
     "file:///secret",
   ])("blocks scholarly SSRF destination %s", async (url) => {
     expect(await call("scholarly:fetch-json", url)).toMatchObject({
@@ -666,6 +842,15 @@ describe("network and external navigation policy", () => {
       error: "Unsupported scholarly metadata URL.",
     });
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it.each([
+    "https://api.crossref.org/works/10.1000%2Fxyz",
+    "https://api.datacite.org/dois?query=latex",
+    "https://api.datacite.org/dois/10.48550%2Farxiv.1706.03762",
+    "https://doi.org/api/handles/10.1000%2Fxyz",
+  ])("reads a paper's record from %s", async (url) => {
+    fetchMock.mockResolvedValueOnce(new Response("{}", { status: 200 }));
+    expect(await call("scholarly:fetch-json", url)).toEqual({ ok: true, json: {} });
   });
   it("fetches allowed metadata and surfaces upstream errors", async () => {
     fetchMock.mockResolvedValueOnce(
@@ -1082,6 +1267,7 @@ describe("application menu", () => {
       keys: mac ? "⌘S" : "Ctrl+S",
       editorOnly: false,
       id: "file.save",
+      accelerator: "CmdOrCtrl+S",
     });
     // Compile defaults to ⌘T; ⌘S saves and compiles too.
     expect(shortcuts).toContainEqual({
@@ -1090,6 +1276,7 @@ describe("application menu", () => {
       keys: mac ? "⌘T" : "Ctrl+T",
       editorOnly: false,
       id: "build.compile",
+      accelerator: "CmdOrCtrl+T",
     });
     expect(shortcuts).toContainEqual({
       menu: "Edit",
@@ -1166,6 +1353,7 @@ describe("application menu", () => {
         keys: mac ? "⌘⇧B" : "Ctrl+Shift+B",
         editorOnly: false,
         id: "build.compile",
+        accelerator: "CmdOrCtrl+Shift+B",
         defaultKeys: mac ? "⌘T" : "Ctrl+T",
       });
       expect(await stored()).toEqual({
@@ -1327,6 +1515,32 @@ describe("desktop Git data preservation", () => {
       await readFile(path.join(repo.rootPath, result.recoveryPatch), "utf8"),
     ).toContain("+edited");
     expect(await call("file:read", repo.id, "main.tex")).toContain("\\documentclass");
+  });
+  it("unstages both halves of a rename, so the old file is not deleted", async () => {
+    const git = (...args: string[]) => runGitText(repo.rootPath, args);
+    await git("mv", "main.tex", "renamed.tex");
+    await call("git:unstage", repo.id, "renamed.tex");
+    expect((await git("diff", "--cached", "--name-only")).trim()).toBe("");
+    await rename(
+      path.join(repo.rootPath, "renamed.tex"),
+      path.join(repo.rootPath, "main.tex"),
+    );
+  });
+  it("unstages in a repository without commits", async () => {
+    const git = (...args: string[]) => runGitText(repo.rootPath, args);
+    await git("checkout", "--orphan", "empty");
+    await call("git:unstage", repo.id, "main.tex");
+    expect(await git("ls-files", "main.tex")).toBe("");
+    await call("git:stage-all", repo.id);
+    await call("git:unstage-all", repo.id);
+    expect(await git("ls-files")).toBe("");
+    await git("checkout", "--force", "main");
+  });
+  it("does not list LatexDo's own files as changes", async () => {
+    await mkdir(path.join(repo.rootPath, ".latexdo/build"), { recursive: true });
+    await writeFile(path.join(repo.rootPath, ".latexdo/build/main.aux"), "x");
+    const { entries } = await call("git:status", repo.id);
+    expect(JSON.stringify(entries)).not.toContain(".latexdo");
   });
   it("backs up an untracked file before discarding it and keeps untracked files during discard-all", async () => {
     await call("file:write", repo.id, "draft.tex", "uncommitted research");
@@ -1503,6 +1717,10 @@ describe("proofreading source mapping", () => {
     expect(await call("proofread:check", "notes.md", "words")).toMatchObject({
       error: "Proofreading failed (503)",
     });
+    fetchMock.mockRejectedValueOnce(new TypeError("fetch failed"));
+    expect(await call("proofread:check", "notes.md", "words")).toMatchObject({
+      error: expect.stringContaining("Could not reach the grammar service"),
+    });
   });
 });
 
@@ -1568,6 +1786,16 @@ describe("signed update feed checks", () => {
     expect(native.badge).toHaveBeenLastCalledWith(9999);
     await expect(call("app:set-unread-badge", -1)).rejects.toThrow("Invalid badge");
     await expect(call("app:set-unread-badge", "3")).rejects.toThrow("Invalid badge");
+  });
+  it("shows a colored app icon, and refuses anything that is not a picture", async () => {
+    const picture = "data:image/png;base64,iVBORw0KGgo=";
+    await call("app:set-icon", picture);
+    await call("app:set-icon", null);
+    for (const wrong of ["/etc/passwd", "data:image/svg+xml;base64,AAAA", 3])
+      await expect(call("app:set-icon", wrong)).rejects.toThrow("Invalid app icon");
+    await expect(call("app:set-icon", "data:image/png;base64,AAAA")).rejects.toThrow(
+      "Invalid app icon",
+    );
   });
   it("accepts a valid feed, stores rollback protection and uses manual download when no installer matches", async () => {
     const payload = feed();

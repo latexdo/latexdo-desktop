@@ -8,12 +8,14 @@ const bridge = vi.hoisted(() => ({
   on: vi.fn(),
   removeListener: vi.fn(),
   getPathForFile: vi.fn(),
+  setZoomFactor: vi.fn(),
 }));
 vi.mock("electron", () => ({
   contextBridge: {
     exposeInMainWorld: (name: string, api: unknown) => bridge.exposed.set(name, api),
   },
   ipcRenderer: bridge,
+  webFrame: { setZoomFactor: bridge.setZoomFactor },
   webUtils: { getPathForFile: bridge.getPathForFile },
 }));
 let api: LatexDoApi;
@@ -51,6 +53,10 @@ describe("isolated desktop bridge", () => {
     expect(localStorage.getItem("latexdo.cloud.activeProject")).toBeNull();
     expect(await api.restoreCloudProject()).toBeNull();
     expect(fetchMock).not.toHaveBeenCalled();
+  });
+  it("makes the window bigger, within limits", () => {
+    for (const scale of [1.25, 1, 0, 9, Number.NaN]) api.setTextScale(scale);
+    expect(bridge.setZoomFactor.mock.calls).toEqual([[1.25], [1]]);
   });
   it("exposes only the application, terminal and AI APIs", () => {
     expect([...bridge.exposed.keys()]).toEqual(["latexdo", "terminalApi", "aiApi"]);
@@ -132,6 +138,47 @@ describe("isolated desktop bridge", () => {
     ["getGitBlame", "git:blame", ["local", "main.tex", { kind: "working" }]],
     ["revealGitFile", "git:reveal-file", ["local", "main.tex"]],
     ["setUnreadBadge", "app:set-unread-badge", [2]],
+    ["setAppIcon", "app:set-icon", [null]],
+    ["getCrashReports", "crash-reports:settings", []],
+    ["setCrashReportMode", "crash-reports:set-mode", ["ask"]],
+    ["sendCrashReport", "crash-reports:send", ["id", "note"]],
+    ["openCrashReportIssue", "crash-reports:open-github", ["id", "note"]],
+    ["dismissCrashReport", "crash-reports:dismiss", ["id"]],
+    ["listLocalProjects", "project:list-local", []],
+    ["openLocalProject", "project:open-local", ["/papers/a"]],
+    ["forgetLocalProject", "project:forget-local", ["/papers/a"]],
+    ["getLinkedResults", "results:status", ["local", "main.tex"]],
+    ["recordLinkedResults", "results:record", ["local", "main.tex", ["a"]]],
+    ["runLinkedResults", "results:run", ["local", "main.tex", ["a"]]],
+    ["cancelLinkedResultsRun", "results:cancel-run", ["local", "main.tex"]],
+    ["acceptLinkedResults", "results:accept", ["local", "main.tex", "run", ["a"]]],
+    ["inspectPdfResults", "results:inspect-pdf", ["local", "main.tex"]],
+    [
+      "addBaselines",
+      "results:add-baselines",
+      ["local", "main.tex", "inspection", [{ result: "a", compareWith: "b" }]],
+    ],
+    ["openPaperFromPdf", "results:open-paper", ["inspection"]],
+    ["reproducePdfResults", "results:reproduce", ["inspection"]],
+    ["cancelReproduction", "results:cancel-reproduction", []],
+    ["fetchPaperText", "paper-tools:paper-text", [["https://a.org/b.pdf"]]],
+    ["fetchWebText", "paper-tools:web-text", ["https://a.org/cfp"]],
+    ["checkArtifactLinks", "paper-tools:check-links", [["https://a.org"]]],
+    ["listPaperVersions", "git:versions", ["project"]],
+    ["exportPaperVersion", "git:export-version", ["project", "abcdef1", "v1"]],
+    ["openExperimentPaper", "experiment:open-paper", [null]],
+    ["fetchExperimentCode", "experiment:fetch-code", ["paper", "https://a.org/b"]],
+    ["readExperimentFiles", "experiment:read-files", ["paper", ["a.py"]]],
+    [
+      "runExperiment",
+      "experiment:run",
+      ["paper", { dockerfile: "FROM a", command: "b" }, false],
+    ],
+    ["cancelExperiment", "experiment:cancel", []],
+    ["closeExperiment", "experiment:close", []],
+    ["closeCancelled", "app:close-cancelled", []],
+    ["finishClose", "app:close-finished", []],
+    ["reloadWindow", "app:reload-window", []],
     ["checkForUpdates", "app:check-updates", []],
     ["updateNow", "app:update-now", []],
     ["lastUpdateStatus", "app:last-update-status", []],
@@ -275,6 +322,110 @@ describe("isolated desktop bridge", () => {
   );
 });
 
+describe("the reference library's bridge", () => {
+  it.each([
+    ["snapshot", "library:snapshot", []],
+    ["add", "library:add", ["10.1234/x", null, "WWWW2222"]],
+    ["findAuthors", "library:authors-find", ["Ada Doe"]],
+    ["listSource", "library:source-list", ["0000-0002-1825-0097", "orcid", "WWWW2222"]],
+    ["addFromSource", "library:source-add", ["AAAA2222", [0, 2], null, "WWWW2222"]],
+    ["create", "library:create", [null, "WWWW2222"]],
+    ["update", "library:update", ["AAAA2222", { title: "A" }]],
+    ["regenerateKey", "library:regenerate-key", ["AAAA2222"]],
+    ["trash", "library:trash", [["AAAA2222"], false]],
+    ["emptyTrash", "library:empty-trash", [["AAAA2222"]]],
+    ["createCollection", "library:collection-create", ["Thesis", null, "WWWW2222"]],
+    ["renameCollection", "library:collection-rename", ["CCCC2222", "Book"]],
+    ["deleteCollection", "library:collection-delete", ["CCCC2222"]],
+    ["addToCollection", "library:collection-add", [["AAAA2222"], "CCCC2222"]],
+    ["removeFromCollection", "library:collection-remove", [["AAAA2222"], "CCCC2222"]],
+    ["moveCollection", "library:collection-move", ["CCCC2222", null, "WWWW2222"]],
+    ["fileItems", "library:items-file", [[{ ids: ["AAAA2222"], to: null }], "all"]],
+    ["findPdf", "library:pdf-find", ["AAAA2222"]],
+    ["keepPdfCopy", "library:pdf-keep", ["AAAA2222", "LLLL2222"]],
+    ["addPdfLink", "library:pdf-link", ["AAAA2222", "https://example.org/a.pdf"]],
+    ["removeAttachment", "library:pdf-remove", ["AAAA2222", "LLLL2222"]],
+    ["openAttachment", "library:pdf-open", ["AAAA2222", "LLLL2222"]],
+    ["revealAttachment", "library:pdf-reveal", ["AAAA2222", "LLLL2222"]],
+    ["exportText", "library:export-text", [null, "bibtex"]],
+    ["exportFile", "library:export-file", [["AAAA2222"], "ris", "Thesis"]],
+    ["importFile", "library:import-file", [null, "WWWW2222"]],
+    ["importText", "library:import-text", ["@article{a}", null, "WWWW2222"]],
+    ["getSettings", "library:settings-get", []],
+    ["saveSettings", "library:settings-save", [{ pdfMode: "link" }]],
+    ["createLibrary", "library:library-create", ["Work"]],
+    ["renameLibrary", "library:library-rename", ["WWWW2222", "Lab"]],
+    ["deleteLibrary", "library:library-delete", ["WWWW2222"]],
+    ["mergeItems", "library:items-merge", ["AAAA2222", ["BBBB2222"]]],
+    ["saveReading", "library:reading-save", ["AAAA2222", "LLLL2222", { page: 2 }]],
+    ["setFinished", "library:finished", [["AAAA2222"], true]],
+    ["saveAnnotation", "library:annotation-save", ["AAAA2222", { comment: "x" }]],
+    ["deleteAnnotation", "library:annotation-delete", ["AAAA2222", "NNNN2222"]],
+    ["commentsText", "library:comments-text", [["AAAA2222"], "markdown"]],
+    ["commentsFile", "library:comments-file", [["AAAA2222"], "text", "Thesis"]],
+    ["readPdf", "library:pdf-read", ["AAAA2222", "LLLL2222"]],
+    ["matchOnline", "library:pdf-match", ["AAAA2222", { titles: [], text: "" }]],
+    ["writePdfInfo", "library:pdf-write-info", ["AAAA2222", "LLLL2222"]],
+    ["openFolder", "library:open-folder", []],
+  ] as const)("%s asks the app", async (method, channel, args) => {
+    await (api.library[method] as (...values: unknown[]) => Promise<unknown>)(...args);
+    expect(bridge.invoke).toHaveBeenCalledExactlyOnceWith(channel, ...args);
+  });
+
+  it("passes the paths of dropped files, or none to open the file dialog", async () => {
+    bridge.getPathForFile.mockReturnValueOnce("/tmp/a.pdf").mockReturnValueOnce("");
+    const files = [new File(["a"], "a.pdf"), new File(["b"], "unsaved.pdf")];
+    await api.library.attachFiles("AAAA2222", "stored", files);
+    expect(bridge.invoke).toHaveBeenLastCalledWith(
+      "library:pdf-attach",
+      "AAAA2222",
+      "stored",
+      ["/tmp/a.pdf"],
+    );
+    await api.library.attachFiles("AAAA2222", "file");
+    expect(bridge.invoke).toHaveBeenLastCalledWith(
+      "library:pdf-attach",
+      "AAAA2222",
+      "file",
+      null,
+    );
+  });
+
+  it("imports dropped PDFs by their paths, or asks for them", async () => {
+    bridge.getPathForFile.mockReturnValueOnce("/tmp/a.pdf");
+    await api.library.importPdfs([new File(["a"], "a.pdf")], "CCCC2222", "WWWW2222");
+    expect(bridge.invoke).toHaveBeenLastCalledWith(
+      "library:pdf-import",
+      ["/tmp/a.pdf"],
+      "CCCC2222",
+      "WWWW2222",
+    );
+    await api.library.importPdfs(null, null, "WWWW2222");
+    expect(bridge.invoke).toHaveBeenLastCalledWith(
+      "library:pdf-import",
+      null,
+      null,
+      "WWWW2222",
+    );
+  });
+
+  it("tells about changes and progress until told to stop", () => {
+    for (const [subscribe, channel, args] of [
+      [api.library.onChanged, "library:changed", []],
+      [api.onCrashReportsChanged, "crash-reports:changed", []],
+      [api.onReproductionProgress, "results:reproduce-progress", ["Building"]],
+    ] as const) {
+      const callback = vi.fn();
+      const stop = (subscribe as (callback: () => void) => () => void)(callback);
+      const [, listener] = bridge.on.mock.calls.find(([name]) => name === channel)!;
+      listener({}, ...args);
+      expect(callback).toHaveBeenCalledExactlyOnceWith(...args);
+      stop();
+      expect(bridge.removeListener).toHaveBeenCalledWith(channel, listener);
+    }
+  });
+});
+
 describe("cloud routing and recovery", () => {
   it("uses authenticated HTTP for cloud files, with URL encoding and stable identities", async () => {
     localStorage.setItem("latexdo.cloud.clientName", " Ada ");
@@ -394,6 +545,48 @@ describe("cloud routing and recovery", () => {
     expect((await api.getCollaborationPermissions("project_a")).currentUserRole).toBe(
       "viewer",
     );
+  });
+  it("answers admin invitations and keeps the history of a shared project", async () => {
+    for (const refused of [
+      () => api.answerAdminOffer("local", true),
+      () => api.withdrawAdminOffer("local", "bob"),
+      () => api.getProjectHistory("local"),
+      () => api.sendProjectHistory("local", []),
+    ])
+      await expect(refused()).rejects.toThrow(/share token|not shared/);
+    expect(fetchMock).not.toHaveBeenCalled();
+
+    fetchMock.mockImplementation(async () =>
+      json({ project: { id: "project_a", name: "Shared" }, collaboration: {} }),
+    );
+    await api.joinCollaboration("https://collab.example.org/#share=secret");
+    const last = () => {
+      const [url, init] = fetchMock.mock.lastCall!;
+      return [init?.method ?? "GET", new URL(String(url)).pathname, init?.body];
+    };
+    await api.answerAdminOffer("project_a", true);
+    expect(last()).toEqual([
+      "POST",
+      "/api/shares/secret/admin-offer",
+      '{"action":"accept"}',
+    ]);
+    await api.answerAdminOffer("project_a", false);
+    expect(last()[2]).toBe('{"action":"decline"}');
+    await api.withdrawAdminOffer("project_a", "a/b");
+    expect(last().slice(0, 2)).toEqual([
+      "DELETE",
+      "/api/shares/secret/admin-offer/a%2Fb",
+    ]);
+    await api.getProjectHistory("project_a", { before: 12 });
+    expect(String(fetchMock.mock.lastCall![0])).toContain(
+      "/api/projects/project_a/history?before=12",
+    );
+    await api.sendProjectHistory("project_a", []);
+    expect(last()).toEqual([
+      "POST",
+      "/api/projects/project_a/history",
+      '{"entries":[]}',
+    ]);
   });
   it("fails closed for local projects without collaboration grants", async () => {
     expect(await api.getCollaborationState("local")).toEqual({
@@ -611,6 +804,8 @@ describe("terminal and AI bridges", () => {
     ["getSpeechRuntimeStatus", "setup:speech-status", []],
     ["getTexRuntimeStatus", "setup:tex-status", []],
     ["installTexRuntime", "setup:install-tex", []],
+    ["cancelSpeechInstall", "ai:cancel-speech-install", []],
+    ["cancelTexInstall", "setup:cancel-tex-install", []],
     ["getSystemCapabilities", "ai:system-capabilities", []],
     ["getTierAvailability", "ai:tier-availability", ["tier"]],
     ["credentialsSupported", "ai:credentials-supported", []],

@@ -1,0 +1,122 @@
+{
+  "schemaVersion": 1,
+  "product": "LatexDo",
+  "version": "2.0.0",
+  "title": "LatexDo 2.0",
+  "summary": "LatexDo 2.0 takes the place of LatexDo 1, which is now retired. Update from inside LatexDo or install it over the version you have: your projects and settings stay where they are. What it brings: your own reference library inside LatexDo, numbers in your paper that stay linked to your results, one window for all your projects, and paper checks that give fewer false alarms.",
+  "publishedAt": "2026-12-22T12:00:00.000Z",
+  "releaseUrl": "https://github.com/latexdo/latexdo-desktop/releases",
+  "highlights": [
+    {
+      "id": "reference-library",
+      "category": "new",
+      "title": "Your reference library, in every project",
+      "description": "Paste a DOI, a link, an arXiv ID, an ISBN or a PubMed ID and LatexDo saves the reference with its details. Sort references into collections, add notes and tags, and keep a link to the PDF or a copy of it. Open it from the Reference library button in the left bar."
+    },
+    {
+      "id": "cite-from-library",
+      "category": "editor",
+      "title": "Cite from your library while you write",
+      "description": "Type \\cite{ and choose My library, or paste a DOI or link there to look it up, save it and cite it in one step. The paper's .bib file gets the entry only when you cite it."
+    },
+    {
+      "id": "library-sources",
+      "category": "new",
+      "title": "Build your library from ORCID, arXiv and more",
+      "description": "Give an ORCID iD, an arXiv author or topic, a HAL author page, a public Zotero group or the address of a .bib file. LatexDo lists the papers, and you choose which ones to keep and in which collection."
+    },
+    {
+      "id": "library-folders",
+      "category": "new",
+      "title": "Collections you can drag and drop",
+      "description": "Drag references onto a collection to file them, and drag collections into each other. Drop a link from your browser on a collection to add it there. Every move can be undone."
+    },
+    {
+      "id": "several-libraries",
+      "category": "new",
+      "title": "As many libraries as you need",
+      "description": "Keep separate libraries, each with its own collections and trash. Drag papers or whole collections from one to another, find the papers you have twice, and merge them without losing notes or files."
+    },
+    {
+      "id": "library-reader",
+      "category": "new",
+      "title": "Read papers and pick up where you stopped",
+      "description": "A paper opens at the place you left. Highlight in five colors, write comments, change the page background, and watch the trail of pages fill up as you read. Extract your comments as Markdown or text."
+    },
+    {
+      "id": "library-pdfs",
+      "category": "new",
+      "title": "Add the PDFs you already have",
+      "description": "Choose or drop PDFs. LatexDo looks each paper up online by its title or identifier, proposes its details, and writes them into the library's copy of the PDF if you accept. Your own file is not changed."
+    },
+    {
+      "id": "library-assistant",
+      "category": "new",
+      "title": "Let the assistant look after your library",
+      "description": "Choose Ask AI in the library to search for papers online, add them, and sort everything into collections. It asks before it changes what you already have, and never deletes for good."
+    },
+    {
+      "id": "library-import",
+      "category": "new",
+      "title": "Bring your references with you",
+      "description": "Import a BibTeX or CSL-JSON file, or the library of the separate LatexDo Library app. You can also add all the references of the open project at once."
+    },
+    {
+      "id": "setup-downloads",
+      "category": "new",
+      "title": "Choose what setup downloads",
+      "description": "The AI model, local speech and the PDF builder each have a small × during setup. Use it to skip or cancel that download, and start it again whenever you want."
+    },
+    {
+      "id": "linked-results",
+      "category": "new",
+      "title": "Numbers that follow your results",
+      "description": "Link a value in your paper to the file it comes from. When the result changes, LatexDo shows the difference and updates the paper only after you accept it."
+    },
+    {
+      "id": "reproduce-results",
+      "category": "review",
+      "title": "Check a paper's results",
+      "description": "Compare the linked values in a PDF with your own result files, or rerun the paper's commands in Docker, kept apart from the rest of your computer."
+    },
+    {
+      "id": "my-projects",
+      "category": "new",
+      "title": "All your projects in one window",
+      "description": "My projects lists your local folders and your online copies, with search. Reopen, locate or remove a project from there."
+    },
+    {
+      "id": "agent-connection",
+      "category": "new",
+      "title": "Connect Claude Code or Codex",
+      "description": "Let your coding agent propose updates to the linked results of a paper. You still accept each change."
+    },
+    {
+      "id": "stable-checks",
+      "category": "review",
+      "title": "More reliable paper checks",
+      "description": "Citations, labels, acronyms, notation, structure and conference rules are now read the same way everywhere, including in papers split over several files."
+    },
+    {
+      "id": "natural-reading",
+      "category": "editor",
+      "title": "Listen to a paper as a person would read it",
+      "description": "Reading aloud now follows the text across pages and columns. It leaves out author lists, page headers, footnotes, tables and citation marks, reads captions after the paragraph, and says simple math in words."
+    }
+  ],
+  "fixes": [
+    "Keyboard shortcuts in the menu work wherever the cursor is, also after you change them and on AZERTY keyboards.",
+    "Updates download over slow connections, and go on where they stopped when the connection drops.",
+    "Opening another project or closing the window no longer loses unsaved tabs.",
+    "An open tab no longer overwrites a file that another program or a co-author changed.",
+    "Choosing a reference for an empty \\cite{} no longer removes the closing brace.",
+    "Insert citation no longer writes before \\documentclass when you have not clicked in the text yet.",
+    "A reference found online is no longer cited when its .bib entry could not be saved.",
+    "The lists of the open project's references are now called This project, to tell them apart from your library."
+  ],
+  "breakingChanges": [
+    "Online copies of shared projects are deleted 365 days after they were created, even when still in use. Keep a local copy with File → Export Shared Project.",
+    "If you run your own sharing server, update it together with the app."
+  ],
+  "security": []
+}

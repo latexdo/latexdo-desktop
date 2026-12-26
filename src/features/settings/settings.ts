@@ -17,7 +17,7 @@ import {
   type KnowledgeGraphParams,
 } from "../graph/knowledgeGraph";
 
-export type ColorTheme = "graphite" | "midnight" | "forest" | "sepia";
+export type ColorTheme = "graphite" | "glass" | "midnight" | "forest" | "sepia";
 export type BookmarkStore = Record<string, number[]>;
 
 export interface WelcomeTemplate {
@@ -46,7 +46,16 @@ export const colorThemeOptions: {
     name: "Graphite",
     description: "Neutral grays with crisp blue accents.",
     swatches: {
-      light: ["#f6f8fd", "#2f6fdb", "#1f2937"],
+      light: ["#ebedf1", "#2a63c8", "#1f2937"],
+      dark: ["#15181e", "#729bf0", "#e0e4eb"],
+    },
+  },
+  {
+    id: "glass",
+    name: "Glass",
+    description: "See-through panels over a soft wash of your color.",
+    swatches: {
+      light: ["#ebedf1", "#2a63c8", "#1f2937"],
       dark: ["#15181e", "#729bf0", "#e0e4eb"],
     },
   },
@@ -55,7 +64,7 @@ export const colorThemeOptions: {
     name: "Midnight",
     description: "Cool navy tones for long writing sessions.",
     swatches: {
-      light: ["#f3f8ff", "#2458c8", "#1b2a41"],
+      light: ["#e6edf7", "#2458c8", "#1b2a41"],
       dark: ["#0b1424", "#5fa8ff", "#dce8f8"],
     },
   },
@@ -64,7 +73,7 @@ export const colorThemeOptions: {
     name: "Forest",
     description: "Calm greens with strong text contrast.",
     swatches: {
-      light: ["#f4f8f5", "#2f8f6b", "#1f2a24"],
+      light: ["#e8eeea", "#23704f", "#1f2a24"],
       dark: ["#111a16", "#65c28f", "#e1ebe5"],
     },
   },
@@ -73,7 +82,7 @@ export const colorThemeOptions: {
     name: "Sepia",
     description: "Warm, low-glare tones for reading dense drafts.",
     swatches: {
-      light: ["#faf5ec", "#a06a26", "#2e261c"],
+      light: ["#f1eadd", "#85561a", "#2e261c"],
       dark: ["#1b1510", "#d69a5b", "#eee4d4"],
     },
   },
@@ -657,7 +666,10 @@ function isColorTheme(value: unknown): value is ColorTheme {
 export function monacoThemeFor(
   theme: ColorTheme,
   appearance: AppearanceMode = "dark",
+  highContrast = false,
 ): string {
+  // The editor's own high-contrast themes.
+  if (highContrast) return appearance === "light" ? "hc-light" : "hc-black";
   return `latexdo${appearance === "light" ? "-light" : ""}-${theme}`;
 }
 
@@ -668,10 +680,18 @@ export interface AppSettings {
   legalAcceptedAt: string;
   legalPolicyVersion: string;
   colorTheme: ColorTheme;
+  /** The person's own colors, "#rrggbb"; an empty place is "". */
+  customColors: string[];
+  /** Which of them is used, from 1; 0 is LatexDo's blue. */
+  colorSlot: number;
+  /** The color is also used on the app icon. */
+  colorIcon: boolean;
   appearanceMode: AppearanceMode;
   pdfReadingTheme: PdfReadingTheme;
   defaultEngine: Engine;
   livePreview: boolean;
+  /** "Done in LatexDo" in the margin of the first page of the PDF. */
+  pdfStamp: boolean;
   editorFontSize: number;
   wordWrap: boolean;
   minimap: boolean;
@@ -683,6 +703,18 @@ export interface AppSettings {
   showRawLatex: boolean;
   /** Occasional "Did you know?" tips about features not used yet. */
   featureTips: boolean;
+
+  // Accessibility: see features/accessibility.
+  readPapersAloud: boolean;
+  easyReading: boolean;
+  largeText: boolean;
+  largePointer: boolean;
+  largeControls: boolean;
+  clearFocus: boolean;
+  highContrast: boolean;
+  reduceMotion: boolean;
+  screenReader: boolean;
+
   projectTreeIgnoredNames: string[];
   projectTreeMaxDepth: number;
   projectTreeMaxEntries: number;
@@ -808,16 +840,20 @@ export const maxProjectTreeEntries = 100_000;
 export const minEditorFontSize = 11;
 export const maxEditorFontSize = 22;
 export const defaultSettings: AppSettings = {
-  builtInToolsVersion: 1,
+  builtInToolsVersion: 2,
   legalAccepted: false,
   legalAcceptedAt: "",
   legalPolicyVersion,
   colorTheme: "graphite",
+  customColors: [],
+  colorSlot: 0,
+  colorIcon: true,
   // New users start on the white theme; anyone who chose a look keeps it.
   appearanceMode: "light",
   pdfReadingTheme: "original",
   defaultEngine: "pdflatex",
   livePreview: false,
+  pdfStamp: false,
   editorFontSize: 13.5,
   wordWrap: true,
   minimap: true,
@@ -826,12 +862,21 @@ export const defaultSettings: AppSettings = {
   inlineBlame: true,
   showRawLatex: true,
   featureTips: true,
+  readPapersAloud: false,
+  easyReading: false,
+  largeText: false,
+  largePointer: false,
+  largeControls: false,
+  clearFocus: false,
+  highContrast: false,
+  reduceMotion: false,
+  screenReader: false,
   projectTreeIgnoredNames: defaultProjectTreeIgnoredNames,
   projectTreeMaxDepth: 8,
   projectTreeMaxEntries: 5000,
 
   conferenceCheckerEnabled: true,
-  conferenceTemplate: "ieee",
+  conferenceTemplate: "auto",
   conferenceChecker_customTemplate: "",
   checkMargins: true,
   checkFontSize: true,
@@ -848,11 +893,11 @@ export const defaultSettings: AppSettings = {
   checkCompiler: true,
 
   projectBibliographyEnabled: false,
-  citationAssistantEnabled: false,
-  detectMissingCitations: false,
-  detectUnusedEntries: false,
-  detectDuplicateReferences: false,
-  detectBrokenLinks: false,
+  citationAssistantEnabled: true,
+  detectMissingCitations: true,
+  detectUnusedEntries: true,
+  detectDuplicateReferences: true,
+  detectBrokenLinks: true,
   suggestCitationKeys: false,
   importMetadataSources: false,
   warnOldCitations: false,
@@ -1070,6 +1115,11 @@ export function parseProjectTreeIgnoredNamesText(value: string): string[] {
   return normalizeProjectTreeIgnoredNames(value);
 }
 
+/** 22px at the default text size; larger text needs taller lines. */
+export function editorLineHeight(fontSize: number): number {
+  return Math.round(fontSize * 1.63);
+}
+
 export function boundedInteger(
   value: unknown,
   fallback: number,
@@ -1158,15 +1208,29 @@ export function buildAutoCompileSignature(
  * The table generator, TikZ converter and notation manager used to be unlocked
  * by store extensions; they are now built in. Settings saved before that
  * (builtInToolsVersion 0) turn them on once; afterwards the user's choice stays.
+ * Version 2 does the same for the citation checks, which used to be off because
+ * they were unreliable, and lets the paper's own class decide the venue.
  */
 export function migrateBuiltInTools(settings: AppSettings): AppSettings {
-  if (settings.builtInToolsVersion >= 1) return settings;
+  if (settings.builtInToolsVersion >= 2) return settings;
   return {
     ...settings,
-    builtInToolsVersion: 1,
-    tableGeneratorEnabled: true,
-    tikzConverterEnabled: true,
-    notationManagerEnabled: true,
+    ...(settings.builtInToolsVersion < 1
+      ? {
+          tableGeneratorEnabled: true,
+          tikzConverterEnabled: true,
+          notationManagerEnabled: true,
+        }
+      : {}),
+    builtInToolsVersion: 2,
+    citationAssistantEnabled: true,
+    detectMissingCitations: true,
+    detectUnusedEntries: true,
+    detectDuplicateReferences: true,
+    detectBrokenLinks: true,
+    // "ieee" was the default, not a choice; IEEE papers are still recognized.
+    conferenceTemplate:
+      settings.conferenceTemplate === "ieee" ? "auto" : settings.conferenceTemplate,
   };
 }
 
@@ -1204,6 +1268,20 @@ function readSavedSettings(): AppSettings {
         : typeof saved.colorTheme === "string" && saved.colorTheme in retiredLightThemes
           ? retiredLightThemes[saved.colorTheme]
           : defaultSettings.colorTheme,
+      customColors: Array.isArray(saved.customColors)
+        ? saved.customColors
+            .slice(0, 3)
+            .map((color: unknown) =>
+              typeof color === "string" && /^#[0-9a-f]{6}$/.test(color) ? color : "",
+            )
+        : defaultSettings.customColors,
+      colorSlot: [0, 1, 2, 3].includes(saved.colorSlot as number)
+        ? (saved.colorSlot as number)
+        : defaultSettings.colorSlot,
+      colorIcon:
+        typeof saved.colorIcon === "boolean"
+          ? saved.colorIcon
+          : defaultSettings.colorIcon,
       appearanceMode:
         typeof saved.colorTheme === "string" && saved.colorTheme in retiredLightThemes
           ? "light"
@@ -1215,6 +1293,7 @@ function readSavedSettings(): AppSettings {
         typeof saved.livePreview === "boolean"
           ? saved.livePreview
           : defaultSettings.livePreview,
+      pdfStamp: saved.pdfStamp === true,
       pdfReadingTheme: isPdfReadingTheme(saved.pdfReadingTheme)
         ? saved.pdfReadingTheme
         : defaultSettings.pdfReadingTheme,
@@ -1244,6 +1323,42 @@ function readSavedSettings(): AppSettings {
         typeof saved.featureTips === "boolean"
           ? saved.featureTips
           : defaultSettings.featureTips,
+      readPapersAloud:
+        typeof saved.readPapersAloud === "boolean"
+          ? saved.readPapersAloud
+          : defaultSettings.readPapersAloud,
+      easyReading:
+        typeof saved.easyReading === "boolean"
+          ? saved.easyReading
+          : defaultSettings.easyReading,
+      largeText:
+        typeof saved.largeText === "boolean"
+          ? saved.largeText
+          : defaultSettings.largeText,
+      largePointer:
+        typeof saved.largePointer === "boolean"
+          ? saved.largePointer
+          : defaultSettings.largePointer,
+      largeControls:
+        typeof saved.largeControls === "boolean"
+          ? saved.largeControls
+          : defaultSettings.largeControls,
+      clearFocus:
+        typeof saved.clearFocus === "boolean"
+          ? saved.clearFocus
+          : defaultSettings.clearFocus,
+      highContrast:
+        typeof saved.highContrast === "boolean"
+          ? saved.highContrast
+          : defaultSettings.highContrast,
+      reduceMotion:
+        typeof saved.reduceMotion === "boolean"
+          ? saved.reduceMotion
+          : defaultSettings.reduceMotion,
+      screenReader:
+        typeof saved.screenReader === "boolean"
+          ? saved.screenReader
+          : defaultSettings.screenReader,
       showRawLatex:
         typeof saved.showRawLatex === "boolean"
           ? saved.showRawLatex

@@ -112,17 +112,19 @@ describe("tool settings sections", () => {
     expect((custom as HTMLInputElement).value).toBe("\\documentclass{article}");
   });
 
-  it("edits the PDF compliance limits, falling back to defaults", () => {
+  it("edits the PDF compliance limits, ignoring text that is not a number", () => {
     render(<Harness view={renderSettingsSectionHeading11} />);
     const [pages, words] = screen.getAllByRole("spinbutton") as HTMLInputElement[];
     fireEvent.change(pages, { target: { value: "12" } });
     expect(current.maxPages).toBe(12);
     fireEvent.change(pages, { target: { value: "" } });
-    expect(current.maxPages).toBe(8);
+    expect(current.maxPages).toBe(12);
+    fireEvent.blur(pages);
+    expect(pages.value).toBe("12");
     fireEvent.change(words, { target: { value: "150" } });
     expect(current.maxAbstractWords).toBe(150);
     fireEvent.change(words, { target: { value: "abc" } });
-    expect(current.maxAbstractWords).toBe(250);
+    expect(current.maxAbstractWords).toBe(150);
   });
 });
 
@@ -234,7 +236,13 @@ describe("settings footer", () => {
         initial={initial}
       />,
     );
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
     fireEvent.click(screen.getByRole("button", { name: "Reset defaults" }));
+    expect(current.maxPages).toBe(99);
+    expect(setEngine).not.toHaveBeenCalled();
+    confirm.mockReturnValueOnce(true);
+    fireEvent.click(screen.getByRole("button", { name: "Reset defaults" }));
+    confirm.mockRestore();
     expect(current.maxPages).toBe(defaultSettings.maxPages);
     expect(current.legalAccepted).toBe(true);
     expect(current.legalAcceptedAt).toBe("2026-01-01");
@@ -268,6 +276,7 @@ describe("editor and provider settings", () => {
           toggleFocusMode,
           toggleSidebar,
           togglePanel,
+          terminalAllowed: true,
           resetPaneSizes,
         }}
       />,

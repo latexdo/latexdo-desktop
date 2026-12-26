@@ -1,5 +1,6 @@
 import { act, cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { rememberResearchSpace } from "../features/project/projectDataPath";
 import { useAppProjectFiles } from "./useAppProjectFiles";
 import type { AppCtx02 } from "./appContext";
 import type { OpenDocument, ProjectEntry, ReviewChat } from "../types";
@@ -100,7 +101,6 @@ describe("project file lifecycle", () => {
     expect(ctx.setProjectSearchFiles).toHaveBeenCalledWith([]);
     expect(await result.current.refreshProject()).toEqual([]);
     expect(api.listProject).not.toHaveBeenCalled();
-    expect(result.current.resolveProjectDataPath("/a\\b")).toBe("a/b");
   });
   it("reports truncated project listings", async () => {
     const entries = [{ ...entry(), limited: true }];
@@ -135,6 +135,15 @@ describe("project file lifecycle", () => {
       expect(ctx.activePathRef.current).toBe(`/p/${name}`);
     },
   );
+  it("does not open a file of the project that was just left", async () => {
+    const { result, ctx } = setup();
+    api.readFile.mockImplementation(async () => {
+      ctx.projectIdRef.current = "next";
+      return "old project";
+    });
+    await result.current.openDocument(entry());
+    expect(ctx.documentsRef.current).toEqual([]);
+  });
   it("ignores directories and can open silently", async () => {
     const { result, ctx } = setup();
     await result.current.openDocument({ ...entry(), type: "directory" });
@@ -213,6 +222,7 @@ describe("compile saves", () => {
     const root = doc();
     const chapter = doc("chapter.tex", "chapter edits");
     ctx.documentsRef.current = [root, chapter];
+    api.readFile.mockResolvedValue(root.savedContent);
     api.writeFile.mockImplementation(async (_id, path) => {
       if (path === "main.tex") throw new Error("disk full");
     });
@@ -240,6 +250,7 @@ describe("compile saves", () => {
     const root = doc();
     const chapter = doc("chapter.tex");
     ctx.documentsRef.current = [root, chapter];
+    api.readFile.mockResolvedValue(root.savedContent);
     api.writeFile.mockImplementation(async (_id, path) => {
       if (path === "main.tex")
         ctx.documentsRef.current = [{ ...root, content: "newer edit" }, chapter];
@@ -392,6 +403,48 @@ describe("review persistence", () => {
     ctx.projectIdRef.current = "";
     await result.current.saveReviewData([], []);
     expect(api.writeFile).toHaveBeenCalledTimes(2);
+  });
+  it("keeps a Research Space's reviews in the main paper's folder", async () => {
+    rememberResearchSpace("p", {
+      schemaVersion: 1,
+      name: "Space",
+      filePath: "/space",
+      folders: [
+        { name: "Refs", path: "/refs", kind: "bibliography" },
+        { name: "Paper", path: "/paper", kind: "paper" },
+      ],
+    });
+    try {
+      const chat = (id: string, filePath: string): ReviewChat => ({
+        id,
+        filePath,
+        selection: {
+          startLine: 1,
+          startColumn: 1,
+          endLine: 1,
+          endColumn: 2,
+          text: "T",
+        },
+        comments: [],
+      });
+      const chats = [chat("a", "Paper/main.tex"), chat("b", "Refs/notes.tex")];
+      const { result, ctx } = setup();
+      await result.current.saveReviewData(chats, []);
+      const [, path, saved] = api.writeFile.mock.lastCall!;
+      expect(path).toBe("Paper/.latexdo/review_data.json");
+      // Named as when the paper is opened alone.
+      expect(JSON.parse(saved).chats.map((c: ReviewChat) => c.filePath)).toEqual([
+        "main.tex",
+        "../Refs/notes.tex",
+      ]);
+
+      api.readFile.mockResolvedValue(saved);
+      await act(() => result.current.loadReviewData("p"));
+      expect(api.readFile).toHaveBeenLastCalledWith("p", path);
+      expect(ctx.setReviewChats).toHaveBeenLastCalledWith(chats);
+    } finally {
+      rememberResearchSpace("p", null);
+    }
   });
   it("does not mark a failed write as saved", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});

@@ -46,9 +46,15 @@ async function connect(who, projectId, path, token) {
   const updates = [];
   const cursors = [];
   const frames = [];
+  const texts = [];
+  const stored = [];
   let log;
   const ready = new Promise((resolve) => {
     socket.addEventListener("message", (event) => {
+      if (typeof event.data === "string") {
+        texts.push(event.data);
+        return;
+      }
       const decoder = decoding.createDecoder(new Uint8Array(event.data));
       const type = decoding.readVarUint(decoder);
       if (type === 11) {
@@ -59,10 +65,13 @@ async function connect(who, projectId, path, token) {
           entries.push(Buffer.from(decoding.readVarUint8Array(decoder)));
         }
         log = { seq, entries, role: decoding.readVarString(decoder) };
+        log.features = decoding.hasContent(decoder) ? decoding.readVarUint(decoder) : 0;
         resolve();
       } else if (type === 10) {
         decoding.readVarUint(decoder);
         updates.push(Buffer.from(decoding.readVarUint8Array(decoder)));
+      } else if (type === 13) {
+        stored.push({ id: decoding.readVarUint(decoder) });
       } else if (type === 12) {
         cursors.push(Buffer.from(decoding.readVarUint8Array(decoder)));
       } else {
@@ -83,6 +92,14 @@ async function connect(who, projectId, path, token) {
     updates,
     cursors,
     frames,
+    texts,
+    stored,
+    askStored: (id) => {
+      const encoder = encoding.createEncoder();
+      encoding.writeVarUint(encoder, 13);
+      encoding.writeVarUint(encoder, id);
+      socket.send(encoding.toUint8Array(encoder));
+    },
     sendUpdate: (bytes) => sendTyped(10, bytes),
     sendCursor: (bytes) => sendTyped(12, bytes),
     close: () => socket.close(1000, "done"),
@@ -252,6 +269,20 @@ test("an encrypted shared project works end to end", async () => {
   );
   assert.deepEqual(a.updates[0], fromB);
   assert.deepEqual(b.updates[0], fromA);
+  // The server says when an edit is stored: whoever opens the file now gets it.
+  assert.equal(a.log.features, 1);
+  a.askStored(7);
+  await until(() => a.stored.length === 1, "the confirmation");
+  assert.equal(a.stored[0].id, 7);
+  const later = await connect(guest, id, "main.tex", token);
+  assert.equal(
+    later.log.entries.some((entry) => entry.equals(fromA)),
+    true,
+  );
+  later.close();
+  a.socket.send("ping");
+  await until(() => a.texts.length === 1, "the answer to a ping");
+  assert.deepEqual(a.texts, ["pong"]);
   await until(() => a.cursors.length === 1, "relayed cursor");
   await until(
     () =>

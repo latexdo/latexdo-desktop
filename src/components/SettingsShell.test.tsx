@@ -1,3 +1,4 @@
+import { Info, Settings, Sparkles } from "lucide-react";
 import { fireEvent, render, screen, within } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { filterSettings, SettingsShell, type SettingsPage } from "./SettingsShell";
@@ -6,6 +7,7 @@ const pages: SettingsPage[] = [
   {
     id: "editor",
     title: "General",
+    icon: Settings,
     group: "LatexDo",
     content: (
       <>
@@ -36,6 +38,7 @@ const pages: SettingsPage[] = [
   {
     id: "ai",
     title: "AI Assistant",
+    icon: Sparkles,
     group: "LatexDo",
     content: (
       <div className="ai-settings-panel">
@@ -52,6 +55,7 @@ const pages: SettingsPage[] = [
   {
     id: "application",
     title: "Updates",
+    icon: Info,
     group: "Application",
     content: (
       <label className="settings-row">
@@ -80,10 +84,10 @@ describe("SettingsShell", () => {
   it("lists categories by group and shows one page at a time", () => {
     const { onSelectPage, onClose } = renderShell();
     const nav = screen.getByRole("navigation", { name: "Settings categories" });
-    expect(nav).toHaveTextContent(
-      "LatexDoGeneralAppearanceEditor and compilerAI AssistantApplicationUpdates",
-    );
-    expect(screen.getByRole("heading", { level: 1, name: "General" })).toBeVisible();
+    expect(nav).toHaveTextContent("LatexDoGeneralAI AssistantApplicationUpdates");
+    const title = screen.getByRole("heading", { level: 1, name: "General" });
+    expect(title).toBeVisible();
+    expect(title.querySelector("svg")).toBeInTheDocument();
     expect(screen.queryByText("Project files")).not.toBeInTheDocument();
     expect(screen.getByRole("button", { name: "General" })).toHaveAttribute(
       "aria-current",
@@ -126,24 +130,23 @@ describe("SettingsShell", () => {
     expect(screen.queryByText("Project files")).not.toBeInTheDocument();
   });
 
-  it("lists the open page's sub-sections and folds them on a second click", () => {
-    renderShell();
+  it("opens a page when it is chosen, and never unfolds it in the list", () => {
+    const { onSelectPage } = renderShell();
+    const nav = screen.getByRole("navigation", { name: "Settings categories" });
+    const names = within(nav)
+      .getAllByRole("button")
+      .map((item) => item.textContent);
     const general = screen.getByRole("button", { name: "General" });
-    expect(general).toHaveAttribute("aria-expanded", "true");
-    const sections = screen.getByRole("group", { name: "General sections" });
-    const scrollIntoView = vi.fn();
-    const headings = document.querySelectorAll<HTMLElement>(
-      ".settings-section-heading",
-    );
-    headings[1].scrollIntoView = scrollIntoView;
-    fireEvent.click(
-      within(sections).getByRole("button", { name: "Editor and compiler" }),
-    );
-    expect(scrollIntoView).toHaveBeenCalled();
-
+    expect(general).toHaveAttribute("aria-current", "page");
+    expect(general).not.toHaveAttribute("aria-expanded");
     fireEvent.click(general);
-    expect(general).toHaveAttribute("aria-expanded", "false");
-    expect(screen.queryByRole("group", { name: "General sections" })).toBeNull();
+    expect(onSelectPage).toHaveBeenCalledWith("editor");
+    expect(
+      within(nav)
+        .getAllByRole("button")
+        .map((item) => item.textContent),
+    ).toEqual(names);
+    expect(within(nav).queryByText("Editor and compiler")).toBeNull();
   });
 
   it("jumps to the search box with Cmd/Ctrl+F", () => {
@@ -198,27 +201,6 @@ describe("SettingsShell navigation details", () => {
     fireEvent.change(search, { target: { value: "check" } });
     fireEvent.change(search, { target: { value: "r" } });
     expect(screen.getByRole("status").textContent).toMatch(/^\d+ settings found$/);
-  });
-
-  it("highlights the sub-section scrolled into view", () => {
-    renderShell();
-    const list = document.querySelector<HTMLElement>(".settings-list")!;
-    const headings = document.querySelectorAll<HTMLElement>(
-      ".settings-section-heading",
-    );
-    list.getBoundingClientRect = () => ({ top: 0 }) as DOMRect;
-    headings[0].getBoundingClientRect = () => ({ top: -100 }) as DOMRect;
-    headings[1].getBoundingClientRect = () => ({ top: 20 }) as DOMRect;
-    fireEvent.scroll(list);
-    const sections = screen.getByRole("group", { name: "General sections" });
-    expect(
-      within(sections).getByRole("button", { name: "Editor and compiler" }),
-    ).toHaveClass("active");
-    headings[1].getBoundingClientRect = () => ({ top: 500 }) as DOMRect;
-    fireEvent.scroll(list);
-    expect(within(sections).getByRole("button", { name: "Appearance" })).toHaveClass(
-      "active",
-    );
   });
 
   it("ignores Ctrl with other keys and accepts Ctrl+F", () => {

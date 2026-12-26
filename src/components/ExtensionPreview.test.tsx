@@ -140,7 +140,7 @@ describe("extension preview variants", () => {
       act(() => {
         vi.advanceTimersByTime(4200);
       });
-      expect(container.querySelector(".xp-typed")).toHaveTextContent("fig");
+      expect(container.querySelector(".xp-typed")).toHaveTextContent("\\fig");
       unmount();
 
       const single = render(

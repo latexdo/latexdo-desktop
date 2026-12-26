@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PdfPreview from "./PdfPreview";
@@ -90,12 +91,72 @@ function renderPreview(data: Uint8Array) {
 describe("PdfPreview", () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    // A focused field leaves a selection behind, and only one can exist.
+    window.getSelection()?.removeAllRanges();
     Reflect.deleteProperty(Range.prototype, "getBoundingClientRect");
     Reflect.deleteProperty(HTMLElement.prototype, "scrollIntoView");
   });
   beforeEach(() => {
     pdfjsMock.tasks.splice(0);
     pdfjsMock.getDocument.mockClear();
+  });
+
+  it("asks for the password of a protected PDF, and again when it is wrong", async () => {
+    const { container } = renderPreview(new Uint8Array([1]));
+    const task = pdfjsMock.tasks[0] as (typeof pdfjsMock.tasks)[0] & {
+      onPassword: (open: (password: string) => void, reason: number) => void;
+    };
+    const open = vi.fn();
+    act(() => task.onPassword(open, 1));
+    const field = screen.getByLabelText(/This PDF is protected/);
+    const button = screen.getByRole("button", { name: "Open" });
+    expect(button).toBeDisabled();
+    fireEvent.change(field, { target: { value: "nope" } });
+    fireEvent.click(button);
+    expect(open).toHaveBeenLastCalledWith("nope");
+    expect(screen.queryByRole("alert")).toBeNull();
+
+    act(() => task.onPassword(open, 2));
+    expect(screen.getByRole("alert")).toHaveTextContent("not right");
+    fireEvent.change(field, { target: { value: "secret" } });
+    fireEvent.click(button);
+    expect(open).toHaveBeenLastCalledWith("secret");
+    await act(async () => task.resolve(pdfjsMock.createDocument("open")));
+    expect(screen.queryByLabelText(/This PDF is protected/)).toBeNull();
+    expect(container.querySelector(".pdf-page-number")).not.toBeNull();
+  });
+
+  it("takes a zoom while a page is still being drawn for no error", async () => {
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(
+      {} as unknown as RenderingContext as never,
+    );
+    const unhandled: unknown[] = [];
+    const listen = (reason: unknown) => unhandled.push(reason);
+    process.on("unhandledRejection", listen);
+    try {
+      const proxy = pdfjsMock.createDocument("zoomed");
+      const page = await proxy.getPage(1);
+      let stop = () => {};
+      page.render = vi.fn(() => {
+        const promise = new Promise<void>((_, reject) => {
+          stop = () => reject(new Error("Rendering cancelled, page 1"));
+        });
+        return { promise, cancel: vi.fn(() => stop()) };
+      });
+      // The text never comes for the first size.
+      page.getTextContent = () => new Promise(() => {});
+      const props = { data: new Uint8Array([1]), target: null };
+      const view = render(<PdfPreview {...props} scale={100} />);
+      pdfjsMock.tasks[0].resolve(proxy);
+      await waitFor(() => expect(page.render).toHaveBeenCalledTimes(1));
+      view.rerender(<PdfPreview {...props} scale={120} />);
+      await waitFor(() => expect(page.render).toHaveBeenCalledTimes(2));
+      view.unmount();
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(unhandled).toEqual([]);
+    } finally {
+      process.off("unhandledRejection", listen);
+    }
   });
 
   it("highlights a matched word and retains page-local annotation overlays", async () => {
@@ -341,5 +402,44 @@ describe("PdfPreview", () => {
     await waitFor(() =>
       expect(page.getViewport).toHaveBeenCalledWith({ scale: 1.25, rotation: 90 }),
     );
+  });
+
+  // The page is 100 x 200; the marker is 40 x 12 with its corner at 10, 20.
+  it.each([
+    [0, { left: "10px", top: "20px", width: "40px", height: "12px" }],
+    [90, { left: "168px", top: "10px", width: "12px", height: "40px" }],
+    [180, { left: "50px", top: "168px", width: "40px", height: "12px" }],
+    [270, { left: "20px", top: "50px", width: "12px", height: "40px" }],
+  ])(
+    "turns the cursor marker with a page rotated by %i degrees",
+    async (turn, place) => {
+      Object.defineProperty(HTMLElement.prototype, "scrollIntoView", {
+        configurable: true,
+        value: vi.fn(),
+      });
+      const target = { page: 1, x: 14, y: 32, h: 14, v: 32, width: 40, height: 12 };
+      const { container } = render(
+        <PdfPreview
+          data={new Uint8Array([1])}
+          scale={100}
+          rotation={turn}
+          target={target}
+        />,
+      );
+      pdfjsMock.tasks[0].resolve(pdfjsMock.createDocument("turned"));
+      await waitFor(() =>
+        expect(container.querySelector(".pdf-sync-highlight")).toHaveStyle(place),
+      );
+    },
+  );
+
+  it("turns the selectable text with the page", () => {
+    const css = readFileSync("src/styles.css", "utf8");
+    for (const turn of [90, 180, 270])
+      expect(css).toMatch(
+        new RegExp(
+          `\\.textLayer\\[data-main-rotation="${turn}"\\] \\{\\s*transform: rotate\\(${turn}deg\\)`,
+        ),
+      );
   });
 });

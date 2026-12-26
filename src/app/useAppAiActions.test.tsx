@@ -137,6 +137,7 @@ function setup(overrides = {}) {
       "setActivePanel",
       "setActivePath",
       "setActiveSidebar",
+      "setDocuments",
       "setGraphFilter",
       "setGraphViewState",
       "setLatexEditorView",
@@ -152,7 +153,7 @@ function setup(overrides = {}) {
       "setSpellCheckerWordDraft",
       "setStatusMessage",
     ],
-    ["compile"],
+    ["compile", "checkPaper"],
   );
   ctx.compile.mockResolvedValue({
     ok: true,
@@ -259,6 +260,14 @@ describe("AI settings and agent context", () => {
     expect(await c.readFile("main.tex")).toBe("disk");
     await c.writeFile("a.tex", "text");
     expect(api.writeFile).toHaveBeenCalledWith("p", "a.tex", "text");
+    // An open tab shows the new text, or saving it would undo the write.
+    await c.writeFile("./main.tex", "written");
+    const update = h.ctx.setDocuments.mock.lastCall![0];
+    expect(update([h.document])[0]).toMatchObject({
+      content: "written",
+      savedContent: "written",
+    });
+    h.ctx.documentsRef.current = [h.document];
     expect(c.documentText()).toBe(h.model.getValue());
     expect(c.selection().hasSelection).toBe(true);
     expect(await c.compile()).toEqual({
@@ -267,7 +276,30 @@ describe("AI settings and agent context", () => {
       diagnostics: ["warning main.tex:2 — warning"],
     });
     expect(await c.showFigure!()).toEqual({ ok: false, log: "", diagnostics: [] });
-    expect(await c.runChecks("citations")).toContain("no compile-level issues");
+    // The checker itself runs, on the paper as it is now.
+    const checkPaper = h.ctx.checkPaper;
+    checkPaper.mockResolvedValue([
+      {
+        file: "a.tex",
+        line: 3,
+        message: "Cites nothing",
+        detail: "Why.",
+        category: "Citations",
+      },
+      { file: "a.tex", line: 9, message: "Other", category: "Structure" },
+    ]);
+    expect(await c.runChecks("citations")).toBe(
+      "The citations checker reports 1:\n- a.tex:3 Cites nothing. Why.",
+    );
+    expect(checkPaper.mock.lastCall![0]).toMatchObject({
+      citationAssistantEnabled: true,
+    });
+    expect(await c.runChecks("acronyms")).toBe(
+      "The acronyms checker found nothing to report.",
+    );
+    checkPaper.mockResolvedValue(null);
+    expect(await c.runChecks("structure")).toContain("nothing was checked");
+    expect(await c.runChecks("spelling")).toBe("There is no 'spelling' checker.");
     expect(JSON.parse(await c.insertCitation("smith")).recommendation.key).toBe(
       "smith",
     );

@@ -66,11 +66,26 @@ export function parseJsonToolCall(text: string): ToolCall | null {
       args: {},
     };
   }
+  // A small model may repeat its tool list before the call it means to make:
+  // the last block that names a real tool is the call.
+  const blocks = [
+    ...text.matchAll(
+      /```(?:json)?\s*(\{[\s\S]*?\})\s*```|<tool_call>\s*(\{[\s\S]*?\})\s*<\/tool_call>/g,
+    ),
+  ];
+  if (blocks.length) {
+    const call = jsonToolCall(blocks.at(-1)![1] ?? blocks.at(-1)![2]);
+    if (call && agentToolSchemas.some((tool) => tool.name === call.name)) return call;
+  }
   const start = unfenced.indexOf("{");
   const end = unfenced.lastIndexOf("}");
   if (start === -1 || end <= start) return null;
+  return jsonToolCall(unfenced.slice(start, end + 1));
+}
+
+function jsonToolCall(json: string): ToolCall | null {
   try {
-    const obj = JSON.parse(unfenced.slice(start, end + 1)) as {
+    const obj = JSON.parse(json) as {
       tool?: unknown;
       args?: unknown;
       name?: unknown;
@@ -128,13 +143,16 @@ export function looksLikeProjectAccessRefusal(text: string): boolean {
   return projectContext || (deniesAccess && asksUserToSupply);
 }
 
+export const noAnswer =
+  "The assistant gave no answer. Ask again, or choose another model in AI settings.";
+
 /**
  * True when the user asked for a change to their files, as opposed to an
  * explanation: "fix the build", "rewrite the abstract", "add a table".
  */
 export function asksForChange(text: string): boolean {
-  return /\b(fix|repair|correct|resolve|change|update|rewrite|rephrase|replace|apply|add|insert|remove|delete|rename|convert|translate|shorten|expand)\b/i.test(
-    text.replace(/<editor_context>[\s\S]*?<\/editor_context>/g, ""),
+  return /\b(fix|repair|correct|resolve|change|update|rewrite|rephrase|replace|apply|add|insert|remove|delete|rename|convert|translate|shorten|expand|create|move|sort|organi[sz]e|group|tag|save|import|trash)\b/i.test(
+    text.replace(/<(editor_context|reference_library)>[\s\S]*?<\/\1>/g, ""),
   );
 }
 
@@ -143,11 +161,13 @@ export async function runAgent(args: RunAgentArgs): Promise<ChatMessage[]> {
   const messages = [...args.messages];
   const tools = args.tools ?? agentToolSchemas;
   const availableToolNames = new Set(tools.map((tool) => tool.name));
+  let askedForAnswer = false;
   let retriedProjectAccessRefusal = false;
   let nudgedUnappliedChange = false;
   let changedFiles = false;
   const lastUserText =
     [...messages].reverse().find((message) => message.role === "user")?.content ?? "";
+  const canEditFiles = availableToolNames.has("replace_in_file");
   const canEdit = tools.some((tool) => isMutatingAgentTool(tool.name));
   // Calls that failed this turn, keyed by name and arguments. Repeating one
   // fails the same way, so the model is told to change approach instead.
@@ -216,6 +236,15 @@ export async function runAgent(args: RunAgentArgs): Promise<ChatMessage[]> {
         });
         continue;
       }
+      // Some local models stop after reading a file, or think and say nothing.
+      if (!finalText && !askedForAnswer && step + 1 < maxSteps) {
+        askedForAnswer = true;
+        messages.push({
+          role: "user",
+          content: "You have not answered yet. Answer now, in a few words.",
+        });
+        continue;
+      }
       // Small models often describe a fix instead of making it. One reminder
       // per turn, only when the user asked for a change and nothing changed.
       if (
@@ -230,12 +259,13 @@ export async function runAgent(args: RunAgentArgs): Promise<ChatMessage[]> {
         messages.push({ role: "assistant", content: finalText });
         messages.push({
           role: "user",
-          content:
-            "You have not changed any file yet. Make the change now with a tool (replace_in_file for part of a file), then compile if it affects the build. If no change is needed, say so in one sentence.",
+          content: canEditFiles
+            ? "You have not changed any file yet. Make the change now with a tool (replace_in_file for part of a file), then compile if it affects the build. If no change is needed, say so in one sentence."
+            : "You have not changed anything yet. Make the change now with one of your tools. If no change is needed, say so in one sentence.",
         });
         continue;
       }
-      onEvent({ type: "assistant-message", text: finalText });
+      onEvent({ type: "assistant-message", text: finalText || noAnswer });
       messages.push({
         role: "assistant",
         content: finalText,
@@ -306,7 +336,9 @@ export async function runAgent(args: RunAgentArgs): Promise<ChatMessage[]> {
         content: "Stopped by the user.",
       };
       if (!toolResult.ok) {
-        failedCalls.set(callKey(call), toolResult.content);
+        // The first reason is the useful one, not the reminder about it.
+        if (!failedCalls.has(callKey(call)))
+          failedCalls.set(callKey(call), toolResult.content);
       } else if (isMutatingAgentTool(call.name)) {
         // The project changed, so earlier failures may now succeed.
         failedCalls.clear();

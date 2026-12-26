@@ -1,3 +1,4 @@
+import { uiLocale } from "../uiLocale";
 import { useEffect, useRef } from "react";
 import { X } from "lucide-react";
 import type { LatexWordCount } from "../latex/wordCount";
@@ -68,11 +69,13 @@ export function WordCountDialog({
         <div className="word-count-summary">
           <div>
             <span>Current file total</span>
-            <strong>{counts.total.toLocaleString()}</strong>
+            <strong>{counts.total.toLocaleString(uiLocale())}</strong>
           </div>
           <div>
             <span>Abstract</span>
-            <strong>{hasAbstract ? counts.abstract.toLocaleString() : "—"}</strong>
+            <strong>
+              {hasAbstract ? counts.abstract.toLocaleString(uiLocale()) : "—"}
+            </strong>
             {hasAbstract ? (
               <small>
                 {abstractLimit} word target
@@ -95,7 +98,7 @@ export function WordCountDialog({
               key={section.id}
               type="button"
               className="word-count-section"
-              aria-label={`${section.kind} · line ${section.line} ${section.title} ${section.words.toLocaleString()} words`}
+              aria-label={`${section.kind} · line ${section.line} ${section.title} ${section.words.toLocaleString(uiLocale())} words`}
               data-current={current?.id === section.id}
               onClick={() => {
                 onClose();
@@ -109,7 +112,7 @@ export function WordCountDialog({
                 <span>{section.title}</span>
               </span>
               <strong>
-                {section.words.toLocaleString()} <small>words</small>
+                {section.words.toLocaleString(uiLocale())} <small>words</small>
               </strong>
             </button>
           ))}
@@ -123,7 +126,9 @@ export function WordCountDialog({
           <details className="word-count-explanation">
             <summary>
               Project TeX source:{" "}
-              {projectFiles.reduce((sum, file) => sum + file.words, 0).toLocaleString()}{" "}
+              {projectFiles
+                .reduce((sum, file) => sum + file.words, 0)
+                .toLocaleString(uiLocale())}{" "}
               words{projectLoading ? " · updating…" : ""}
             </summary>
             <p>
@@ -134,7 +139,7 @@ export function WordCountDialog({
               {projectFiles.map((file) => (
                 <li key={file.path}>
                   <span>{file.path}</span>
-                  <strong>{file.words.toLocaleString()}</strong>
+                  <strong>{file.words.toLocaleString(uiLocale())}</strong>
                 </li>
               ))}
             </ul>

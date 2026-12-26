@@ -1,0 +1,104 @@
+/* The invitation: one thing to say, one button, and a quiet way out. */
+.tour-prompt-backdrop .tour-prompt {
+  width: min(400px, calc(100vw - 40px));
+  box-sizing: border-box;
+  padding: 32px 32px 20px;
+  border-radius: 18px;
+  gap: 8px;
+  justify-items: center;
+  text-align: center;
+}
+
+.tour-prompt .tour-prompt-icon {
+  width: 60px;
+  height: 60px;
+  border-radius: 50%;
+  margin-bottom: 8px;
+}
+
+/* A triangle looks centered a little to the right of the middle. */
+.tour-prompt .tour-prompt-icon svg {
+  fill: currentcolor;
+  transform: translateX(2px);
+}
+
+.tour-prompt-backdrop .tour-prompt h2 {
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+
+.tour-prompt-backdrop .tour-prompt p {
+  font-size: 14px;
+  text-wrap: balance;
+}
+
+.tour-prompt .tour-prompt-actions {
+  width: 100%;
+  flex-direction: column;
+  align-items: center;
+  margin-top: 16px;
+  gap: 4px;
+}
+
+.tour-prompt .tour-primary,
+.tour-prompt .tour-secondary {
+  border: 0;
+  border-radius: 999px;
+  font-size: 14px;
+}
+
+.tour-prompt .tour-primary {
+  width: 100%;
+  min-height: 40px;
+  font-weight: 600;
+}
+
+.tour-prompt .tour-secondary {
+  min-height: 36px;
+  padding: 0 16px;
+  background: none;
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.tour-prompt .tour-secondary:hover {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+  color: var(--accent);
+}
+
+.tour-prompt button:focus-visible,
+.tour-coachmark button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 2px;
+}
+
+/* Each stop: the way out on the left, the way forward on the right. */
+.tour-layer .tour-coachmark {
+  padding: 16px 18px;
+  border-radius: 14px;
+}
+
+.tour-coachmark .tour-step-count {
+  font-weight: 500;
+}
+
+.tour-coachmark .tour-actions {
+  align-items: center;
+  margin-top: 4px;
+  gap: 4px;
+}
+
+.tour-coachmark .tour-actions > .tour-ghost {
+  padding: 0 10px;
+  color: var(--text-secondary);
+}
+
+.tour-coachmark .tour-actions > .tour-ghost:hover {
+  border-color: transparent;
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+}
+
+.tour-coachmark .tour-actions > .tour-ghost:first-child {
+  margin-inline: -10px auto;
+}

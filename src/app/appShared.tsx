@@ -1,7 +1,7 @@
 import type * as Monaco from "monaco-editor";
 import { AlertTriangle, CircleCheck, Download, ExternalLink } from "lucide-react";
 import { lazy, useEffect, useState, type MutableRefObject } from "react";
-import appIconUrl from "../../build/icon.svg";
+import { useAppIconUrl } from "./appIcon";
 import {
   loadAiConfig,
   aiConfigStorageKey,
@@ -94,6 +94,9 @@ export function prepareMonacoProviderDisposables(): Monaco.IDisposable[] | null 
 }
 
 export type PanelKind = "problems" | "output" | "terminal";
+/** Whether the side panel was open when the app was last used. */
+export const sidebarVisibleKey = "latexdo.sidebar-visible";
+
 export type SidebarView =
   | "explorer"
   | "sourceControl"
@@ -102,6 +105,8 @@ export type SidebarView =
   | "enterprise"
   | "discussion"
   | "history"
+  | "checks"
+  | "warnings"
   | "reviews";
 
 export interface ActivationWorkspaceSnapshot {
@@ -947,13 +952,19 @@ export function completionRangeAtPosition(
   position: Monaco.Position,
   completion: { rangeStartColumn: number; rangeEndColumn: number },
 ): Monaco.IRange {
-  return modelRange(
-    model,
-    position.lineNumber,
-    completion.rangeStartColumn,
-    position.lineNumber,
-    completion.rangeEndColumn,
-  );
+  // Exactly what was typed: an empty range stays empty. modelRange widens one
+  // to a character, which in \cite{} is the closing brace.
+  const line = clampModelLine(model, position.lineNumber);
+  const start = clampModelColumn(model, line, completion.rangeStartColumn);
+  return {
+    startLineNumber: line,
+    startColumn: start,
+    endLineNumber: line,
+    endColumn: Math.max(
+      start,
+      clampModelColumn(model, line, completion.rangeEndColumn),
+    ),
+  };
 }
 
 export function completionReplacementRangeAtPosition(
@@ -1067,7 +1078,7 @@ export function getNearbyCitationContext(
 export function AppIcon({ className }: { className?: string }) {
   return (
     <img
-      src={appIconUrl}
+      src={useAppIconUrl()}
       className={["app-icon", className].filter(Boolean).join(" ")}
       alt=""
       aria-hidden="true"

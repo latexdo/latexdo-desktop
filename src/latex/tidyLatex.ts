@@ -27,7 +27,41 @@ const verbatimEnvironments = new Set([
   "alltt",
   "filecontents",
   "filecontents*",
+  "semiverbatim",
+  "Highlighting",
+  "SaveVerbatim",
+  "VerbatimOut",
+  "luacode",
+  "luacode*",
+  "python",
+  "sagesilent",
+  "sageblock",
+  "Sinput",
+  "Soutput",
 ]);
+
+/** Commands that define an environment for code, and the name they give it. */
+const verbatimDefinition =
+  /\\(?:lstnewenvironment|(?:Declare|New|Renew|Provide)?TCBListing|(?:re)?newtcblisting|(?:Define|Recustom)VerbatimEnvironment|newminted)\s*(?:\[([^\]]*)\])?\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/g;
+
+/**
+ * Whether an environment prints its body as written. Moving code would change
+ * the paper, and code environments are often defined in another file, so a name
+ * that suggests code is enough.
+ */
+function verbatimTest(source: string): (name: string) => boolean {
+  const defined = new Set<string>();
+  for (const [command, option, name] of source.matchAll(verbatimDefinition)) {
+    defined.add(name.trim());
+    if (/newminted/.test(command)) defined.add(option?.trim() || `${name.trim()}code`);
+  }
+  return (name) =>
+    verbatimEnvironments.has(name) ||
+    defined.has(name) ||
+    // "listing" itself is a float around the code.
+    (!/^listing\*?$/i.test(name) &&
+      /code|listing|verbatim|minted|console|terminal|prompt/i.test(name));
+}
 
 /** Bodies whose own indentation carries meaning: shift them, never flatten. */
 const alignedEnvironments = new Set([
@@ -183,7 +217,10 @@ function findBlockEnd(lines: readonly string[], start: number, environment: stri
 }
 
 /** Re-indents the source; blank-line rules run afterwards. */
-function indentLines(lines: readonly string[]): OutputLine[] {
+function indentLines(
+  lines: readonly string[],
+  isVerbatim: (name: string) => boolean,
+): OutputLine[] {
   const output: OutputLine[] = [];
   const frames: Frame[] = [];
 
@@ -209,19 +246,40 @@ function indentLines(lines: readonly string[]): OutputLine[] {
     if (isItem && top?.list) top.itemOpen = true;
 
     const tokens = environmentTokens(rest);
-    const opener = trimmed.match(/^\\begin\s*\{([^}]+)\}/)?.[1].trim();
+    // Code can also open after other text on its line.
+    const verbatimAt = tokens.findIndex(
+      (token, at) =>
+        token.kind === "begin" &&
+        isVerbatim(token.name) &&
+        !tokens.slice(at).some((t) => t.kind === "end" && t.name === token.name),
+    );
+    const opener =
+      verbatimAt >= 0
+        ? tokens[verbatimAt]!.name
+        : trimmed.match(/^\\begin\s*\{([^}]+)\}/)?.[1].trim();
 
     // Verbatim and aligned blocks: the opening line is laid out, the body is
     // copied (verbatim) or moved as a whole (aligned).
     if (
       opener &&
-      (verbatimEnvironments.has(opener) || alignedEnvironments.has(opener))
+      (verbatimAt >= 0 || isVerbatim(opener) || alignedEnvironments.has(opener))
     ) {
-      const end = findBlockEnd(lines, index, opener);
+      const found = findBlockEnd(lines, index, opener);
+      // Code that is never closed: leave everything after it alone.
+      const end = found < 0 && verbatimAt >= 0 ? lines.length : found;
       if (end > index) {
+        for (const token of tokens.slice(0, Math.max(0, verbatimAt))) {
+          if (token.kind === "begin") {
+            frames.push({
+              environment: token.name,
+              list: listEnvironments.has(token.name),
+              itemOpen: false,
+            });
+          } else popTo(frames, token.name);
+        }
         output.push({ text: `${indent}${trimmed}`, kind: "code" });
         const body = lines.slice(index + 1, end);
-        if (verbatimEnvironments.has(opener)) {
+        if (verbatimAt >= 0 || isVerbatim(opener)) {
           for (const bodyLine of body)
             output.push({ text: bodyLine, kind: "protected" });
         } else {
@@ -237,8 +295,12 @@ function indentLines(lines: readonly string[]): OutputLine[] {
             });
           }
         }
+        if (end === lines.length) break;
         const closing = lines[end].trim();
-        output.push({ text: `${indent}${closing}`, kind: "code" });
+        output.push({
+          text: `${indent}${closing}`,
+          kind: "code",
+        });
         // Whatever else the closing line opens or closes still counts.
         const closingTokens = environmentTokens(closing);
         const closeIndex = closingTokens.findIndex(
@@ -375,7 +437,7 @@ export function tidyLatex(text: string): string | null {
   const lines = text.split(/\r?\n/);
   if (endsWithNewline) lines.pop();
 
-  const tidied = spaceLines(indentLines(lines)).join(newline);
+  const tidied = spaceLines(indentLines(lines, verbatimTest(text))).join(newline);
   const result = endsWithNewline ? `${tidied}${newline}` : tidied;
   return result === text ? null : result;
 }

@@ -1,0 +1,41 @@
+/* What matters most in a new major version. */
+.highlights {
+  display: grid;
+  padding: 0;
+  margin: 0;
+  gap: 22px;
+  list-style: none;
+}
+
+.highlights li {
+  display: grid;
+  column-gap: 18px;
+  grid-template-columns: 28px minmax(0, 1fr);
+}
+
+.highlights svg {
+  margin-top: 3px;
+  color: var(--accent);
+  grid-row: span 2;
+}
+
+.highlights code {
+  font-family: "SFMono-Regular", "Cascadia Code", Menlo, monospace;
+  font-size: 0.92em;
+}
+
+.sheet .highlights-note {
+  margin-top: 24px;
+  font-size: 13px;
+  text-align: center;
+}
+
+@media (height <= 760px) {
+  .highlights {
+    gap: 16px;
+  }
+
+  .sheet .highlights-note {
+    margin-top: 18px;
+  }
+}

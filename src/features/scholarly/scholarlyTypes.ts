@@ -1,4 +1,4 @@
-export type ScholarlyProvider = "OpenAlex" | "Crossref";
+export type ScholarlyProvider = "OpenAlex" | "Crossref" | "DataCite";
 
 export interface ScholarlyPaper {
   provider: ScholarlyProvider;
@@ -9,10 +9,15 @@ export interface ScholarlyPaper {
   doi?: string;
   url?: string;
   pdfUrl?: string;
+  abstract?: string;
   citationCount?: number;
   providerScore?: number;
   sourceId?: string;
   sourceType?: string;
+  /** The publisher withdrew the paper. */
+  retracted?: boolean;
+  /** The record names more authors than are listed here. */
+  moreAuthors?: boolean;
 }
 
 export interface ScholarlyFetchOptions {
@@ -24,4 +29,6 @@ export interface ScholarlyFetchOptions {
 
 export interface ScholarlySearchOptions extends ScholarlyFetchOptions {
   perProviderLimit?: number;
+  /** Retracted papers are left out of searches unless asked for. */
+  includeRetracted?: boolean;
 }

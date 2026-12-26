@@ -211,7 +211,9 @@ export interface NextEditConfig {
 export const defaultNextEditConfig: NextEditConfig = {
   enabled: true,
   semanticEnabled: false,
-  useInlineModel: true,
+  // No setting shows or downloads the other model, and two models at once would
+  // push each other out of memory.
+  useInlineModel: false,
 };
 
 export const nextEditConfigStorageKey = "latexdo.next-edit.config.v1";

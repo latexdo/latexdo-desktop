@@ -197,7 +197,7 @@ function normalizeCloud(value: unknown): CloudConfig {
   const providerId = str(raw.providerId, defaultAiConfig.cloud.providerId);
   // Legacy configs carried a plaintext apiKey. We never persist it anymore; it
   // only proves a credential exists, and the value has already been (or will
-  // be) moved into the OS vault by migrateLegacyCloudApiKey().
+  // be) moved into the OS vault by cleanLegacyAiConfig().
   const legacyHasKey =
     typeof (raw as { apiKey?: unknown }).apiKey === "string" &&
     ((raw as { apiKey?: unknown }).apiKey as string).trim().length > 0;

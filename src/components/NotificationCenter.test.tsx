@@ -1,9 +1,10 @@
 import { act, fireEvent, render, screen, within } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import {
   clearNotifications,
   getNotifications,
   notify,
+  useNotificationMode,
 } from "../features/notifications/notifications";
 import { NotificationCenter } from "./NotificationCenter";
 
@@ -13,6 +14,22 @@ beforeEach(() => {
 });
 
 describe("NotificationCenter", () => {
+  it("tells the unread badge at once when the mode changes", () => {
+    const Badge = () => <output>{useNotificationMode()}</output>;
+    render(
+      <>
+        <Badge />
+        <NotificationCenter />
+      </>,
+    );
+    expect(screen.getByText("reviewing")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Notifications" }));
+    fireEvent.change(screen.getByLabelText("Mode"), {
+      target: { value: "do-not-disturb" },
+    });
+    expect(screen.getByText("do-not-disturb")).toBeVisible();
+  });
+
   it.each([
     ["do-not-disturb", false, false, false],
     ["writing", true, false, true],
@@ -89,6 +106,41 @@ describe("NotificationCenter", () => {
     expect(within(panel).getByText("No notifications yet.")).toBeVisible();
   });
 
+  it("shows an answer that was asked for, though it is only information", () => {
+    render(<NotificationCenter />);
+    act(() => {
+      notify("Saved main.tex");
+      notify("No writing issues found.", { popup: true });
+    });
+    const toasts = [...document.querySelectorAll(".notification-toast")];
+    expect(toasts).toHaveLength(1);
+    expect(toasts[0]).toHaveTextContent("No writing issues found.");
+  });
+
+  it("gives every notification the same card, and drops what was only passing", () => {
+    act(() => {
+      notify("Loading project…");
+      notify("Ready");
+      notify("Opened main.tex");
+      notify("The library could not be saved. Close it and try again.", {
+        severity: "error",
+      });
+      notify("Hello", { detail: "How are you?", popup: true });
+    });
+    render(<NotificationCenter />);
+    fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
+    const cards = [...document.querySelectorAll(".notification-card")];
+    expect(cards.map((card) => card.querySelector("strong")?.textContent)).toEqual([
+      "Hello",
+      "The library could not be saved.",
+      "Opened main.tex",
+    ]);
+    for (const card of cards)
+      expect(card.querySelectorAll(".notification-icon > svg")).toHaveLength(1);
+    expect(screen.getByText("Close it and try again.")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Activity" })).toBeVisible();
+  });
+
   it("deletes only the selected notification and shows the empty state after the last", () => {
     render(<NotificationCenter />);
     act(() => {
@@ -138,5 +190,65 @@ describe("NotificationCenter", () => {
     fireEvent.click(screen.getByRole("button", { name: /Notifications/ }));
     expect(screen.getByText("Renderer exploded")).toBeVisible();
     expect(screen.getByText(/Error · System/)).toBeVisible();
+  });
+});
+
+it("lists uncaught failures, but not work the editor cancelled", () => {
+  clearNotifications();
+  render(<NotificationCenter />);
+  const reject = (reason: Error) => {
+    const event = new Event("unhandledrejection");
+    Object.defineProperty(event, "reason", { value: reason });
+    act(() => void window.dispatchEvent(event));
+  };
+  reject(Object.assign(new Error("Canceled"), { name: "Canceled" }));
+  reject(new Error("disk is full"));
+  expect(getNotifications().map(({ message }) => message)).toEqual(["disk is full"]);
+});
+
+describe("popups on the screen", () => {
+  beforeEach(() => void vi.useFakeTimers());
+  afterEach(() => {
+    vi.useRealTimers();
+    vi.restoreAllMocks();
+  });
+  const wait = (ms: number) => act(() => vi.advanceTimersByTime(ms));
+
+  it("stay while they are being read, and leave afterwards", () => {
+    render(<NotificationCenter />);
+    act(() => void notify("Compile failed"));
+    const popups = screen.getByRole("alert").parentElement!;
+    fireEvent.pointerEnter(popups);
+    wait(30_000);
+    expect(screen.getByRole("alert")).toBeVisible();
+    fireEvent.pointerLeave(popups);
+    wait(3_000);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+    // The next one leaves on its own again.
+    act(() => void notify("Another failed"));
+    wait(9_000);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("wait for the window to be looked at", () => {
+    const visible = vi
+      .spyOn(document, "visibilityState", "get")
+      .mockReturnValue("hidden");
+    render(<NotificationCenter />);
+    act(() => void notify("Compile failed"));
+    wait(60_000);
+    expect(screen.getByRole("alert")).toBeVisible();
+    visible.mockReturnValue("visible");
+    wait(3_000);
+    expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+  });
+
+  it("do not pile up when the same thing fails again", () => {
+    render(<NotificationCenter />);
+    act(() => void notify("Compile failed"));
+    wait(3_000);
+    act(() => void notify("Compile failed"));
+    expect(getNotifications()).toHaveLength(2);
+    expect(screen.getAllByRole("alert")).toHaveLength(1);
   });
 });

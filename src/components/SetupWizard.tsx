@@ -1,23 +1,35 @@
-import { AiIcon } from "./AiIcon";
+import { SetupSky } from "../features/wallpaper/SetupSky";
+import { CapabilityIcon } from "./CapabilityIcon";
 import React from "react";
 import {
-  User,
-  Palette,
-  Cpu,
   Check,
-  Download,
-  Cloud,
-  FileUp,
-  ArrowRight,
-  ArrowLeft,
-  Loader2,
-  RefreshCw,
-  ShieldCheck,
-  GitCompareArrows,
-  HardDrive,
-  CircleSlash,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
+  CircleCheck,
+  CircleSlash,
+  Clock,
+  Cpu,
+  Download,
+  FileUp,
+  GitCompareArrows,
+  GraduationCap,
+  HardDrive,
+  KeyRound,
+  Laptop,
+  Loader2,
+  MemoryStick,
+  Package,
+  PenLine,
+  Quote,
+  RefreshCw,
+  Rocket,
+  Sparkles,
+  Star,
+  Wrench,
+  X,
+  Zap,
+  type LucideIcon,
 } from "lucide-react";
 import {
   defaultSettings,
@@ -26,6 +38,12 @@ import {
   type ColorTheme,
 } from "../features/settings/settings";
 import { ThemePicker, type ThemeAppearance } from "./ThemePicker";
+import type { ColorSettings } from "./ColorChoice";
+import { SetupAccessibilityStep } from "../features/accessibility/SetupAccessibilityStep";
+import type {
+  AccessibilityKey,
+  AccessibilitySettings,
+} from "../features/accessibility/accessibility";
 import { type AiConfig, type AiProvider } from "../features/ai/aiConfig";
 import type { ResearcherProfile } from "../features/ai/researcherProfile";
 import {
@@ -37,6 +55,9 @@ import {
   type LatexDoAiTierDefinition,
 } from "../features/ai/product/latexDoAiTiers";
 import {
+  cancelModelDownload,
+  cancelSpeechInstall,
+  cancelTexInstall,
   detectOllama,
   downloadModel,
   importModel,
@@ -56,11 +77,11 @@ import type {
   TierAvailability,
 } from "../features/ai/aiTypes";
 import { CloudProviderForm } from "./CloudProviderForm";
-import {
-  SetupIntroCaption,
-  SetupIntroStage,
-  useSetupIntroSlide,
-} from "./SetupIntroShowcase";
+import { HelloScreen } from "./hello/HelloScreen";
+import { AppIcon } from "../app/appShared";
+import { ProfilePicturePicker } from "./ProfilePicturePicker";
+import "./ProfileDialog.css";
+import "./SetupWizard.css";
 
 function openExternalUrl(url: string): void {
   const api = (
@@ -100,6 +121,10 @@ interface SetupWizardProps {
   /** The theme and look the app shows now, marked as chosen. */
   colorTheme?: ColorTheme;
   appearance?: ThemeAppearance;
+  colors?: ColorSettings;
+  onColors?: (part: Partial<ColorSettings>) => void;
+  accessibility?: AccessibilitySettings;
+  onAccessibilityChange?: (key: AccessibilityKey, on: boolean) => void;
   onComplete: (config: AiConfig) => void;
   systemCapabilities?: AiSystemCapabilities | null;
   systemCapabilitiesState?: "idle" | "loading" | "ready" | "unavailable";
@@ -112,12 +137,23 @@ interface SetupWizardProps {
   productSetupName?: string;
 }
 
-type Step = "welcome" | "personalize" | "model" | "install" | "ready";
-type InstallStage = "idle" | "ai" | "speech" | "tex" | "ready";
+type Step =
+  | "welcome"
+  | "accessibility"
+  | "name"
+  | "theme"
+  | "sky"
+  | "model"
+  | "install"
+  | "ready";
 type InstallPart = "ai" | "speech" | "tex";
+/** "none": there is nothing to download for it here. */
+type PartState = "queued" | "running" | "ready" | "none" | "skipped" | "failed";
 type InstallBytes = Record<InstallPart, { received: number; total: number }>;
 /** How the PDF builder (TeX) ended up on this computer during setup. */
-type TexSetupState = "pending" | "present" | "installed" | "unsupported" | "skipped";
+type TexSetupState = "pending" | "present" | "installed" | "unsupported" | "browser";
+
+const installParts: InstallPart[] = ["ai", "speech", "tex"];
 
 const emptyInstallBytes: InstallBytes = {
   ai: { received: 0, total: 0 },
@@ -131,9 +167,26 @@ function formatTimeLeft(seconds: number): string {
   if (seconds < 60) return "Less than a minute left";
   return `About ${Math.ceil(seconds / 60)} min left`;
 }
-const steps: Step[] = ["welcome", "personalize", "model", "install", "ready"];
+const steps: Step[] = [
+  "welcome",
+  "accessibility",
+  "name",
+  "theme",
+  "sky",
+  "model",
+  "install",
+  "ready",
+];
 // What the user sees: installing and the ready summary are one "Finish" stage.
-const stageLabels = ["Welcome", "Make it yours", "Assistant", "Finish"];
+const stageLabels = [
+  "Welcome",
+  "Accessibility",
+  "Your name",
+  "Theme",
+  "Sky",
+  "Assistant",
+  "Finish",
+];
 const modelStepIndex = steps.indexOf("model");
 const installStepIndex = steps.indexOf("install");
 const readyStepIndex = steps.indexOf("ready");
@@ -247,12 +300,122 @@ function availabilityLabel(availability: TierAvailability): string {
   return availability.reason;
 }
 
+/** What tells the models apart at a glance. */
+const tierIcons: Record<string, LucideIcon> = {
+  "latexdo-ai": Zap,
+  "latexdo-ai-plus": Star,
+  "latexdo-pro": GraduationCap,
+  "latexdo-pro-max": Rocket,
+};
+
+const partStateLabels: Record<PartState, string> = {
+  queued: "Queued",
+  running: "Downloading",
+  ready: "Ready",
+  none: "Skipped",
+  skipped: "Skipped",
+  failed: "Failed",
+};
+
+/** One download of the setup, which can be skipped, cancelled or started again. */
+function InstallRow({
+  title,
+  status,
+  state,
+  noneLabel = partStateLabels.none,
+  error,
+  percent,
+  amount,
+  onSkip,
+  onDownload,
+}: {
+  title: string;
+  status: string;
+  state: PartState;
+  noneLabel?: string;
+  error?: string;
+  percent: number | null;
+  amount: string;
+  onSkip: () => void;
+  onDownload: () => void;
+}) {
+  const running = state === "running";
+  const again = state === "failed" ? "Retry" : "Download";
+  const stop = running ? `Cancel the download of ${title}` : `Skip ${title}`;
+  return (
+    <div className="ai-wizard-install-row">
+      <div className="ai-wizard-install-marker">
+        {running ? (
+          <Loader2 size={15} className="spin" />
+        ) : state === "ready" || (state === "none" && noneLabel === "Ready") ? (
+          <Check size={15} />
+        ) : state === "skipped" ? (
+          <CircleSlash size={15} />
+        ) : (
+          <Download size={15} />
+        )}
+      </div>
+      <div className="ai-wizard-install-copy">
+        <strong>{title}</strong>
+        {state === "failed" && error ? (
+          <span className="ai-wizard-install-problem" role="alert">
+            {error}
+          </span>
+        ) : (
+          <span>{status}</span>
+        )}
+      </div>
+      <div className="ai-wizard-install-actions">
+        <span className="ai-wizard-install-state">
+          {state === "none" ? noneLabel : partStateLabels[state]}
+        </span>
+        {state === "skipped" || state === "failed" ? (
+          <button
+            type="button"
+            className="ai-wizard-install-again"
+            aria-label={`${again} ${title}`}
+            onClick={onDownload}
+          >
+            {again}
+          </button>
+        ) : null}
+        {state === "queued" || running || state === "failed" ? (
+          <button
+            type="button"
+            className="ai-wizard-install-skip"
+            aria-label={stop}
+            title={running ? "Cancel this download" : "Skip this download"}
+            onClick={onSkip}
+          >
+            <X size={11} strokeWidth={3} aria-hidden="true" />
+          </button>
+        ) : null}
+      </div>
+      {running ? (
+        <div className="ai-wizard-install-progress">
+          <div className="ai-wizard-progress-bar">
+            <div
+              className="ai-wizard-progress-fill"
+              style={{ width: `${percent ?? 40}%` }}
+            />
+          </div>
+          <span>{amount}</span>
+        </div>
+      ) : null}
+    </div>
+  );
+}
+
 export const SetupWizard: React.FC<SetupWizardProps> = ({
   initialConfig,
   isDesktop,
   onApplyTheme,
   colorTheme = defaultSettings.colorTheme,
   appearance = "light",
+  colors = defaultSettings,
+  onColors = () => {},
+  accessibility = defaultSettings,
+  onAccessibilityChange = () => {},
   onComplete,
   systemCapabilities = null,
   systemCapabilitiesState = isDesktop ? "loading" : "unavailable",
@@ -267,7 +430,6 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const [stepIndex, setStepIndex] = React.useState(0);
   const [config, setConfig] = React.useState<AiConfig>(initialConfig);
   const [legalConsent, setLegalConsent] = React.useState(legalAccepted);
-  const [downloading, setDownloading] = React.useState(false);
   const [progress, setProgress] = React.useState<{
     received: number;
     total: number | null;
@@ -278,12 +440,29 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const [downloadError, setDownloadError] = React.useState("");
   const [downloaded, setDownloaded] = React.useState(false);
   const [installing, setInstalling] = React.useState(false);
-  const [installStage, setInstallStage] = React.useState<InstallStage>("idle");
-  const [installError, setInstallError] = React.useState("");
-  const [speechInstalling, setSpeechInstalling] = React.useState(false);
+  const [detailsWanted, setDetailsWanted] = React.useState(false);
+  // Each download on its own: any of them can be skipped, cancelled or retried
+  // while the others go on. The ref is what the running queue reads.
+  const partsRef = React.useRef<Record<InstallPart, PartState>>({
+    ai: "queued",
+    speech: "queued",
+    tex: "queued",
+  });
+  const [parts, setParts] = React.useState(partsRef.current);
+  const [partErrors, setPartErrors] = React.useState<
+    Partial<Record<InstallPart, string>>
+  >({});
+  const partBytesRef = React.useRef<Record<InstallPart, number>>({
+    ai: 0,
+    speech: 0,
+    tex: 0,
+  });
+  /** Running downloads the person cancelled; they may take a moment to stop. */
+  const cancelledRef = React.useRef(new Set<InstallPart>());
+  const queueRunningRef = React.useRef(false);
+  const installConfigRef = React.useRef<AiConfig | null>(null);
   const [speechInstallProgress, setSpeechInstallProgress] =
     React.useState<SpeechInstallProgress>(() => initialSpeechInstallProgress());
-  const [texInstalling, setTexInstalling] = React.useState(false);
   const [texInstallProgress, setTexInstallProgress] =
     React.useState<TexInstallProgress | null>(null);
   const [texSetupState, setTexSetupState] = React.useState<TexSetupState>("pending");
@@ -307,8 +486,15 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   );
 
   const step = steps[stepIndex];
-  const introSlide = useSetupIntroSlide(step === "welcome");
-  const setupBusy = installing || downloading || speechInstalling || texInstalling;
+  const setupBusy = installing;
+  const installFailed = installParts.some((part) => parts[part] === "failed");
+  // The list of downloads is for those who ask, or when one needs a decision.
+  const detailsShown = detailsWanted || installFailed;
+  const setPart = (part: InstallPart, state: PartState, error = "") => {
+    partsRef.current = { ...partsRef.current, [part]: state };
+    setParts(partsRef.current);
+    setPartErrors((current) => ({ ...current, [part]: error }));
+  };
   const setInstallPart = (part: InstallPart, received: number, total: number) =>
     setInstallBytes((current) => ({
       ...current,
@@ -343,8 +529,6 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const patch = (p: Partial<AiConfig>) => {
     setPendingCompleteConfig(null);
     setReadyConfig(null);
-    setInstallError("");
-    setInstallStage("idle");
     setConfig((c) => ({ ...c, ...p }));
   };
 
@@ -390,6 +574,19 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
       updateKnownProfile({ displayName: displayNameFromParts(next) });
       return next;
     });
+  };
+
+  const [pictureProblem, setPictureProblem] = React.useState("");
+  // Who accepted the terms before has met LatexDo already.
+  const [firstTime] = React.useState(!legalAccepted);
+  const [greeting, setGreeting] = React.useState(firstTime);
+
+  /** No name and no picture: others see a guest. */
+  const stayAnonymous = () => {
+    setProfileNameParts({ firstName: "", lastName: "" });
+    updateKnownProfile({ displayName: "", picture: undefined });
+    setPictureProblem("");
+    goNext();
   };
 
   const continueFromIntro = () => {
@@ -588,233 +785,263 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
     );
   };
 
-  const runFinalInstall = async (nextConfig: AiConfig) => {
-    let completedConfig = nextConfig;
-    let currentStage: InstallStage = "ai";
-    setPendingCompleteConfig(nextConfig);
-    setReadyConfig(null);
-    setInstalling(true);
-    setInstallStage(currentStage);
-    setInstallError("");
-    setDownloadError("");
+  const downloadAiModel = async (tier: LatexDoAiTierDefinition) => {
     setProgress({ received: 0, total: null });
-    setSpeechInstallProgress(initialSpeechInstallProgress());
-    setTexInstallProgress(null);
-    setTexSetupState("pending");
-    setInstallBytes(emptyInstallBytes);
-
+    const capabilities =
+      systemCapabilities ?? (await onRefreshSystemCapabilities?.()) ?? null;
+    if (capabilities) {
+      const availability = fastTierAvailability(tier, capabilities);
+      if (availability.state !== "available") {
+        throw new Error(availabilityLabel(availability));
+      }
+    }
+    if (cancelledRef.current.has("ai")) throw new Error("Cancelled.");
+    const unsub = subscribeDownload((p) => {
+      if (p.modelId !== tier.runtime.modelId || cancelledRef.current.has("ai")) return;
+      // Checking the file and finishing carry no byte counts.
+      if (p.error || p.done || p.stage === "verifying") return;
+      setProgress({ received: p.receivedBytes, total: p.totalBytes });
+      setInstallPart("ai", p.receivedBytes, p.totalBytes ?? partBytesRef.current.ai);
+    });
     try {
-      const tierToDownload = tierForConfig(nextConfig);
-      const aiModelReady =
-        tierToDownload &&
-        nextConfig.modelId === tierToDownload.runtime.modelId &&
-        (downloaded || nextConfig.modelDownloaded);
+      const result = await downloadModel(tier.id);
+      if (!result.ok) throw new Error(result.error ?? "Model download failed.");
+    } finally {
+      unsub();
+    }
+    setDownloaded(true);
+  };
 
-      // Check what this computer already has, so the bar covers only what is
-      // really downloaded.
-      const [speechStatus, texStatus] = isDesktop
-        ? await Promise.all([
-            getSpeechRuntimeStatus().catch(() => null),
-            getTexRuntimeStatus().catch(() => null),
-          ])
-        : [null, null];
-      const aiBytes =
-        tierToDownload && !aiModelReady ? tierToDownload.runtime.downloadBytes : 0;
-      const speechBytes =
-        speechStatus && !speechStatus.installed ? (speechStatus.downloadBytes ?? 0) : 0;
-      const texNeeded = Boolean(
-        texStatus && !texStatus.installed && texStatus.supported !== false,
-      );
-      const texBytes = texNeeded ? (texStatus?.downloadBytes ?? 0) : 0;
-      setInstallBytes({
-        ai: { received: 0, total: aiBytes },
-        speech: { received: 0, total: speechBytes },
-        tex: { received: 0, total: texBytes },
-      });
-
-      if (tierToDownload && !aiModelReady) {
-        const capabilities =
-          systemCapabilities ?? (await onRefreshSystemCapabilities?.()) ?? null;
-        if (capabilities) {
-          const availability = fastTierAvailability(tierToDownload, capabilities);
-          if (availability.state !== "available") {
-            throw new Error(availabilityLabel(availability));
-          }
-        }
-
-        setDownloading(true);
-        const unsub = subscribeDownload((p) => {
-          if (p.modelId !== tierToDownload.runtime.modelId) return;
-          if (p.error) {
-            setInstallError(p.error);
-            setDownloadError(p.error);
-            return;
-          }
-          setProgress({ received: p.receivedBytes, total: p.totalBytes });
-          setInstallPart("ai", p.receivedBytes, p.totalBytes ?? aiBytes);
-        });
-        try {
-          const result = await downloadModel(tierToDownload.id);
-          if (!result.ok) {
-            throw new Error(result.error ?? "Model download failed.");
-          }
-        } finally {
-          unsub();
-          setDownloading(false);
-        }
-
-        setDownloaded(true);
-        setInstallBytes((current) => ({
-          ...current,
-          ai: { received: current.ai.total, total: current.ai.total },
-        }));
-        completedConfig = {
-          ...completedConfig,
-          provider: "local",
-          selection: { mode: "latexdo", tier: tierToDownload.id },
-          modelId: tierToDownload.runtime.modelId,
-          modelDownloaded: true,
-        };
-        setConfig(completedConfig);
-      } else if (completedConfig.provider !== "local") {
-        completedConfig = {
-          ...completedConfig,
-          modelDownloaded: false,
-        };
-      }
-
-      setPendingCompleteConfig(completedConfig);
-      currentStage = "speech";
-      setInstallStage(currentStage);
-
-      if (isDesktop) {
-        setSpeechInstalling(true);
-        const unsub = subscribeSpeechInstall((speechProgress) => {
-          setSpeechInstallProgress(speechProgress);
-          if (speechProgress.error) setInstallError(speechProgress.error);
-          else if (speechBytes > 0) {
-            setInstallPart("speech", speechProgress.receivedBytes, speechBytes);
-          }
-        });
-        try {
-          const result = await installSpeechRuntime();
-          if (!result.ok) {
-            throw new Error(result.error ?? "Speech support install failed.");
-          }
-        } finally {
-          unsub();
-          setSpeechInstalling(false);
-        }
-        setSpeechInstallProgress({
-          stage: "ready",
-          receivedBytes: 0,
-          totalBytes: null,
-          done: true,
-          message: "Local speech support is ready",
-        });
-      } else {
-        setSpeechInstallProgress({
-          stage: "ready",
-          receivedBytes: 0,
-          totalBytes: null,
-          done: true,
-          message: "Local speech support is only installed in the desktop app.",
-        });
-      }
-
-      setInstallBytes((current) => ({
-        ...current,
-        speech: { received: current.speech.total, total: current.speech.total },
-      }));
-      currentStage = "tex";
-      setInstallStage(currentStage);
-
-      if (texNeeded) {
-        setTexInstalling(true);
-        const unsub = subscribeTexInstall((texProgress) => {
-          setTexInstallProgress(texProgress);
-          setInstallPart("tex", texProgress.receivedBytes, texBytes);
-        });
-        try {
-          const result = await installTexRuntime();
-          if (!result.ok) {
-            throw new Error(result.error ?? "PDF builder install failed.");
-          }
-        } finally {
-          unsub();
-          setTexInstalling(false);
-        }
-        setInstallBytes((current) => ({
-          ...current,
-          tex: { received: current.tex.total, total: current.tex.total },
-        }));
-        setTexSetupState("installed");
-      } else {
-        setTexSetupState(
-          texStatus?.installed
-            ? "present"
-            : texStatus?.supported === false
-              ? "unsupported"
-              : "skipped",
+  const installSpeech = async () => {
+    setSpeechInstallProgress(initialSpeechInstallProgress());
+    const unsub = subscribeSpeechInstall((speechProgress) => {
+      if (speechProgress.error || cancelledRef.current.has("speech")) return;
+      setSpeechInstallProgress(speechProgress);
+      if (partBytesRef.current.speech > 0) {
+        setInstallPart(
+          "speech",
+          speechProgress.receivedBytes,
+          partBytesRef.current.speech,
         );
       }
-
-      setInstallStage("ready");
-      setInstalling(false);
-      setPendingCompleteConfig(completedConfig);
-      setReadyConfig(completedConfig);
-      setConfig(completedConfig);
-      setStepIndex(readyStepIndex);
-    } catch (error) {
-      const message = messageFromError(error, "Setup install failed.");
-      setInstallError(message);
-      if (currentStage === "speech") {
-        setSpeechInstallProgress((speechProgress) => ({
-          ...speechProgress,
-          done: true,
-          error: message,
-          message,
-        }));
-      } else if (currentStage === "ai") {
-        setDownloadError(message);
-      }
-      setDownloading(false);
-      setSpeechInstalling(false);
-      setTexInstalling(false);
-      setInstalling(false);
-      return;
+    });
+    try {
+      const result = await installSpeechRuntime();
+      if (!result.ok) throw new Error(result.error ?? "Speech support install failed.");
+    } finally {
+      unsub();
     }
+  };
+
+  const installTex = async () => {
+    setTexInstallProgress(null);
+    const unsub = subscribeTexInstall((texProgress) => {
+      if (cancelledRef.current.has("tex")) return;
+      setTexInstallProgress(texProgress);
+      setInstallPart("tex", texProgress.receivedBytes, partBytesRef.current.tex);
+    });
+    try {
+      const result = await installTexRuntime();
+      if (!result.ok) throw new Error(result.error ?? "PDF builder install failed.");
+    } finally {
+      unsub();
+    }
+    setTexSetupState("installed");
+  };
+
+  /** Shows the summary once nothing is left to download, retry or skip. */
+  const completeInstall = () => {
+    const source = installConfigRef.current;
+    const states = partsRef.current;
+    const settled = installParts.every((part) =>
+      ["ready", "none", "skipped"].includes(states[part]),
+    );
+    if (!source || !settled) return;
+    const tier = tierForConfig(source);
+    let completed = source;
+    if (tier && states.ai === "ready") {
+      completed = {
+        ...source,
+        provider: "local",
+        selection: { mode: "latexdo", tier: tier.id },
+        modelId: tier.runtime.modelId,
+        modelDownloaded: true,
+      };
+      setConfig(completed);
+    } else if (tier) {
+      // Without its model the assistant could not answer: it stays off until
+      // the model is downloaded.
+      completed = {
+        ...source,
+        provider: "off",
+        selection: { mode: "off" },
+        modelDownloaded: false,
+      };
+    } else if (source.provider !== "local") {
+      completed = { ...source, modelDownloaded: false };
+    }
+    setReadyConfig(completed);
+    setStepIndex(readyStepIndex);
+  };
+
+  /** Checks what this computer has, so the bar covers only real downloads. */
+  const checkInstalledParts = async () => {
+    const [speechStatus, texStatus] = isDesktop
+      ? await Promise.all([
+          getSpeechRuntimeStatus().catch(() => null),
+          getTexRuntimeStatus().catch(() => null),
+        ])
+      : [null, null];
+    if (speechStatus && !speechStatus.installed) {
+      partBytesRef.current.speech = speechStatus.downloadBytes ?? 0;
+    } else if (speechStatus && partsRef.current.speech === "skipped") {
+      setPart("speech", "ready");
+    }
+    if (texStatus && !texStatus.installed && texStatus.supported !== false) {
+      partBytesRef.current.tex = texStatus.downloadBytes ?? 0;
+    } else if (texStatus?.installed) {
+      setTexSetupState((current) => (current === "installed" ? current : "present"));
+      setPart("tex", "ready");
+    } else {
+      setTexSetupState(texStatus ? "unsupported" : "browser");
+      setPart("tex", "none");
+    }
+    for (const part of installParts) {
+      setInstallPart(
+        part,
+        0,
+        partsRef.current[part] === "queued" ? partBytesRef.current[part] : 0,
+      );
+    }
+  };
+
+  /** Downloads whatever is queued, one after the other. */
+  const runInstallQueue = async (check = false) => {
+    if (queueRunningRef.current) return;
+    queueRunningRef.current = true;
+    setInstalling(true);
+    try {
+      if (check) await checkInstalledParts();
+      for (;;) {
+        const part = installParts.find((item) => partsRef.current[item] === "queued");
+        if (!part) break;
+        cancelledRef.current.delete(part);
+        setPart(part, "running");
+        try {
+          const tier =
+            installConfigRef.current && tierForConfig(installConfigRef.current);
+          if (part === "ai" && tier) await downloadAiModel(tier);
+          else if (part === "speech") await installSpeech();
+          else if (part === "tex") await installTex();
+          // Even when cancelled: it had already finished.
+          setPart(part, "ready");
+          setInstallPart(part, partBytesRef.current[part], partBytesRef.current[part]);
+        } catch (error) {
+          // Cancelled: it is already shown as skipped, or waiting to start again.
+          if (cancelledRef.current.has(part)) continue;
+          const message = messageFromError(error, "Setup install failed.");
+          setPart(part, "failed", message);
+          if (part === "ai") setDownloadError(message);
+        }
+      }
+    } finally {
+      queueRunningRef.current = false;
+      setInstalling(false);
+    }
+    completeInstall();
+  };
+
+  /** "Skip setup" was the last choice, so going back may still install parts. */
+  const setupSkippedRef = React.useRef(false);
+
+  const startInstall = (nextConfig: AiConfig, download = true) => {
+    const tier = tierForConfig(nextConfig);
+    const modelReady =
+      tier &&
+      nextConfig.modelId === tier.runtime.modelId &&
+      (downloaded || nextConfig.modelDownloaded);
+    installConfigRef.current = nextConfig;
+    setPendingCompleteConfig(nextConfig);
+    setReadyConfig(null);
+    setDownloadError("");
+    setProgress({ received: 0, total: null });
+    setInstallBytes(emptyInstallBytes);
+    partBytesRef.current = {
+      ai: tier && !modelReady ? tier.runtime.downloadBytes : 0,
+      speech: 0,
+      tex: 0,
+    };
+    setPart("ai", !tier ? "none" : modelReady ? "ready" : "queued");
+    // Back and Continue again: what was skipped or installed stays that way.
+    for (const part of ["speech", "tex"] as const) {
+      if (!isDesktop) setPart(part, "none");
+      else if (partsRef.current[part] === "failed" || setupSkippedRef.current) {
+        setPart(part, "queued");
+      }
+    }
+    setupSkippedRef.current = !download;
+    if (!download) {
+      for (const part of installParts) {
+        if (partsRef.current[part] === "queued") setPart(part, "skipped");
+      }
+    }
+    setStepIndex(installStepIndex);
+    void runInstallQueue(true);
+  };
+
+  const skipPart = (part: InstallPart) => {
+    const state = partsRef.current[part];
+    if (!["queued", "running", "failed"].includes(state)) return;
+    setPart(part, "skipped");
+    setInstallPart(part, 0, 0);
+    installSamplesRef.current = [];
+    if (state === "running") {
+      cancelledRef.current.add(part);
+      const cancel = {
+        ai: () => {
+          const tier =
+            installConfigRef.current && tierForConfig(installConfigRef.current);
+          return tier ? cancelModelDownload(tier.id) : Promise.resolve();
+        },
+        speech: cancelSpeechInstall,
+        tex: cancelTexInstall,
+      }[part];
+      void cancel().catch(() => undefined);
+    } else if (!queueRunningRef.current) {
+      completeInstall();
+    }
+  };
+
+  const retryParts = (wanted: InstallPart[]) => {
+    for (const part of wanted) {
+      if (!["skipped", "failed"].includes(partsRef.current[part])) continue;
+      setPart(part, "queued");
+      setInstallPart(part, 0, partBytesRef.current[part]);
+      installSamplesRef.current = [];
+    }
+    setDownloadError("");
+    setReadyConfig(null);
+    setStepIndex(installStepIndex);
+    void runInstallQueue();
   };
 
   const finish = () => {
     const nextConfig = finalConfigForInstall(config);
-    setStepIndex(installStepIndex);
-    void runFinalInstall(nextConfig);
+    startInstall(nextConfig);
   };
 
-  const skipAiSetup = () => {
-    const nextConfig = finalConfigForInstall({
-      ...config,
-      provider: "off",
-      selection: { mode: "off" },
-      modelDownloaded: false,
-    });
-    setStepIndex(installStepIndex);
-    void runFinalInstall(nextConfig);
-  };
-
-  // "Skip setup" keeps the defaults. The default assistant is a local model,
-  // which only the desktop app can download, so elsewhere skipping means no AI.
+  // Downloads nothing. Each part can still be downloaded from the last screen,
+  // or later where it is needed.
   const skipSetup = () => {
-    if (!isDesktop && config.provider === "local") skipAiSetup();
-    else finish();
+    // Local models need the desktop app, so elsewhere there is none to offer.
+    const source: AiConfig =
+      !isDesktop && config.provider === "local"
+        ? { ...config, provider: "off", selection: { mode: "off" } }
+        : config;
+    startInstall(finalConfigForInstall(source), false);
   };
 
-  const retryInstall = () => {
-    if (!pendingCompleteConfig) return;
-    setStepIndex(installStepIndex);
-    void runFinalInstall(pendingCompleteConfig);
-  };
+  const failedParts = installParts.filter((part) => parts[part] === "failed");
 
   const completeReady = () => {
     onComplete(readyConfig ?? pendingCompleteConfig ?? finalConfigForInstall(config));
@@ -899,20 +1126,32 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
       window.removeEventListener("focus", refresh);
     };
   }, [step, isDesktop]);
-  const localChoiceNote = !isDesktop
-    ? "Needs the LatexDo desktop app."
-    : !systemCapabilities && systemCapabilitiesState === "loading"
-      ? "Checking this computer…"
-      : !localTier
-        ? availabilityLabel(tierAvailability(recommendedTier))
-        : tierInstalledHere(localTier)
-          ? `${localTier.name} is already installed.`
-          : `Installs ${localTier.name} · ${formatBytes(localTier.runtime.downloadBytes)} download`;
+  const localChoiceNote = !isDesktop ? (
+    "Needs the LatexDo desktop app."
+  ) : !systemCapabilities && systemCapabilitiesState === "loading" ? (
+    "Checking this computer…"
+  ) : !localTier ? (
+    availabilityLabel(tierAvailability(recommendedTier))
+  ) : tierInstalledHere(localTier) ? (
+    <>
+      <Check aria-hidden="true" /> Installed
+    </>
+  ) : (
+    <>
+      <Download aria-hidden="true" /> {formatBytes(localTier.runtime.downloadBytes)}
+    </>
+  );
   const [moreOptionsOpen, setMoreOptionsOpen] = React.useState(
     () =>
       config.provider === "ollama" ||
       (config.provider === "local" && config.selection.mode === "custom"),
   );
+  // They are models for this computer. Where none of ours fits, its card cannot be
+  // chosen, and Ollama or a model file must still be within reach.
+  const onThisComputer = config.provider === "local" || config.provider === "ollama";
+  const computerChosen =
+    onThisComputer && (config.selection.mode !== "latexdo" || Boolean(localTier));
+  const showMoreOptions = onThisComputer || (isDesktop && !localTier);
   const importedCompatibility = importedManifest?.compatibility ?? null;
   const canContinueFromModel = latexDoTierSelected
     ? selectedTierAvailability.state === "available"
@@ -927,14 +1166,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               importedCompatibility.state === "compatible" ||
               importedCompatibility.state === "unknown")
           : true;
-  const installConfig = readyConfig ?? pendingCompleteConfig;
+  const installConfig = pendingCompleteConfig ?? readyConfig;
   const installTier = installConfig ? tierForConfig(installConfig) : null;
-  const installAiReady = Boolean(
-    readyConfig ||
-    downloaded ||
-    installConfig?.modelDownloaded ||
-    (installConfig && !installTier),
-  );
   const installAiPercent = progress.total
     ? Math.min(100, Math.round((progress.received / progress.total) * 100))
     : null;
@@ -944,6 +1177,14 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
         Math.round(
           (speechInstallProgress.receivedBytes / speechInstallProgress.totalBytes) *
             100,
+        ),
+      )
+    : null;
+  const texInstallPercent = texInstallProgress?.totalBytes
+    ? Math.min(
+        100,
+        Math.round(
+          (texInstallProgress.receivedBytes / texInstallProgress.totalBytes) * 100,
         ),
       )
     : null;
@@ -957,11 +1198,13 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
           ? "Imported local model"
           : "AI assistant";
   const installAiStatus = installTier
-    ? installAiReady
+    ? parts.ai === "ready"
       ? "Local AI model is ready."
-      : downloading
+      : parts.ai === "running"
         ? "Downloading the selected local AI model."
-        : "Selected local AI model will download here."
+        : parts.ai === "skipped"
+          ? "Skipped, so the assistant is off. You can download it later in AI settings."
+          : "Selected local AI model will download here."
     : installConfig?.provider === "cloud"
       ? "No local AI download needed. Your configured provider will be used."
       : installConfig?.provider === "ollama"
@@ -969,39 +1212,54 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
         : installConfig?.provider === "local"
           ? "No LatexDo model download needed. Your imported GGUF model is selected."
           : "AI is turned off.";
-  const speechInstallStatus = isDesktop
-    ? speechInstallMessage(speechInstallProgress)
-    : "No local speech download is needed in the browser build.";
+  const speechInstallStatus = !isDesktop
+    ? "No local speech download is needed in the browser build."
+    : parts.speech === "ready"
+      ? "Local speech support is ready"
+      : parts.speech === "skipped"
+        ? "Skipped. You can install it later in Voice settings."
+        : parts.speech === "running"
+          ? speechInstallMessage(speechInstallProgress)
+          : "Turns what you say into text, on this computer.";
   const texInstallStatus =
-    texSetupState === "present"
-      ? "Already installed on this computer."
-      : texSetupState === "installed"
-        ? "PDF builder is ready."
-        : texSetupState === "unsupported"
-          ? "Automatic install is not available on this system. Install TeX Live with latexmk."
-          : texSetupState === "skipped"
-            ? "PDF building runs in the desktop app."
-            : (texInstallProgress?.message ??
-              `${productName} checks this computer and installs it if missing.`);
-  const texInstallDone = texSetupState !== "pending";
+    parts.tex === "skipped"
+      ? "Skipped. LatexDo offers it again when you build a PDF."
+      : texSetupState === "present"
+        ? "Already installed on this computer."
+        : texSetupState === "installed"
+          ? "PDF builder is ready."
+          : texSetupState === "unsupported"
+            ? "Automatic install is not available on this system. Install TeX Live with latexmk."
+            : texSetupState === "browser"
+              ? "PDF building runs in the desktop app."
+              : (texInstallProgress?.message ??
+                `${productName} checks this computer and installs it if missing.`);
   const installPercent =
     installTotalBytes > 0
       ? Math.min(100, Math.round((installReceivedBytes / installTotalBytes) * 100))
       : installing
         ? null
         : 100;
-  const installTimeLabel = installError
-    ? "Setup stopped"
-    : !installing
-      ? "Ready"
-      : installTotalBytes > 0 && installReceivedBytes < installTotalBytes
-        ? installSecondsLeft === null
-          ? "Estimating time left…"
-          : formatTimeLeft(installSecondsLeft)
-        : "Finishing installation…";
+  const installTimeLabel = !installing
+    ? installFailed
+      ? "Some downloads did not finish"
+      : "Ready"
+    : installTotalBytes > 0 && installReceivedBytes < installTotalBytes
+      ? installSecondsLeft === null
+        ? "Estimating time left…"
+        : formatTimeLeft(installSecondsLeft)
+      : "Finishing installation…";
+
+  if (greeting) {
+    return (
+      <div className="ai-wizard-overlay first-time">
+        <HelloScreen productName={productName} onStart={() => setGreeting(false)} />
+      </div>
+    );
+  }
 
   return (
-    <div className="ai-wizard-overlay">
+    <div className={`ai-wizard-overlay ${firstTime ? "first-time" : ""}`}>
       <div
         className="ai-wizard"
         role="dialog"
@@ -1009,8 +1267,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
         aria-labelledby="ai-wizard-title"
       >
         <div className="ai-wizard-top">
-          <div className="ai-wizard-brand">
-            <ShieldCheck size={18} />
+          <div className="ai-wizard-brand sr-only">
             <span>{productSetupName}</span>
           </div>
           <ol className="ai-wizard-steps" aria-label="Setup progress">
@@ -1030,67 +1287,95 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               );
             })}
           </ol>
+          {step === "accessibility" ||
+          step === "name" ||
+          step === "theme" ||
+          step === "sky" ? (
+            <button
+              type="button"
+              className="setup-link setup-skip"
+              onClick={skipSetup}
+              disabled={setupBusy}
+              aria-label="Skip setup"
+              title="Nothing is downloaded. You can add the assistant, dictation and PDF builder later."
+            >
+              Skip
+            </button>
+          ) : null}
         </div>
 
         <div className="ai-wizard-main">
           <div className={`ai-wizard-body step-${step}`}>
             {step === "welcome" && (
               <div className="ai-wizard-section setup-intro-section">
-                <SetupIntroStage index={introSlide} />
-                <div className="setup-intro-side">
-                  <h2 id="ai-wizard-title">Set up your {productName} workspace</h2>
-                  <SetupIntroCaption index={introSlide} />
-                  <label className="setup-legal-check">
-                    <input
-                      type="checkbox"
-                      checked={legalConsent}
-                      onChange={(event) => setLegalConsent(event.target.checked)}
-                      aria-label="Accept Terms of Use and Privacy Policy"
-                    />
-                    <span>
-                      Required once before using {productName}. I accept the{" "}
-                      <a
-                        href={legalTermsUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={(event) => openPolicy(event, legalTermsUrl)}
-                      >
-                        Terms of Use
-                      </a>{" "}
-                      and{" "}
-                      <a
-                        href={legalPrivacyUrl}
-                        target="_blank"
-                        rel="noreferrer"
-                        onClick={(event) => openPolicy(event, legalPrivacyUrl)}
-                      >
-                        Privacy Policy
-                      </a>
-                      .
-                    </span>
-                  </label>
-                </div>
+                <AppIcon className="setup-hello-icon" />
+                <h2 id="ai-wizard-title">Welcome to {productName}</h2>
+                <label className="setup-legal-check">
+                  <input
+                    type="checkbox"
+                    checked={legalConsent}
+                    onChange={(event) => setLegalConsent(event.target.checked)}
+                    aria-label="Accept Terms of Use and Privacy Policy"
+                  />
+                  <span>
+                    I accept the{" "}
+                    <a
+                      href={legalTermsUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(event) => openPolicy(event, legalTermsUrl)}
+                    >
+                      Terms of Use
+                    </a>{" "}
+                    and{" "}
+                    <a
+                      href={legalPrivacyUrl}
+                      target="_blank"
+                      rel="noreferrer"
+                      onClick={(event) => openPolicy(event, legalPrivacyUrl)}
+                    >
+                      Privacy Policy
+                    </a>
+                    .
+                  </span>
+                </label>
               </div>
             )}
 
-            {step === "personalize" && (
-              <div className="ai-wizard-section setup-personalize">
-                <h2 id="ai-wizard-title">Make {productName} yours</h2>
-                <p className="ai-wizard-lead">
-                  Two quick choices. You can change both later.
-                </p>
+            {step === "accessibility" && (
+              <SetupAccessibilityStep
+                settings={accessibility}
+                onChange={onAccessibilityChange}
+              />
+            )}
 
-                <section className="setup-block" aria-labelledby="setup-name-title">
-                  <h3 id="setup-name-title">
-                    <User size={14} /> Your name
-                    <span>Optional. Leave it empty to stay anonymous.</span>
-                  </h3>
-                  <div className="setup-name-row">
+            {step === "name" && (
+              <div className="ai-wizard-section setup-personalize setup-name">
+                <ProfilePicturePicker
+                  profile={{
+                    ...config.profile,
+                    displayName: displayNameFromParts(profileNameParts),
+                  }}
+                  onPick={(picture) => updateKnownProfile({ picture })}
+                  onProblem={setPictureProblem}
+                />
+                <h2 id="ai-wizard-title">What is your name?</h2>
+                {pictureProblem ? (
+                  <p className="ai-wizard-lead" role="alert">
+                    {pictureProblem}
+                  </p>
+                ) : (
+                  <p className="ai-wizard-lead">
+                    People you share a paper with will see it.
+                  </p>
+                )}
+                <div className="setup-name-fields">
+                  <label>
+                    <span>First name</span>
                     <input
-                      className="ai-wizard-input"
                       autoFocus
-                      aria-label="First name"
-                      placeholder="First name"
+                      autoComplete="given-name"
+                      placeholder="Ada"
                       value={profileNameParts.firstName}
                       maxLength={60}
                       onChange={(event) =>
@@ -1098,10 +1383,12 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                       }
                       onKeyDown={(event) => event.key === "Enter" && goNext()}
                     />
+                  </label>
+                  <label>
+                    <span>Last name</span>
                     <input
-                      className="ai-wizard-input"
-                      aria-label="Last name"
-                      placeholder="Last name"
+                      autoComplete="family-name"
+                      placeholder="Lovelace"
                       value={profileNameParts.lastName}
                       maxLength={80}
                       onChange={(event) =>
@@ -1109,30 +1396,47 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                       }
                       onKeyDown={(event) => event.key === "Enter" && goNext()}
                     />
-                  </div>
-                </section>
-
-                <section className="setup-block" aria-labelledby="setup-theme-title">
-                  <h3 id="setup-theme-title">
-                    <Palette size={14} /> Theme
-                  </h3>
-                  <ThemePicker
-                    colorTheme={colorTheme}
-                    appearance={appearance}
-                    onChoose={onApplyTheme}
-                  />
-                </section>
+                  </label>
+                </div>
+                <button type="button" className="setup-link" onClick={stayAnonymous}>
+                  Stay anonymous
+                </button>
               </div>
             )}
 
+            {step === "theme" && (
+              <div className="ai-wizard-section setup-personalize">
+                <h2 id="ai-wizard-title">Choose your theme</h2>
+                <p className="ai-wizard-lead">You can change it later in Settings.</p>
+                <ThemePicker
+                  colorTheme={colorTheme}
+                  appearance={appearance}
+                  onChoose={onApplyTheme}
+                  colors={colors}
+                  onColors={onColors}
+                />
+              </div>
+            )}
+
+            {step === "sky" && <SetupSky dark={appearance === "dark"} />}
+
             {step === "model" && (
               <div className="ai-wizard-section ai-wizard-model-step">
-                <Cpu size={28} className="ai-wizard-hero-icon" />
-                <h2 id="ai-wizard-title">Do you want an AI assistant?</h2>
-                <p className="ai-wizard-lead">
-                  It explains LaTeX errors, rewrites sentences and suggests citations.
-                  You can change this any time in Settings.
-                </p>
+                <span className="setup-icon" aria-hidden="true">
+                  <Sparkles size="1em" strokeWidth={1.4} />
+                </span>
+                <h2 id="ai-wizard-title">Want an AI assistant?</h2>
+                <ul className="setup-gains">
+                  <li>
+                    <Wrench aria-hidden="true" /> Fix errors
+                  </li>
+                  <li>
+                    <PenLine aria-hidden="true" /> Write better
+                  </li>
+                  <li>
+                    <Quote aria-hidden="true" /> Find citations
+                  </li>
+                </ul>
 
                 {isDesktop &&
                 systemCapabilitiesState === "loading" &&
@@ -1174,13 +1478,9 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   <button
                     type="button"
                     role="radio"
-                    aria-checked={
-                      config.selection.mode === "latexdo" && Boolean(localTier)
-                    }
+                    aria-checked={computerChosen}
                     aria-label="Choose an assistant on this computer"
-                    className={`ai-choice ${
-                      config.selection.mode === "latexdo" && localTier ? "selected" : ""
-                    }`}
+                    className={`ai-choice ${computerChosen ? "selected" : ""}`}
                     disabled={!localTier}
                     onClick={() => {
                       if (localTier) selectTier(localTier);
@@ -1188,19 +1488,17 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   >
                     <span className="ai-choice-radio" aria-hidden="true" />
                     <span className="ai-choice-body">
-                      <span className="ai-choice-title">
-                        <ShieldCheck size={15} aria-hidden="true" />
-                        Yes, on this computer
-                        <span className="ai-choice-badge">Recommended</span>
+                      <span className="ai-choice-picture" aria-hidden="true">
+                        <Laptop size="1em" strokeWidth={1.4} />
                       </span>
-                      <span className="ai-choice-desc">
-                        Free and private: it runs here and nothing is uploaded.
-                      </span>
+                      <span className="ai-choice-title">On this computer</span>
+                      <span className="ai-choice-desc">Free and private</span>
                       <span
                         className={bestTier ? "ai-choice-meta" : "ai-choice-warning"}
                       >
                         {localChoiceNote}
                       </span>
+                      <span className="ai-choice-badge">Recommended</span>
                     </span>
                   </button>
 
@@ -1216,14 +1514,11 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   >
                     <span className="ai-choice-radio" aria-hidden="true" />
                     <span className="ai-choice-body">
-                      <span className="ai-choice-title">
-                        <Cloud size={15} aria-hidden="true" />
-                        Yes, with my API key
+                      <span className="ai-choice-picture" aria-hidden="true">
+                        <KeyRound size="1em" strokeWidth={1.4} />
                       </span>
-                      <span className="ai-choice-desc">
-                        OpenAI, Anthropic, Google and others. Your text is sent to that
-                        company.
-                      </span>
+                      <span className="ai-choice-title">My API key</span>
+                      <span className="ai-choice-desc">Text goes to your provider</span>
                     </span>
                   </button>
 
@@ -1237,13 +1532,11 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   >
                     <span className="ai-choice-radio" aria-hidden="true" />
                     <span className="ai-choice-body">
-                      <span className="ai-choice-title">
-                        <CircleSlash size={15} aria-hidden="true" />
-                        Not now
+                      <span className="ai-choice-picture" aria-hidden="true">
+                        <Clock size="1em" strokeWidth={1.4} />
                       </span>
-                      <span className="ai-choice-desc">
-                        Everything else in {productName} works without AI.
-                      </span>
+                      <span className="ai-choice-title">Not now</span>
+                      <span className="ai-choice-desc">Add it later</span>
                     </span>
                   </button>
                 </div>
@@ -1273,346 +1566,309 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   </div>
                 ) : null}
 
-                <div className="ai-wizard-more">
-                  <button
-                    type="button"
-                    className="ai-wizard-more-toggle"
-                    aria-expanded={moreOptionsOpen}
-                    onClick={() => setMoreOptionsOpen((open) => !open)}
-                  >
+                {showMoreOptions ? (
+                  <div className="ai-wizard-more">
+                    <button
+                      type="button"
+                      className="setup-link setup-details-button"
+                      aria-expanded={moreOptionsOpen}
+                      onClick={() => setMoreOptionsOpen((open) => !open)}
+                    >
+                      More options
+                      <ChevronDown size={15} aria-hidden="true" />
+                    </button>
                     {moreOptionsOpen ? (
-                      <ChevronDown size={14} />
-                    ) : (
-                      <ChevronRight size={14} />
-                    )}
-                    More options
-                  </button>
-                  {moreOptionsOpen ? (
-                    <div className="ai-wizard-more-body">
-                      <p className="ai-wizard-more-hint">
-                        Pick a specific model, or use one you already have.
-                      </p>
-                      <div
-                        className="ai-choice-list"
-                        role="radiogroup"
-                        aria-label="Specific model"
-                      >
-                        {latexDoAiTiers.map((tier) => {
-                          const tierInstalled =
-                            config.provider === "local" &&
-                            config.modelId === tier.runtime.modelId &&
-                            (downloaded || config.modelDownloaded);
-                          const availability = tierInstalled
-                            ? tierRunAvailability(tier)
-                            : tierAvailability(tier);
-                          const available = availability.state === "available";
-                          const selected =
-                            config.selection.mode === "latexdo" &&
-                            config.selection.tier === tier.id;
-                          const guidance = tierUnlockGuidance(availability);
-                          return (
-                            <button
-                              key={tier.id}
-                              type="button"
-                              role="radio"
-                              aria-checked={selected}
-                              aria-label={`Choose ${tier.name}`}
-                              className={`ai-choice ${selected ? "selected" : ""}`}
-                              disabled={!available}
-                              onClick={() => selectTier(tier)}
-                            >
-                              <span className="ai-choice-radio" aria-hidden="true" />
-                              <span className="ai-choice-body">
-                                <span className="ai-choice-title">
-                                  <AiIcon size={14} aria-hidden="true" />
-                                  {tier.name}
-                                  {tier.id === "latexdo-ai-plus" ? (
-                                    <span className="ai-choice-badge">Recommended</span>
+                      <div className="ai-wizard-more-body">
+                        <div
+                          className="ai-choice-list"
+                          role="radiogroup"
+                          aria-label="Specific model"
+                        >
+                          {latexDoAiTiers.map((tier) => {
+                            const TierIcon = tierIcons[tier.id] ?? Sparkles;
+                            const tierInstalled =
+                              config.provider === "local" &&
+                              config.modelId === tier.runtime.modelId &&
+                              (downloaded || config.modelDownloaded);
+                            const availability = tierInstalled
+                              ? tierRunAvailability(tier)
+                              : tierAvailability(tier);
+                            const available = availability.state === "available";
+                            const selected =
+                              config.selection.mode === "latexdo" &&
+                              config.selection.tier === tier.id;
+                            const guidance = tierUnlockGuidance(availability);
+                            return (
+                              <button
+                                key={tier.id}
+                                type="button"
+                                role="radio"
+                                aria-checked={selected}
+                                aria-label={`Choose ${tier.name}`}
+                                className={`ai-choice ${selected ? "selected" : ""}`}
+                                disabled={!available}
+                                onClick={() => selectTier(tier)}
+                              >
+                                <span className="ai-choice-radio" aria-hidden="true" />
+                                <span className="ai-choice-body">
+                                  <span className="ai-choice-title">
+                                    <TierIcon aria-hidden="true" />
+                                    {tier.name}
+                                    {tier.id === "latexdo-ai-plus" ? (
+                                      <span className="ai-choice-badge">
+                                        Recommended
+                                      </span>
+                                    ) : null}
+                                    {tierInstalled ? (
+                                      <span className="ai-choice-badge installed">
+                                        <Check size={11} /> Installed
+                                      </span>
+                                    ) : null}
+                                  </span>
+                                  <span className="ai-choice-meta">
+                                    {tierInstalled ? null : (
+                                      <>
+                                        <Download aria-hidden="true" />{" "}
+                                        {formatBytes(tier.runtime.downloadBytes)} ·{" "}
+                                      </>
+                                    )}
+                                    <MemoryStick aria-hidden="true" />{" "}
+                                    {formatRam(tier.requirements.minSystemRamBytes)} RAM
+                                  </span>
+                                  {!available && isDesktop ? (
+                                    <span className="ai-choice-warning">
+                                      {availabilityLabel(availability)}
+                                    </span>
                                   ) : null}
-                                  {tierInstalled ? (
-                                    <span className="ai-choice-badge installed">
-                                      <Check size={11} /> Installed
+                                  {guidance && isDesktop ? (
+                                    <span className="ai-choice-guidance">
+                                      <strong>{guidance.heading}</strong>{" "}
+                                      {guidance.steps.join(" ")}
+                                    </span>
+                                  ) : null}
+                                  {selected && downloadError ? (
+                                    <span className="ai-choice-warning">
+                                      {downloadError}
                                     </span>
                                   ) : null}
                                 </span>
-                                <span className="ai-choice-desc">
-                                  {tier.description}
-                                </span>
-                                <span className="ai-choice-meta">
-                                  {tierInstalled
-                                    ? "Ready on this computer"
-                                    : `${formatBytes(tier.runtime.downloadBytes)} download (disk space)`}
-                                  {" · "}
-                                  needs {formatRam(
-                                    tier.requirements.minSystemRamBytes,
-                                  )}{" "}
-                                  of memory (RAM)
-                                </span>
-                                {selected && available && !tierInstalled ? (
-                                  <span className="ai-choice-note">
-                                    Will download during install
-                                  </span>
-                                ) : null}
-                                {!available && isDesktop ? (
-                                  <span className="ai-choice-warning">
-                                    {availabilityLabel(availability)}
-                                  </span>
-                                ) : null}
-                                {guidance && isDesktop ? (
-                                  <span className="ai-choice-guidance">
-                                    <strong>{guidance.heading}</strong>{" "}
-                                    {guidance.steps.join(" ")}
-                                  </span>
-                                ) : null}
-                                {selected && downloadError ? (
-                                  <span className="ai-choice-warning">
-                                    {downloadError}
-                                  </span>
-                                ) : null}
-                              </span>
-                            </button>
-                          );
-                        })}
+                              </button>
+                            );
+                          })}
 
-                        <button
-                          type="button"
-                          role="radio"
-                          aria-checked={
-                            customProvider === "ollama" || customProvider === "gguf"
-                          }
-                          aria-label="Choose Ollama or a model file"
-                          className={`ai-choice ${
-                            customProvider === "ollama" || customProvider === "gguf"
-                              ? "selected"
-                              : ""
-                          }`}
-                          disabled={!isDesktop}
-                          onClick={() => {
-                            if (
-                              customProvider !== "ollama" &&
-                              customProvider !== "gguf"
-                            ) {
-                              selectProvider("ollama");
+                          <button
+                            type="button"
+                            role="radio"
+                            aria-checked={
+                              customProvider === "ollama" || customProvider === "gguf"
                             }
-                          }}
-                        >
-                          <span className="ai-choice-radio" aria-hidden="true" />
-                          <span className="ai-choice-body">
-                            <span className="ai-choice-title">
-                              <HardDrive size={14} aria-hidden="true" />
-                              Ollama or a model file
-                            </span>
-                            <span className="ai-choice-desc">
-                              A model you already run with Ollama, or a .gguf file you
-                              have.
-                            </span>
-                            {!isDesktop ? (
-                              <span className="ai-choice-warning">
-                                Needs the LatexDo desktop app.
-                              </span>
-                            ) : null}
-                          </span>
-                        </button>
-                      </div>
-                      {customProvider === "ollama" || customProvider === "gguf" ? (
-                        <div className="ai-choice-panel" ref={revealChoicePanel}>
-                          <div
-                            className="ai-choice-segmented"
-                            role="group"
-                            aria-label="Source"
+                            aria-label="Choose Ollama or a model file"
+                            className={`ai-choice ${
+                              customProvider === "ollama" || customProvider === "gguf"
+                                ? "selected"
+                                : ""
+                            }`}
+                            disabled={!isDesktop}
+                            onClick={() => {
+                              if (
+                                customProvider !== "ollama" &&
+                                customProvider !== "gguf"
+                              ) {
+                                selectProvider("ollama");
+                              }
+                            }}
                           >
-                            <button
-                              type="button"
-                              className={customProvider === "ollama" ? "active" : ""}
-                              aria-pressed={customProvider === "ollama"}
-                              onClick={() => selectProvider("ollama")}
-                            >
-                              Ollama
-                            </button>
-                            <button
-                              type="button"
-                              className={customProvider === "gguf" ? "active" : ""}
-                              aria-pressed={customProvider === "gguf"}
-                              onClick={selectGguf}
-                            >
-                              Model file (.gguf)
-                            </button>
-                          </div>
-
-                          {customProvider === "ollama" ? (
-                            <div className="ai-wizard-custom-group">
-                              <label className="cloud-form-field">
-                                <span>Server URL</span>
-                                <input
-                                  type="url"
-                                  value={config.ollamaBaseUrl}
-                                  onChange={(event) =>
-                                    patch({
-                                      ollamaBaseUrl: event.target.value,
-                                      selection: {
-                                        mode: "custom",
-                                        custom: {
-                                          kind: "ollama",
-                                          baseUrl: event.target.value,
-                                          model: config.ollamaModel,
-                                        },
-                                      },
-                                    })
-                                  }
-                                />
-                              </label>
-                              <label className="cloud-form-field">
-                                <span>Model</span>
-                                <select
-                                  value={config.ollamaModel}
-                                  onChange={(event) =>
-                                    patch({
-                                      ollamaModel: event.target.value,
-                                      selection: {
-                                        mode: "custom",
-                                        custom: {
-                                          kind: "ollama",
-                                          baseUrl: config.ollamaBaseUrl,
-                                          model: event.target.value,
-                                        },
-                                      },
-                                    })
-                                  }
-                                >
-                                  <option value="">Select model</option>
-                                  {config.ollamaModel &&
-                                  !ollamaModels.includes(config.ollamaModel) ? (
-                                    <option value={config.ollamaModel}>
-                                      {config.ollamaModel}
-                                    </option>
-                                  ) : null}
-                                  {ollamaModels.map((model) => (
-                                    <option key={model} value={model}>
-                                      {model}
-                                    </option>
-                                  ))}
-                                </select>
-                              </label>
-                              <button
-                                type="button"
-                                className="ai-wizard-ghost"
-                                onClick={() => void refreshOllamaModels()}
-                                disabled={ollamaLoading}
-                              >
-                                {ollamaLoading ? (
-                                  <>
-                                    <Loader2 size={13} className="spin" /> Refreshing
-                                  </>
-                                ) : (
-                                  <>
-                                    <RefreshCw size={13} /> Refresh models
-                                  </>
-                                )}
-                              </button>
-                              {ollamaMessage && (
-                                <span className="cloud-form-ok">{ollamaMessage}</span>
-                              )}
-                            </div>
-                          ) : (
-                            <div className="ai-wizard-custom-group">
-                              <button
-                                type="button"
-                                className="ai-wizard-ghost"
-                                onClick={() => void importGguf()}
-                                disabled={importing}
-                              >
-                                {importing ? (
-                                  <>
-                                    <Loader2 size={13} className="spin" /> Importing
-                                  </>
-                                ) : (
-                                  <>
-                                    <FileUp size={13} /> Import .gguf
-                                  </>
-                                )}
-                              </button>
-                              {importedManifest ? (
-                                <div className="ai-wizard-imported-model">
-                                  <strong>
-                                    {labelForGgufFile(importedManifest.fileName)}
-                                  </strong>
-                                  <span>
-                                    {formatBytes(importedManifest.fileSizeBytes)}
-                                  </span>
-                                  <span>
-                                    {importedManifest.compatibility.state ===
-                                    "compatible"
-                                      ? "Compatible with this machine"
-                                      : importedManifest.compatibility.state ===
-                                          "memory-pressure"
-                                        ? "Temporarily unavailable because of memory pressure"
-                                        : importedManifest.compatibility.state ===
-                                            "unsupported"
-                                          ? "Not supported on this machine"
-                                          : "Compatibility unknown"}
-                                  </span>
-                                </div>
+                            <span className="ai-choice-radio" aria-hidden="true" />
+                            <span className="ai-choice-body">
+                              <span className="ai-choice-title">
+                                <HardDrive aria-hidden="true" />
+                                Ollama or a model file
+                              </span>
+                              {!isDesktop ? (
+                                <span className="ai-choice-warning">
+                                  Needs the LatexDo desktop app.
+                                </span>
                               ) : null}
-                            </div>
-                          )}
-                          {downloadError ? (
-                            <div className="ai-wizard-error">{downloadError}</div>
-                          ) : null}
+                            </span>
+                          </button>
                         </div>
-                      ) : null}
+                        {customProvider === "ollama" || customProvider === "gguf" ? (
+                          <div className="ai-choice-panel" ref={revealChoicePanel}>
+                            <div
+                              className="ai-choice-segmented"
+                              role="group"
+                              aria-label="Source"
+                            >
+                              <button
+                                type="button"
+                                className={customProvider === "ollama" ? "active" : ""}
+                                aria-pressed={customProvider === "ollama"}
+                                onClick={() => selectProvider("ollama")}
+                              >
+                                Ollama
+                              </button>
+                              <button
+                                type="button"
+                                className={customProvider === "gguf" ? "active" : ""}
+                                aria-pressed={customProvider === "gguf"}
+                                onClick={selectGguf}
+                              >
+                                Model file (.gguf)
+                              </button>
+                            </div>
 
-                      <details
-                        className="ai-wizard-model-details"
-                        open={modelDetailsOpen}
-                      >
-                        <summary
-                          onClick={(event) => {
-                            event.preventDefault();
-                            setModelDetailsOpen((open) => !open);
-                          }}
-                        >
-                          <GitCompareArrows size={14} />
-                          <span>Compare what each LatexDo model can do</span>
-                        </summary>
-                        {modelDetailsOpen ? (
-                          <div className="ai-wizard-compare">
-                            <table className="ai-wizard-compare-table">
-                              <caption className="sr-only">
-                                What each LatexDo model can do
-                              </caption>
-                              <thead>
-                                <tr>
-                                  <th scope="col">Capability</th>
-                                  {latexDoAiTiers.map((tier) => (
-                                    <th
-                                      key={tier.id}
-                                      scope="col"
-                                      className={
-                                        config.selection.mode === "latexdo" &&
-                                        config.selection.tier === tier.id
-                                          ? "ai-wizard-compare-selected"
-                                          : ""
+                            {customProvider === "ollama" ? (
+                              <div className="ai-wizard-custom-group">
+                                <div className="cloud-form-rows">
+                                  <label className="cloud-form-field">
+                                    <span>Server</span>
+                                    <input
+                                      type="url"
+                                      value={config.ollamaBaseUrl}
+                                      onChange={(event) =>
+                                        patch({
+                                          ollamaBaseUrl: event.target.value,
+                                          selection: {
+                                            mode: "custom",
+                                            custom: {
+                                              kind: "ollama",
+                                              baseUrl: event.target.value,
+                                              model: config.ollamaModel,
+                                            },
+                                          },
+                                        })
+                                      }
+                                    />
+                                  </label>
+                                  <label className="cloud-form-field">
+                                    <span>Model</span>
+                                    <select
+                                      value={config.ollamaModel}
+                                      onChange={(event) =>
+                                        patch({
+                                          ollamaModel: event.target.value,
+                                          selection: {
+                                            mode: "custom",
+                                            custom: {
+                                              kind: "ollama",
+                                              baseUrl: config.ollamaBaseUrl,
+                                              model: event.target.value,
+                                            },
+                                          },
+                                        })
                                       }
                                     >
-                                      <span className="ai-wizard-compare-tier">
-                                        {tier.name}
-                                      </span>
-                                    </th>
-                                  ))}
-                                </tr>
-                              </thead>
-                              <tbody>
-                                {tierCapabilityCatalog.map((capability) => (
-                                  <tr key={capability.id}>
-                                    <th scope="row">
-                                      <strong>{capability.label}</strong>
-                                      <span className="ai-wizard-compare-detail">
-                                        {capability.detail}
-                                      </span>
+                                      <option value="">Select model</option>
+                                      {config.ollamaModel &&
+                                      !ollamaModels.includes(config.ollamaModel) ? (
+                                        <option value={config.ollamaModel}>
+                                          {config.ollamaModel}
+                                        </option>
+                                      ) : null}
+                                      {ollamaModels.map((model) => (
+                                        <option key={model} value={model}>
+                                          {model}
+                                        </option>
+                                      ))}
+                                    </select>
+                                  </label>
+                                </div>
+                                <button
+                                  type="button"
+                                  className="setup-link"
+                                  onClick={() => void refreshOllamaModels()}
+                                  disabled={ollamaLoading}
+                                >
+                                  {ollamaLoading ? (
+                                    <>
+                                      <Loader2 size={13} className="spin" /> Refreshing
+                                    </>
+                                  ) : (
+                                    <>
+                                      <RefreshCw size={13} /> Refresh models
+                                    </>
+                                  )}
+                                </button>
+                                {ollamaMessage && (
+                                  <span className="cloud-form-ok">{ollamaMessage}</span>
+                                )}
+                              </div>
+                            ) : (
+                              <div className="ai-wizard-custom-group">
+                                <button
+                                  type="button"
+                                  className="ai-wizard-ghost"
+                                  onClick={() => void importGguf()}
+                                  disabled={importing}
+                                >
+                                  {importing ? (
+                                    <>
+                                      <Loader2 size={13} className="spin" /> Importing
+                                    </>
+                                  ) : (
+                                    <>
+                                      <FileUp size={13} /> Import .gguf
+                                    </>
+                                  )}
+                                </button>
+                                {importedManifest ? (
+                                  <div className="ai-wizard-imported-model">
+                                    <strong>
+                                      {labelForGgufFile(importedManifest.fileName)}
+                                    </strong>
+                                    <span>
+                                      {formatBytes(importedManifest.fileSizeBytes)}
+                                    </span>
+                                    <span>
+                                      {importedManifest.compatibility.state ===
+                                      "compatible"
+                                        ? "Compatible with this machine"
+                                        : importedManifest.compatibility.state ===
+                                            "memory-pressure"
+                                          ? "Temporarily unavailable because of memory pressure"
+                                          : importedManifest.compatibility.state ===
+                                              "unsupported"
+                                            ? "Not supported on this machine"
+                                            : "Compatibility unknown"}
+                                    </span>
+                                  </div>
+                                ) : null}
+                              </div>
+                            )}
+                            {downloadError ? (
+                              <div className="ai-wizard-error">{downloadError}</div>
+                            ) : null}
+                          </div>
+                        ) : null}
+
+                        <details
+                          className="ai-wizard-model-details"
+                          open={modelDetailsOpen}
+                        >
+                          <summary
+                            onClick={(event) => {
+                              event.preventDefault();
+                              setModelDetailsOpen((open) => !open);
+                            }}
+                          >
+                            <GitCompareArrows size={14} />
+                            <span>Compare what each LatexDo model can do</span>
+                          </summary>
+                          {modelDetailsOpen ? (
+                            <div className="ai-wizard-compare">
+                              <table className="ai-wizard-compare-table">
+                                <caption className="sr-only">
+                                  What each LatexDo model can do
+                                </caption>
+                                <thead>
+                                  <tr>
+                                    <th scope="col">
+                                      <span className="sr-only">Capability</span>
                                     </th>
                                     {latexDoAiTiers.map((tier) => (
-                                      <td
+                                      <th
                                         key={tier.id}
+                                        scope="col"
                                         className={
                                           config.selection.mode === "latexdo" &&
                                           config.selection.tier === tier.id
@@ -1620,254 +1876,203 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                                             : ""
                                         }
                                       >
-                                        {tier.capabilities.includes(capability.id) ? (
-                                          <Check
-                                            size={14}
-                                            className="ai-wizard-compare-yes"
-                                            aria-label={`${tier.name}: included`}
-                                          />
-                                        ) : (
-                                          <span
-                                            className="ai-wizard-compare-no"
-                                            aria-label={`${tier.name}: not included`}
-                                          >
-                                            —
-                                          </span>
-                                        )}
-                                      </td>
+                                        <span className="ai-wizard-compare-tier">
+                                          {tier.name.replace(/^LatexDo /, "")}
+                                        </span>
+                                      </th>
                                     ))}
                                   </tr>
-                                ))}
-                              </tbody>
-                            </table>
-                          </div>
-                        ) : null}
-                      </details>
-                    </div>
-                  ) : null}
-                </div>
+                                </thead>
+                                <tbody>
+                                  {tierCapabilityCatalog.map((capability) => (
+                                    <tr key={capability.id}>
+                                      <th scope="row" title={capability.detail}>
+                                        <span>
+                                          <CapabilityIcon id={capability.id} />
+                                          {capability.label}
+                                        </span>
+                                      </th>
+                                      {latexDoAiTiers.map((tier) => (
+                                        <td
+                                          key={tier.id}
+                                          className={
+                                            config.selection.mode === "latexdo" &&
+                                            config.selection.tier === tier.id
+                                              ? "ai-wizard-compare-selected"
+                                              : ""
+                                          }
+                                        >
+                                          {tier.capabilities.includes(capability.id) ? (
+                                            <Check
+                                              size={16}
+                                              strokeWidth={2.4}
+                                              className="ai-wizard-compare-yes"
+                                              aria-label={`${tier.name}: included`}
+                                            />
+                                          ) : (
+                                            <span
+                                              className="ai-wizard-compare-no"
+                                              role="img"
+                                              aria-label={`${tier.name}: not included`}
+                                            />
+                                          )}
+                                        </td>
+                                      ))}
+                                    </tr>
+                                  ))}
+                                </tbody>
+                              </table>
+                            </div>
+                          ) : null}
+                        </details>
+                      </div>
+                    ) : null}
+                  </div>
+                ) : null}
               </div>
             )}
 
             {(step === "install" || step === "ready") && (
               <div className="ai-wizard-section ai-wizard-install-step">
-                <Download size={28} className="ai-wizard-hero-icon" />
+                <span className="setup-icon" aria-hidden="true">
+                  {step === "ready" ? (
+                    <CircleCheck size="1em" strokeWidth={1.4} />
+                  ) : (
+                    <Package size="1em" strokeWidth={1.4} />
+                  )}
+                </span>
                 <h2 id="ai-wizard-title">
                   {step === "ready"
                     ? `${productName} is ready`
-                    : "Installing your selected setup"}
+                    : "Getting things ready…"}
                 </h2>
                 {step === "ready" && (
                   <p className="ai-wizard-lead" role="status">
-                    Welcome to {productName}! Your setup is complete. Start writing when
-                    you’re ready.
+                    Happy writing!
                   </p>
                 )}
-                <div
-                  className="ai-wizard-install-overall"
-                  role="status"
-                  aria-live="polite"
-                >
+                {step === "install" && !installFailed && (
+                  <p className="ai-wizard-lead" role="status">
+                    {parts.tex === "running"
+                      ? "There is no TeX on this computer, so LatexDo is downloading it for you. TeX turns your papers into PDFs."
+                      : parts.speech === "running"
+                        ? "Downloading speech-to-text, so you can speak instead of type."
+                        : parts.ai === "running"
+                          ? "Downloading your assistant. It works on this computer."
+                          : "Checking what this computer already has."}
+                  </p>
+                )}
+                {step === "install" && (
                   <div
-                    className={`ai-wizard-progress-bar ${
-                      installPercent === null ? "indeterminate" : ""
-                    }`}
-                    role="progressbar"
-                    aria-label="Setup progress"
-                    aria-valuemin={0}
-                    aria-valuemax={100}
-                    aria-valuenow={installPercent ?? undefined}
+                    className="ai-wizard-install-overall"
+                    role="status"
+                    aria-live="polite"
                   >
                     <div
-                      className="ai-wizard-progress-fill"
-                      style={{ width: `${installPercent ?? 40}%` }}
+                      className={`ai-wizard-progress-bar ${
+                        installPercent === null ? "indeterminate" : ""
+                      }`}
+                      role="progressbar"
+                      aria-label="Setup progress"
+                      aria-valuemin={0}
+                      aria-valuemax={100}
+                      aria-valuenow={installPercent ?? undefined}
+                    >
+                      <div
+                        className="ai-wizard-progress-fill"
+                        style={{ width: `${installPercent ?? 40}%` }}
+                      />
+                    </div>
+                    <div className="ai-wizard-install-overall-meta">
+                      <span>{installTimeLabel}</span>
+                      {installPercent !== null ? <span>{installPercent}%</span> : null}
+                    </div>
+                  </div>
+                )}
+                {!installFailed && (
+                  <button
+                    type="button"
+                    className="setup-link setup-details-button"
+                    aria-expanded={detailsShown}
+                    onClick={() => setDetailsWanted((shown) => !shown)}
+                  >
+                    {detailsShown ? "Hide details" : "Show details"}
+                    <ChevronDown size={15} aria-hidden="true" />
+                  </button>
+                )}
+                {detailsShown && (
+                  <div
+                    className={`ai-wizard-install-panel ${installFailed ? "has-error" : ""}`}
+                  >
+                    <InstallRow
+                      title={installAiTitle}
+                      status={installAiStatus}
+                      state={parts.ai}
+                      noneLabel="Ready"
+                      error={partErrors.ai}
+                      percent={installAiPercent}
+                      amount={
+                        progress.total
+                          ? `${formatBytes(progress.received)} / ${formatBytes(progress.total)}`
+                          : `${formatBytes(progress.received)} received`
+                      }
+                      onSkip={() => skipPart("ai")}
+                      onDownload={() => retryParts(["ai"])}
+                    />
+                    <InstallRow
+                      title="Local speech-to-text"
+                      status={speechInstallStatus}
+                      state={parts.speech}
+                      error={partErrors.speech}
+                      percent={speechInstallPercent}
+                      amount={
+                        speechInstallProgress.totalBytes
+                          ? `${formatBytes(speechInstallProgress.receivedBytes)} / ${formatBytes(speechInstallProgress.totalBytes)}`
+                          : "Preparing download"
+                      }
+                      onSkip={() => skipPart("speech")}
+                      onDownload={() => retryParts(["speech"])}
+                    />
+                    <InstallRow
+                      title="PDF builder (TeX)"
+                      status={texInstallStatus}
+                      state={parts.tex}
+                      error={partErrors.tex}
+                      percent={texInstallPercent}
+                      amount={
+                        texInstallProgress?.totalBytes
+                          ? `${formatBytes(texInstallProgress.receivedBytes)} / ${formatBytes(texInstallProgress.totalBytes)}`
+                          : "Preparing download"
+                      }
+                      onSkip={() => skipPart("tex")}
+                      onDownload={() => retryParts(["tex"])}
                     />
                   </div>
-                  <div className="ai-wizard-install-overall-meta">
-                    <span>{installTimeLabel}</span>
-                    {installPercent !== null ? <span>{installPercent}%</span> : null}
-                  </div>
-                </div>
-                {installError ? (
-                  <div className="ai-wizard-install-error" role="alert">
-                    {installError}
-                  </div>
-                ) : null}
-                <div
-                  className={`ai-wizard-install-panel ${
-                    installError ? "has-error" : ""
-                  } stage-${installStage}`}
-                >
-                  <div className="ai-wizard-install-row">
-                    <div className="ai-wizard-install-marker">
-                      {downloading ? (
-                        <Loader2 size={15} className="spin" />
-                      ) : installAiReady ? (
-                        <Check size={15} />
-                      ) : (
-                        <Download size={15} />
-                      )}
-                    </div>
-                    <div className="ai-wizard-install-copy">
-                      <strong>{installAiTitle}</strong>
-                      <span>{installAiStatus}</span>
-                    </div>
-                    <span className="ai-wizard-install-state">
-                      {downloading
-                        ? "Downloading"
-                        : installAiReady
-                          ? "Ready"
-                          : installTier
-                            ? "Queued"
-                            : "No download"}
-                    </span>
-                    {downloading ? (
-                      <div className="ai-wizard-install-progress">
-                        <div className="ai-wizard-progress-bar">
-                          <div
-                            className="ai-wizard-progress-fill"
-                            style={{ width: `${installAiPercent ?? 40}%` }}
-                          />
-                        </div>
-                        <span>
-                          {progress.total
-                            ? `${formatBytes(progress.received)} / ${formatBytes(
-                                progress.total,
-                              )}`
-                            : `${formatBytes(progress.received)} received`}
-                        </span>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div className="ai-wizard-install-row">
-                    <div className="ai-wizard-install-marker">
-                      {speechInstalling ? (
-                        <Loader2 size={15} className="spin" />
-                      ) : speechInstallProgress.done &&
-                        !speechInstallProgress.error &&
-                        isDesktop ? (
-                        <Check size={15} />
-                      ) : (
-                        <Download size={15} />
-                      )}
-                    </div>
-                    <div className="ai-wizard-install-copy">
-                      <strong>Local speech-to-text</strong>
-                      <span>{speechInstallStatus}</span>
-                    </div>
-                    <span className="ai-wizard-install-state">
-                      {speechInstalling
-                        ? "Downloading"
-                        : speechInstallProgress.error
-                          ? "Failed"
-                          : !isDesktop
-                            ? "Skipped"
-                            : speechInstallProgress.done
-                              ? "Ready"
-                              : isDesktop
-                                ? "Queued"
-                                : "Skipped"}
-                    </span>
-                    {speechInstalling ? (
-                      <div className="ai-wizard-install-progress">
-                        <div className="ai-wizard-progress-bar">
-                          <div
-                            className="ai-wizard-progress-fill"
-                            style={{ width: `${speechInstallPercent ?? 40}%` }}
-                          />
-                        </div>
-                        <span>
-                          {speechInstallProgress.totalBytes
-                            ? `${formatBytes(
-                                speechInstallProgress.receivedBytes,
-                              )} / ${formatBytes(speechInstallProgress.totalBytes)}`
-                            : "Preparing download"}
-                        </span>
-                      </div>
-                    ) : null}
-                  </div>
-
-                  <div className="ai-wizard-install-row">
-                    <div className="ai-wizard-install-marker">
-                      {texInstalling ? (
-                        <Loader2 size={15} className="spin" />
-                      ) : texSetupState === "present" ||
-                        texSetupState === "installed" ? (
-                        <Check size={15} />
-                      ) : (
-                        <Download size={15} />
-                      )}
-                    </div>
-                    <div className="ai-wizard-install-copy">
-                      <strong>PDF builder (TeX)</strong>
-                      <span>{texInstallStatus}</span>
-                    </div>
-                    <span className="ai-wizard-install-state">
-                      {texInstalling
-                        ? "Downloading"
-                        : texSetupState === "present" || texSetupState === "installed"
-                          ? "Ready"
-                          : texInstallDone
-                            ? "Skipped"
-                            : "Queued"}
-                    </span>
-                    {texInstalling && texInstallProgress?.totalBytes ? (
-                      <div className="ai-wizard-install-progress">
-                        <div className="ai-wizard-progress-bar">
-                          <div
-                            className="ai-wizard-progress-fill"
-                            style={{
-                              width: `${Math.min(
-                                100,
-                                Math.round(
-                                  (texInstallProgress.receivedBytes /
-                                    texInstallProgress.totalBytes) *
-                                    100,
-                                ),
-                              )}%`,
-                            }}
-                          />
-                        </div>
-                        <span>
-                          {formatBytes(texInstallProgress.receivedBytes)} /{" "}
-                          {formatBytes(texInstallProgress.totalBytes)}
-                        </span>
-                      </div>
-                    ) : null}
-                  </div>
-                </div>
+                )}
               </div>
             )}
           </div>
 
-          <div className="ai-wizard-footer">
+          <div className={`ai-wizard-footer ${step === "ready" ? "is-last" : ""}`}>
             <div>
-              {stepIndex > 0 && (step !== "install" || installError) && (
-                <button
-                  className="ai-wizard-ghost"
-                  onClick={goBack}
-                  disabled={setupBusy}
-                >
-                  <ArrowLeft size={14} /> Back
-                </button>
-              )}
+              {stepIndex > 0 &&
+                (step !== "install" || (installFailed && !installing)) && (
+                  <button
+                    className="setup-arrow"
+                    onClick={goBack}
+                    disabled={setupBusy}
+                    aria-label="Back"
+                  >
+                    <ChevronLeft size={22} aria-hidden="true" />
+                  </button>
+                )}
             </div>
             <div className="ai-wizard-footer-right">
-              {step === "personalize" && (
-                <button
-                  className="ai-wizard-ghost"
-                  onClick={skipSetup}
-                  disabled={setupBusy}
-                  title="Keep the defaults and finish setup now."
-                >
-                  Skip setup
-                </button>
-              )}
               {step === "model" ? (
                 <>
                   <button
-                    className="ai-wizard-primary"
+                    className="setup-arrow setup-next"
+                    aria-label="Continue"
                     onClick={finish}
                     disabled={!canContinueFromModel || setupBusy}
                     title={
@@ -1876,26 +2081,34 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                         : "Choose an option first, or set up your API key."
                     }
                   >
-                    Continue <ArrowRight size={15} />
+                    <ChevronRight size={22} aria-hidden="true" />
                   </button>
                 </>
               ) : step === "install" ? (
-                installError ? (
-                  <button className="ai-wizard-primary" onClick={retryInstall}>
-                    <RefreshCw size={13} /> Retry install
-                  </button>
-                ) : (
-                  <button className="ai-wizard-primary" disabled>
-                    <Loader2 size={13} className="spin" /> Installing
-                  </button>
-                )
+                installFailed && !installing ? (
+                  <>
+                    <button
+                      className="ai-wizard-ghost"
+                      onClick={() => failedParts.forEach(skipPart)}
+                    >
+                      Continue without
+                    </button>
+                    <button
+                      className="ai-wizard-primary"
+                      onClick={() => retryParts(failedParts)}
+                    >
+                      <RefreshCw size={13} /> Retry install
+                    </button>
+                  </>
+                ) : null
               ) : step === "ready" ? (
                 <button className="ai-wizard-primary" onClick={completeReady}>
-                  Start writing <Check size={15} />
+                  Start Writing
                 </button>
               ) : (
                 <button
-                  className="ai-wizard-primary"
+                  className="setup-arrow setup-next"
+                  aria-label="Continue"
                   onClick={step === "welcome" ? continueFromIntro : goNext}
                   disabled={(step === "welcome" && !legalReady) || setupBusy}
                   title={
@@ -1904,7 +2117,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                       : ""
                   }
                 >
-                  Continue <ArrowRight size={15} />
+                  <ChevronRight size={22} aria-hidden="true" />
                 </button>
               )}
             </div>

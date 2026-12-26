@@ -7,6 +7,7 @@ import {
 } from "node:crypto";
 import { readFile, rename, unlink, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { updateFeedFiles } from "./update-feed-files.mjs";
 
 const renewalLifetimeMs = 30 * 24 * 60 * 60 * 1_000;
 const minimumRemainingLifetimeMs = 14 * 24 * 60 * 60 * 1_000;
@@ -188,7 +189,9 @@ function assertReleaseFiles(feed, manifest, checksums) {
   if (!Array.isArray(manifest.files)) {
     throw new Error("Release manifest files are missing.");
   }
-  if (canonicalJson(feed.files) !== canonicalJson(manifest.files)) {
+  // Feeds published before LatexDo 2 list the manifest's files unchanged.
+  const accepted = [manifest.files, updateFeedFiles(manifest.files)].map(canonicalJson);
+  if (!accepted.includes(canonicalJson(feed.files))) {
     throw new Error("Update feed files do not match the immutable release manifest.");
   }
 

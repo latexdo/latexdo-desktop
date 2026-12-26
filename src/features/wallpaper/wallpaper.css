@@ -1,0 +1,249 @@
+/* The choice, in the settings. */
+.wallpapers {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
+}
+
+.wallpapers .wallpaper {
+  display: grid;
+  width: 100%;
+  height: auto;
+  padding: 0;
+  border: 0;
+  border-radius: 10px;
+  aspect-ratio: 16 / 10;
+  background-color: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  background-position: center;
+  background-size: cover;
+  color: var(--text-secondary);
+  cursor: pointer;
+  place-items: center;
+}
+
+.wallpapers .wallpaper:hover {
+  filter: brightness(1.07);
+}
+
+.wallpapers .wallpaper:is([aria-checked="true"], :focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.wallpapers .wallpaper {
+  position: relative;
+}
+
+.wallpaper-moves {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  display: grid;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 45%);
+  color: #ffffff;
+  place-items: center;
+}
+
+/* The moving one lies under the page itself. */
+.live-wallpaper {
+  position: fixed;
+  z-index: -1;
+  background: center / cover no-repeat;
+  inset: 0;
+  pointer-events: none;
+}
+
+.live-wallpaper > div {
+  position: absolute;
+  animation: scene-in 1.5s ease;
+  inset: 0;
+}
+
+.live-wallpaper > [data-leaving] {
+  animation: none;
+}
+
+@keyframes scene-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* Whose sky it is. */
+.sky-place {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  margin-top: 12px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  font-variant-numeric: tabular-nums;
+  gap: 16px;
+}
+
+.sky-place > * {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.sky-place .sr-only {
+  position: absolute;
+  overflow: hidden;
+  width: 1px;
+  height: 1px;
+  clip-path: inset(50%);
+}
+
+.sky-place select {
+  max-width: 190px;
+  height: 28px;
+  padding: 0 6px;
+  border: 1px solid var(--border-input);
+  border-radius: 7px;
+  background: var(--bg-input);
+  color: var(--text-primary);
+}
+
+.setup-sky-window {
+  position: relative;
+  overflow: hidden;
+  width: min(100%, 600px);
+  border-radius: 16px;
+  margin: 18px auto 0;
+  aspect-ratio: 16 / 9;
+  background: #0b1026;
+}
+
+.setup-sky-window canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.setup-sky-window time {
+  position: absolute;
+  right: 14px;
+  bottom: 12px;
+  color: #ffffff;
+  font-size: 22px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  text-shadow: 0 1px 6px rgb(0 0 0 / 60%);
+}
+
+.setup-sky .sky-place {
+  justify-content: center;
+}
+
+.live-wallpaper canvas {
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+body:has(> .live-wallpaper),
+body:has(> .live-wallpaper) #root {
+  background: transparent;
+}
+
+.wallpaper-own {
+  position: relative;
+}
+
+.wallpaper-own .wallpaper-remove {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: rgb(0 0 0 / 60%);
+  color: #ffffff;
+  cursor: pointer;
+  opacity: 0;
+  place-items: center;
+}
+
+.wallpaper-own:hover .wallpaper-remove,
+.wallpaper-own .wallpaper-remove:focus-visible {
+  opacity: 1;
+}
+
+/* Behind the app. What is read or written for long stays on solid ground. */
+.app-shell.app-shell[data-wallpaper] {
+  --wallpaper-shade: light-dark(rgb(255 255 255 / 22%), rgb(6 8 14 / 34%));
+  --glass: color-mix(in srgb, var(--editor-bg) 74%, transparent);
+  --text-muted: color-mix(
+    in srgb,
+    var(--color-text-tertiary) 35%,
+    var(--color-text-primary)
+  );
+  --text-subtle: var(--text-muted);
+  background:
+    linear-gradient(var(--wallpaper-shade), var(--wallpaper-shade)),
+    var(--wallpaper) center / cover no-repeat;
+}
+
+.app-shell.app-shell[data-wallpaper="live"] {
+  /* Drawn for the look of the app, so more of it can be seen. */
+  --wallpaper-shade: light-dark(rgb(255 255 255 / 10%), rgb(6 8 14 / 8%));
+  --glass: light-dark(
+    color-mix(in srgb, var(--editor-bg) 58%, transparent),
+    color-mix(in srgb, var(--editor-bg) 46%, transparent)
+  );
+  background: linear-gradient(var(--wallpaper-shade), var(--wallpaper-shade));
+}
+
+.app-shell[data-wallpaper] {
+  & > .titlebar,
+  .activity-bar,
+  .workbench > .sidebar,
+  .library-environment > .sidebar,
+  .document-tabs,
+  .welcome-page,
+  .library-environment-main,
+  .reviewing-main,
+  .statistics {
+    background: var(--glass);
+  }
+
+  .workbench > .sidebar,
+  .library-environment > .sidebar {
+    --bg-sidebar: transparent;
+  }
+
+  /* No stripe of light between the text and the PDF. */
+  .split-handle:not(:hover) {
+    background: var(--editor-bg);
+  }
+
+  .workbench,
+  .source-pane.welcome-only,
+  .library-environment,
+  .library-environment .kg-view,
+  .library-environment .kg-canvas-wrap,
+  .library-environment .kg-canvas,
+  .library-environment .reflib-sidebar,
+  .reviewing-place,
+  .reviewing-place > .reviewing:not(.statistics),
+  .reviewing-paper {
+    background: none;
+  }
+
+  :is(.titlebar, .activity-bar, .sidebar, .document-tabs) {
+    border-color: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  }
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .app-shell.app-shell[data-wallpaper] {
+    --glass: var(--editor-bg);
+  }
+}

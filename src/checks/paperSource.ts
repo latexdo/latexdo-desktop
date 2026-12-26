@@ -12,14 +12,20 @@ export interface PaperSource {
   origins: PaperLineOrigin[];
 }
 
-const includePattern = /\\(?:input|include|subfile|InputIfFileExists)\s*\{([^}]+)\}/g;
-const maxIncludedFiles = 80;
+const includePattern =
+  /\\(?:input|include|subfile|InputIfFileExists)\s*\{([^}]+)\}|\\input\s+([^\s{}\\]+)|\\(?:sub)?(?:import|inputfrom|includefrom)\*?\s*\{([^}]*)\}\s*\{([^}]+)\}/g;
+const maxIncludedFiles = 400;
 
-/** Removes `%` comments (not `\%`) while keeping every line in place. */
+/**
+ * Removes `%` comments while keeping every line in place. `\%` is a percent
+ * sign, and so is a bare % inside an address: \url{https://a.org/b%20c}.
+ */
 export function stripLatexComment(line: string): string {
+  if (!line.includes("%")) return line;
   for (let index = 0; index < line.length; index += 1) {
     if (line[index] === "\\") {
-      index += 1;
+      const address = /^\\(?:url|href|path)\s*\{[^{}\s]*\}/.exec(line.slice(index));
+      index += address ? address[0].length - 1 : 1;
       continue;
     }
     if (line[index] === "%") return line.slice(0, index);
@@ -41,9 +47,24 @@ function normalizePath(path: string): string {
   return parts.join("/");
 }
 
-function includeTarget(raw: string): string {
-  const path = normalizePath(raw.trim());
-  return /\.[A-Za-z0-9]+$/.test(path) ? path : `${path}.tex`;
+const folderOf = (file: string) => file.replace(/[^/]*$/, "");
+
+/**
+ * Where an included file can be: next to the root file, as TeX looks it up; in
+ * the project folder; or next to the file that includes it (subfiles, import).
+ */
+function includeTargets(raw: string, root: string, from: string): string[] {
+  const name = raw.trim().replace(/^"|"$/g, "");
+  const paths = [folderOf(root), "", folderOf(from)].map((folder) =>
+    normalizePath(folder + name),
+  );
+  return [
+    ...new Set(
+      paths.flatMap((path) =>
+        /\.(?:tex|ltx|tikz|pgf|txt)$/i.test(path) ? [path] : [`${path}.tex`, path],
+      ),
+    ),
+  ].filter((path) => /\.(?:tex|ltx|tikz|pgf|txt)$/i.test(path) || /\.\w+$/.test(path));
 }
 
 export async function loadPaperSource(
@@ -53,6 +74,7 @@ export async function loadPaperSource(
   const text: string[] = [];
   const origins: PaperLineOrigin[] = [];
   const visited = new Set<string>();
+  const root = normalizePath(rootFile);
 
   const visit = async (file: string, content: string) => {
     visited.add(file);
@@ -62,15 +84,22 @@ export async function loadPaperSource(
       text.push(line);
       origins.push({ file, line: index + 1 });
       for (const match of line.matchAll(includePattern)) {
-        const target = includeTarget(match[1]!);
-        if (visited.has(target) || visited.size >= maxIncludedFiles) continue;
-        const child = await readFile(target);
-        if (child !== null) await visit(target, child);
+        const name = match[1] ?? match[2] ?? `${match[3]}/${match[4]}`;
+        // Inside a macro definition: \input{#1} names no file.
+        if (name.includes("#")) continue;
+        const targets = includeTargets(name, root, file);
+        if (targets.some((target) => visited.has(target))) continue;
+        for (const target of targets) {
+          if (visited.size >= maxIncludedFiles) break;
+          const child = await readFile(target);
+          if (child === null) continue;
+          await visit(target, child);
+          break;
+        }
       }
     }
   };
 
-  const root = normalizePath(rootFile);
   const rootContent = await readFile(root);
   if (rootContent !== null) await visit(root, rootContent);
   return { text: text.join("\n"), origins };

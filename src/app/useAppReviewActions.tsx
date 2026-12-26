@@ -1,3 +1,5 @@
+import { uiLocale } from "../uiLocale";
+import { writeProjectFile } from "../collaboration/liveDocuments";
 import type { PdfClickLocation } from "../PdfPreview";
 import { countLatexWords } from "../latex/wordCount";
 import type { OnMount } from "@monaco-editor/react";
@@ -28,6 +30,10 @@ import {
   registerInlineCompletionKeys,
 } from "../features/editor/inlineCompletion/registerInlineCompletion";
 import {
+  registerWordListKeys,
+  setAiWritesGreyText,
+} from "../features/editor/wordCompletion/wordListKeys";
+import {
   findSeedFromSelection,
   requestFind,
   type FindScope,
@@ -51,7 +57,7 @@ function openFindFromEditor(
 }
 import { AiSemanticNextEditPredictor } from "../features/editor/nextEdit/semanticPredictor";
 import { installMonacoNextEdit } from "../features/editor/nextEdit/monacoNextEditAdapter";
-import { blameHoverMarkdown } from "../features/git/inlineBlame";
+import { pointAtBlame } from "../features/git/BlameCard";
 import {
   flattenEntries,
   languageFor,
@@ -80,7 +86,6 @@ export function useAppReviewActions(ctx: AppCtx13) {
     applyLatexPrettier,
     applyLatexToolbarCommand,
     askAiAboutSelection,
-    blameHoverDisposablesRef,
     cancelReformulation,
     citationSearchPopupRef,
     compile,
@@ -128,6 +133,7 @@ export function useAppReviewActions(ctx: AppCtx13) {
     setWelcomeOpen,
     setStatusMessage,
     settings,
+    settingsRef,
     syncCitationSearchAnchor,
     toggleBookmarkAtCurrentLine,
     triggerCitationCompletionIfNeeded,
@@ -143,6 +149,7 @@ export function useAppReviewActions(ctx: AppCtx13) {
       settings.intelligentCompletion && nextEditModelAvailable(aiConfig, aiIsDesktop)
         ? new GenerateStepNextEditModelClient(aiConfig, nextEditConfig, aiIsDesktop)
         : null;
+    setAiWritesGreyText(sentenceCompletionClientRef.current !== null);
   }, [aiConfig, aiIsDesktop, nextEditConfig, settings.intelligentCompletion]);
 
   // The AI selection actions are registered once per editor mount and call
@@ -270,6 +277,11 @@ export function useAppReviewActions(ctx: AppCtx13) {
       editor.onDidChangeModelContent(() => {
         triggerCitationCompletionIfNeeded(editor);
       }),
+      editor.onDidPaste((event) => {
+        const model = editor.getModel();
+        if (!model || !activePathRef.current.endsWith(".tex")) return;
+        void ctx.addPreambleForPaste(editor, model.getValueInRange(event.range));
+      }),
       editor.onDidChangeModel(() => {
         setEditorCursorLine(editor.getPosition()?.lineNumber ?? null);
         inlineBlameDecorationsRef.current = [];
@@ -291,35 +303,29 @@ export function useAppReviewActions(ctx: AppCtx13) {
     if (citationSearchBlurDisposable) {
       editorBlameDisposablesRef.current.push(citationSearchBlurDisposable);
     }
-    for (const disposable of blameHoverDisposablesRef.current) {
-      disposable.dispose();
-    }
-    blameHoverDisposablesRef.current = [
-      "latex",
-      "bibtex",
-      "asymptote",
-      "markdown",
-      "json",
-      "plaintext",
-    ].map((language) =>
-      monaco.languages.registerHoverProvider(language, {
-        provideHover: (model, position) => {
-          if (editorRef.current?.getModel() !== model) return null;
-          const state = editorBlameStateRef.current;
-          if (state.dirty) return null;
-          const blame = state.byLine.get(position.lineNumber);
-          if (!blame) return null;
-          return {
-            range: new monaco.Range(
-              position.lineNumber,
-              1,
-              position.lineNumber,
-              model.getLineMaxColumn(position.lineNumber),
-            ),
-            contents: [{ value: blameHoverMarkdown(blame, new Date()) }],
-          };
-        },
+    // Only the name itself opens the card, never the text of the paper.
+    let pointedLine = 0;
+    const leaveBlame = (atOnce = false) => {
+      if (pointedLine || atOnce) pointAtBlame(null, atOnce);
+      pointedLine = 0;
+    };
+    editorBlameDisposablesRef.current.push(
+      editor.onMouseMove((event) => {
+        const name = event.target.element?.closest(
+          ".git-inline-blame, .git-blame-gutter",
+        );
+        const line = event.target.position?.lineNumber ?? 0;
+        const state = editorBlameStateRef.current;
+        const blame = name && !state.dirty ? state.byLine.get(line) : undefined;
+        if (!name || !blame) return leaveBlame();
+        if (line === pointedLine) return;
+        pointedLine = line;
+        const { left, top, bottom } = name.getBoundingClientRect();
+        pointAtBlame({ blame, place: { left, top, bottom } });
       }),
+      editor.onMouseLeave(() => leaveBlame()),
+      editor.onDidScrollChange(() => leaveBlame(true)),
+      editor.onDidChangeModelContent(() => leaveBlame(true)),
     );
     editorActionDisposablesRef.current = [
       monaco.languages.registerHoverProvider("latex", {
@@ -334,10 +340,10 @@ export function useAppReviewActions(ctx: AppCtx13) {
           return {
             contents: [
               {
-                value: `**${section.kind === "abstract" ? "Abstract" : section.kind}: ${section.words.toLocaleString()} words**`,
+                value: `**${section.kind === "abstract" ? "Abstract" : section.kind}: ${section.words.toLocaleString(uiLocale())} words**`,
               },
               {
-                value: `Current file: **${counts.total.toLocaleString()} words**. Section counts include subheadings and their text. Right-click → Word count for the breakdown and counting rules.`,
+                value: `Current file: **${counts.total.toLocaleString(uiLocale())} words**. Section counts include subheadings and their text. Right-click → Word count for the breakdown and counting rules.`,
               },
             ],
           };
@@ -416,9 +422,12 @@ export function useAppReviewActions(ctx: AppCtx13) {
       }),
       registerInlineCompletion({
         monaco,
+        editor,
         getClient: () => sentenceCompletionClientRef.current,
+        suggestsWords: () => settingsRef.current.wordCompletion,
       }),
       ...registerInlineCompletionKeys(editor, monaco),
+      ...registerWordListKeys(editor, monaco),
       monaco.editor.registerCommand("latexdo.citation.accepted", () =>
         finishCitationInsert(editor),
       ),
@@ -819,7 +828,7 @@ export function useAppReviewActions(ctx: AppCtx13) {
         }
       }
 
-      await window.latexdo.writeFile(currentProject, outName, tex);
+      await writeProjectFile(currentProject, outName, tex);
       await refreshProject(currentProject);
       setRebuttalLetterPath(outName);
       setDocuments((current) => {
@@ -951,11 +960,7 @@ export function useAppReviewActions(ctx: AppCtx13) {
         });
       } else {
         try {
-          await window.latexdo.writeFile(
-            currentProject,
-            chat.filePath,
-            removal.content,
-          );
+          await writeProjectFile(currentProject, chat.filePath, removal.content);
           void compile();
         } catch {
           setStatusMessage("Could not update the file for this review thread.");
@@ -1082,7 +1087,7 @@ export function useAppReviewActions(ctx: AppCtx13) {
           return nextDocuments;
         });
       } else {
-        await window.latexdo.writeFile(currentProject, chat.filePath, nextContent);
+        await writeProjectFile(currentProject, chat.filePath, nextContent);
         void compile();
       }
 
@@ -1101,6 +1106,11 @@ export function useAppReviewActions(ctx: AppCtx13) {
 
   const handleJumpToReviewSelection = useCallback(
     async (chat: ReviewChat) => {
+      // A review of the whole paper is about no passage in particular.
+      if (chat.kind === "paper") {
+        setActiveReviewChatId(chat.id);
+        return;
+      }
       const chatPath = normalizeRelativePath(chat.filePath);
       const entry = allProjectEntries.find(
         (e) => e.type === "file" && normalizeRelativePath(e.relativePath) === chatPath,

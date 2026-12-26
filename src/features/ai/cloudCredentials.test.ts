@@ -5,7 +5,7 @@ import {
   credentialIdForProvider,
   isSecureCredentialStorageAvailable,
   loadCloudCredential,
-  migrateLegacyCloudApiKey,
+  cleanLegacyAiConfig,
   removeCloudCredential,
   saveCloudCredential,
 } from "./cloudCredentials";
@@ -92,7 +92,7 @@ describe("cloudCredentials", () => {
     const mocks = installBridge();
     mocks.setCredential.mockResolvedValue({ ok: true });
 
-    const migrated = await migrateLegacyCloudApiKey(
+    const migrated = await cleanLegacyAiConfig(
       JSON.stringify({
         provider: "cloud",
         cloud: {
@@ -119,7 +119,7 @@ describe("cloudCredentials", () => {
 
   it("leaves configs untouched when no legacy key exists", async () => {
     const mocks = installBridge();
-    const migrated = await migrateLegacyCloudApiKey(
+    const migrated = await cleanLegacyAiConfig(
       JSON.stringify({
         provider: "cloud",
         cloud: { providerId: "openai", credentialConfigured: true },
@@ -130,9 +130,9 @@ describe("cloudCredentials", () => {
   });
 
   it("handles corrupt or empty configs gracefully", async () => {
-    expect(await migrateLegacyCloudApiKey(null)).toBeNull();
-    expect(await migrateLegacyCloudApiKey("not-json")).toBeNull();
-    expect(await migrateLegacyCloudApiKey("{}")).toBeNull();
+    expect(await cleanLegacyAiConfig(null)).toBeNull();
+    expect(await cleanLegacyAiConfig("not-json")).toBeNull();
+    expect(await cleanLegacyAiConfig("{}")).toBeNull();
   });
 
   it("derives stable credential ids from provider ids", () => {

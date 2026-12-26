@@ -1,3 +1,4 @@
+import { uiLocale } from "../../uiLocale";
 /*
  * The Source Control graph, as in Visual Studio Code: one row per commit with
  * its lanes drawn in SVG behind the text, branch labels, and the files of a
@@ -158,7 +159,7 @@ export function ScmGraph({
               data-hash={commit.hash}
               title={`${commit.shortHash} · ${commit.authorName} · ${new Date(
                 commit.authoredAt,
-              ).toLocaleString()}\n${commit.subject}`}
+              ).toLocaleString(uiLocale())}\n${commit.subject}`}
               onClick={() => onToggle(commit)}
               onKeyDown={(event) => {
                 if (event.key === "Enter" || event.key === " ") {

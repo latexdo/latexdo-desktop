@@ -47,8 +47,7 @@
     color-mix(in srgb, var(--accent) 26%, transparent),
     color-mix(in srgb, var(--accent) 8%, transparent)
   );
-  font-size: 20px;
-  line-height: 1;
+  color: var(--accent);
   place-items: center;
 }
 
@@ -128,6 +127,26 @@
 .feature-tip-off:hover {
   color: var(--text-primary);
   text-decoration: underline;
+}
+
+.feature-tip-networks {
+  display: flex;
+  gap: 2px;
+}
+
+.feature-tip-actions .feature-tip-networks button {
+  display: grid;
+  width: 26px;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--text-muted);
+  place-items: center;
+}
+
+.feature-tip-actions .feature-tip-networks button:hover {
+  background: var(--bg-row-hover);
+  color: var(--text-primary);
 }
 
 .feature-tip-close {

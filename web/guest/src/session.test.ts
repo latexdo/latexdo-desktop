@@ -93,6 +93,7 @@ async function logFrame(
   role?: string,
   seq = 7,
   extraRaw: Uint8Array[] = [],
+  features?: number,
 ) {
   const encoder = encoding.createEncoder();
   encoding.writeVarUint(encoder, 11);
@@ -106,6 +107,7 @@ async function logFrame(
   }
   for (const raw of extraRaw) encoding.writeVarUint8Array(encoder, raw);
   if (role !== undefined) encoding.writeVarString(encoder, role);
+  if (features !== undefined) encoding.writeVarUint(encoder, features);
   return encoding.toUint8Array(encoder);
 }
 
@@ -691,5 +693,36 @@ describe("LiveFile", () => {
       expect(calls.some((c) => c.url.includes("/files/log"))).toBe(true),
     );
     expect(file.ready).toBe(true);
+  });
+});
+
+describe("a connection that goes quiet", () => {
+  it("is replaced once it no longer answers", async () => {
+    const { session, key } = setup();
+    const statuses: string[] = [];
+    const file = session.openFile("main.tex", {
+      onStatus: (status) => statuses.push(status),
+    });
+    openFiles.push(file);
+    const socket = await opened(file);
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    socket.deliver(await logFrame(key, [], "viewer", 7, [], 1));
+    await vi.waitFor(() => expect(file.ready).toBe(true));
+    const pings = () => (socket.sent as unknown[]).filter((data) => data === "ping");
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(pings()).toHaveLength(1);
+    socket.onmessage?.({ data: "pong" });
+    await vi.advanceTimersByTimeAsync(15_000);
+    // Other traffic shortly before the next check makes it unnecessary.
+    await vi.advanceTimersByTimeAsync(25_000);
+    socket.onmessage?.({ data: "pong" });
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(pings()).toHaveLength(1);
+    await vi.advanceTimersByTimeAsync(45_000);
+    expect(pings()).toHaveLength(2);
+    expect(statuses.at(-1)).toBe("offline");
+    expect(socket.closedWith).not.toBeNull();
+    await vi.advanceTimersByTimeAsync(1_000);
+    await vi.waitFor(() => expect(FakeSocket.instances).toHaveLength(2));
   });
 });

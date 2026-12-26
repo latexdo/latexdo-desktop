@@ -43,6 +43,8 @@ export interface CrashReportSendResult {
 
 interface HandledEntry {
   appVersion: string;
+  /** The build that sent it, when known. */
+  commit?: string;
   outcome: "sent" | "github" | "dismissed";
   at: string;
 }
@@ -126,6 +128,9 @@ export interface CrashReporter {
   /** At startup: send what the person agreed to send automatically. */
   flushAutomatic: () => Promise<void>;
 }
+
+/** The server looked at the report and will never take it: retrying is useless. */
+class RefusedReportError extends Error {}
 
 export function createCrashReporter(options: CrashReporterOptions): CrashReporter {
   const now = options.now ?? Date.now;
@@ -216,13 +221,20 @@ export function createCrashReporter(options: CrashReporterOptions): CrashReporte
     const handled = current.handled[verdict.fingerprint];
     // Already sent, filed or dismissed for this version: do not ask again.
     // A new version is a new chance that the fix did not work.
-    if (handled && handled.appVersion === environment.appVersion) return false;
+    // So is a new build of the same version, for a report that was sent.
+    const newBuild =
+      handled?.outcome === "sent" &&
+      Boolean(environment.commit) &&
+      handled.commit !== environment.commit;
+    if (handled && handled.appVersion === environment.appVersion && !newBuild)
+      return false;
 
     const existing = current.pending.find(
       (report) => report.fingerprint === verdict.fingerprint,
     );
     if (existing) {
       existing.occurrences += 1;
+      if (verdict.category === "crash") existing.category = "crash";
       existing.lastSeenAt = event.recordedAt;
       return true;
     }
@@ -243,8 +255,10 @@ export function createCrashReporter(options: CrashReporterOptions): CrashReporte
     outcome: HandledEntry["outcome"],
   ): void {
     current.pending = current.pending.filter((entry) => entry.id !== report.id);
+    const { appVersion, commit } = options.getEnvironment();
     current.handled[report.fingerprint] = {
-      appVersion: options.getEnvironment().appVersion,
+      appVersion,
+      ...(commit ? { commit } : {}),
       outcome,
       at: new Date(now()).toISOString(),
     };
@@ -268,11 +282,13 @@ export function createCrashReporter(options: CrashReporterOptions): CrashReporte
       // Not JSON: report the status below.
     }
     if (!response.ok) {
-      throw new Error(
+      const message =
         typeof body.error === "string"
           ? body.error
-          : `The report server answered ${response.status}.`,
-      );
+          : `The report server answered ${response.status}.`;
+      throw response.status === 422
+        ? new RefusedReportError(message)
+        : new Error(message);
     }
     return {
       reportId: typeof body.id === "string" ? body.id : report.id,
@@ -317,8 +333,12 @@ export function createCrashReporter(options: CrashReporterOptions): CrashReporte
     for (const report of [...current.pending]) {
       try {
         await sendReport(current, report);
-      } catch {
-        // Offline or the server refused: it stays queued for next time.
+      } catch (error) {
+        // Offline or a server problem: it stays queued for next time. One the
+        // server judged not to be a bug would only fill the queue.
+        if (!(error instanceof RefusedReportError)) continue;
+        markHandled(current, report, "dismissed");
+        await persist().catch(() => undefined);
       }
     }
   }

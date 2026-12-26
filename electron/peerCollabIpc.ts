@@ -3,9 +3,11 @@ import {
   BrowserWindow,
   dialog,
   net,
+  powerMonitor,
   safeStorage,
   shell,
   utilityProcess,
+  type WebContents,
 } from "electron";
 import { stat } from "node:fs/promises";
 import path from "node:path";
@@ -27,6 +29,7 @@ type PeerProjectRegistry = {
 const maxSocketsPerWindow = 8;
 const sockets = new Map<string, PeerSocket>();
 let service: PeerCollabService | null = null;
+let watchingSleep = false;
 
 function invalid(channel: string): never {
   throw new Error(`Invalid IPC input for ${channel}.`);
@@ -80,11 +83,15 @@ function broadcastStatus(status: HostSharingStatus): void {
   }
 }
 
-export function disposePeerCollab(): void {
+/** Ends sharing. Returns a promise while the last edits are still being sent. */
+export function disposePeerCollab(): Promise<void> | null {
   for (const socket of sockets.values()) socket.close(1001, "LatexDo is closing");
   sockets.clear();
-  service?.dispose();
+  const closing = service;
   service = null;
+  const sent = closing?.socketsClosed() ?? null;
+  closing?.dispose();
+  return sent;
 }
 
 /** The folder a project was shared from on this computer, if it was. */
@@ -125,6 +132,29 @@ export function registerPeerCollabIpc(projects: PeerProjectRegistry): void {
     onStatusChange: broadcastStatus,
   });
   service = peer;
+  if (!watchingSleep) {
+    watchingSleep = true;
+    powerMonitor.on("resume", () => service?.reconnectSockets());
+  }
+
+  const watched = new WeakSet<WebContents>();
+  /** Closes a window's connections when its page goes: nobody else would. */
+  const watch = (sender: WebContents) => {
+    if (watched.has(sender)) return;
+    watched.add(sender);
+    const { id } = sender;
+    const closeAll = () => {
+      for (const [key, socket] of [...sockets]) {
+        if (!key.startsWith(`${id}:`)) continue;
+        // First, so that a reloaded page never hears of the old page's sockets.
+        sockets.delete(key);
+        socket.close(1001, "Window closed");
+      }
+    };
+    sender.once("destroyed", closeAll);
+    sender.on("did-navigate", closeAll);
+    sender.on("render-process-gone", closeAll);
+  };
 
   ipcMain.handle("peer:request", async (_event, ...args: unknown[]) => {
     const channel = "peer:request";
@@ -157,8 +187,9 @@ export function registerPeerCollabIpc(projects: PeerProjectRegistry): void {
     );
     if (sockets.has(key) || owned.length >= maxSocketsPerWindow) invalid(channel);
 
+    let opened: PeerSocket | null = null;
     const emit = (payload: Record<string, unknown>) => {
-      if (!sender.isDestroyed()) {
+      if (!sender.isDestroyed() && (!opened || sockets.get(key) === opened)) {
         sender.send("peer:socket-event", { id: socketId, ...payload });
       }
     };
@@ -170,8 +201,8 @@ export function registerPeerCollabIpc(projects: PeerProjectRegistry): void {
         onMessage: (data) => emit({ type: "message", data }),
         onError: () => emit({ type: "error" }),
         onClose: (code, reason) => {
-          sockets.delete(key);
           emit({ type: "close", code, reason });
+          if (sockets.get(key) === opened) sockets.delete(key);
         },
       },
     );
@@ -179,11 +210,9 @@ export function registerPeerCollabIpc(projects: PeerProjectRegistry): void {
       socket.close(1001, "Window closed");
       return;
     }
+    opened = socket;
     sockets.set(key, socket);
-    sender.once("destroyed", () => {
-      sockets.get(key)?.close(1001, "Window closed");
-      sockets.delete(key);
-    });
+    watch(sender);
   });
 
   ipcMain.on("peer:socket-send", (event, socketId: unknown, data: unknown) => {

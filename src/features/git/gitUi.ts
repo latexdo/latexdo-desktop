@@ -1,3 +1,4 @@
+import { uiLocale } from "../../uiLocale";
 import type {
   GitChangeEntry,
   GitCommitFile,
@@ -100,7 +101,7 @@ export function gitDiffTabLabel(session: GitDiffSession): string {
 export function formatGitDate(value: string): string {
   const timestamp = Date.parse(value);
   if (!Number.isFinite(timestamp)) return value;
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(uiLocale(), {
     year: "numeric",
     month: "short",
     day: "2-digit",

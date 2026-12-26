@@ -81,6 +81,9 @@ function claudeStream(
         delta: { type: "signature_delta", signature: String(block.signature) },
       });
     }
+    if (block.type === "fallback") {
+      events.push({ type: "content_block_start", index, content_block: block });
+    }
     events.push({ type: "content_block_stop", index });
   });
   events.push({
@@ -732,5 +735,102 @@ describe("provider recovery and tool replay", () => {
     expect(
       await generateStepCloud(req({ cloudVendor: "openai" }), () => {}),
     ).toMatchObject({ type: "error", content: expect.stringContaining("interrupted") });
+  });
+});
+
+describe("a refused reply that another Claude model takes over", () => {
+  const fallback = {
+    type: "fallback",
+    from: { model: "claude-opus-5-6" },
+    to: { model: "claude-opus-4-8" },
+  };
+  const options = {
+    cloudVendor: "anthropic",
+    cloudModel: "claude-opus-5-6",
+    cloudApiKey: "k",
+  } as const;
+
+  it.each(["claude-opus-5-6", "claude-sonnet-5-6", "claude-fable-5-2"])(
+    "is asked for with %s",
+    async (cloudModel) => {
+      const fetchMock = stubFetch(() => claudeStream([{ type: "text", text: "ok" }]));
+      await generateStepCloud(req({ ...options, cloudModel }), () => {});
+      expect(sentBody(fetchMock).fallbacks).toBe("default");
+    },
+  );
+
+  it("runs and replays only what the second model wrote", async () => {
+    stubFetch(() =>
+      claudeStream(
+        [
+          { type: "thinking", signature: "first" },
+          { type: "text", text: "Let me" },
+          { type: "tool_use", id: "old", name: "read_file", input: { path: "a" } },
+          fallback,
+          { type: "tool_use", id: "new", name: "read_file", input: { path: "b" } },
+        ],
+        "tool_use",
+      ),
+    );
+    const step = await generateStepCloud(req(options), () => {});
+    if (step.type !== "tool_calls") throw new Error(step.type);
+    expect(step.toolCalls.map((call) => call.id)).toEqual(["new"]);
+    expect(
+      (step.providerContent as Array<{ type: string }>).map((block) => block.type),
+    ).toEqual(["text", "fallback", "tool_use"]);
+
+    const history: ChatMessage[] = [
+      { role: "user", content: "hi" },
+      {
+        role: "assistant",
+        content: "Let me",
+        toolCalls: step.toolCalls,
+        providerContent: step.providerContent,
+      },
+      { role: "tool", content: "text", toolCallId: "new" },
+    ];
+    const sentTypes = (keep: boolean) =>
+      (toAnthropicMessages(history, keep)[1].content as Array<{ type: string }>).map(
+        (block) => block.type,
+      );
+    expect(sentTypes(true)).toEqual(["text", "fallback", "tool_use"]);
+    // A model without the feature refuses the marker.
+    expect(sentTypes(false)).toEqual(["text", "tool_use"]);
+  });
+});
+
+describe("OpenAI-compatible answers that go wrong", () => {
+  const options = {
+    cloudVendor: "openai",
+    cloudModel: "m",
+    cloudApiKey: "k",
+    cloudBaseUrl: "https://example.org/v1",
+  } as const;
+  const stream = (body: string) => () =>
+    new Response(body, { headers: { "content-type": "text/event-stream" } });
+
+  it("shows an error reported inside the stream", async () => {
+    stubFetch(stream('data: {"error":{"message":"No credits left"}}\n\n'));
+    expect(await generateStepCloud(req(options), () => {})).toMatchObject({
+      type: "error",
+      content: expect.stringContaining("No credits left"),
+    });
+    stubFetch(() => Response.json({ error: "Overloaded" }));
+    expect(await generateStepCloud(req(options), () => {})).toMatchObject({
+      type: "error",
+      content: expect.stringContaining("Overloaded"),
+    });
+    stubFetch(() => Response.json({ error: { code: 500 } }));
+    expect(await generateStepCloud(req(options), () => {})).toMatchObject({
+      type: "error",
+    });
+  });
+
+  it("reads a last line that has no line break", async () => {
+    stubFetch(stream('data: {"choices":[{"delta":{"content":"end"}}]}'));
+    expect(await generateStepCloud(req(options), () => {})).toMatchObject({
+      type: "text",
+      content: "end",
+    });
   });
 });

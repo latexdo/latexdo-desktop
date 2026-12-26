@@ -5,6 +5,25 @@
  * used, and never twice in a row for the same one.
  */
 
+import {
+  ClipboardCheck,
+  Columns2,
+  Crosshair,
+  FileSearch,
+  Focus,
+  Headphones,
+  History,
+  LibraryBig,
+  type LucideIcon,
+  MessageCircle,
+  Moon,
+  PencilLine,
+  Quote,
+  Sigma,
+  Sparkles,
+  SpellCheck,
+  Table2,
+} from "lucide-react";
 import { loadDiscoveryStore } from "../core/DiscoveryStore";
 
 export type TipRequirement = "shared" | "tableGenerator" | "notationManager";
@@ -17,7 +36,7 @@ export interface FeatureTip {
    * feature the app reports itself.
    */
   featureId: string;
-  emoji: string;
+  icon: LucideIcon;
   title: string;
   body: string;
   /** A button running a menu command that takes the person to the feature. */
@@ -34,7 +53,7 @@ export const featureTips: readonly FeatureTip[] = [
   {
     id: "ai-choice",
     featureId: "ai.provider-choice",
-    emoji: "✨",
+    icon: Sparkles,
     title: "Choose the AI that suits you",
     body: "LatexDo AI works out of the box, but you can switch to Claude, ChatGPT, Gemini, Mistral and more, or keep everything on your computer with Ollama or a local model.",
     action: { command: "tools.aiSettings", label: "Choose my AI" },
@@ -42,14 +61,14 @@ export const featureTips: readonly FeatureTip[] = [
   {
     id: "pdf-source-jump",
     featureId: "pdf.source-jump",
-    emoji: "🎯",
+    icon: Crosshair,
     title: "Jump from the PDF to your LaTeX",
     body: "Click any word in the PDF preview to land on its line in the source. Double-click in the editor to find a line in the PDF.",
   },
   {
     id: "history",
     featureId: "sidebar.history",
-    emoji: "🕰️",
+    icon: History,
     title: "See what your co-authors changed",
     body: "History shows who changed which file and when, with every added and removed line. Click a change to jump to it.",
     action: { command: "view.history", label: "Open History" },
@@ -58,7 +77,7 @@ export const featureTips: readonly FeatureTip[] = [
   {
     id: "review-paper",
     featureId: "command.tools.reviewPaper",
-    emoji: "🧐",
+    icon: ClipboardCheck,
     title: "Get a reviewer's eye on your paper",
     body: "Review Paper with AI reads your manuscript like a referee and points out unclear claims, missing details and weak spots before you submit.",
     action: { command: "tools.reviewPaper", label: "Review my paper" },
@@ -66,7 +85,7 @@ export const featureTips: readonly FeatureTip[] = [
   {
     id: "discussion",
     featureId: "sidebar.discussion",
-    emoji: "💬",
+    icon: MessageCircle,
     title: "Talk to your co-authors right here",
     body: "The Discussion panel lets you message everyone or one person privately, @mention people and react to messages, without leaving your paper.",
     action: { command: "view.discussion", label: "Open Discussion" },
@@ -75,7 +94,7 @@ export const featureTips: readonly FeatureTip[] = [
   {
     id: "citation-manager",
     featureId: "tool.citationManager",
-    emoji: "📚",
+    icon: Quote,
     title: "All your references in one place",
     body: "The Citation Manager lets you search your references, insert citations and clear out unused entries without opening the .bib file.",
     action: { command: "view.tool.citationManager", label: "Open Citation Manager" },
@@ -83,14 +102,22 @@ export const featureTips: readonly FeatureTip[] = [
   {
     id: "pdf-reading-theme",
     featureId: "pdf.reading-theme",
-    emoji: "🌙",
+    icon: Moon,
     title: "Easier on the eyes",
     body: "Read your PDF in sepia, dark or midnight with the theme button above the preview. Your exported PDF does not change.",
   },
   {
+    id: "reference-library",
+    featureId: "tool.referenceLibrary",
+    icon: LibraryBig,
+    title: "Your own library, in every project",
+    body: "Give the Reference Library your name and it finds the papers you published and draws how they connect. Or paste a DOI or a link. Cite them from any project; LatexDo adds the .bib entry for you.",
+    action: { command: "view.environment.library", label: "Open my library" },
+  },
+  {
     id: "table-generator",
     featureId: "tool.tableGenerator",
-    emoji: "🧮",
+    icon: Table2,
     title: "Tables without the syntax",
     body: "Fill in a table on a canvas and LatexDo writes the LaTeX for you, ready to insert.",
     action: { command: "view.tool.tableGenerator", label: "Make a table" },
@@ -99,7 +126,7 @@ export const featureTips: readonly FeatureTip[] = [
   {
     id: "compare-pdf",
     featureId: "command.build.comparePdf",
-    emoji: "🔍",
+    icon: Columns2,
     title: "Spot what changed in the PDF",
     body: "Compare PDF Versions puts two versions of your paper side by side, or overlays them, so you can see what changed.",
     action: { command: "build.comparePdf", label: "Compare versions" },
@@ -107,14 +134,14 @@ export const featureTips: readonly FeatureTip[] = [
   {
     id: "pdf-listen",
     featureId: "pdf.listen",
-    emoji: "🎧",
+    icon: Headphones,
     title: "Listen to your paper",
     body: "Press the headphones above the PDF to hear your paper read aloud. Awkward sentences are easier to catch by ear.",
   },
   {
     id: "tikz-drawing",
     featureId: "tool.tikzCanvas",
-    emoji: "✏️",
+    icon: PencilLine,
     title: "Draw a figure, get TikZ",
     body: "Sketch diagrams with the TikZ Drawing tool and insert them into your document as TikZ code.",
     action: { command: "view.tool.tikzCanvas", label: "Start drawing" },
@@ -122,7 +149,7 @@ export const featureTips: readonly FeatureTip[] = [
   {
     id: "proofread",
     featureId: "command.tools.proofread",
-    emoji: "📝",
+    icon: SpellCheck,
     title: "A second pair of eyes on your writing",
     body: "Check Writing Now looks for spelling, grammar and style slips across your document.",
     action: { command: "tools.proofread", label: "Check my writing" },
@@ -130,7 +157,7 @@ export const featureTips: readonly FeatureTip[] = [
   {
     id: "notation-manager",
     featureId: "tool.notationManager",
-    emoji: "∑",
+    icon: Sigma,
     title: "Keep your notation consistent",
     body: "The Notation Manager lists the symbols you use and flags ones that are never defined or easy to confuse with another.",
     action: { command: "view.tool.notationManager", label: "Open Notation Manager" },
@@ -139,14 +166,14 @@ export const featureTips: readonly FeatureTip[] = [
   {
     id: "go-to-file",
     featureId: "command.go.file",
-    emoji: "⚡",
+    icon: FileSearch,
     title: "Jump to any file in a keystroke",
     body: "Press ⌘P (Ctrl+P on Windows and Linux) and type a few letters of a file name to open it.",
   },
   {
     id: "focus-layout",
     featureId: "command.view.layout.focus",
-    emoji: "🧘",
+    icon: Focus,
     title: "Just you and your text",
     body: "Focus Layout hides the sidebar and bottom panels, leaving just your text and the PDF. Switch back from the View menu.",
     action: { command: "view.layout.focus", label: "Try Focus Layout" },
@@ -180,6 +207,9 @@ export interface TipsState {
   activeMs: number;
   lastTipAt: number | null;
   tips: Record<string, TipRecord>;
+  /** Different days on which a paper compiled, and the last of them. */
+  goodDays?: number;
+  lastGoodDay?: string;
 }
 
 export const tipsStorageKey = "latexdo.tips.v1";
@@ -195,6 +225,10 @@ export function loadTipsState(now = Date.now()): TipsState {
         activeMs: typeof raw.activeMs === "number" ? raw.activeMs : 0,
         lastTipAt: typeof raw.lastTipAt === "number" ? raw.lastTipAt : null,
         tips: raw.tips && typeof raw.tips === "object" ? raw.tips : {},
+        ...(typeof raw.goodDays === "number" ? { goodDays: raw.goodDays } : {}),
+        ...(typeof raw.lastGoodDay === "string"
+          ? { lastGoodDay: raw.lastGoodDay }
+          : {}),
       };
     }
   } catch {

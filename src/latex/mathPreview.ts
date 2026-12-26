@@ -225,12 +225,18 @@ function ensureRenderer() {
 
   renderer = {
     convert: (texSource: string, display: boolean) => {
+      // Forget the labels and numbers of earlier previews: the same equation is
+      // looked at many times, and a known \label would be "multiply defined".
+      tex.reset();
       const node = document.convert(texSource, { display });
       return adaptor.innerHTML(node as Parameters<typeof adaptor.innerHTML>[0]);
     },
   };
   return renderer;
 }
+
+/** A picture has no surrounding text, so its size is set in pixels. */
+const pixelsPerEx = 8;
 
 /**
  * Renders TeX math to an SVG data URI with a transparent background and the
@@ -249,10 +255,34 @@ export function mathPreviewDataUri(
     }
     // MathJax paints glyphs with currentColor; pin it to the theme foreground.
     // The background stays transparent so the preview always matches the
-    // surrounding UI.
-    const themed = svgMarkup.replace(/^<svg /, `<svg style="color:${color};" `);
+    // surrounding UI. The color joins MathJax's own style: a second style
+    // attribute would make the picture invalid, and no browser would draw it.
+    const themed = svgMarkup.replace(/^<svg [^>]*>/, (tag) =>
+      (/ style="/.test(tag)
+        ? tag.replace(/ style="/, ` style="color:${color};`)
+        : tag.replace(/^<svg /, `<svg style="color:${color};" `)
+      ).replace(
+        / (width|height)="([\d.]+)ex"/g,
+        (_all, side: string, size: string) =>
+          ` ${side}="${Math.max(1, Math.ceil(Number(size) * pixelsPerEx))}"`,
+      ),
+    );
     return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(themed)}`;
   } catch {
     return null;
   }
+}
+
+/**
+ * The same picture as Markdown for an editor hover. Its size is written down:
+ * the hover box is measured before the picture has loaded.
+ */
+export function mathPreviewMarkdown(dataUri: string): string {
+  const tag = /^<svg [^>]*>/.exec(
+    decodeURIComponent(dataUri.split(",", 2)[1] ?? ""),
+  )?.[0];
+  const side = (name: string) => new RegExp(` ${name}="(\\d+)"`).exec(tag ?? "")?.[1];
+  const [width, height] = [side("width"), side("height")];
+  const size = width && height ? `|width=${width},height=${height}` : "";
+  return `![equation](${dataUri}${size})`;
 }

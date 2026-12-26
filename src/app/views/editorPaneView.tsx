@@ -1,35 +1,33 @@
 import { emitProductEvent } from "../../features/onboarding/core/ProductEvents";
 import { usePdfReviewMarkers } from "../../features/review/usePdfReviewMarkers";
+import { CompilingScene } from "../../components/CompilingScene";
+import { NoPdfYet } from "../../components/NoPdfYet";
+import { toggleFullScreen, useFullScreen } from "../../features/layout/fullScreen";
+import "./previewPane.css";
 import { PdfThemePicker } from "../../components/PdfThemePicker";
-import { supportLatexDoUrl } from "../../features/settings/settings";
+import { usePdfZoom } from "../../features/pdf/usePdfZoom";
+import { editorLineHeight } from "../../features/settings/settings";
 import {
   ArrowLeftToLine,
   ArrowRightToLine,
-  BookOpenText,
   CircleCheck,
   CircleAlert,
   FileText,
   FileDiff,
-  Code2,
-  Command,
   Download,
-  FilePlus2,
-  FileUp,
   FileImage,
-  FolderPlus,
-  FolderOpen,
   Headphones,
   LoaderCircle,
   Lock,
+  Maximize2,
+  Minimize2,
   MessageSquarePlus,
-  Plus,
   RotateCw,
   ZoomIn,
   ZoomOut,
 } from "lucide-react";
 import React, { Suspense } from "react";
 import { DEFAULT_SPLIT_PERCENT } from "../../features/layout/paneLayout";
-import { productConfig } from "../../productConfig";
 import TikzCanvas from "../../TikzCanvas";
 import TableCanvas from "../../TableCanvas";
 import { FigureToTikzConverter } from "../../components/FigureToTikzConverter";
@@ -41,9 +39,11 @@ import {
   isPdfPath,
 } from "../../features/pdfDiff/revisionSources";
 import type { GitDiffSession } from "../../types";
+import { PanelErrorBoundary } from "../../PanelErrorBoundary";
 import { CitationManager } from "../../components/CitationManager";
 import { ProjectVisualEditor } from "../../components/visualEditor/ProjectVisualEditor";
 import { ResearchPdfReader } from "../../features/pdfResearch/reader/ResearchPdfReader";
+import { WelcomePage } from "../../components/WelcomePage";
 import { NotationManager } from "../../components/NotationManager";
 import { ExtensionDetailPanel } from "../../components/ExtensionsSidebar";
 import { pathForDisplay } from "../../pathDisplay";
@@ -64,182 +64,6 @@ import {
   renderKnowledgeGraphTab,
   renderSourceToolbar,
 } from "./sourceControlAndToolbarView";
-
-export function renderWelcomePage(ctx: AppCtx) {
-  const {
-    openExternalLink,
-    availableWelcomeTemplates,
-    createProject,
-    createProjectFromTemplate,
-    createResearchSpace,
-    docxImporting,
-    hasVisibleProject,
-    importDocx,
-    importMarkdown,
-    importPdf,
-    markdownImporting,
-    openCreateDialog,
-    openProject,
-    paperReviewImporting,
-    pdfImporting,
-    renderTemplateIcon,
-    reviewPaper,
-    templateCreating,
-  } = ctx;
-  return (
-    <div className="welcome-page">
-      <div className="welcome-hero">
-        <AppIcon className="welcome-brand" />
-        <div>
-          <p className="welcome-kicker">{productConfig.welcomeKicker}</p>
-          <h1>{productConfig.welcomeTitle}</h1>
-          <p>{productConfig.welcomeSubtitle}</p>
-        </div>
-      </div>
-
-      {productConfig.commandCenterItems.length > 0 ? (
-        <section
-          className="welcome-command-center"
-          aria-labelledby="welcome-command-title"
-        >
-          <h2 id="welcome-command-title">{productConfig.commandCenterTitle}</h2>
-          <div className="welcome-command-grid">
-            {productConfig.commandCenterItems.map((item) => (
-              <div className="welcome-command-item" key={item.label}>
-                <span>{item.label}</span>
-                <strong>{item.value}</strong>
-                <small>{item.detail}</small>
-              </div>
-            ))}
-          </div>
-        </section>
-      ) : null}
-
-      <div className="welcome-grid">
-        <section className="welcome-section">
-          <h2>Start</h2>
-          <button
-            className="welcome-action primary"
-            onClick={() => void reviewPaper()}
-            disabled={paperReviewImporting}
-          >
-            <BookOpenText size={18} />
-            <span>
-              <strong>Review Paper</strong>
-              <small>Read, annotate, highlight, and ask AI about a PDF</small>
-            </span>
-          </button>
-          <button
-            className="welcome-action primary"
-            onClick={() => void createProject()}
-          >
-            <Plus size={18} />
-            <span>
-              <strong>{productConfig.newProjectTitle}</strong>
-              <small>{productConfig.newProjectDescription}</small>
-            </span>
-          </button>
-          <button className="welcome-action" onClick={openProject}>
-            <FolderOpen size={18} />
-            <span>
-              <strong>Open Folder or Research Space</strong>
-              <small>
-                Open any folder with your LaTeX files, or a .latexdo-space file
-              </small>
-            </span>
-          </button>
-          <button className="welcome-action" onClick={() => void createResearchSpace()}>
-            <FolderPlus size={18} />
-            <span>
-              <strong>New Research Space</strong>
-              <small>Save multiple papers, shared .bib files, figures, and data</small>
-            </span>
-          </button>
-          {hasVisibleProject ? (
-            <button className="welcome-action" onClick={() => openCreateDialog("file")}>
-              <FilePlus2 size={18} />
-              <span>
-                <strong>New File</strong>
-                <small>Add a .tex, .bib, or text file to this project</small>
-              </span>
-            </button>
-          ) : null}
-          <button
-            className="welcome-action"
-            onClick={() => void importDocx()}
-            disabled={docxImporting}
-          >
-            <FileUp size={18} />
-            <span>
-              <strong>Import DOCX</strong>
-              <small>Convert a Word document into LaTeX and extracted media</small>
-            </span>
-          </button>
-          <button
-            className="welcome-action"
-            onClick={() => void importMarkdown()}
-            disabled={markdownImporting}
-          >
-            <Code2 size={18} />
-            <span>
-              <strong>Import Markdown</strong>
-              <small>Convert a Markdown file into LaTeX</small>
-            </span>
-          </button>
-          <button
-            className="welcome-action"
-            onClick={() => void importPdf()}
-            disabled={pdfImporting}
-          >
-            <FileImage size={18} />
-            <span>
-              <strong>Convert PDF to LaTeX</strong>
-              <small>Rebuild editable LaTeX from a searchable PDF</small>
-            </span>
-          </button>
-          <p className="welcome-support">
-            ♥ LatexDo is free and open source, built by a nonprofit.{" "}
-            <button type="button" onClick={() => openExternalLink(supportLatexDoUrl)}>
-              Support it
-            </button>
-          </p>
-        </section>
-        <section className="welcome-section welcome-template-section">
-          <h2>{productConfig.templateGalleryTitle}</h2>
-          <div className="welcome-template-grid">
-            {availableWelcomeTemplates.map((template) => (
-              <button
-                key={template.id}
-                type="button"
-                className="welcome-template-card"
-                onClick={() => void createProjectFromTemplate(template)}
-                disabled={templateCreating !== null}
-              >
-                <span className="welcome-template-icon">
-                  {renderTemplateIcon(template)}
-                </span>
-                <span className="welcome-template-copy">
-                  <strong>{template.name}</strong>
-                  <small>{template.summary}</small>
-                  <em>
-                    {templateCreating === template.id ? "Creating..." : template.files}
-                  </em>
-                </span>
-              </button>
-            ))}
-          </div>
-        </section>
-      </div>
-
-      <div className="welcome-tip">
-        <Command size={14} />
-        <span>
-          {productConfig.compileTip} <kbd>⌘</kbd> <kbd>Enter</kbd>
-        </span>
-      </div>
-    </div>
-  );
-}
 
 export function renderAssetPreviewPane(ctx: AppCtx) {
   const { agentContext, aiConfig, aiIsDesktop, openAiSettings, pdfRotation, pdfScale } =
@@ -301,6 +125,7 @@ export function renderEditorDropZone(ctx: AppCtx) {
     configureMonaco,
     editorTheme,
     handleEditorChange,
+    handleVisualEditorChange,
     handleEditorFileDrop,
     handleEditorMount,
     latexEditorView,
@@ -342,7 +167,7 @@ export function renderEditorDropZone(ctx: AppCtx) {
           readOnly={Boolean(activeCollaborationReadOnlyMessage)}
           projectEntries={ctx.projectEntries}
           importExternalFilePaths={ctx.importExternalFilePaths}
-          onChange={(value) => handleEditorChange(activeDocument.path, value)}
+          onChange={(value) => handleVisualEditorChange(activeDocument.path, value)}
         />
       ) : (
         <Suspense
@@ -371,12 +196,18 @@ export function renderEditorDropZone(ctx: AppCtx) {
               fontFamily:
                 "'SFMono-Regular', 'Cascadia Code', 'Fira Code', Menlo, monospace",
               fontSize: settings.editorFontSize,
-              lineHeight: 22,
+              lineHeight: Math.round(
+                editorLineHeight(settings.editorFontSize) *
+                  (settings.easyReading ? 1.2 : 1),
+              ),
+              letterSpacing: settings.easyReading ? 0.6 : 0,
+              accessibilitySupport: settings.screenReader ? "on" : "auto",
               minimap: { enabled: settings.minimap, scale: 0.75 },
               padding: { top: 16, bottom: 24 },
               renderWhitespace: "selection",
-              smoothScrolling: true,
-              cursorSmoothCaretAnimation: "on",
+              smoothScrolling: !settings.reduceMotion,
+              cursorSmoothCaretAnimation: settings.reduceMotion ? "off" : "on",
+              cursorBlinking: settings.reduceMotion ? "solid" : "blink",
               bracketPairColorization: { enabled: true },
               guides: { bracketPairs: true, indentation: true },
               wordWrap: settings.wordWrap ? "on" : "off",
@@ -406,9 +237,9 @@ export function renderEditorDropZone(ctx: AppCtx) {
               wordBasedSuggestions: proseLanguages.has(languageFor(activeDocument.name))
                 ? "off"
                 : "currentDocument",
-              // Copilot-style ghost text, with its hover toolbar.
+              // Grey text for the next words, with its hover toolbar.
               inlineSuggest: {
-                enabled: settings.intelligentCompletion,
+                enabled: settings.wordCompletion || settings.intelligentCompletion,
                 showToolbar: "onHover",
               },
               suggest: {
@@ -496,7 +327,7 @@ export function renderSourcePane(ctx: AppCtx) {
       {toolTabActive ? null : knowledgeGraphActive ? (
         renderKnowledgeGraphTab(ctx)
       ) : showWelcome ? (
-        renderWelcomePage(ctx)
+        <WelcomePage ctx={ctx} />
       ) : activeDocumentIsAssetPreview && activeDocument?.assetDataUrl ? (
         renderAssetPreviewPane(ctx)
       ) : activeDocument ? (
@@ -604,7 +435,16 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
     ctx.pdfData,
     ctx.reviewChats,
   );
-  const [listening, setListening] = React.useState(false);
+  const zoom = usePdfZoom({
+    surface: pdfSurfaceRef,
+    scale: pdfScale,
+    onScale: setPdfScale,
+  });
+  const { readPapersAloud } = ctx.settings;
+  const [listening, setListening] = React.useState(readPapersAloud);
+  React.useEffect(() => setListening(readPapersAloud), [readPapersAloud]);
+  const paneRef = React.useRef<HTMLElement>(null);
+  const fullScreen = useFullScreen();
   const readAloud = usePdfReadAloud({
     pdfData: ctx.pdfData ?? null,
     surfaceRef: pdfSurfaceRef,
@@ -614,6 +454,7 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
   return (
     <>
       <section
+        ref={paneRef}
         className={`preview-pane ${listening ? "has-read-aloud" : ""}`}
         data-tour-id="pdf-preview"
       >
@@ -681,22 +522,17 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
               <MessageSquarePlus size={15} />
             </button>
             <div className="preview-action-divider" aria-hidden="true" />
-            <button
-              onClick={() => setPdfScale((scale) => Math.max(60, scale - 10))}
-              title="Zoom out"
-            >
+            <button onClick={() => zoom.step(-1)} title="Zoom out">
               <ZoomOut size={15} />
             </button>
-            <span>{pdfScale}%</span>
-            <button
-              onClick={() => setPdfScale((scale) => Math.min(180, scale + 10))}
-              title="Zoom in"
-            >
+            <span>{Math.round(pdfScale)}%</span>
+            <button onClick={() => zoom.step(1)} title="Zoom in">
               <ZoomIn size={15} />
             </button>
             <button
               onClick={() => setPdfRotation((rotation) => (rotation + 90) % 360)}
               title={`Rotate PDF (${pdfRotation} deg)`}
+              disabled={!pdfData}
               aria-label="Rotate PDF"
             >
               <RotateCw size={15} />
@@ -711,20 +547,19 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
             <button onClick={() => void downloadPdf()} title="Download PDF">
               <Download size={14} />
             </button>
+            <button
+              onClick={() => void toggleFullScreen(paneRef.current)}
+              title={fullScreen ? "Leave full screen" : "Read in full screen"}
+              aria-label={fullScreen ? "Leave full screen" : "Read in full screen"}
+            >
+              {fullScreen ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
+            </button>
           </div>
         </div>
         <div
           ref={pdfSurfaceRef}
           className="pdf-surface"
           onScroll={schedulePdfScrollSync}
-          onWheel={(e) => {
-            if (e.ctrlKey || e.metaKey) {
-              e.preventDefault();
-              setPdfScale((s) =>
-                Math.max(60, Math.min(180, s + (e.deltaY > 0 ? -10 : 10))),
-              );
-            }
-          }}
         >
           {pdfData ? (
             <Suspense
@@ -755,25 +590,21 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
                 }}
               />
             </Suspense>
-          ) : (
-            <div className="preview-empty">
-              <div className="paper-skeleton">
-                <div className="paper-title" />
-                <div className="paper-subtitle" />
-                <div className="paper-line wide" />
-                <div className="paper-line" />
-                <div className="paper-line medium" />
-                <div className="paper-heading" />
-                <div className="paper-line wide" />
-                <div className="paper-line medium" />
-              </div>
-              <p>Compile to generate the PDF preview</p>
-              <span>
-                <Command size={12} /> Ctrl/⌘ + T or Ctrl/⌘ + S
-              </span>
-            </div>
+          ) : compiling ? null : (
+            <NoPdfYet
+              failed={compileResult?.ok === false}
+              canCompile={Boolean(rootFile) || ctx.activeDocumentIsAsymptote}
+              onCompile={() => void ctx.compile()}
+              onShowProblems={() => ctx.openPanel("problems")}
+            />
           )}
         </div>
+        <CompilingScene
+          progress={ctx.compileProgress}
+          compiling={compiling}
+          hasPdf={Boolean(pdfData)}
+          background={ctx.compilingInBackground}
+        />
         {listening && pdfData ? (
           <ReadAloudBar readAloud={readAloud} onClose={() => setListening(false)} />
         ) : null}
@@ -790,9 +621,11 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
 export function renderToolTabs(ctx: AppCtx) {
   const {
     activePath,
+    addLibraryItemsToProject,
     citationAnalysis,
     citationLibraryError,
     citationLibraryLoading,
+    citationProjectFiles,
     closeToolTab,
     documents,
     extensionCatalog,
@@ -801,6 +634,7 @@ export function renderToolTabs(ctx: AppCtx) {
     installExtension,
     installedExtensionIdSet,
     openExternalLink,
+    projectId,
     uninstallExtension,
     handleInsertCitationCode,
     handleInsertNotationCode,
@@ -826,7 +660,7 @@ export function renderToolTabs(ctx: AppCtx) {
         role="region"
         aria-label={label}
       >
-        {content}
+        <PanelErrorBoundary name={`${label}`}>{content}</PanelErrorBoundary>
       </div>
     ) : null;
   return (

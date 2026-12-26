@@ -1,3 +1,4 @@
+import { uiLocale } from "../../uiLocale";
 import { describe, expect, it, vi } from "vitest";
 import type { DiscussionReceipt } from "../../types";
 import {
@@ -263,7 +264,7 @@ describe("timeline", () => {
   it("labels days and times", () => {
     expect(dayLabel(base, base)).toBe("Today");
     expect(dayLabel(base - 3 * 24 * 60 * minute, base)).toBe(
-      new Date(base - 3 * 24 * 60 * minute).toLocaleDateString(undefined, {
+      new Date(base - 3 * 24 * 60 * minute).toLocaleDateString(uiLocale(), {
         weekday: "long",
       }),
     );
@@ -359,6 +360,12 @@ describe("composer", () => {
     expect(mentionsInText("Thanks @Ann Lee", chosen)).toEqual(["ann"]);
     expect(mentionsInText("x@Bob @Bob", chosen)).toEqual(["bob"]);
     expect(mentionsInText("x@Bob", chosen)).toEqual([]);
+    // One name inside another: only the person written is mentioned.
+    chosen.set("ann1", "Ann");
+    expect(mentionsInText("Thanks @Ann Lee", chosen)).toEqual(["ann"]);
+    expect(mentionsInText("@Ann, ask @Ann Lee", chosen)).toEqual(["ann", "ann1"]);
+    expect(mentionsInText("@Annabel @Bobby", chosen)).toEqual([]);
+    expect(mentionsInText("@Bob's idea", chosen)).toEqual(["bob"]);
   });
 
   it("makes message ids the server accepts", () => {

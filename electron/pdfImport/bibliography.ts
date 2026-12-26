@@ -11,7 +11,7 @@
 
 import type { TextLine } from "./layout.js";
 import { lineText } from "./layout.js";
-import { median } from "./model.js";
+import { median, wordGap } from "./model.js";
 
 export interface Reference {
   /** Number the body cites this entry by, when the style is numeric. */
@@ -96,7 +96,20 @@ function italicRun(lines: TextLine[]): string {
   let best = "";
   let current = "";
   for (const line of lines) {
+    let previous: TextLine["glyphs"][number] | null = null;
     for (const glyph of line.glyphs) {
+      // Most PDFs hold no spaces, only a gap between two words.
+      if (
+        current &&
+        previous &&
+        !previous.space &&
+        !glyph.space &&
+        glyph.x - (previous.x + previous.width) >
+          Math.max(previous.size, glyph.size) * wordGap
+      ) {
+        current += " ";
+      }
+      previous = glyph;
       const italic = glyph.font.italic && glyph.font.mathRole === "text";
       if (glyph.space) {
         if (current) {
@@ -218,10 +231,11 @@ function guessEntryType(text: string, journal: string): string {
   return "misc";
 }
 
+// BibTeX counts "\\{" as an open brace and then rejects the whole file.
 const bibEscapes: Record<string, string> = {
   "\\": "\\textbackslash{}",
-  "{": "\\{",
-  "}": "\\}",
+  "{": "\\textbraceleft{}",
+  "}": "\\textbraceright{}",
   "#": "\\#",
   $: "\\$",
   "%": "\\%",
@@ -365,7 +379,10 @@ export function parseReference(lines: TextLine[], usedKeys: Set<string>): Refere
   }
 
   const base =
-    (surnames[0] ?? "ref").toLowerCase().replace(/[^a-z]/g, "") +
+    (surnames[0] ?? "ref")
+      .normalize("NFD")
+      .toLowerCase()
+      .replace(/[^a-z]/g, "") +
     (year ?? "") +
     (marker && !surnames.length ? `-${marker}` : "");
   let key = base || `ref${marker ?? usedKeys.size + 1}`;

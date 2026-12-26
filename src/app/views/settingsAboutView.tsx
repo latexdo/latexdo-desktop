@@ -1,9 +1,14 @@
+import { NumberField } from "../../components/NumberField";
 import { associationSocialLinks } from "../../features/settings/associationSocialLinks";
+import { markFeatureDiscovery } from "../../features/onboarding/core/DiscoveryStore";
+import { followFeatureId } from "../../features/onboarding/tips/followInvite";
 import { supportLatexDoUrl } from "../../features/settings/settings";
 import { Check, Download, Heart, LoaderCircle, RefreshCw } from "lucide-react";
 import { defaultSettings } from "../../features/settings/settings";
 import type { AppCtx } from "../appContext";
 import { CrashReportSettingsRow } from "../../components/CrashReportPrompt";
+import { DeveloperModeSettingsRow } from "../../features/developer/DeveloperMode";
+import { SharingStatusSettingsRow } from "../../features/sharingStatus/SharingStatus";
 import mitLicense from "../../../LICENSE?raw";
 
 export function renderSettingsSectionHeading11(ctx: AppCtx) {
@@ -53,20 +58,16 @@ export function renderSettingsSectionHeading11(ctx: AppCtx) {
       <label className="settings-row">
         <span>
           <strong>Maximum pages</strong>
-          <small>Conference page limit.</small>
+          <small>
+            Your venue&apos;s limit. Journal papers are checked only when this is not 8.
+          </small>
         </span>
-        <input
-          type="number"
+        <NumberField
           className="settings-number-input"
           min={1}
           max={100}
           value={settings.maxPages}
-          onChange={(event) =>
-            setSettings((c) => ({
-              ...c,
-              maxPages: parseInt(event.target.value, 10) || 8,
-            }))
-          }
+          onCommit={(maxPages) => setSettings((c) => ({ ...c, maxPages }))}
         />
       </label>
 
@@ -75,7 +76,9 @@ export function renderSettingsSectionHeading11(ctx: AppCtx) {
       <label className="settings-row settings-toggle">
         <span>
           <strong>Check unreferenced figures</strong>
-          <small>Detect figures that have no \\ref{} in text.</small>
+          <small>
+            Find figures the text never refers to. Conference Checker checks this too.
+          </small>
         </span>
         <input
           type="checkbox"
@@ -94,7 +97,10 @@ export function renderSettingsSectionHeading11(ctx: AppCtx) {
       <label className="settings-row settings-toggle">
         <span>
           <strong>Check uncited citations</strong>
-          <small>Detect bibliography entries never cited in text.</small>
+          <small>
+            Detect bibliography entries never cited in text. Citation Assistant checks
+            this too.
+          </small>
         </span>
         <input
           type="checkbox"
@@ -168,17 +174,13 @@ export function renderSettingsSectionHeading11(ctx: AppCtx) {
           <strong>Max abstract words</strong>
           <small>Recommended abstract word limit.</small>
         </span>
-        <input
-          type="number"
+        <NumberField
           className="settings-number-input"
           min={50}
           max={500}
           value={settings.maxAbstractWords}
-          onChange={(event) =>
-            setSettings((c) => ({
-              ...c,
-              maxAbstractWords: parseInt(event.target.value, 10) || 250,
-            }))
+          onCommit={(maxAbstractWords) =>
+            setSettings((c) => ({ ...c, maxAbstractWords }))
           }
         />
       </label>
@@ -207,10 +209,6 @@ export function renderSettingsSectionHeading12(ctx: AppCtx) {
         (updateInfo ? `LatexDo ${updateInfo.currentVersion}` : null));
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>About LatexDo</strong>
-      </div>
-
       <section className="settings-about-card" aria-label="Ownership and licence">
         <h3>Built and maintained by the LatexDo Association</h3>
         <p>
@@ -222,10 +220,10 @@ export function renderSettingsSectionHeading12(ctx: AppCtx) {
           © 2026 LatexDo Association. Released under the MIT License.
         </p>
         <p>
-          LatexDo is free and open-source software. You may use, copy, modify, and
-          distribute it, including for commercial purposes, under the terms of the MIT
-          License below. Third-party components remain the property of their respective
-          copyright holders and are subject to their own licences.
+          LatexDo is free and open-source software, and will always remain so. You may
+          use, copy, modify, and distribute it, including for commercial purposes, under
+          the terms of the MIT License below. Third-party components remain the property
+          of their respective copyright holders and are subject to their own licences.
         </p>
         <details className="settings-about-license">
           <summary>Read the MIT License</summary>
@@ -253,6 +251,8 @@ export function renderSettingsSectionHeading12(ctx: AppCtx) {
               onClick={(event) => {
                 event.preventDefault();
                 openExternalLink(url);
+                // Found it on their own: no need to invite them.
+                markFeatureDiscovery(followFeatureId, "tried");
               }}
             >
               <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
@@ -337,7 +337,9 @@ export function renderSettingsSectionHeading12(ctx: AppCtx) {
           </button>
         </div>
       </div>
+      <SharingStatusSettingsRow />
       <CrashReportSettingsRow />
+      <DeveloperModeSettingsRow />
     </>
   );
 }
@@ -350,6 +352,12 @@ export function renderSettingsFooter(ctx: AppCtx) {
         type="button"
         className="dialog-cancel"
         onClick={() => {
+          if (
+            !window.confirm(
+              "Reset settings?\n\nThe appearance, editor, language and paper check settings go back to their original values on every page, not only this one. Your AI Assistant, voice dictation, Reference Library and crash report choices stay as they are, and so do your projects.",
+            )
+          )
+            return;
           setSettings((current) => ({
             ...defaultSettings,
             legalAccepted: current.legalAccepted,

@@ -45,6 +45,8 @@ vi.mock("./CollaborationClient", async () => {
         },
       };
       destroy = vi.fn();
+      live = true;
+      flush = vi.fn(async () => {});
 
       constructor(options: CollaborationClientOptions) {
         mocks.lastClient = this;
@@ -189,7 +191,7 @@ describe("MonacoCollaborationBinding provenance", () => {
     binding.destroy();
   });
 
-  it("labels other people's cursors with their emoji, name and color", async () => {
+  it("labels other people's cursors with their name and color", async () => {
     const binding = new MonacoCollaborationBinding({
       editor: fakeEditor() as never,
       projectId: "project",
@@ -210,7 +212,7 @@ describe("MonacoCollaborationBinding provenance", () => {
       "style[data-latexdo-remote-cursors]",
     )!;
     expect(style.textContent).toContain(
-      '.yRemoteSelectionHead-9::after { content: "🐼 Bob"',
+      '.yRemoteSelectionHead-9::after { content: "Bob"',
     );
     // Your own cursor is not labelled.
     expect(style.textContent).not.toContain("Alice");
@@ -218,5 +220,32 @@ describe("MonacoCollaborationBinding provenance", () => {
     expect(
       document.head.querySelector("style[data-latexdo-remote-cursors]"),
     ).toBeNull();
+  });
+});
+
+describe("sharing without the code editor", () => {
+  it("passes visual edits on and shows other people's", async () => {
+    const seen: string[] = [];
+    const binding = new MonacoCollaborationBinding({
+      editor: null,
+      onTextChange: (text) => seen.push(text),
+      projectId: "project",
+      relativePath: "main.tex",
+      apiBaseUrl: "http://localhost",
+      clientName: "Alice",
+      color: "#123456",
+    });
+    binding.replaceText("too early");
+    await Promise.resolve();
+    expect(seen).toEqual([""]);
+    const text = mocks.lastClient!.text;
+    text.insert(0, "Hello world");
+    binding.replaceText("Hello, world");
+    expect(text.toString()).toBe("Hello, world");
+    expect(seen.at(-1)).toBe("Hello, world");
+    expect(binding.live).toBe(true);
+    binding.destroy();
+    text.insert(0, "x");
+    expect(seen.at(-1)).toBe("Hello, world");
   });
 });

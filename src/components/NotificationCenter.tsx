@@ -4,24 +4,41 @@
  * for errors and warnings. Uncaught renderer errors are recorded too.
  */
 
+import { uiLocale } from "../uiLocale";
+import { messageClues, unwanted } from "../features/needs/clues";
+import { learned, learnFrom, leaning } from "../features/needs/learner";
+import { news, readAllNews } from "../features/wellbeing/news";
+import { NewsList } from "../features/wellbeing/NewsList";
+import "../features/wellbeing/wellbeing.css";
+import "./NotificationCenter.css";
+import { isCancellation } from "../rendererDiagnostics";
 import React from "react";
 import {
   AlertTriangle,
   Bell,
   BellOff,
+  BookOpenCheck,
+  Check,
   CircleAlert,
-  Info,
-  Trash2,
+  FileCode2,
+  FileText,
+  LibraryBig,
+  MessageCircle,
+  Moon,
+  Quote,
+  Users,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import {
   clearNotifications,
   deleteNotification,
   markAllNotificationsRead,
   notify,
+  onOpenNotificationCenter,
   useNotifications,
-  loadNotificationMode,
-  notificationModeStorageKey,
+  saveNotificationMode,
+  useNotificationMode,
   type AppNotification,
   type NotificationMode,
   type NotificationSeverity,
@@ -48,8 +65,25 @@ function allowsToast(mode: NotificationMode, severity: NotificationSeverity) {
     : severity === "warning" && mode === "reviewing";
 }
 
+/**
+ * Warnings someone keeps sending away stop popping up; they are still listed.
+ * Errors, and answers to what someone asked for, always come.
+ */
+const isWanted = (entry: AppNotification) =>
+  entry.severity === "error" ||
+  Boolean(entry.popup || entry.action) ||
+  leaning(messageClues(entry), learned.get()) > unwanted;
+
+const learnFromMessage = (entry: AppNotification, liked: boolean) => {
+  if (entry.severity !== "error" && !entry.popup) learnFrom(messageClues(entry), liked);
+};
+
 const toastLifetimeMs = 8_000;
+/** Long enough to read it and decide. */
+const actionToastLifetimeMs = 20_000;
 const maxToasts = 3;
+/** How soon to look again whether a popup held on the screen may go. */
+const heldToastMs = 2_000;
 
 const severityLabel: Record<NotificationSeverity, string> = {
   error: "Error",
@@ -57,14 +91,116 @@ const severityLabel: Record<NotificationSeverity, string> = {
   info: "Info",
 };
 
-function SeverityIcon({ severity }: { severity: NotificationSeverity }) {
-  if (severity === "error") return <CircleAlert size={14} aria-hidden="true" />;
-  if (severity === "warning") return <AlertTriangle size={14} aria-hidden="true" />;
-  return <Info size={14} aria-hidden="true" />;
+const sourceIcons: Record<string, LucideIcon> = {
+  Citations: Quote,
+  Discussion: MessageCircle,
+  Library: LibraryBig,
+  PDF: FileText,
+  "PDF to LaTeX": FileCode2,
+  "Reference Library": LibraryBig,
+  Review: BookOpenCheck,
+  Sharing: Users,
+  "Well-being": Moon,
+};
+
+const iconOf = ({ severity, icon, source }: AppNotification): LucideIcon =>
+  icon ??
+  (severity === "error"
+    ? CircleAlert
+    : severity === "warning"
+      ? AlertTriangle
+      : (sourceIcons[source] ?? Check));
+
+/** The first sentence is the title, when it is short enough for one. */
+function wordsOf({ message, detail }: AppNotification): [string, string] {
+  if (detail) return [message, detail];
+  const first = /^(.{3,80}?[.!?])\s+(?=\p{Lu})(.+)$/su.exec(message);
+  return first ? [first[1]!, first[2]!] : [message, ""];
+}
+
+/** On its way, or nothing to tell: gone from the list once more has happened. */
+const passing = /^ready\.?$|(?:…|\.{3})$/i;
+
+/** Something for the person, not only a note of what they did themselves. */
+const isForPerson = (entry: AppNotification) =>
+  entry.severity !== "info" ||
+  Boolean(entry.popup || entry.action || entry.detail || entry.icon);
+
+/** Every notification looks like this, as a popup and in the list. */
+function NotificationCard({
+  entry,
+  onOpen,
+  onAct,
+  onDelete,
+}: {
+  entry: AppNotification;
+  /** Only a popup leads somewhere. */
+  onOpen?: () => void;
+  onAct: () => void;
+  onDelete: () => void;
+}) {
+  const Icon = iconOf(entry);
+  const [title, detail] = wordsOf(entry);
+  const words = (
+    <>
+      <strong>{title}</strong>
+      {detail ? <small>{detail}</small> : null}
+    </>
+  );
+  return (
+    <>
+      <span className="notification-icon">
+        <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
+      </span>
+      {onOpen ? (
+        <button
+          type="button"
+          className="notification-words"
+          onClick={onOpen}
+          title="Show all notifications"
+        >
+          {words}
+        </button>
+      ) : (
+        <div className="notification-words">
+          {words}
+          <span className="sr-only">
+            {severityLabel[entry.severity]} · {entry.source}
+          </span>
+        </div>
+      )}
+      {entry.action ? (
+        <button
+          type="button"
+          className="notification-action"
+          onClick={() => {
+            onAct();
+            entry.action!.run();
+          }}
+        >
+          {entry.action.label}
+        </button>
+      ) : (
+        <time>{formatTime(entry.at)}</time>
+      )}
+      <button
+        type="button"
+        className="notification-delete"
+        title="Delete"
+        aria-label={`Delete notification: ${entry.message}`}
+        onClick={onDelete}
+      >
+        <X size={12} strokeWidth={2.4} aria-hidden="true" />
+      </button>
+    </>
+  );
 }
 
 function formatTime(at: number): string {
-  return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return new Date(at).toLocaleTimeString(uiLocale(), {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 function errorText(value: unknown): string {
@@ -75,30 +211,31 @@ function errorText(value: unknown): string {
 
 export function NotificationCenter() {
   const notifications = useNotifications();
-  const [mode, setMode] = React.useState<NotificationMode>(loadNotificationMode);
+  const mode = useNotificationMode();
+  const newsItems = news.use();
   const changeMode = (next: NotificationMode) => {
-    setMode(next);
+    saveNotificationMode(next);
     setToastIds([]);
-    try {
-      localStorage.setItem(notificationModeStorageKey, next);
-    } catch {
-      /* Keep the session preference. */
-    }
   };
   const [open, setOpen] = React.useState(false);
   const [toastIds, setToastIds] = React.useState<number[]>([]);
   const seen = React.useRef(new Set<number>());
-  const timers = React.useRef<number[]>([]);
+  const timers = React.useRef(new Set<number>());
+  /** The pointer or the keyboard is on the popups: being read, or used. */
+  const holding = React.useRef(false);
 
   // Uncaught problems in the window are part of "what went wrong".
+  // In the desktop app a real bug gets its own notification, in plain words and
+  // with something to do about it (CrashReportPrompt); its technical text is
+  // only listed here.
   React.useEffect(() => {
-    const onError = (event: ErrorEvent) =>
-      notify(errorText(event.error ?? event.message), {
-        severity: "error",
-        source: "System",
-      });
-    const onRejection = (event: PromiseRejectionEvent) =>
-      notify(errorText(event.reason), { severity: "error", source: "System" });
+    const quiet = window.latexdo?.runtime !== "browser";
+    const report = (value: unknown) =>
+      notify(errorText(value), { severity: "error", source: "System", quiet });
+    const onError = (event: ErrorEvent) => report(event.error ?? event.message);
+    const onRejection = (event: PromiseRejectionEvent) => {
+      if (!isCancellation(event.reason)) report(event.reason);
+    };
     window.addEventListener("error", onError);
     window.addEventListener("unhandledrejection", onRejection);
     return () => {
@@ -107,24 +244,43 @@ export function NotificationCenter() {
     };
   }, []);
 
+  React.useEffect(() => onOpenNotificationCenter(() => setOpen(true)), []);
+
   // New errors and warnings pop up as toasts.
   React.useEffect(() => {
     const fresh = notifications.filter(
-      (entry) => !seen.current.has(entry.id) && allowsToast(mode, entry.severity),
+      (entry) =>
+        !seen.current.has(entry.id) &&
+        !entry.quiet &&
+        (entry.popup || allowsToast(mode, entry.severity)) &&
+        isWanted(entry),
     );
     for (const entry of notifications) seen.current.add(entry.id);
     if (!fresh.length || open) return;
-    setToastIds((current) =>
-      [...fresh.map((entry) => entry.id), ...current].slice(0, maxToasts),
-    );
-    for (const entry of fresh) {
-      timers.current.push(
-        window.setTimeout(
-          () => setToastIds((current) => current.filter((id) => id !== entry.id)),
-          toastLifetimeMs,
-        ),
-      );
-    }
+    setToastIds((current) => {
+      // The same thing going wrong again replaces its popup, not stacks on it.
+      const said = new Set<string>();
+      return [...fresh.map((entry) => entry.id), ...current]
+        .filter((id) => {
+          const message = notifications.find((entry) => entry.id === id)?.message;
+          if (message === undefined || said.has(message)) return false;
+          said.add(message);
+          return true;
+        })
+        .slice(0, maxToasts);
+    });
+    const removeLater = (id: number, wait: number) => {
+      const timer = window.setTimeout(() => {
+        timers.current.delete(timer);
+        // Nobody can read it while the window is hidden.
+        if (holding.current || document.visibilityState === "hidden")
+          removeLater(id, heldToastMs);
+        else setToastIds((current) => current.filter((entry) => entry !== id));
+      }, wait);
+      timers.current.add(timer);
+    };
+    for (const entry of fresh)
+      removeLater(entry.id, entry.action ? actionToastLifetimeMs : toastLifetimeMs);
   }, [notifications, open, mode]);
 
   React.useEffect(
@@ -137,24 +293,52 @@ export function NotificationCenter() {
   React.useEffect(() => {
     if (!open) return;
     markAllNotificationsRead();
+    readAllNews();
     setToastIds([]);
     const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
+      if (event.key !== "Escape") return;
+      // Claimed first, or the same key also closes the assistant beside it.
+      event.preventDefault();
+      setOpen(false);
     };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [open, notifications]);
+    window.addEventListener("keydown", onKey, true);
+    return () => window.removeEventListener("keydown", onKey, true);
+  }, [open, notifications, newsItems]);
 
   const unread =
     mode === "do-not-disturb"
       ? 0
       : notifications.filter((entry) => !entry.read && entry.severity !== "info")
-          .length;
+          .length + newsItems.filter((item) => !item.read).length;
+  // Popups that vanish under the pointer never say that it left.
+  React.useEffect(() => {
+    if (open || !toastIds.length) holding.current = false;
+  }, [open, toastIds]);
+
+  const listed = notifications.filter(
+    (entry, index) =>
+      !entry.unlisted &&
+      (index === 0 || entry.severity !== "info" || !passing.test(entry.message)),
+  );
+  const own = listed.filter((entry) => !isForPerson(entry));
+  const list = (entries: readonly AppNotification[]) => (
+    <ul className="notification-list">
+      {entries.map((entry) => (
+        <li key={entry.id} className={`notification-card ${entry.severity}`}>
+          <NotificationCard
+            entry={entry}
+            onAct={() => setOpen(false)}
+            onDelete={() => deleteNotification(entry.id)}
+          />
+        </li>
+      ))}
+    </ul>
+  );
   const toasts = toastIds
     .map((id) => notifications.find((entry) => entry.id === id))
     .filter(
       (entry): entry is AppNotification =>
-        Boolean(entry) && allowsToast(mode, entry!.severity),
+        Boolean(entry) && (entry!.popup || allowsToast(mode, entry!.severity)),
     );
 
   return (
@@ -182,20 +366,41 @@ export function NotificationCenter() {
           aria-label="Notifications"
         >
           <header className="notification-center-header">
-            <span>Notifications</span>
+            <strong>Notifications</strong>
+            <label title={notificationModes[mode].description}>
+              {mode === "do-not-disturb" ? (
+                <BellOff size={13} aria-hidden="true" />
+              ) : (
+                <Bell size={13} aria-hidden="true" />
+              )}
+              <select
+                value={mode}
+                aria-label="Mode"
+                aria-describedby="notification-mode-description"
+                onChange={(event) => changeMode(event.target.value as NotificationMode)}
+              >
+                {Object.entries(notificationModes).map(([value, item]) => (
+                  <option key={value} value={value}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span id="notification-mode-description" className="sr-only">
+              {notificationModes[mode].description}
+            </span>
             <button
               type="button"
-              className="small-icon"
-              title="Clear all notifications"
+              className="notification-clear"
               aria-label="Clear all notifications"
               onClick={clearNotifications}
               disabled={!notifications.length}
             >
-              <Trash2 size={13} />
+              Clear
             </button>
             <button
               type="button"
-              className="small-icon"
+              className="notification-close"
               title="Close"
               aria-label="Close notifications"
               onClick={() => setOpen(false)}
@@ -203,80 +408,57 @@ export function NotificationCenter() {
               <X size={14} />
             </button>
           </header>
-          <div className="notification-mode">
-            <label htmlFor="notification-mode">Mode</label>
-            <select
-              id="notification-mode"
-              value={mode}
-              aria-describedby="notification-mode-description"
-              onChange={(event) => changeMode(event.target.value as NotificationMode)}
-            >
-              {Object.entries(notificationModes).map(([value, item]) => (
-                <option key={value} value={value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-            <p id="notification-mode-description">
-              {notificationModes[mode].description}
-            </p>
+          <div className="notification-scroll">
+            {newsItems.length ? <NewsList items={newsItems} /> : null}
+            {listed.length > own.length ? list(listed.filter(isForPerson)) : null}
+            {own.length ? (
+              <>
+                {listed.length > own.length || newsItems.length ? (
+                  <h3>Activity</h3>
+                ) : null}
+                {list(own)}
+              </>
+            ) : null}
+            {listed.length || newsItems.length ? null : (
+              <p className="notification-empty">
+                <Bell size={26} strokeWidth={1.5} aria-hidden="true" />
+                No notifications yet.
+              </p>
+            )}
           </div>
-          {notifications.length ? (
-            <ul className="notification-list">
-              {notifications.map((entry) => (
-                <li key={entry.id} className={`notification-item ${entry.severity}`}>
-                  <SeverityIcon severity={entry.severity} />
-                  <div className="notification-body">
-                    <p>{entry.message}</p>
-                    <span>
-                      {severityLabel[entry.severity]} · {entry.source} ·{" "}
-                      {formatTime(entry.at)}
-                    </span>
-                  </div>
-                  <button
-                    type="button"
-                    className="small-icon notification-delete"
-                    title="Delete notification"
-                    aria-label={`Delete notification: ${entry.message}`}
-                    onClick={() => deleteNotification(entry.id)}
-                  >
-                    <Trash2 size={13} aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="notification-empty">No notifications yet.</p>
-          )}
         </section>
       ) : null}
 
       {!open && toasts.length ? (
-        <div className="notification-toasts" aria-live="polite">
+        <div
+          className="notification-toasts"
+          aria-live="polite"
+          onPointerEnter={() => (holding.current = true)}
+          onPointerLeave={() => (holding.current = false)}
+          onFocus={() => (holding.current = true)}
+          onBlur={() => (holding.current = false)}
+        >
           {toasts.map((entry) => (
             <div
               key={entry.id}
-              className={`notification-toast ${entry.severity}`}
+              className={`notification-card notification-toast ${entry.severity}`}
               role={entry.severity === "error" ? "alert" : undefined}
             >
-              <SeverityIcon severity={entry.severity} />
-              <button
-                type="button"
-                className="notification-toast-message"
-                onClick={() => setOpen(true)}
-                title="Show all notifications"
-              >
-                {entry.message}
-              </button>
-              <button
-                type="button"
-                className="small-icon notification-delete"
-                title="Delete notification"
-                aria-label={`Delete notification: ${entry.message}`}
-                onClick={() => deleteNotification(entry.id)}
-              >
-                <Trash2 size={13} aria-hidden="true" />
-              </button>
+              <NotificationCard
+                entry={entry}
+                onOpen={() => {
+                  learnFromMessage(entry, true);
+                  setOpen(true);
+                }}
+                onAct={() => {
+                  learnFromMessage(entry, true);
+                  setToastIds((current) => current.filter((id) => id !== entry.id));
+                }}
+                onDelete={() => {
+                  learnFromMessage(entry, false);
+                  deleteNotification(entry.id);
+                }}
+              />
             </div>
           ))}
         </div>

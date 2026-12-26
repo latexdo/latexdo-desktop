@@ -1,4 +1,5 @@
-import { useCallback, useEffect } from "react";
+import { uiLocale } from "../uiLocale";
+import { useCallback, useEffect, useRef } from "react";
 import { latexTableSnippet } from "../latex/tableSnippet";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
 import type { Diagnostic, GitChangeEntry, GitChangedEvent } from "../types";
@@ -58,6 +59,7 @@ export function useAppGitNavigation(ctx: AppCtx12) {
     projectEntriesRef,
     projectId,
     projectIdRef,
+    projectPathRef,
     refreshGitData,
     refreshProject,
     revealPendingSource,
@@ -88,6 +90,9 @@ export function useAppGitNavigation(ctx: AppCtx12) {
     collaboratorLines,
     revealCollaborator,
     followCollaboratorOnOpen,
+    askScm,
+    failScm,
+    notifyScm,
   } = ctx;
 
   const discardAllGitEntries = useCallback(async () => {
@@ -99,7 +104,7 @@ export function useAppGitNavigation(ctx: AppCtx12) {
       const discardedPaths = unstagedGitEntries.map((entry) => entry.path);
       const result = await window.latexdo.discardAllGit(currentProject);
       if (!result.discarded) {
-        setStatusMessage("Discard canceled.");
+        notifyScm("Discard canceled.");
         return;
       }
       closeGitDiffSession();
@@ -109,16 +114,18 @@ export function useAppGitNavigation(ctx: AppCtx12) {
       });
       await refreshProject(currentProject);
       await refreshGitData();
-      setStatusMessage(
-        gitDiscardStatusMessage(result, "Discarded all unstaged changes"),
+      notifyScm(
+        gitDiscardStatusMessage(result, "Discarded all edits; new files were kept"),
       );
     } catch (error) {
-      setStatusMessage(ipcErrorMessage(error, "Could not discard the changes"));
+      failScm(ipcErrorMessage(error, "Could not discard the changes"));
     } finally {
       setGitActionBusy(null);
     }
   }, [
     closeGitDiffSession,
+    failScm,
+    notifyScm,
     refreshGitData,
     refreshProject,
     reloadOpenDocumentsFromDisk,
@@ -158,11 +165,13 @@ export function useAppGitNavigation(ctx: AppCtx12) {
         setStatusMessage(
           `Opened ${pathForDisplay(relativePath)} at ${hash.slice(0, 7)}`,
         );
+      } catch (error) {
+        failScm(ipcErrorMessage(error, "Could not open this version"));
       } finally {
         setGitActionBusy(null);
       }
     },
-    [activateGitDiffSession],
+    [activateGitDiffSession, failScm],
   );
 
   useEffect(() => {
@@ -184,12 +193,27 @@ export function useAppGitNavigation(ctx: AppCtx12) {
     }
   }, [activeDocument?.relativePath, activeSidebar, projectId, scheduleGitRefresh]);
 
+  // A ref: re-running the effect below would cancel a pending Git refresh.
+  const reloadOpenDocumentsRef = useRef(reloadOpenDocumentsFromDisk);
+  reloadOpenDocumentsRef.current = reloadOpenDocumentsFromDisk;
+
   useEffect(() => {
-    const handleFocus = () => scheduleGitRefresh();
+    // Another program (an AI agent, git pull, another editor) may have changed
+    // files that are open here; saving the old text would undo its work.
+    const reloadChangedTabs = () => {
+      if (projectPathRef.current) {
+        void reloadOpenDocumentsRef.current({ keepMissing: true });
+      }
+    };
+    const handleFocus = () => {
+      scheduleGitRefresh();
+      reloadChangedTabs();
+    };
     window.addEventListener("focus", handleFocus);
     const disposeGitWatcher = window.latexdo.onGitChanged((event: GitChangedEvent) => {
       if (event.projectId === projectIdRef.current) {
         scheduleGitRefresh();
+        if (event.reason === "working-tree") reloadChangedTabs();
       }
     });
     return () => {
@@ -204,7 +228,7 @@ export function useAppGitNavigation(ctx: AppCtx12) {
         gitRowClickTimerRef.current = null;
       }
     };
-  }, [scheduleGitRefresh]);
+  }, [projectPathRef, scheduleGitRefresh]);
 
   useEffect(() => {
     if (!gitContextMenu) return;
@@ -402,18 +426,18 @@ export function useAppGitNavigation(ctx: AppCtx12) {
         );
       }
       if (!entry) {
-        setStatusMessage(
+        notifyScm(
           `${pathForDisplay(relativePath)} is not present in the working tree.`,
         );
         return;
       }
       await openDocument(entry);
     },
-    [allProjectEntries, openDocument, refreshProject],
+    [allProjectEntries, notifyScm, openDocument, refreshProject],
   );
 
   /**
-   * Clicking a person's emoji: takes you to their file and to their cursor,
+   * Clicking a person's initials: takes you to their file and to their cursor,
    * like Overleaf. Their cursor arrives a moment after the file opens, so the
    * jump to their line happens then.
    */
@@ -474,24 +498,29 @@ export function useAppGitNavigation(ctx: AppCtx12) {
         setStatusMessage(
           `Opened ${session.originalLabel} ↔ ${session.modifiedLabel} for ${entry.path}`,
         );
+      } catch (error) {
+        failScm(ipcErrorMessage(error, "Could not open the changes"));
       } finally {
         setGitActionBusy(null);
       }
     },
-    [activateGitDiffSession],
+    [activateGitDiffSession, failScm],
   );
 
-  const revealGitFile = useCallback(async (relativePath: string) => {
-    const currentProject = projectIdRef.current;
-    if (!currentProject) return;
-    try {
-      await window.latexdo.revealGitFile(currentProject, relativePath);
-      setStatusMessage(`Revealed ${pathForDisplay(relativePath)}`);
-    } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      setStatusMessage(`Could not reveal ${pathForDisplay(relativePath)}: ${message}`);
-    }
-  }, []);
+  const revealGitFile = useCallback(
+    async (relativePath: string) => {
+      const currentProject = projectIdRef.current;
+      if (!currentProject) return;
+      try {
+        await window.latexdo.revealGitFile(currentProject, relativePath);
+        setStatusMessage(`Revealed ${pathForDisplay(relativePath)}`);
+      } catch (error) {
+        const message = error instanceof Error ? error.message : String(error);
+        failScm(`Could not reveal ${pathForDisplay(relativePath)}: ${message}`);
+      }
+    },
+    [failScm],
+  );
 
   const copyGitPatch = useCallback(
     async (relativePath: string, area: GitChangeArea) => {
@@ -504,32 +533,59 @@ export function useAppGitNavigation(ctx: AppCtx12) {
           area,
         );
         if (!patch) {
-          setStatusMessage("No changes to copy.");
+          notifyScm("No changes to copy.");
           return;
         }
         await navigator.clipboard.writeText(patch);
-        setStatusMessage(`Copied patch for ${pathForDisplay(relativePath)}`);
+        notifyScm(`Copied patch for ${pathForDisplay(relativePath)}`);
       } catch (error) {
-        setStatusMessage(ipcErrorMessage(error, "Could not copy the patch"));
+        failScm(ipcErrorMessage(error, "Could not copy the patch"));
       }
     },
-    [projectIdRef, setStatusMessage],
+    [failScm, notifyScm, projectIdRef],
   );
 
-  const copyGitPath = useCallback(async (relativePath: string) => {
-    await navigator.clipboard?.writeText(relativePath);
-    setStatusMessage(`Copied ${pathForDisplay(relativePath)}`);
-  }, []);
+  const copyGitPath = useCallback(
+    async (relativePath: string) => {
+      await navigator.clipboard?.writeText(relativePath);
+      notifyScm(`Copied ${pathForDisplay(relativePath)}`);
+    },
+    [notifyScm],
+  );
 
-  const openGitFileHistory = useCallback(async (relativePath: string) => {
-    const currentProject = projectIdRef.current;
-    if (!currentProject) return;
-    gitFileHistoryPathRef.current = relativePath;
-    setGitFileHistoryPath(relativePath);
-    setGitPanelTab("history");
-    const history = await window.latexdo.getGitHistory(currentProject, relativePath);
-    setGitFileHistory(history);
-  }, []);
+  /** The commits that changed a file; choosing one shows what it changed. */
+  const openGitFileHistory = useCallback(
+    async (relativePath: string) => {
+      const currentProject = projectIdRef.current;
+      if (!currentProject) return;
+      try {
+        const { commits } = await window.latexdo.getGitHistory(
+          currentProject,
+          relativePath,
+        );
+        if (!commits.length) {
+          notifyScm(`${pathForDisplay(relativePath)} has no commits yet.`);
+          return;
+        }
+        const answer = await askScm({
+          title: `History of ${pathForDisplay(relativePath)}`,
+          placeholder: "Choose a commit to see what it changed",
+          items: commits.map((commit) => ({
+            id: commit.hash,
+            label: commit.subject,
+            description: commit.shortHash,
+            detail: `${commit.authorName}, ${new Date(commit.authoredAt).toLocaleString(uiLocale())}`,
+          })),
+        });
+        const chosen = commits.find((commit) => commit.hash === answer?.item?.id);
+        if (chosen)
+          await openGitCommitRevisionDiff(chosen.hash, relativePath, chosen.parents[0]);
+      } catch (error) {
+        failScm(ipcErrorMessage(error, "Could not read the file's history"));
+      }
+    },
+    [askScm, failScm, notifyScm, openGitCommitRevisionDiff, projectIdRef],
+  );
 
   const applyLatexPrettier = useCallback(() => {
     const editor = editorRef.current;

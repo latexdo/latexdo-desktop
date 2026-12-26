@@ -1,3 +1,5 @@
+import { useLayoutEffect } from "react";
+import { AiIcon } from "../components/AiIcon";
 import {
   BookOpenText,
   Box,
@@ -9,6 +11,7 @@ import {
   Variable,
   Waypoints,
   Puzzle,
+  LibraryBig,
 } from "lucide-react";
 import { findCloudProvider } from "../features/ai/cloudProviders";
 import { localModelCatalog } from "../features/ai/aiModels";
@@ -53,6 +56,9 @@ import {
   latexDoAiTierSelectValue,
 } from "./appShared";
 import type { AppCtx15 } from "./appContext";
+
+/** The AI chat, when it is a tab. */
+export const aiChatTabId = "workspace:ai-chat";
 
 export function useAppDerivedState(ctx: AppCtx15) {
   const {
@@ -294,7 +300,7 @@ export function useAppDerivedState(ctx: AppCtx15) {
             : false;
   const showLegalAcceptanceGate = legalAcceptanceRequired && !aiWizardOpen;
 
-  const workspaceTabs: WorkspaceTab[] = [
+  const contentTabs: WorkspaceTab[] = [
     ...(welcomeOpen
       ? [
           {
@@ -373,7 +379,37 @@ export function useAppDerivedState(ctx: AppCtx15) {
         };
       }),
   ];
-  const activeWorkspaceTab = workspaceTabs.find((tab) => tab.active)?.id ?? "";
+  /** What the assistant works on; with the chat in front, the tab behind it. */
+  const activeWorkspaceTab = contentTabs.find((tab) => tab.active)?.id ?? "";
+  const workspaceTabs: WorkspaceTab[] = !ctx.aiSidebarExpanded
+    ? contentTabs
+    : [
+        ...contentTabs.map((tab) => ({
+          ...tab,
+          active: tab.active && !ctx.aiTabInFront,
+        })),
+        {
+          id: aiChatTabId,
+          label: "AI chat",
+          icon: <AiIcon size={14} />,
+          active: ctx.aiTabInFront,
+          onSelect: () => ctx.setAiTabInFront(true),
+          onClose: () => {
+            ctx.setAiTabInFront(false);
+            ctx.setAiSidebarExpanded(false);
+          },
+        },
+      ];
+
+  // Anything that opens the assistant's panel shows its tab while it has one.
+  const chatPanelAsked =
+    ctx.aiSidebarExpanded && ctx.sidebarVisible && ctx.activeSidebar === "ai";
+  const { setActiveSidebar, setAiTabInFront } = ctx;
+  useLayoutEffect(() => {
+    if (!chatPanelAsked) return;
+    setActiveSidebar("explorer");
+    setAiTabInFront(true);
+  }, [chatPanelAsked, setActiveSidebar, setAiTabInFront]);
 
   return {
     updateBuildSummary,

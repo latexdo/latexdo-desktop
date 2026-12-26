@@ -1,6 +1,7 @@
 import { createHash, createPrivateKey, createPublicKey, sign } from "node:crypto";
 import { mkdir, readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { updateFeedFiles } from "./update-feed-files.mjs";
 
 const root = process.cwd();
 const artifactsDir = path.resolve(root, process.argv[2] ?? "artifacts");
@@ -259,7 +260,7 @@ if (updateFeedEnabled) {
     downloadsPage: manifest.downloadsPage,
     manifestUrl: `${manifest.downloadsPage}manifest.json`,
     releaseNotesUrl: `${baseUrlRoot}/updates/release-notes/${releaseVersion}.json`,
-    files,
+    files: updateFeedFiles(files),
   };
   const signedUpdateFeed = await signUpdateFeed(updateFeed);
 
@@ -383,6 +384,63 @@ function renderDownloadsPage({
           <a href="${htmlEscape(`${releaseSlug}/`)}">${htmlEscape(releaseSlug)}</a>.
         </p>`;
 
+  // LatexDo 1 opens this page when it cannot install an update by itself.
+  const major = Number.parseInt(releaseVersion, 10);
+  const upgradeNote =
+    major > 1
+      ? `
+        <p>
+          <strong>Coming from LatexDo ${major - 1}?</strong> It is now retired, and LatexDo ${major} takes
+          its place: better, more reliable, and ready for you. Install it over the version you
+          have. Your projects and settings stay where they are.
+        </p>`
+      : "";
+
+  // LatexDo 1 for Windows cannot install an update itself: its Update button opens the
+  // page of the exact release. Start the download there, so only the file has to be
+  // opened. A page opened by an app has no referrer; one reached by a link does.
+  const windowsFile = files.find((file) => file.platform === "windows");
+  const startsDownload = Boolean(latestHref && windowsFile);
+  const windowsUpdateNote = startsDownload
+    ? `
+      <section class="downloads-meta" id="windows-update" role="status" hidden>
+        <h2>LatexDo ${htmlEscape(releaseVersion)} is downloading</h2>
+        <ol>
+          <li>Save your work and close LatexDo.</li>
+          <li>
+            Open <strong>${htmlEscape(windowsFile.filename)}</strong> from your browser's
+            downloads. If the browser says it is not commonly downloaded, choose
+            <strong>Keep</strong>.
+          </li>
+          <li>
+            If Windows shows a blue warning, click <strong>More info</strong>, then
+            <strong>Run anyway</strong>. The installer can take a minute to appear.
+          </li>
+        </ol>
+        <p>
+          It replaces the LatexDo you have and keeps your projects and settings. Nothing
+          happening?
+          <a href="${htmlEscape(windowsFile.url)}" download>Download it here</a>.
+        </p>
+      </section>`
+    : "";
+  const windowsUpdateScript = startsDownload
+    ? `
+    <script>
+      (function () {
+        if (!/Windows/.test(navigator.userAgent) || document.referrer) return;
+        var note = document.getElementById("windows-update");
+        note.hidden = false;
+        // Not again when the page is reloaded.
+        try {
+          if (sessionStorage.getItem("latexdo-download") === location.pathname) return;
+          sessionStorage.setItem("latexdo-download", location.pathname);
+        } catch (error) {}
+        note.querySelector("a").click();
+      })();
+    </script>`
+    : "";
+
   return `<!doctype html>
 <html lang="en">
   <head>
@@ -411,8 +469,8 @@ function renderDownloadsPage({
       <section class="downloads-hero">
         <p class="eyebrow">Desktop app</p>
         <h1>Download LatexDo</h1>
-        ${releaseLink}
-      </section>
+        ${releaseLink}${upgradeNote}
+      </section>${windowsUpdateNote}
 
       <input class="dev-mode-input" type="checkbox" id="dev-mode-toggle" />
       <label class="dev-mode-toggle" for="dev-mode-toggle">
@@ -484,7 +542,7 @@ ${cards}
     </main>
 
     <div data-footer-src="/partials/footer.html"></div>
-    <script type="module" src="/assets/site.js"></script>
+    <script type="module" src="/assets/site.js"></script>${windowsUpdateScript}
   </body>
 </html>
 `;

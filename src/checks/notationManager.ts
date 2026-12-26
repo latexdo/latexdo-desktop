@@ -1,230 +1,203 @@
 import type { Diagnostic, NotationManagerSettings, NotedSymbol } from "../types";
+import { finding, readGroup, viewPaper, type PaperView } from "./paperView";
 
-function findLine(content: string, index: number): number {
-  return content.substring(0, index).split("\n").length;
-}
+const mathPattern =
+  /\\begin\s*\{(equation|align|alignat|flalign|gather|multline|eqnarray|displaymath|math)(\*?)\}[\s\S]*?\\end\s*\{\1\2\}|(?<!\\)\$\$[\s\S]*?\$\$|(?<!\\)\$(?:\\.|[^$\\])+\$|\\\[[\s\S]*?\\\]|\\\([\s\S]*?\\\)/g;
 
-function findSection(content: string, pos: number): string {
-  const before = content.substring(0, pos);
-  const matches = [...before.matchAll(/\\section\s*\*?\s*\{([^}]*)\}/g)];
-  if (matches.length) return matches[matches.length - 1][1];
-  const chMatches = [...before.matchAll(/\\chapter\s*\*?\s*\{([^}]*)\}/g)];
-  if (chMatches.length) return chMatches[chMatches.length - 1][1];
-  return "(preamble)";
-}
+const greek =
+  /^(?:alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|omicron|pi|varpi|rho|varrho|sigma|varsigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega)$/;
+const alphabets =
+  /^(?:mathcal|mathbf|mathbb|mathsf|mathtt|mathscr|mathfrak|boldsymbol|bm)$/;
+// Their arguments are words or keys, not symbols.
+const wordCommands =
+  /^(?:text\w*|mathrm|mathit|operatorname|mbox|label|tag|ref|eqref|cref|cite\w*|begin|end|hspace|vspace|color|textcolor)$/;
 
-function makeDiagnostic(
-  line: number,
-  message: string,
-  detail: string,
-  suggestion: string,
-  severity: "warning" | "error" = "warning",
-): Diagnostic {
-  return {
-    file: "check",
-    line,
-    column: 1,
-    severity,
-    source: "latex" as Diagnostic["source"],
-    message,
-    detail,
-    suggestion,
-  };
-}
-
-const MATH_PATTERNS = [
-  /(\$[^$]+\$)/g,
-  /(\\\[[\s\S]*?\\\])/g,
-  /(\\begin\s*\{equation[\s\S]*?\\end\s*\{equation\})/g,
-  /(\\begin\s*\{align[\s\S]*?\\end\s*\{align\})/g,
-  /(\\begin\s*\{gather[\s\S]*?\\end\s*\{gather\})/g,
-  /(\\begin\s*\{multiline[\s\S]*?\\end\s*\{multiline\})/g,
-  /(\\\([\s\S]*?\\\))/g,
-];
-
-function extractMathExpressions(content: string): { expr: string; start: number }[] {
-  const results: { expr: string; start: number }[] = [];
-  for (const pattern of MATH_PATTERNS) {
-    let m: RegExpExecArray | null;
-    while ((m = pattern.exec(content)) !== null) {
-      results.push({ expr: m[1], start: m.index });
-    }
-  }
-  results.sort((a, b) => a.start - b.start);
-  return results;
-}
-
-const NOTATION_PATTERNS = [
-  /\\(?:mathcal|mathrm|mathbf|mathit|mathbb|mathsf|mathtt|mathscr|mathfrak)\{(\w)\}/g,
-  /\\(?:alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|omicron|pi|varpi|rho|varrho|sigma|varsigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega)/g,
-  /\\[a-zA-Z]+/g,
-  /\b([a-zA-Z])(?:\s*_\s*\{?[a-zA-Z0-9]+\}?)?(?:\s*\^\s*\{?[a-zA-Z0-9]+\}?)?\b/g,
-];
-
-function extractSymbols(expr: string): Set<string> {
+function symbolsIn(math: string): Set<string> {
   const symbols = new Set<string>();
-
-  const calPattern =
-    /\\(?:mathcal|mathrm|mathbf|mathit|mathbb|mathsf|mathtt|mathscr|mathfrak)\{(\w)\}/g;
-  let m: RegExpExecArray | null;
-  while ((m = calPattern.exec(expr)) !== null) {
-    symbols.add(`\\mathcal{${m[1]}}`);
-  }
-
-  const greekPattern =
-    /\\(alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|omicron|pi|varpi|rho|varrho|sigma|varsigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega)/g;
-  while ((m = greekPattern.exec(expr)) !== null) {
-    symbols.add(`\\${m[1]}`);
-  }
-
-  const cmdPattern = /\\([a-zA-Z]+)/g;
-  while ((m = cmdPattern.exec(expr)) !== null) {
-    const cmd = m[1];
-    if (
-      cmd.length > 1 &&
-      !/^(?:mathcal|mathrm|mathbf|mathit|mathbb|mathsf|mathtt|mathscr|mathfrak|alpha|beta|gamma|delta|epsilon|varepsilon|zeta|eta|theta|vartheta|iota|kappa|lambda|mu|nu|xi|omicron|pi|varpi|rho|varrho|sigma|varsigma|tau|upsilon|phi|varphi|chi|psi|omega|Gamma|Delta|Theta|Lambda|Xi|Pi|Sigma|Phi|Psi|Omega|begin|end|label|ref|cite|text|quad|qquad|left|right|big|bigg|Big|Bigg|displaystyle|textstyle|scriptstyle|scriptscriptstyle|over|frac|sqrt|sum|prod|int|iint|iiint|oint|otimes|oplus|otimes|wedge|vee|cap|cup|subset|supset|subseteq|supseteq|in|notin|to|rightarrow|leftarrow|Rightarrow|Leftarrow|mapsto|approx|sim|simeq|cong|equiv|propto|infty|partial|nabla|times|div|cdo|ast|star|circ|bullet|cdot|ldots|cdots|vdots|ddots|forall|exists|neg|emptyset|varnothing|Re|Im|log|ln|exp|sin|cos|tan|cot|sec|csc|arcsin|arccos|arctan|sinh|cosh|tanh|coth|max|min|sup|inf|lim|det|dim|hom|ker|tr|Pr|E|Var|Cov|Corr|operatorname)/.test(
-        cmd,
-      )
-    ) {
-      symbols.add(`\\${cmd}`);
+  const add = (base: string, after: number) => {
+    // A subscript letter or word is part of the name; an index range is not.
+    const subscript =
+      /^\s*_\s*(?:([A-Za-z0-9])|\{\s*(?:\\(?:text\w*|mathrm)\s*\{)?\s*([A-Za-z0-9]+)\s*\}{1,2})/.exec(
+        math.slice(after, after + 40),
+      );
+    symbols.add(subscript ? `${base}_${subscript[1] ?? subscript[2]}` : base);
+  };
+  const token = /\\([A-Za-z]+)\*?|(?<![A-Za-z\\])([A-Za-z])(?![A-Za-z])/g;
+  let match: RegExpExecArray | null;
+  while ((match = token.exec(math)) !== null) {
+    const after = match.index + match[0].length;
+    const command = match[1];
+    if (!command) {
+      const before = math.slice(0, match.index).trimEnd();
+      // The i of x_i was read with its x.
+      if (!/_\{?$/.test(before)) add(match[2]!, after);
+    } else if (greek.test(command)) {
+      add(`\\${command}`, after);
+    } else if (alphabets.test(command)) {
+      const group = readGroup(math, after);
+      const letter = group && math.slice(group.start, group.end).trim();
+      if (group && letter && /^\\?[A-Za-z]+$/.test(letter)) {
+        add(`\\${command}{${letter}}`, group.next);
+        token.lastIndex = group.next;
+      }
+    } else if (wordCommands.test(command)) {
+      const group = readGroup(math, after);
+      if (group) token.lastIndex = group.next;
     }
   }
-
-  const varPattern =
-    /(?<![\\a-zA-Z])([a-zA-Z])(?![a-zA-Z])(?:(\s*_\s*\{?[a-zA-Z0-9]+\}?)(\s*\^\s*\{?[a-zA-Z0-9]+\}?)?|\s*\^\s*\{?[a-zA-Z0-9]+\}?)?/g;
-  while ((m = varPattern.exec(expr)) !== null) {
-    const base = m[1];
-    const sub = m[2] || "";
-    const sup = m[3] || "";
-    const full = base + sub + sup;
-    if (
-      /^[a-zA-Z]$/.test(base) &&
-      !/^[a-zA-Z]{2,}$/.test(expr.slice(m.index, m.index + full.length).trim())
-    ) {
-      symbols.add(full.trim());
-    }
-  }
-
   return symbols;
 }
 
-function isDefinedContext(precedingText: string): boolean {
-  const defPatterns = [
-    /\\newcommand\s*\{[^}]*\}/,
-    /\b(?:let|:=|=)\s*$/m,
-    /\\def\s+\\/,
-    /\\DeclareMathOperator\s*\{[^}]*\}/,
-    /\\setlength\s*\{[^}]*\}/,
-    /:\\s*=\s*$/m,
-    /\\text\{[^}]*\}\s*:?\s*=\s*/,
-    /\\begin\s*\{definition\}/,
-    /\\begin\s*\{notation\}/,
-  ];
-  return defPatterns.some((p) => p.test(precedingText));
+// Two printed forms of one letter: mixing them is nearly always a slip.
+const variants: [string, string][] = [
+  ["\\epsilon", "\\varepsilon"],
+  ["\\phi", "\\varphi"],
+  ["\\theta", "\\vartheta"],
+  ["\\rho", "\\varrho"],
+  ["\\sigma", "\\varsigma"],
+  ["\\pi", "\\varpi"],
+];
+
+function similar(a: string, b: string): boolean {
+  return variants.some(([first, second]) => {
+    const swap = (symbol: string) => symbol.replace(second, first);
+    return a !== b && swap(a) === swap(b) && swap(a).startsWith(first);
+  });
 }
 
-function findSimilarSymbols(a: string, b: string): boolean {
-  const normA = a.replace(/\\/g, "").replace(/[_{}]/g, "").toLowerCase();
-  const normB = b.replace(/\\/g, "").replace(/[_{}]/g, "").toLowerCase();
-  return normA === normB || normA.includes(normB) || normB.includes(normA);
-}
+// Wording that introduces a symbol near its first uses.
+const introduces =
+  /\b(?:let|where|denot\w*|defin\w*|represent\w*|stands?\s+for|call(?:ed)?|given|set\s+of|number\s+of|is|are|be|with|for\s+(?:each|every|all|any|some)|probability|size|length|threshold|parameter|constant|vector|matrix|function)\b/i;
 
 export function analyzeNotation(content: string): NotedSymbol[] {
-  const symbolMap = new Map<string, NotedSymbol>();
+  return analyze(viewPaper(content));
+}
 
-  const mathExprs = extractMathExpressions(content);
-
-  for (const { expr, start } of mathExprs) {
-    const line = findLine(content, start);
-    const section = findSection(content, start);
-    const symbols = extractSymbols(expr);
-    const precedingText = content.substring(Math.max(0, start - 100), start);
-    const defined = isDefinedContext(precedingText);
-
-    for (const sym of symbols) {
-      if (symbolMap.has(sym)) {
-        const existing = symbolMap.get(sym)!;
-        existing.usageCount++;
-        if (!existing.environments.includes("math")) existing.environments.push("math");
-        if (defined && !existing.defined) {
-          existing.defined = true;
-          existing.definitionLine = line;
+function analyze(view: PaperView): NotedSymbol[] {
+  const symbols = new Map<string, NotedSymbol>();
+  for (const match of view.body.matchAll(mathPattern)) {
+    const start = match.index;
+    const end = start + match[0].length;
+    const near = view.prose.slice(Math.max(0, start - 120), end + 160);
+    for (const symbol of symbolsIn(match[0])) {
+      const at = Math.max(0, match[0].indexOf(symbol.split("_")[0]!));
+      const line = view.lineAt(start + at);
+      const assigned = match[0].slice(at + symbol.length, at + symbol.length + 12);
+      const defined =
+        introduces.test(near) || /^\W{0,3}(?::=|=|\\in\b|\\triangleq)/.test(assigned);
+      const known = symbols.get(symbol);
+      if (known) {
+        known.usageCount += 1;
+        if (defined && !known.defined) {
+          known.defined = true;
+          known.definitionLine = line;
         }
-      } else {
-        symbolMap.set(sym, {
-          symbol: sym,
-          latex: sym,
-          firstUseLine: line,
-          firstUseSection: section,
-          defined,
-          definitionLine: defined ? line : null,
-          usageCount: 1,
-          environments: ["math"],
-          similarSymbols: [],
-        });
+        continue;
       }
+      const section = view.sections.filter((item) => item.start < start).at(-1);
+      symbols.set(symbol, {
+        symbol,
+        latex: symbol,
+        firstUseLine: line,
+        firstUseSection: section?.title ?? "(preamble)",
+        defined,
+        definitionLine: defined ? line : null,
+        usageCount: 1,
+        environments: ["math"],
+        similarSymbols: [],
+      });
     }
   }
+  const all = [...symbols.values()];
+  for (const symbol of all)
+    symbol.similarSymbols = all
+      .filter((other) => similar(symbol.symbol, other.symbol))
+      .map((other) => other.symbol);
+  return all.sort((a, b) => a.firstUseLine - b.firstUseLine);
+}
 
-  const symbols = [...symbolMap.values()];
+const smallWords = /^(?:the|a|an|our|its|their|this|that|of|in|for|and|all|total)$/;
 
-  for (let i = 0; i < symbols.length; i++) {
-    for (let j = i + 1; j < symbols.length; j++) {
-      if (findSimilarSymbols(symbols[i].symbol, symbols[j].symbol)) {
-        if (!symbols[i].similarSymbols.includes(symbols[j].symbol))
-          symbols[i].similarSymbols.push(symbols[j].symbol);
-        if (!symbols[j].similarSymbols.includes(symbols[i].symbol))
-          symbols[j].similarSymbols.push(symbols[i].symbol);
-      }
+/**
+ * "$x$ denotes the time" and, further on, "$x$ denotes the number of people".
+ * Only this wording counts: "let $x$ be a point" is said anew in every proof.
+ */
+function secondMeanings(view: PaperView): Diagnostic[] {
+  const first = new Map<string, { words: string[]; text: string }>();
+  const told = new Set<string>();
+  const found: Diagnostic[] = [];
+  for (const match of view.body.matchAll(
+    /(?<!\\)\$\s*((?:\\[A-Za-z]+|[A-Za-z])(?:_(?:\w|\{[^{}$]*\}))?)\s*\$\s+denotes?\s+([^.;:,$\\]{3,80})/g,
+  )) {
+    const symbol = match[1]!;
+    const text = match[2]!.replace(/\s+/g, " ").trim();
+    const words = text
+      .toLowerCase()
+      .split(/[^\p{L}\d]+/u)
+      .filter((word) => word && !smallWords.test(word))
+      .map((word) => word.replace(/s$/, ""));
+    const earlier = first.get(symbol);
+    if (!earlier) {
+      first.set(symbol, { words, text });
+      continue;
     }
+    // Said again in other words is still the same thing.
+    if (told.has(symbol) || words.some((word) => earlier.words.includes(word)))
+      continue;
+    told.add(symbol);
+    found.push(
+      finding(
+        "latex",
+        view.lineAt(match.index),
+        `$${symbol}$ stands for two different things`,
+        `Earlier it denotes "${earlier.text}"; here it denotes "${text}".`,
+        "Use another symbol for one of them.",
+      ),
+    );
   }
-
-  symbols.sort((a, b) => a.firstUseLine - b.firstUseLine);
-  return symbols;
+  return found;
 }
 
 export function runNotationChecks(
   content: string,
   settings: NotationManagerSettings,
 ): { diagnostics: Diagnostic[]; symbols: NotedSymbol[] } {
-  const result = { diagnostics: [] as Diagnostic[], symbols: [] as NotedSymbol[] };
-
-  if (!settings.enabled || !content) return result;
-
+  if (!settings.enabled || !content) return { diagnostics: [], symbols: [] };
   const symbols = analyzeNotation(content);
-  result.symbols = symbols;
-
+  const diagnostics: Diagnostic[] = [];
   if (settings.detectUndefinedNotation) {
-    for (const sym of symbols) {
-      if (!sym.defined && sym.usageCount >= 1) {
-        result.diagnostics.push(
-          makeDiagnostic(
-            sym.firstUseLine,
-            `Symbol "${sym.symbol}" used without explicit definition`,
-            `First used in "${sym.firstUseSection}", "${sym.symbol}" appears ${sym.usageCount} time(s) but is never explicitly defined (no \\newcommand, :=, or definition context)`,
-            `Add a definition: e.g., \\newcommand{\\${sym.symbol.replace(/^\\/, "")}}{${sym.symbol}} or a sentence like "Let ${sym.symbol} denote..."`,
-            "warning",
-          ),
-        );
-      }
+    for (const symbol of symbols) {
+      if (symbol.defined || symbol.usageCount < 2) continue;
+      diagnostics.push(
+        finding(
+          "latex",
+          symbol.firstUseLine,
+          `$${symbol.symbol}$ may never be introduced`,
+          `It is used ${symbol.usageCount} times, and LatexDo found no "let", "where", "denotes" or similar wording near any of them.`,
+          `Say what it means where it first appears, e.g. "where $${symbol.symbol}$ is …".`,
+        ),
+      );
     }
   }
-
   if (settings.detectConflicts) {
-    for (const sym of symbols) {
-      if (sym.similarSymbols.length > 0) {
-        result.diagnostics.push(
-          makeDiagnostic(
-            sym.firstUseLine,
-            `Potential notation conflict: "${sym.symbol}"`,
-            `"${sym.symbol}" has similar notation: ${sym.similarSymbols.join(", ")}. This may confuse readers if they represent different concepts.`,
-            `Consider renaming one of the symbols to avoid confusion between: ${[sym.symbol, ...sym.similarSymbols].join(", ")}`,
-            "warning",
-          ),
-        );
-      }
+    diagnostics.push(...secondMeanings(viewPaper(content)));
+    const reported = new Set<string>();
+    for (const symbol of symbols) {
+      const others = symbol.similarSymbols.filter((other) => !reported.has(other));
+      reported.add(symbol.symbol);
+      if (!symbol.similarSymbols.length || others.length < symbol.similarSymbols.length)
+        continue;
+      const other = symbols.find((item) => item.symbol === others[0])!;
+      diagnostics.push(
+        finding(
+          "latex",
+          other.firstUseLine,
+          `Both $${symbol.symbol}$ and $${other.symbol}$ are used`,
+          "They are two shapes of the same letter, so readers may take them for one symbol.",
+          "Use one shape everywhere, unless they really mean different things.",
+        ),
+      );
     }
   }
-
-  return result;
+  return { diagnostics, symbols };
 }

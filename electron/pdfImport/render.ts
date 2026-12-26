@@ -11,6 +11,17 @@
 import type { Block, StructureResult } from "./blocks.js";
 import type { Reference } from "./bibliography.js";
 import type { DocumentStats } from "./layout.js";
+import { textEncoding, type TextEncoding } from "../textEncoding.js";
+
+const footnoteMarks: Record<string, string> = {
+  "*": "*",
+  "∗": "*",
+  "⋆": "$\\star$",
+  "†": "$\\dagger$",
+  "‡": "$\\ddagger$",
+  "§": "\\S",
+  "¶": "\\P",
+};
 
 export interface PageGeometry {
   paper: "letterpaper" | "a4paper" | "custom";
@@ -124,6 +135,9 @@ function renderBlock(block: Block, options: RenderOptions): string[] {
       return lines;
     }
 
+    case "appendix":
+      return ["\\appendix", ""];
+
     case "paragraph":
       return [block.latex, ""];
 
@@ -212,11 +226,14 @@ function renderBlock(block: Block, options: RenderOptions): string[] {
       return ["\\begin{verbatim}", ...block.lines, "\\end{verbatim}", ""];
 
     case "footnote": {
-      const numeric = /^\d+$/.test(block.marker);
+      if (/^\d+$/.test(block.marker))
+        return [`\\footnotetext[${block.marker}]{${block.latex}}`, ""];
+      // A symbol, or nothing at all, where LaTeX would print a number.
+      const mark = [...block.marker]
+        .map((letter) => footnoteMarks[letter] ?? letter)
+        .join("");
       return [
-        numeric
-          ? `\\footnotetext[${block.marker}]{${block.latex}}`
-          : `\\footnotetext{${block.latex}}`,
+        `{\\renewcommand{\\thefootnote}{${mark}}\\footnotetext{${block.latex}}}`,
         "",
       ];
     }
@@ -253,6 +270,24 @@ function renderBibliography(options: RenderOptions): string[] {
   ];
 }
 
+/** What the recovered text and reference list need to compile. */
+export function documentEncoding(
+  structure: StructureResult,
+  references: Reference[] = [],
+): TextEncoding {
+  // The lines of the reference list are not text: their entries are passed apart.
+  const blocks = structure.blocks.filter((block) => block.kind !== "references");
+  const values = (value: unknown): string =>
+    typeof value === "string"
+      ? value
+      : value && typeof value === "object"
+        ? Object.values(value).map(values).join("\n")
+        : "";
+  return textEncoding(
+    [structure.title, structure.authors, values(blocks), values(references)].join("\n"),
+  );
+}
+
 export function renderDocument(options: RenderOptions): string {
   const { structure, stats, geometry } = options;
   const blocks = structure.blocks;
@@ -286,8 +321,10 @@ export function renderDocument(options: RenderOptions): string {
     classOptions.push(geometry.paper);
   }
 
+  const encoding = documentEncoding(structure, options.references);
   const preamble: string[] = [];
   preamble.push(
+    ...encoding.header,
     "% Reconstructed from a PDF by LatexDo.",
     "%",
     ...options.reportLines.map((line) => `% ${escapeForComment(line)}`),
@@ -297,8 +334,7 @@ export function renderDocument(options: RenderOptions): string {
     "",
     `\\documentclass[${classOptions.join(",")}]{article}`,
     "",
-    "\\usepackage[T1]{fontenc}",
-    "\\usepackage[utf8]{inputenc}",
+    ...encoding.preamble,
   );
 
   const geometryOptions = [
@@ -361,7 +397,13 @@ export function renderDocument(options: RenderOptions): string {
     "\\date{}",
   );
 
-  const body: string[] = ["", "\\begin{document}", "\\maketitle", ""];
+  const body: string[] = [
+    "",
+    "\\begin{document}",
+    ...encoding.bodyStart,
+    "\\maketitle",
+    "",
+  ];
   for (const block of blocks) {
     body.push(...renderBlock(block, options));
   }
@@ -371,7 +413,7 @@ export function renderDocument(options: RenderOptions): string {
     );
   }
   body.push(...renderBibliography(options));
-  body.push("\\end{document}", "");
+  body.push(...encoding.bodyEnd, "\\end{document}", "");
 
   return [...preamble, ...body]
     .join("\n")

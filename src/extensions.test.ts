@@ -146,6 +146,6 @@ describe("extension catalog validation", () => {
 
     expect(result.source).toBe("fallback");
     expect(result.catalog).toBe(fallbackExtensionCatalog);
-    expect(result.error).toBe("Failed to fetch");
+    expect(result.error).toMatch(/cannot be reached/);
   });
 });

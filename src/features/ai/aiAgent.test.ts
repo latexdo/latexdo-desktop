@@ -30,6 +30,21 @@ function stubContext(overrides: Partial<AgentContext> = {}): AgentContext {
 }
 
 describe("parseJsonToolCall", () => {
+  it("takes the last block when the model repeats its tool list first", () => {
+    const reply =
+      '<tools>\n{"type": "function", "function": {"name": "find_papers"}}\n</tools>\n\n';
+    const call = '{"name": "list_library", "arguments": {"query": "graphs"}}';
+    for (const text of [
+      `${reply}\`\`\`json\n${call}\n\`\`\``,
+      `${reply}<tool_call>\n${call}\n</tool_call>`,
+    ])
+      expect(parseJsonToolCall(text)).toMatchObject({
+        name: "list_library",
+        args: { query: "graphs" },
+      });
+    expect(parseJsonToolCall(`${reply}\`\`\`json\n{"name": "Ada"}\n\`\`\``)).toBeNull();
+  });
+
   it("extracts a tool call from a JSON protocol reply", () => {
     const call = parseJsonToolCall('{"tool":"read_file","args":{"path":"a.tex"}}');
     expect(call?.name).toBe("read_file");
@@ -375,5 +390,36 @@ describe("step-by-step approval", () => {
     );
     expect(requestApproval).not.toHaveBeenCalled();
     expect(applyEdit).toHaveBeenCalledOnce();
+  });
+});
+
+describe("a model that says nothing", () => {
+  const ask = async (replies: string[]) => {
+    const events: AgentEvent[] = [];
+    let turn = 0;
+    const messages = await runAgent({
+      messages: [{ role: "user", content: "What does my paper claim?" }],
+      ctx: stubContext(),
+      autoApprove: false,
+      maxSteps: 5,
+      onEvent: (event: AgentEvent) => events.push(event),
+      generate: async () => ({ type: "text", content: replies[turn++] ?? "" }),
+    } as unknown as Parameters<typeof runAgent>[0]);
+    const said = events.flatMap((event) =>
+      event.type === "assistant-message" ? [event.text] : [],
+    );
+    return { said, messages, turns: turn };
+  };
+
+  it("is asked once more", async () => {
+    const { said, turns } = await ask(["  ", "Later coffee, later sleep."]);
+    expect(said).toEqual(["Later coffee, later sleep."]);
+    expect(turns).toBe(2);
+  });
+
+  it("is explained when it stays silent", async () => {
+    const { said, turns } = await ask([]);
+    expect(said).toEqual([expect.stringContaining("gave no answer")]);
+    expect(turns).toBe(2);
   });
 });

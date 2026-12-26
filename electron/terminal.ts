@@ -1,10 +1,11 @@
 import { app } from "electron";
 import { ipcMain } from "./trustedIpc.js";
 import { spawn, type ChildProcessWithoutNullStreams } from "node:child_process";
-import { access, stat } from "node:fs/promises";
+import { access, chmod, constants, stat } from "node:fs/promises";
+import { createRequire } from "node:module";
 import os from "node:os";
 import path from "node:path";
-import pty from "node-pty";
+import type { IPty } from "node-pty";
 
 type TerminalSessionMetadata = {
   id: number;
@@ -15,7 +16,7 @@ type TerminalSessionMetadata = {
 
 type PtySession = TerminalSessionMetadata & {
   kind: "pty";
-  process: pty.IPty;
+  process: IPty;
 };
 
 type PipeSession = TerminalSessionMetadata & {
@@ -27,15 +28,18 @@ type TerminalSession = PtySession | PipeSession;
 
 type TerminalProjectRegistry = {
   getProjectRoot: (projectId: string) => string;
+  /** Only while Developer Mode is on. */
+  allowed: () => boolean;
 };
 
 const terminals = new Map<number, TerminalSession>();
 let nextTerminalId = 1;
 const minTerminalCols = 10;
-const maxTerminalCols = 300;
+// Wide enough for a small font on a very large screen.
+const maxTerminalCols = 1000;
 const minTerminalRows = 5;
-const maxTerminalRows = 100;
-const maxTerminalWriteLength = 32 * 1024;
+const maxTerminalRows = 500;
+const maxTerminalWriteLength = 4 * 1024 * 1024;
 
 async function canExecute(filePath: string | undefined): Promise<boolean> {
   if (!filePath) return false;
@@ -45,6 +49,27 @@ async function canExecute(filePath: string | undefined): Promise<boolean> {
     return true;
   } catch {
     return false;
+  }
+}
+
+/**
+ * node-pty starts shells on macOS through a helper that npm unpacks without
+ * its execute permission. Without it every terminal is a bare fallback shell.
+ */
+export async function allowPtyHelper(
+  root = path.dirname(createRequire(import.meta.url).resolve("node-pty/package.json")),
+): Promise<void> {
+  const helper = path.join(
+    root.replace(/app\.asar(?=[\\/])/, "app.asar.unpacked"),
+    "prebuilds",
+    `darwin-${process.arch}`,
+    "spawn-helper",
+  );
+  try {
+    await access(helper, constants.X_OK);
+  } catch {
+    // Read-only or absent: the fallback shell still works.
+    await chmod(helper, 0o755).catch(() => undefined);
   }
 }
 
@@ -95,7 +120,6 @@ function buildTerminalEnv(shell: string, cwd: string): Record<string, string> {
   env.FORCE_COLOR = env.FORCE_COLOR || "1";
   env.HOME = env.HOME || app.getPath("home");
   env.PWD = cwd;
-  env.HISTFILE = env.HISTFILE || `${app.getPath("temp")}/latexdo-shell-history`;
   env.ZDOTDIR = env.ZDOTDIR || env.HOME;
   env.BASH_SILENCE_DEPRECATION_WARNING = env.BASH_SILENCE_DEPRECATION_WARNING || "1";
   env.LSCOLORS = env.LSCOLORS || "ExGxBxDxCxEgEdxbxgxcxd";
@@ -108,7 +132,10 @@ function buildTerminalEnv(shell: string, cwd: string): Record<string, string> {
     env.PS1 =
       shellName === "zsh"
         ? "%F{75}LatexDo%f %F{108}%~%f %# "
-        : "\u001b[38;5;75mLatexDo\u001b[0m \u001b[38;5;108m\\w\u001b[0m \\$ ";
+        : shellName === "bash"
+          ? // \[ \] keep bash from counting the colours as part of the line.
+            "\\[\u001b[38;5;75m\\]LatexDo\\[\u001b[0m\\] \\[\u001b[38;5;108m\\]\\w\\[\u001b[0m\\] \\$ "
+          : "\u001b[38;5;75mLatexDo\u001b[0m \u001b[38;5;108m\\w\u001b[0m \\$ ";
   }
 
   if (os.platform() !== "win32") {
@@ -122,7 +149,7 @@ function buildTerminalEnv(shell: string, cwd: string): Record<string, string> {
 
 function shellArgs(shell: string, mode: "pty" | "pipe"): string[] {
   if (os.platform() === "win32") {
-    return [];
+    return ["-NoLogo"];
   }
 
   const shellName = shell.split("/").pop() ?? shell;
@@ -139,6 +166,16 @@ function shellArgs(shell: string, mode: "pty" | "pipe"): string[] {
   }
 
   return [];
+}
+
+function shellLabel(shell: string): string {
+  return os.platform() === "win32" ? "PowerShell" : path.basename(shell);
+}
+
+/** "10.0.22631" is build 22631. */
+function windowsBuild(): number | undefined {
+  if (os.platform() !== "win32") return undefined;
+  return Number(os.release().split(".")[2]) || undefined;
 }
 
 function sendTerminalExit(sender: Electron.WebContents, id: number, exitCode: number) {
@@ -213,15 +250,17 @@ function parseTerminalSize(
     typeof rows !== "number" ||
     !Number.isInteger(cols) ||
     !Number.isInteger(rows) ||
-    cols < minTerminalCols ||
-    cols > maxTerminalCols ||
-    rows < minTerminalRows ||
-    rows > maxTerminalRows
+    cols < 1 ||
+    rows < 1
   ) {
     return null;
   }
 
-  return { cols, rows };
+  // The nearest size, not the old one: lines would wrap in the wrong place.
+  return {
+    cols: Math.min(maxTerminalCols, Math.max(minTerminalCols, cols)),
+    rows: Math.min(maxTerminalRows, Math.max(minTerminalRows, rows)),
+  };
 }
 
 function getOwnedTerminal(
@@ -269,11 +308,14 @@ export function registerTerminalIpc(projects: TerminalProjectRegistry) {
       if (extraArgs.length) {
         throw new Error("Invalid IPC input for terminal:create.");
       }
+      if (!projects.allowed())
+        throw new Error("Turn on Developer Mode to use the terminal.");
 
       const projectId = parseProjectId(options);
       const cwd = await resolveTerminalCwd(projects, projectId);
       const id = nextTerminalId++;
       const ownerWebContentsId = event.sender.id;
+      if (os.platform() === "darwin") await allowPtyHelper();
       const shell = await pickShell();
       const env = buildTerminalEnv(shell, cwd);
       const sessionMetadata = {
@@ -283,8 +325,12 @@ export function registerTerminalIpc(projects: TerminalProjectRegistry) {
         cwd,
       };
       let mode: "pty" | "pipe";
+      let startedShell = shell;
 
       try {
+        // Loaded here, not at startup: its compiled part cannot load on a Linux older
+        // than the build system, and that must not keep the whole app from opening.
+        const { default: pty } = await import("node-pty");
         const terminalProcess = pty.spawn(shell, shellArgs(shell, "pty"), {
           name: "xterm-256color",
           cols: 80,
@@ -310,6 +356,7 @@ export function registerTerminalIpc(projects: TerminalProjectRegistry) {
         });
       } catch (error) {
         const fallbackShell = await pickFallbackShell();
+        startedShell = fallbackShell;
         const fallbackEnv = buildTerminalEnv(fallbackShell, cwd);
         const child = spawn(fallbackShell, shellArgs(fallbackShell, "pipe"), {
           cwd,
@@ -323,6 +370,9 @@ export function registerTerminalIpc(projects: TerminalProjectRegistry) {
           process: child,
         });
         mode = "pipe";
+
+        // Typing into a shell that just ended is not an error of the app.
+        child.stdin.on("error", () => undefined);
 
         child.stdout.on("data", (data: Buffer) => {
           sendTerminalData(event.sender, id, data.toString("utf8"));
@@ -346,7 +396,12 @@ export function registerTerminalIpc(projects: TerminalProjectRegistry) {
         });
       }
 
-      return { id, mode };
+      return {
+        id,
+        mode,
+        shell: shellLabel(startedShell),
+        windowsBuild: windowsBuild(),
+      };
     },
   );
 
@@ -374,7 +429,11 @@ export function registerTerminalIpc(projects: TerminalProjectRegistry) {
     const size = parseTerminalSize(payload.cols, payload.rows);
     if (!size) return;
 
-    session.process.resize(size.cols, size.rows);
+    try {
+      session.process.resize(size.cols, size.rows);
+    } catch {
+      // The shell ended a moment ago; its exit is on the way.
+    }
   });
 
   ipcMain.on("terminal:dispose", (event, payload: unknown, ...extraArgs: unknown[]) => {

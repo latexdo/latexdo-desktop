@@ -1,3 +1,4 @@
+import DOMPurify from "dompurify";
 import {
   abstractSource,
   headingCommands,
@@ -78,7 +79,7 @@ export function createIsland(kind: string, source: string): HTMLElement {
 }
 
 export function islandHtml(kind: string, source: string): string {
-  return `<div class="vl-island vl-island-${kind}" data-kind="${kind}" data-source="${escapeHtml(
+  return `<div class="vl-island vl-island-${escapeHtml(kind)}" data-kind="${escapeHtml(kind)}" data-source="${escapeHtml(
     source,
   )}" contenteditable="false"></div>`;
 }
@@ -362,6 +363,21 @@ function safeHref(value: string | null): string | null {
   return value && /^(https?:|mailto:)/i.test(value.trim()) ? value.trim() : null;
 }
 
+/** A token shows text or a formula's picture. Any web page can imitate one. */
+function tokenContent(token: HTMLElement): string {
+  const image = token.querySelector("img");
+  const source = image?.getAttribute("src") ?? "";
+  if (image && /^data:image\//i.test(source)) {
+    return `<img alt="${escapeHtml(image.alt)}" src="${escapeHtml(source)}" draggable="false">`;
+  }
+  return escapeHtml(
+    Array.from(token.childNodes)
+      .filter((child) => !droppedElements.has(child.nodeName.toUpperCase()))
+      .map((child) => child.textContent ?? "")
+      .join(""),
+  );
+}
+
 function sanitizeInline(node: Node): string {
   if (node.nodeType === Node.TEXT_NODE) return escapeHtml(node.textContent ?? "");
   if (!(node instanceof HTMLElement)) return "";
@@ -373,9 +389,12 @@ function sanitizeInline(node: Node): string {
   }
   if (node.classList.contains("vl-token") && node.dataset.latex !== undefined) {
     // A token copied from this editor keeps its LaTeX.
-    return `<span class="${escapeHtml(node.className)}" data-latex="${escapeHtml(
+    const classes = Array.from(node.classList).filter((name) =>
+      /^(?:vl-token(?:-[a-z]+)?|is-display)$/.test(name),
+    );
+    return `<span class="${classes.join(" ")}" data-latex="${escapeHtml(
       node.dataset.latex,
-    )}" contenteditable="false" title="${escapeHtml(node.title)}">${node.innerHTML}</span>`;
+    )}" contenteditable="false" title="${escapeHtml(node.title)}">${tokenContent(node)}</span>`;
   }
   const inner = Array.from(node.childNodes).map(sanitizeInline).join("");
   if (allowedInline.has(node.tagName)) {
@@ -450,7 +469,9 @@ function sanitizeBlocks(nodes: readonly Node[], out: string[]): void {
     if (droppedElements.has(node.tagName)) continue;
     if (node.classList.contains("vl-island") && node.dataset.source !== undefined) {
       flush();
-      out.push(islandHtml(node.dataset.kind ?? "code", node.dataset.source));
+      // The clipboard can hold any page's HTML, not only what this editor copied.
+      const kind = /^[a-z]+$/.exec(node.dataset.kind ?? "")?.[0] ?? "code";
+      out.push(islandHtml(kind, node.dataset.source));
       continue;
     }
     if (node.tagName === "TABLE") {
@@ -528,6 +549,20 @@ export function looksLikeLatex(text: string): boolean {
 }
 
 /**
+ * The clipboard can hold any web page. DOMPurify takes out what could run or load,
+ * and `sanitizeBlocks` then rebuilds only the formatting the editor knows.
+ */
+function cleanPastedHtml(html: string): Node[] {
+  const body = DOMPurify.sanitize(html, {
+    RETURN_DOM: true,
+    // For HTML that is written out as XML, which never happens here. It would drop
+    // the LaTeX of a copied object when that has "]>" or "-->" in it, as TikZ does.
+    SAFE_FOR_XML: false,
+  });
+  return Array.from(body?.childNodes ?? []);
+}
+
+/**
  * What to insert for a paste: formatting, paragraphs, headings, lists and
  * tables from Word or the web are kept; LaTeX source is shown as it renders.
  */
@@ -537,9 +572,8 @@ export function planPaste(
   options: InlineRenderOptions,
 ): PastePlan {
   if (html.trim()) {
-    const parsed = new DOMParser().parseFromString(html, "text/html");
     const out: string[] = [];
-    sanitizeBlocks(Array.from(parsed.body.childNodes), out);
+    sanitizeBlocks(cleanPastedHtml(html), out);
     if (out.length === 1 && out[0].startsWith("<p>")) {
       return { html: out[0].slice(3, -4), inline: true };
     }

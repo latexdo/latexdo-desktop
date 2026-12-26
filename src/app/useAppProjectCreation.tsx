@@ -1,15 +1,3 @@
-import {
-  BookOpenText,
-  Box,
-  FilePlus2,
-  Lock,
-  MessageCircle,
-  MessageSquare,
-  Play,
-  Sigma,
-  Waypoints,
-  Table2,
-} from "lucide-react";
 import { useCallback, useEffect, useRef } from "react";
 import { isAlwaysOnCollaborationServer } from "../collaboration/collaborationApi";
 import { productConfig } from "../productConfig";
@@ -21,7 +9,10 @@ import type {
 } from "../types";
 import { pathForDisplay } from "../pathDisplay";
 import { useAttention } from "../collaboration/presence";
-import { figureBytesToDataUrl } from "../figurePreview";
+import { setEnvironment } from "../features/environments/environment";
+import { pdfFacts } from "../features/library/pdfFacts";
+import { notify } from "../features/notifications/notifications";
+import { requestReview } from "../features/reviewing/reviewRequest";
 import { type WelcomeTemplate } from "../features/settings/settings";
 import {
   createPathInDirectory,
@@ -345,32 +336,6 @@ export function useAppProjectCreation(ctx: AppCtx09) {
     refreshProject,
   ]);
 
-  const renderTemplateIcon = (template: WelcomeTemplate) => {
-    switch (template.id) {
-      case "beamer":
-        return <Play size={17} />;
-      case "board-report":
-        return <Table2 size={17} />;
-      case "business-proposal":
-        return <Waypoints size={17} />;
-      case "policy-document":
-        return <Lock size={17} />;
-      case "technical-brief":
-        return <Box size={17} />;
-      case "letter":
-        return <MessageCircle size={17} />;
-      case "research":
-        return <BookOpenText size={17} />;
-      case "notes":
-        return <Sigma size={17} />;
-      case "response":
-        return <MessageSquare size={17} />;
-      case "article":
-      default:
-        return <FilePlus2 size={17} />;
-    }
-  };
-
   const openCreateDialog = (type: "file" | "folder") => {
     if (!projectId || hideProjectEntries) {
       setStatusMessage("Create or open a project before adding files.");
@@ -522,49 +487,11 @@ export function useAppProjectCreation(ctx: AppCtx09) {
     [refreshProject],
   );
 
-  const openPdfFileForReview = useCallback(
-    async (file: File) => {
-      setPaperReviewImporting(true);
-      standalonePdfReviewActiveRef.current = true;
-      try {
-        const bytes = new Uint8Array(await file.arrayBuffer());
-        const document: OpenDocument = {
-          path: `local-pdf://${encodeURIComponent(file.name)}#${Date.now()}`,
-          relativePath: file.name,
-          name: file.name,
-          kind: "asset",
-          content: "",
-          savedContent: "",
-          assetMimeType: "application/pdf",
-          assetDataUrl: figureBytesToDataUrl(bytes, "application/pdf"),
-          assetBytes: bytes,
-          assetSizeBytes: bytes.byteLength,
-        };
-        setDocuments((current) => {
-          if (current.some((item) => item.path === document.path)) {
-            documentsRef.current = current;
-            return current;
-          }
-          const nextDocuments = [...current, document];
-          documentsRef.current = nextDocuments;
-          return nextDocuments;
-        });
-        setActivePath(document.path);
-        activePathRef.current = document.path;
-        setWelcomeOpen(false);
-        setPreviewVisible(false);
-        setMode("author");
-        setStatusMessage(`Reviewing ${pathForDisplay(file.name)} in Reader Mode.`);
-      } catch (error) {
-        setStatusMessage(
-          error instanceof Error ? error.message : "Could not open the selected PDF.",
-        );
-      } finally {
-        setPaperReviewImporting(false);
-      }
-    },
-    [setWelcomeOpen],
-  );
+  /** To the reviews, where it is kept with its notes. */
+  const openPdfFileForReview = useCallback((file: File) => {
+    requestReview({ file });
+    setEnvironment("review");
+  }, []);
 
   const reviewPaper = useCallback(() => {
     if (paperReviewImporting || requireLegalAcceptance()) {
@@ -907,6 +834,48 @@ export function useAppProjectCreation(ctx: AppCtx09) {
     }
   }, [openImportedTexDocument]);
 
+  const compileRef = useRef(ctx.compile);
+  compileRef.current = ctx.compile;
+  /** Makes a project of its own from a PDF: its LaTeX, to edit and to build. */
+  const turnPdfIntoLatex = useCallback(
+    async (file: File) => {
+      if (requireLegalAcceptance()) return;
+      setPdfImporting(true);
+      try {
+        const data = new Uint8Array(await file.arrayBuffer());
+        // A PDF that says nothing about itself keeps the name of its file.
+        const facts = await pdfFacts(data).catch(() => ({ titles: [], text: "" }));
+        const result = await window.latexdo.pdfToProject({
+          fileName: file.name,
+          title: facts.titles[0] ?? "",
+          firstPage: facts.text,
+          data,
+        });
+        if (!result) return;
+        setEnvironment("write");
+        await openImportedTexDocument(result);
+        notify(
+          result.from === "arxiv"
+            ? "This is the LaTeX its authors gave to arXiv."
+            : `The LaTeX is rebuilt from ${result.pageCount} ${
+                result.pageCount === 1 ? "page" : "pages"
+              }. Compare it with original.pdf.`,
+          { severity: "info", source: "PDF to LaTeX", popup: true },
+        );
+        // Seeing the pages come out again is the proof that it worked.
+        void compileRef.current();
+      } catch (error) {
+        notify(
+          error instanceof Error ? error.message : "That PDF could not be converted.",
+          { severity: "error", source: "PDF to LaTeX" },
+        );
+      } finally {
+        setPdfImporting(false);
+      }
+    },
+    [openImportedTexDocument, requireLegalAcceptance],
+  );
+
   const closeDocument = (path: string) => {
     const currentDocuments = documentsRef.current;
     const target = currentDocuments.find((document) => document.path === path);
@@ -948,7 +917,6 @@ export function useAppProjectCreation(ctx: AppCtx09) {
     createProject,
     createResearchSpace,
     createProjectFromTemplate,
-    renderTemplateIcon,
     openCreateDialog,
     openCreateDialogInDirectory,
     submitCreate,
@@ -963,6 +931,7 @@ export function useAppProjectCreation(ctx: AppCtx09) {
     importDocx,
     importMarkdown,
     importPdf,
+    turnPdfIntoLatex,
     closeDocument,
     showWelcomePage,
   };

@@ -1,5 +1,5 @@
 import React from "react";
-import { Check, ChevronRight, FastForward, Play } from "lucide-react";
+import { Check, Play } from "lucide-react";
 import {
   getTourProgress,
   markFeatureDiscovery,
@@ -8,6 +8,7 @@ import {
 } from "../core/DiscoveryStore";
 import { subscribeProductEvents, type ProductEvent } from "../core/ProductEvents";
 import type { TourDefinition, TourRuntimeState, TourStep } from "../core/TourTypes";
+import "./TourOverlay.css";
 
 interface TourOverlayProps {
   tour: TourDefinition;
@@ -319,13 +320,13 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
           aria-labelledby="tour-prompt-title"
         >
           <div className="tour-prompt-icon">
-            <Play size={18} />
+            <Play size={24} aria-hidden="true" />
           </div>
           <h2 id="tour-prompt-title">{tour.title}</h2>
           <p>{tour.intro}</p>
           <div className="tour-prompt-actions">
             <button type="button" className="tour-primary" onClick={startTour}>
-              Start interactive tour <ChevronRight size={15} />
+              Start the tour
             </button>
             <button type="button" className="tour-secondary" onClick={abandonTour}>
               Skip for now
@@ -375,14 +376,8 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
           <p>{currentStep?.body}</p>
         )}
         <div className="tour-actions">
-          <button
-            type="button"
-            className="tour-primary"
-            disabled={runtimeState !== "waiting-for-user"}
-            onClick={() => completeStep("manual")}
-          >
-            {(currentStep?.expectedEvent ? undefined : currentStep?.cta) ?? "Next"}{" "}
-            <ChevronRight size={14} />
+          <button type="button" className="tour-ghost" onClick={abandonTour}>
+            Skip tour
           </button>
           <button
             type="button"
@@ -390,10 +385,15 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
             disabled={runtimeState !== "waiting-for-user"}
             onClick={() => completeStep("skip")}
           >
-            <FastForward size={14} /> Skip step
+            Skip step
           </button>
-          <button type="button" className="tour-ghost" onClick={abandonTour}>
-            Skip tour
+          <button
+            type="button"
+            className="tour-primary"
+            disabled={runtimeState !== "waiting-for-user"}
+            onClick={() => completeStep("manual")}
+          >
+            {(currentStep?.expectedEvent ? undefined : currentStep?.cta) ?? "Next"}
           </button>
         </div>
       </section>

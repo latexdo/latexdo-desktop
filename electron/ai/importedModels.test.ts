@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
 import type { AiSystemCapabilities } from "./systemCapabilities.js";
@@ -262,5 +262,49 @@ describe("model manifests and memory preflight", () => {
       state: "compatible",
       estimatedRamBytes: 512 * 1024 ** 2 + 135,
     });
+  });
+});
+
+describe("models with a long vocabulary", () => {
+  const vocabulary = (): [string, number, Buffer] => {
+    const tokens = Array.from({ length: 150_000 }, (_, index) => str(`token${index}`));
+    return [
+      "tokenizer.ggml.tokens",
+      9,
+      Buffer.concat([u32(8), u64(tokens.length), ...tokens]),
+    ];
+  };
+  it("imports them with what comes before the vocabulary", async () => {
+    const input = await source(
+      gguf([
+        ["general.architecture", 8, str("qwen2")],
+        ["qwen2.context_length", 4, u32(32768)],
+        vocabulary(),
+      ]),
+    );
+    expect(await importGgufModel(input, system)).toMatchObject({
+      architecture: "qwen2",
+      contextLength: 32768,
+    });
+    expect(await readdir(storage.directory)).toEqual(
+      expect.not.arrayContaining([expect.stringMatching(/\.part$/)]),
+    );
+  });
+  it("still refuses a file whose metadata is broken", async () => {
+    const input = await source(
+      Buffer.concat([
+        gguf([
+          ["general.architecture", 8, str("qwen2")],
+          ["bad", 99, Buffer.alloc(3 * 1024 ** 2)],
+        ]),
+      ]),
+    );
+    await expect(importGgufModel(input, system)).rejects.toThrow(/Unsupported GGUF/);
+  });
+  it("leaves nothing that looks like a model when the copy fails", async () => {
+    const input = await source(gguf([["general.architecture", 8, str("llama")]]));
+    await rm(storage.directory, { recursive: true });
+    await writeFile(storage.directory, "not a folder");
+    await expect(importGgufModel(input, system)).rejects.toThrow();
   });
 });

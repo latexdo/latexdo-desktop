@@ -14,6 +14,7 @@ import type {
   SpeechInstallProgress,
 } from "../features/ai/aiTypes";
 import { legalPrivacyUrl, legalTermsUrl } from "../features/settings/settings";
+import * as profilePicture from "../features/ai/profilePicture";
 import { SetupWizard } from "./SetupWizard";
 
 const aiClientMock = vi.hoisted(() => ({
@@ -27,6 +28,9 @@ const aiClientMock = vi.hoisted(() => ({
   getTexRuntimeStatus: vi.fn(),
   installTexRuntime: vi.fn(),
   subscribeTexInstall: vi.fn(),
+  cancelModelDownload: vi.fn(),
+  cancelSpeechInstall: vi.fn(),
+  cancelTexInstall: vi.fn(),
 }));
 
 vi.mock("../features/ai/aiClient", () => ({
@@ -40,6 +44,9 @@ vi.mock("../features/ai/aiClient", () => ({
   getTexRuntimeStatus: aiClientMock.getTexRuntimeStatus,
   installTexRuntime: aiClientMock.installTexRuntime,
   subscribeTexInstall: aiClientMock.subscribeTexInstall,
+  cancelModelDownload: aiClientMock.cancelModelDownload,
+  cancelSpeechInstall: aiClientMock.cancelSpeechInstall,
+  cancelTexInstall: aiClientMock.cancelTexInstall,
 }));
 
 type AiConfigOverrides = Omit<Partial<AiConfig>, "cloud" | "profile"> & {
@@ -79,13 +86,23 @@ function makeConfig(overrides: AiConfigOverrides = {}): AiConfig {
   };
 }
 
-function continueSetup() {
-  fireEvent.click(screen.getByRole("button", { name: /Continue|Set up workspace/i }));
+function continueSetup({ stopAtSky = false } = {}) {
+  const next = () =>
+    fireEvent.click(screen.getByRole("button", { name: /Continue|Set up workspace/i }));
+  next();
+  // The sky has a test of its own; the others go past it.
+  if (!stopAtSky && screen.queryByText("Your sky")) next();
 }
 
 function advanceToModelStep() {
   continueSetup();
   continueSetup();
+  continueSetup();
+  continueSetup();
+}
+
+function showDetails() {
+  fireEvent.click(screen.getByRole("button", { name: "Show details" }));
 }
 
 function startSelectedInstall() {
@@ -139,7 +156,7 @@ describe("SetupWizard", () => {
       .mockResolvedValueOnce({ available: true, models: [] })
       .mockResolvedValueOnce({ available: true, models: ["qwen:4b"] });
     customSetup();
-    fireEvent.change(screen.getByLabelText("Server URL"), {
+    fireEvent.change(screen.getByLabelText("Server"), {
       target: { value: "http://localhost:11435" },
     });
     fireEvent.click(screen.getByRole("button", { name: "Refresh models" }));
@@ -240,6 +257,7 @@ describe("SetupWizard", () => {
     );
     advanceToModelStep();
     startSelectedInstall();
+    showDetails();
     await waitFor(() => expect(aiClientMock.subscribeSpeechInstall).toHaveBeenCalled());
     const progress = aiClientMock.subscribeSpeechInstall.mock.calls[0][0];
     for (const [stage, message] of [
@@ -310,9 +328,9 @@ describe("SetupWizard", () => {
       />,
     );
 
-    expect(
-      screen.getByRole("dialog", { name: /set up your latexdo workspace/i }),
-    ).toBeVisible();
+    expect(screen.getByRole("dialog", { name: /welcome to latexdo/i })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Get Started" }));
+    expect(screen.getByRole("dialog", { name: /welcome to latexdo/i })).toBeVisible();
     expect(screen.getByText("LatexDo Setup")).toBeVisible();
     expect(screen.getByRole("button", { name: /^continue$/i })).toBeDisabled();
     expect(screen.queryByRole("button", { name: /skip setup/i })).toBeNull();
@@ -326,7 +344,14 @@ describe("SetupWizard", () => {
     fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
 
     expect(onAcceptLegal).toHaveBeenCalledTimes(1);
-    expect(screen.getByText("Make LatexDo yours")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Accessibility" })).toBeVisible();
+    continueSetup();
+    expect(screen.getByText("What is your name?")).toBeVisible();
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Ada" } });
+    fireEvent.change(screen.getByLabelText("Last name"), {
+      target: { value: "Lovelace" },
+    });
+    expect(screen.getByText("AL")).toBeVisible();
   });
 
   it("allows the legal checkbox to be unchecked and rechecked", () => {
@@ -358,7 +383,7 @@ describe("SetupWizard", () => {
     expect(continueButton).toBeEnabled();
   });
 
-  it("shows setup progress as four stages that are not controls", () => {
+  it("shows setup progress as seven stages that are not controls", () => {
     render(
       <SetupWizard
         initialConfig={makeConfig()}
@@ -374,7 +399,15 @@ describe("SetupWizard", () => {
       within(progress)
         .getAllByRole("listitem")
         .map((item) => item.textContent),
-    ).toEqual(["1Welcome", "2Make it yours", "3Assistant", "4Finish"]);
+    ).toEqual([
+      "1Welcome",
+      "2Accessibility",
+      "3Your name",
+      "4Theme",
+      "5Sky",
+      "6Assistant",
+      "7Finish",
+    ]);
     expect(within(progress).queryByRole("button")).toBeNull();
     expect(within(progress).getByText("Welcome").closest("li")).toHaveAttribute(
       "aria-current",
@@ -382,13 +415,18 @@ describe("SetupWizard", () => {
     );
 
     continueSetup();
-    expect(within(progress).getByText("Make it yours").closest("li")).toHaveAttribute(
+    expect(within(progress).getByText("Accessibility").closest("li")).toHaveAttribute(
+      "aria-current",
+      "step",
+    );
+    continueSetup();
+    expect(within(progress).getByText("Your name").closest("li")).toHaveAttribute(
       "aria-current",
       "step",
     );
   });
 
-  it("collects name and theme on a single screen, without a workspace layout", () => {
+  it("asks for the name and the theme on separate screens, without a workspace layout", () => {
     render(
       <SetupWizard
         initialConfig={makeConfig()}
@@ -400,15 +438,25 @@ describe("SetupWizard", () => {
     );
 
     continueSetup();
+    continueSetup();
     expect(screen.getByLabelText("First name")).toBeVisible();
     expect(screen.queryByRole("button", { name: /Balanced/i })).toBeNull();
     expect(screen.queryByText("Workspace")).toBeNull();
-    expect(screen.getByRole("radio", { name: "Forest Light" })).toBeVisible();
+    expect(screen.queryByRole("radio")).toBeNull();
 
     continueSetup();
-    expect(screen.getByText("Do you want an AI assistant?")).toBeVisible();
+    expect(screen.queryByLabelText("First name")).toBeNull();
+    expect(screen.getByRole("radio", { name: "Glass Light" })).toBeVisible();
+
+    continueSetup({ stopAtSky: true });
+    expect(screen.getByText("Your sky")).toBeVisible();
+    expect(screen.getByLabelText("City of your sky")).toHaveValue("");
+
+    continueSetup();
+    expect(screen.getByText("Want an AI assistant?")).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: /Back/i }));
-    expect(screen.getByText("Make LatexDo yours")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /Back/i }));
+    expect(screen.getByText("Choose your theme")).toBeVisible();
   });
 
   it("walks through onboarding and completes with a cloud provider", async () => {
@@ -426,19 +474,22 @@ describe("SetupWizard", () => {
       />,
     );
 
-    expect(screen.getByText("Set up your LatexDo workspace")).toBeVisible();
+    expect(screen.getByText("Welcome to LatexDo")).toBeVisible();
+    continueSetup();
     continueSetup();
 
     fireEvent.change(screen.getByLabelText("First name"), {
       target: { value: "Ada" },
     });
 
-    // The same picker as Settings: every theme in light and dark, white first chosen.
+    continueSetup();
+
+    // The same picker as Settings: black, white and glass, white first chosen.
     const themes = screen.getByRole("radiogroup", { name: "Application theme" });
-    expect(within(themes).getAllByRole("radio")).toHaveLength(8);
-    expect(within(themes).getByRole("radio", { name: "Graphite Light" })).toBeChecked();
-    fireEvent.click(within(themes).getByRole("radio", { name: "Forest Dark" }));
-    expect(onApplyTheme).toHaveBeenCalledWith("forest", "dark");
+    expect(within(themes).getAllByRole("radio")).toHaveLength(4);
+    expect(within(themes).getByRole("radio", { name: "White" })).toBeChecked();
+    fireEvent.click(within(themes).getByRole("radio", { name: "Glass Dark" }));
+    expect(onApplyTheme).toHaveBeenCalledWith("glass", "dark");
     continueSetup();
 
     expect(screen.getByText(/Needs the LatexDo desktop app/i)).toBeVisible();
@@ -467,6 +518,7 @@ describe("SetupWizard", () => {
     );
 
     continueSetup();
+    continueSetup();
     fireEvent.change(screen.getByDisplayValue("Ada"), { target: { value: "" } });
     fireEvent.click(screen.getByRole("button", { name: /Skip setup/i }));
     await completeReadyStep();
@@ -485,6 +537,61 @@ describe("SetupWizard", () => {
     );
   });
 
+  it("moves with arrows, takes a picture and forgets both when staying anonymous", async () => {
+    let finishReading = (_picture: string) => {};
+    vi.spyOn(profilePicture, "profilePictureFrom").mockImplementation(
+      () => new Promise((resolve) => (finishReading = resolve)),
+    );
+    const picture = "data:image/jpeg;base64,AAAA";
+    const pickPicture = () =>
+      fireEvent.change(screen.getByLabelText("Choose a profile picture"), {
+        target: { files: [new File(["x"], "me.png", { type: "image/png" })] },
+      });
+    const onComplete = vi.fn();
+    render(
+      <SetupWizard
+        initialConfig={makeConfig()}
+        isDesktop
+        onApplyTheme={vi.fn()}
+        onComplete={onComplete}
+      />,
+    );
+    continueSetup();
+    expect(screen.getByRole("button", { name: "Back" })).toHaveTextContent(/^$/);
+    expect(screen.getByRole("button", { name: "Continue" })).toHaveTextContent(/^$/);
+    continueSetup();
+
+    // A name typed while the picture is still being read is kept.
+    pickPicture();
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Ada" } });
+    await act(async () => finishReading(picture));
+    expect(screen.getByLabelText("First name")).toHaveValue("Ada");
+    expect(document.querySelector(".account-avatar img")).toHaveAttribute(
+      "src",
+      picture,
+    );
+
+    // A picture that is ready only after leaving anonymously is not used.
+    pickPicture();
+    fireEvent.click(screen.getByRole("button", { name: "Stay anonymous" }));
+    expect(screen.getByRole("heading", { name: "Choose your theme" })).toBeVisible();
+    await act(async () => finishReading(picture));
+    fireEvent.click(screen.getByRole("button", { name: "Back" }));
+    expect(screen.getByLabelText("First name")).toHaveValue("");
+    expect(document.querySelector(".account-avatar img")).toBeNull();
+
+    pickPicture();
+    fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Ada" } });
+    await act(async () => finishReading(picture));
+    fireEvent.click(screen.getByRole("button", { name: "Skip setup" }));
+    await completeReadyStep();
+    await waitFor(() => expect(onComplete).toHaveBeenCalled());
+    expect(onComplete.mock.lastCall![0].profile).toMatchObject({
+      displayName: "Ada",
+      picture,
+    });
+  });
+
   it("saves only a simple local profile from onboarding", async () => {
     const onComplete = vi.fn();
     render(
@@ -496,6 +603,7 @@ describe("SetupWizard", () => {
       />,
     );
 
+    continueSetup();
     continueSetup();
     expect(screen.queryByRole("button", { name: /^Overleaf$/i })).toBeNull();
     expect(screen.queryByRole("button", { name: /^Zotero$/i })).toBeNull();
@@ -561,7 +669,7 @@ describe("SetupWizard", () => {
     advanceToModelStep();
 
     expect(screen.queryByRole("button", { name: /Download model/i })).toBeNull();
-    expect(screen.getByText(/Installs LatexDo AI Plus/)).toBeVisible();
+    expect(screen.getByText(/^\s*[\d.]+ GB$/)).toBeVisible();
     startSelectedInstall();
 
     expect(await screen.findByText("LatexDo is ready")).toBeVisible();
@@ -602,9 +710,214 @@ describe("SetupWizard", () => {
 
     startSelectedInstall();
 
-    expect(await screen.findByText("Installing your selected setup")).toBeVisible();
+    expect(await screen.findByText("Getting things ready…")).toBeVisible();
     expect(await screen.findByText("Download failed")).toBeVisible();
     expect(screen.getByRole("button", { name: /Retry install/i })).toBeVisible();
+  });
+
+  it("keeps the list of downloads hidden until it is asked for", async () => {
+    render(
+      <SetupWizard
+        initialConfig={makeConfig()}
+        isDesktop
+        onApplyTheme={vi.fn()}
+        onComplete={vi.fn()}
+      />,
+    );
+    continueSetup();
+    fireEvent.click(screen.getByRole("button", { name: /Skip setup/i }));
+    expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+    expect(screen.queryByText("PDF builder (TeX)")).toBeNull();
+    showDetails();
+    expect(screen.getByText("PDF builder (TeX)")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Hide details" }));
+    expect(screen.queryByText("PDF builder (TeX)")).toBeNull();
+  });
+
+  describe("cancelling, skipping and retrying downloads", () => {
+    type Result = { ok: boolean; error?: string };
+    /** A download that runs until the test ends it, or until it is cancelled. */
+    function pendingDownload(start: ReturnType<typeof vi.fn>, cancel: typeof start) {
+      const finish: Array<(result: Result) => void> = [];
+      start.mockImplementation(
+        () => new Promise<Result>((resolve) => finish.push(resolve)),
+      );
+      cancel.mockReset();
+      cancel.mockImplementation(async () =>
+        finish.at(-1)?.({ ok: false, error: "This operation was aborted" }),
+      );
+      return finish;
+    }
+    function startSetup(overrides: AiConfigOverrides = { provider: "local" }) {
+      const onComplete = vi.fn();
+      render(
+        <SetupWizard
+          initialConfig={makeConfig({ modelDownloaded: false, ...overrides })}
+          isDesktop
+          systemCapabilities={highRamCapabilities}
+          systemCapabilitiesState="ready"
+          onApplyTheme={vi.fn()}
+          onComplete={onComplete}
+        />,
+      );
+      advanceToModelStep();
+      startSelectedInstall();
+      showDetails();
+      return onComplete;
+    }
+    const click = (name: string | RegExp) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    const row = (title: string) =>
+      within(screen.getByText(title).closest(".ai-wizard-install-row") as HTMLElement);
+
+    beforeEach(() => {
+      aiClientMock.getTexRuntimeStatus.mockResolvedValue({
+        installed: false,
+        supported: true,
+        downloadBytes: 200,
+      });
+      aiClientMock.installTexRuntime.mockResolvedValue({ ok: true });
+      aiClientMock.subscribeTexInstall.mockReturnValue(vi.fn());
+    });
+
+    it("cancels the model, carries on with the rest and leaves the assistant off", async () => {
+      pendingDownload(aiClientMock.downloadModel, aiClientMock.cancelModelDownload);
+      const onComplete = startSetup();
+      await waitFor(() => expect(aiClientMock.downloadModel).toHaveBeenCalled());
+      click("Cancel the download of LatexDo AI Plus");
+
+      expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+      expect(aiClientMock.cancelModelDownload).toHaveBeenCalledWith("latexdo-ai-plus");
+      expect(row("LatexDo AI Plus").getByText("Skipped")).toBeVisible();
+      expect(row("Local speech-to-text").getByText("Ready")).toBeVisible();
+      expect(row("PDF builder (TeX)").getByText("Ready")).toBeVisible();
+      expect(screen.queryByText(/aborted/)).toBeNull();
+      click(/Start Writing/);
+      expect(onComplete).toHaveBeenCalledWith(
+        expect.objectContaining({
+          setupComplete: true,
+          provider: "off",
+          selection: { mode: "off" },
+          modelDownloaded: false,
+        }),
+      );
+    });
+
+    it("downloads a cancelled model again and turns the assistant on", async () => {
+      const finish = pendingDownload(
+        aiClientMock.downloadModel,
+        aiClientMock.cancelModelDownload,
+      );
+      const onComplete = startSetup();
+      await waitFor(() => expect(finish).toHaveLength(1));
+      click("Cancel the download of LatexDo AI Plus");
+      expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+
+      click("Download LatexDo AI Plus");
+      await waitFor(() => expect(finish).toHaveLength(2));
+      act(() => finish[1]({ ok: true }));
+      expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+      expect(aiClientMock.installSpeechRuntime).toHaveBeenCalledTimes(1);
+      click(/Start Writing/);
+      expect(onComplete).toHaveBeenCalledWith(
+        expect.objectContaining({
+          provider: "local",
+          selection: { mode: "latexdo", tier: "latexdo-ai-plus" },
+          modelDownloaded: true,
+        }),
+      );
+    });
+
+    it("starts again when asked before the cancelled download has stopped", async () => {
+      const finish = pendingDownload(
+        aiClientMock.downloadModel,
+        aiClientMock.cancelModelDownload,
+      );
+      aiClientMock.cancelModelDownload.mockResolvedValue(undefined);
+      startSetup();
+      await waitFor(() => expect(finish).toHaveLength(1));
+      click("Cancel the download of LatexDo AI Plus");
+      click("Download LatexDo AI Plus");
+      expect(finish).toHaveLength(1);
+      act(() => finish[0]({ ok: false, error: "aborted" }));
+      await waitFor(() => expect(finish).toHaveLength(2));
+      act(() => finish[1]({ ok: true }));
+      expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+      expect(row("LatexDo AI Plus").getByText("Ready")).toBeVisible();
+    });
+
+    it("skips waiting downloads without ever starting them", async () => {
+      const finish = pendingDownload(
+        aiClientMock.downloadModel,
+        aiClientMock.cancelModelDownload,
+      );
+      startSetup();
+      await waitFor(() => expect(finish).toHaveLength(1));
+      click("Skip Local speech-to-text");
+      click("Skip PDF builder (TeX)");
+      act(() => finish[0]({ ok: true }));
+      expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+      expect(aiClientMock.installSpeechRuntime).not.toHaveBeenCalled();
+      expect(aiClientMock.installTexRuntime).not.toHaveBeenCalled();
+      expect(aiClientMock.cancelSpeechInstall).not.toHaveBeenCalled();
+    });
+
+    it("cancels speech and the PDF builder while they download", async () => {
+      pendingDownload(
+        aiClientMock.installSpeechRuntime,
+        aiClientMock.cancelSpeechInstall,
+      );
+      pendingDownload(aiClientMock.installTexRuntime, aiClientMock.cancelTexInstall);
+      startSetup({ provider: "off" });
+      await waitFor(() => expect(aiClientMock.installSpeechRuntime).toHaveBeenCalled());
+      click("Cancel the download of Local speech-to-text");
+      await waitFor(() => expect(aiClientMock.installTexRuntime).toHaveBeenCalled());
+      act(() =>
+        aiClientMock.subscribeTexInstall.mock.calls[0][0]({
+          stage: "downloading",
+          receivedBytes: 50,
+          totalBytes: 200,
+          done: false,
+          message: "Downloading the PDF builder",
+        }),
+      );
+      expect(screen.getByText("50 B / 200 B")).toBeVisible();
+      click("Cancel the download of PDF builder (TeX)");
+      expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+      expect(aiClientMock.cancelSpeechInstall).toHaveBeenCalledTimes(1);
+      expect(aiClientMock.cancelTexInstall).toHaveBeenCalledTimes(1);
+      expect(row("Local speech-to-text").getByText("Skipped")).toBeVisible();
+      expect(row("PDF builder (TeX)").getByText("Skipped")).toBeVisible();
+    });
+
+    it("keeps going after a failure, then retries only what failed", async () => {
+      aiClientMock.downloadModel.mockResolvedValueOnce({
+        ok: false,
+        error: "No network",
+      });
+      startSetup();
+      expect(await screen.findByText("No network")).toBeVisible();
+      const retry = await screen.findByRole("button", { name: /Retry install/ });
+      expect(screen.getByText("Some downloads did not finish")).toBeVisible();
+      expect(row("Local speech-to-text").getByText("Ready")).toBeVisible();
+      fireEvent.click(retry);
+      expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+      expect(aiClientMock.downloadModel).toHaveBeenCalledTimes(2);
+      expect(aiClientMock.installSpeechRuntime).toHaveBeenCalledTimes(1);
+      expect(aiClientMock.installTexRuntime).toHaveBeenCalledTimes(1);
+    });
+
+    it("can finish without a download that failed", async () => {
+      aiClientMock.installTexRuntime.mockResolvedValue({
+        ok: false,
+        error: "Disk full",
+      });
+      startSetup({ provider: "off" });
+      expect(await screen.findByText("Disk full")).toBeVisible();
+      fireEvent.click(await screen.findByRole("button", { name: "Continue without" }));
+      expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+      expect(row("PDF builder (TeX)").getByText("Skipped")).toBeVisible();
+    });
   });
 
   it("shows a resource scanner while local AI capabilities are loading", () => {
@@ -695,7 +1008,7 @@ describe("SetupWizard", () => {
     );
     advanceToModelStep();
 
-    expect(screen.getByText(/is already installed/)).toBeVisible();
+    expect(screen.getByText(/^\s*Installed$/)).toBeVisible();
     startSelectedInstall();
     await completeReadyStep();
     await waitFor(() =>
@@ -733,6 +1046,64 @@ describe("SetupWizard", () => {
     );
   });
 
+  it("downloads nothing when setup is skipped, and offers each part", async () => {
+    aiClientMock.getSpeechRuntimeStatus.mockResolvedValue({
+      installed: false,
+      downloadBytes: 1000,
+    });
+    aiClientMock.getTexRuntimeStatus.mockResolvedValue({
+      installed: false,
+      supported: true,
+      downloadBytes: 1000,
+    });
+    const onComplete = vi.fn();
+    render(
+      <SetupWizard
+        initialConfig={makeConfig({ provider: "local", modelDownloaded: false })}
+        isDesktop
+        systemCapabilities={highRamCapabilities}
+        systemCapabilitiesState="ready"
+        onApplyTheme={vi.fn()}
+        onComplete={onComplete}
+      />,
+    );
+
+    continueSetup();
+    fireEvent.click(screen.getByRole("button", { name: /Skip setup/i }));
+    expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+    showDetails();
+    expect(aiClientMock.downloadModel).not.toHaveBeenCalled();
+    expect(aiClientMock.installSpeechRuntime).not.toHaveBeenCalled();
+    expect(aiClientMock.installTexRuntime).not.toHaveBeenCalled();
+    expect(screen.getAllByRole("button", { name: /^Download/ })).toHaveLength(3);
+    fireEvent.click(screen.getByRole("button", { name: /Start writing/i }));
+    expect(onComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ setupComplete: true, provider: "off" }),
+    );
+  });
+
+  it("keeps what is already installed when setup is skipped", async () => {
+    aiClientMock.getSpeechRuntimeStatus.mockResolvedValue({ installed: true });
+    aiClientMock.getTexRuntimeStatus.mockResolvedValue({ installed: true });
+    const onComplete = vi.fn();
+    render(
+      <SetupWizard
+        initialConfig={makeConfig({ provider: "local", modelDownloaded: true })}
+        isDesktop
+        onApplyTheme={vi.fn()}
+        onComplete={onComplete}
+      />,
+    );
+
+    continueSetup();
+    fireEvent.click(screen.getByRole("button", { name: /Skip setup/i }));
+    await completeReadyStep();
+    expect(screen.queryByRole("button", { name: /^Download/ })).toBeNull();
+    expect(onComplete).toHaveBeenCalledWith(
+      expect.objectContaining({ provider: "local", modelDownloaded: true }),
+    );
+  });
+
   it("skips setup in the browser build without trying to download a local model", async () => {
     const onComplete = vi.fn();
     render(
@@ -746,6 +1117,8 @@ describe("SetupWizard", () => {
 
     continueSetup();
     fireEvent.click(screen.getByRole("button", { name: /Skip setup/i }));
+    expect(await screen.findByText("LatexDo is ready")).toBeVisible();
+    expect(screen.queryByRole("button", { name: /^Download/ })).toBeNull();
     await completeReadyStep();
 
     expect(aiClientMock.downloadModel).not.toHaveBeenCalled();
@@ -812,8 +1185,9 @@ describe("SetupWizard", () => {
     advanceToModelStep();
 
     startSelectedInstall();
+    showDetails();
 
-    expect(screen.getByText("Installing your selected setup")).toBeVisible();
+    expect(screen.getByText("Getting things ready…")).toBeVisible();
     const speechRow = screen
       .getByText("Local speech-to-text")
       .closest(".ai-wizard-install-row");
@@ -854,7 +1228,7 @@ describe("SetupWizard", () => {
       screen.getByText("Local speech-to-text").closest(".ai-wizard-install-row"),
     ).toBe(speechRow);
     expect(within(speechRow as HTMLElement).getByText("Ready")).toBeVisible();
-    expect(screen.getByText(/Welcome to LatexDo!/)).toBeVisible();
+    expect(screen.getByText("LatexDo is ready")).toBeVisible();
   });
 
   it("installs the PDF builder itself when this computer has no TeX", async () => {
@@ -867,6 +1241,10 @@ describe("SetupWizard", () => {
       supported: true,
       downloadBytes: 200,
     });
+    let finishTex = () => {};
+    aiClientMock.installTexRuntime.mockImplementationOnce(
+      () => new Promise((resolve) => (finishTex = () => resolve({ ok: true }))),
+    );
     render(
       <SetupWizard
         initialConfig={makeConfig({ provider: "off" })}
@@ -877,6 +1255,11 @@ describe("SetupWizard", () => {
     );
     advanceToModelStep();
     startSelectedInstall();
+
+    // Said without opening the details: why something is downloading.
+    expect(await screen.findByText(/There is no TeX on this computer/)).toBeVisible();
+    await act(async () => finishTex());
+    showDetails();
 
     expect(await screen.findByText("LatexDo is ready")).toBeVisible();
     expect(aiClientMock.installTexRuntime).toHaveBeenCalledTimes(1);
@@ -894,6 +1277,7 @@ describe("SetupWizard", () => {
     );
     advanceToModelStep();
     startSelectedInstall();
+    showDetails();
 
     expect(await screen.findByText("LatexDo is ready")).toBeVisible();
     expect(aiClientMock.installTexRuntime).not.toHaveBeenCalled();
@@ -916,7 +1300,7 @@ describe("SetupWizard", () => {
     );
     advanceToModelStep();
 
-    expect(screen.getByText(/nothing is uploaded/i)).toBeVisible();
+    expect(screen.getByText(/Free and private/i)).toBeVisible();
     expect(
       screen.queryByRole("table", {
         name: /what each latexdo model can do/i,
@@ -934,7 +1318,7 @@ describe("SetupWizard", () => {
       }),
     ).toBeVisible();
     expect(screen.getAllByText("Inline completion").length).toBeGreaterThan(0);
-    expect(screen.getByText("Workspace reasoning")).toBeVisible();
+    expect(screen.getByText("Many files at once")).toBeVisible();
     expect(
       screen.getAllByLabelText("LatexDo Pro Max: included").length,
     ).toBeGreaterThan(0);
@@ -1031,6 +1415,11 @@ describe("SetupWizard", () => {
     expect(screen.queryByText("API key")).not.toBeInTheDocument();
     fireEvent.click(screen.getByRole("radio", { name: "Choose an AI provider" }));
     expect(screen.getByText("API key")).toBeVisible();
+    // Models for this computer say nothing about a provider, or about "Not now".
+    expect(screen.queryByRole("button", { name: "More options" })).toBeNull();
+    fireEvent.click(
+      screen.getByRole("radio", { name: "Choose an assistant on this computer" }),
+    );
     openMoreOptions();
     fireEvent.click(
       screen.getByRole("radio", { name: "Choose Ollama or a model file" }),

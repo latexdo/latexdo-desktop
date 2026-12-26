@@ -3,6 +3,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const mocks = vi.hoisted(() => ({
   render: vi.fn(),
   createRoot: vi.fn(),
+  FullApp: () => null,
+  LiteApp: () => null,
   installBrowserApis: vi.fn(),
   installRendererDiagnostics: vi.fn(),
 }));
@@ -14,19 +16,19 @@ vi.mock("react-dom/client", () => ({
   },
 }));
 vi.mock("../build/icon.svg", () => ({ default: "/icon.svg" }));
-vi.mock("./App", () => ({ default: () => null }));
+vi.mock("./FullApp", () => ({ default: mocks.FullApp }));
+vi.mock("./lite/LiteApp", () => ({ default: mocks.LiteApp }));
 vi.mock("./browserApi", () => ({ installBrowserApis: mocks.installBrowserApis }));
 vi.mock("./rendererDiagnostics", () => ({
   installRendererDiagnostics: mocks.installRendererDiagnostics,
 }));
-vi.mock("./collaboration/CollaborationProvider", () => ({
-  CollaborationProvider: ({ children }: { children: unknown }) => children,
-}));
 vi.mock("./RendererErrorBoundary", () => ({
   RendererErrorBoundary: ({ children }: { children: unknown }) => children,
 }));
-vi.mock("./styles/tokens.css", () => ({}));
-vi.mock("./styles.css", () => ({}));
+
+/** The app inside StrictMode and the error boundary. */
+const shownApp = () =>
+  mocks.render.mock.calls[0]![0].props.children.props.children.type;
 
 describe("renderer entry point", () => {
   beforeEach(() => {
@@ -44,8 +46,20 @@ describe("renderer entry point", () => {
     expect(icon?.getAttribute("href")).toBe("/icon.svg");
     expect(mocks.installBrowserApis).toHaveBeenCalledTimes(1);
     expect(mocks.installRendererDiagnostics).toHaveBeenCalledTimes(1);
+    await vi.waitFor(() => expect(mocks.render).toHaveBeenCalledTimes(1));
     expect(mocks.createRoot).toHaveBeenCalledWith(document.getElementById("root"));
-    expect(mocks.render).toHaveBeenCalledTimes(1);
+    expect(shownApp()).toBe(mocks.FullApp);
+  });
+
+  it("shows Lite, and only Lite, once it was chosen", async () => {
+    localStorage.setItem("latexdo.lite", "on");
+    try {
+      await import("./main");
+      await vi.waitFor(() => expect(mocks.render).toHaveBeenCalledTimes(1));
+      expect(shownApp()).toBe(mocks.LiteApp);
+    } finally {
+      localStorage.removeItem("latexdo.lite");
+    }
   });
 
   it("reuses an existing favicon link and snaps window scroll back", async () => {

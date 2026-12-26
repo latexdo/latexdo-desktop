@@ -64,7 +64,7 @@ function setup(overrides: Partial<React.ComponentProps<typeof TourOverlay>> = {}
   return { ...view, onPrepare, onRestore };
 }
 function start() {
-  fireEvent.click(screen.getByRole("button", { name: "Start interactive tour" }));
+  fireEvent.click(screen.getByRole("button", { name: "Start the tour" }));
   act(() => vi.advanceTimersByTime(80));
 }
 describe("interactive onboarding tour", () => {

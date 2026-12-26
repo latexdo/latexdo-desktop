@@ -1,5 +1,6 @@
 // The module mocks every main-process suite installs. Each suite calls these
 // from its own vi.mock factories (vi.mock only applies in the declaring file).
+import { vi } from "vitest";
 import { H } from "./mainHarness.js";
 
 export const terminalMock = () => ({
@@ -8,7 +9,7 @@ export const terminalMock = () => ({
 
 export const peerCollabMock = () => ({
   registerPeerCollabIpc: () => undefined,
-  disposePeerCollab: () => undefined,
+  disposePeerCollab: vi.fn((): Promise<void> | null => null),
   sharedProjectSourceFolder: (...args: unknown[]) =>
     H.sharedProjectSourceFolder(...args),
 });

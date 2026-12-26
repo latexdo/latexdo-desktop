@@ -1,8 +1,10 @@
+import { uiLocale } from "../uiLocale";
 import {
   BookOpen,
   Check,
   Clock3,
   Globe,
+  LibraryBig,
   Loader2,
   Search,
   TextQuote,
@@ -29,10 +31,19 @@ import {
   type ContextFit,
 } from "../features/citations/citationAssistant";
 import { recommendCitations } from "../features/graph/citationRecommender";
+import type { Item } from "../../electron/library/types";
+import {
+  isPastedReference,
+  projectEntryForItem,
+} from "../features/library/citeFromLibrary";
+import { errorText } from "../features/library/ui";
+import { creatorSummary, visibleItems, year } from "../features/library/view";
 import type { ScholarlyPaper } from "../features/scholarly/scholarlyTypes";
 
 /** Rows rendered at once; large bibliographies are narrowed by typing. */
 const MAX_VISIBLE_RESULTS = 60;
+/** Each is compared with the project's entries, so only so many are listed. */
+const MAX_LIBRARY_MATCHES = 100;
 const COLLAPSED_HEIGHT = 30;
 const EXPANDED_MAX_HEIGHT = 400;
 const POPUP_WIDTH = 500;
@@ -57,13 +68,14 @@ export interface CitationSearchContext {
   query?: string;
 }
 
-type Tab = "library" | "recent" | "suggested" | "online";
+type Tab = "library" | "recent" | "suggested" | "online" | "mine";
 
 const tabLabels: Record<Tab, string> = {
-  library: "Library",
+  library: "This project",
   recent: "Recent",
   suggested: "For this sentence",
   online: "Online",
+  mine: "My library",
 };
 
 const tabIcons: Record<Tab, React.ReactNode> = {
@@ -71,11 +83,15 @@ const tabIcons: Record<Tab, React.ReactNode> = {
   recent: <Clock3 size={14} aria-hidden="true" />,
   suggested: <TextQuote size={14} aria-hidden="true" />,
   online: <Globe size={14} aria-hidden="true" />,
+  mine: <LibraryBig size={14} aria-hidden="true" />,
 };
 
 type Row =
   | { kind: "entry"; entry: CitationEntry; reason?: string }
-  | { kind: "paper"; paper: ScholarlyPaper; existing?: CitationEntry };
+  | { kind: "paper"; paper: ScholarlyPaper; existing?: CitationEntry }
+  | { kind: "item"; item: Item; existing?: CitationEntry }
+  /** A pasted DOI or link: looked up, saved in the library and cited. */
+  | { kind: "lookup"; text: string };
 
 interface CitationSearchPopupProps {
   anchor: CitationSearchAnchor;
@@ -98,6 +114,11 @@ interface CitationSearchPopupProps {
   onSearchOnline?: (query: string, signal: AbortSignal) => Promise<ScholarlyPaper[]>;
   /** Writes a BibTeX entry for the paper and cites it. */
   onAddOnline?: (paper: ScholarlyPaper) => Promise<void> | void;
+  /** The person's own library; its list is hidden without it. */
+  onLoadLibrary?: () => Promise<Item[]>;
+  /** Both resolve to null once cited, or to what went wrong. */
+  onCiteLibrary?: (items: Item[]) => Promise<string | null>;
+  onLookUp?: (text: string) => Promise<string | null>;
 }
 
 function fitNote(fit: ContextFit): string | null {
@@ -128,6 +149,9 @@ export const CitationSearchPopup = forwardRef<HTMLDivElement, CitationSearchPopu
       readContext,
       onSearchOnline,
       onAddOnline,
+      onLoadLibrary,
+      onCiteLibrary,
+      onLookUp,
     },
     ref,
   ) {
@@ -147,14 +171,19 @@ export const CitationSearchPopup = forwardRef<HTMLDivElement, CitationSearchPopu
       query: string;
     }>({ status: "idle", papers: [], query: "" });
     const [adding, setAdding] = useState(false);
+    const [mine, setMine] = useState<Item[]>([]);
+    const [problem, setProblem] = useState("");
     const deferredQuery = useDeferredValue(query);
 
     const tabs = useMemo<Tab[]>(
-      () =>
-        onSearchOnline
-          ? ["library", "recent", "suggested", "online"]
-          : ["library", "recent", "suggested"],
-      [onSearchOnline],
+      () => [
+        "library",
+        "recent",
+        "suggested",
+        ...(onSearchOnline ? (["online"] as const) : []),
+        ...(onLoadLibrary ? (["mine"] as const) : []),
+      ],
+      [onLoadLibrary, onSearchOnline],
     );
     const contextTerms = useMemo(
       () => citationContextTerms(context.sentence),
@@ -170,6 +199,23 @@ export const CitationSearchPopup = forwardRef<HTMLDivElement, CitationSearchPopu
       if (!expanded) return [];
       const matching = (entry: CitationEntry) =>
         !deferredQuery.trim() || citationMatchesQuery(entry, deferredQuery);
+      if (tab === "mine") {
+        const found = visibleItems(
+          mine,
+          [],
+          { kind: "all" },
+          deferredQuery,
+          null,
+          "added",
+        );
+        if (!found.length && onLookUp && isPastedReference(deferredQuery))
+          return [{ kind: "lookup", text: deferredQuery.trim() }];
+        return found.slice(0, MAX_LIBRARY_MATCHES).map((item) => ({
+          kind: "item",
+          item,
+          existing: projectEntryForItem(item, entries),
+        }));
+      }
       if (tab === "recent") {
         return context.recentKeys
           .map((key) => byKey.get(key))
@@ -193,6 +239,13 @@ export const CitationSearchPopup = forwardRef<HTMLDivElement, CitationSearchPopu
         }));
       }
       const ranked = rankedCitationCompletions(entries, deferredQuery);
+      if (
+        !ranked.length &&
+        onLoadLibrary &&
+        onLookUp &&
+        isPastedReference(deferredQuery)
+      )
+        return [{ kind: "lookup", text: deferredQuery.trim() }];
       if (deferredQuery.trim())
         return ranked.map((entry) => ({ kind: "entry", entry }));
       // Nothing typed yet: what this paper uses, then what fits the sentence.
@@ -218,6 +271,9 @@ export const CitationSearchPopup = forwardRef<HTMLDivElement, CitationSearchPopu
       deferredQuery,
       entries,
       expanded,
+      mine,
+      onLoadLibrary,
+      onLookUp,
       online.papers,
       tab,
     ]);
@@ -261,7 +317,24 @@ export const CitationSearchPopup = forwardRef<HTMLDivElement, CitationSearchPopu
 
     useEffect(() => {
       setActiveIndex(0);
+      setProblem("");
     }, [deferredQuery, tab]);
+
+    useEffect(() => {
+      if (!expanded || !onLoadLibrary) return;
+      let stale = false;
+      onLoadLibrary().then(
+        (items) => {
+          if (!stale) setMine(items);
+        },
+        (error: unknown) => {
+          if (!stale && tab === "mine") setProblem(errorText(error));
+        },
+      );
+      return () => {
+        stale = true;
+      };
+    }, [expanded, onLoadLibrary, tab]);
 
     useLayoutEffect(() => {
       listRef.current
@@ -312,13 +385,28 @@ export const CitationSearchPopup = forwardRef<HTMLDivElement, CitationSearchPopu
 
     const pick = async (row: Row | undefined) => {
       if (!row || adding) return;
+      if (row.kind === "lookup" || (row.kind === "item" && !row.existing)) {
+        setAdding(true);
+        setProblem("");
+        try {
+          const failure =
+            row.kind === "lookup"
+              ? await onLookUp?.(row.text)
+              : await onCiteLibrary?.([row.item]);
+          if (failure) setProblem(failure);
+          else close();
+        } finally {
+          setAdding(false);
+        }
+        return;
+      }
       if (row.kind === "entry") {
         close();
         onPick(row.entry);
       } else if (row.existing) {
         close();
         onPick(row.existing);
-      } else if (onAddOnline) {
+      } else if (row.kind === "paper" && onAddOnline) {
         setAdding(true);
         try {
           await onAddOnline(row.paper);
@@ -375,26 +463,36 @@ export const CitationSearchPopup = forwardRef<HTMLDivElement, CitationSearchPopu
           null)
         : activeRow?.kind === "paper"
           ? activeRow.existing
-            ? `Already in your library as ${activeRow.existing.key} — Enter cites it`
+            ? `Already in this project as ${activeRow.existing.key} — Enter cites it`
             : "Enter writes a BibTeX entry to your .bib file and cites it"
-          : null;
+          : activeRow?.kind === "item"
+            ? activeRow.existing
+              ? `Already in this project as ${activeRow.existing.key} — Enter cites it`
+              : "Enter adds it to this project's .bib file and cites it"
+            : activeRow?.kind === "lookup"
+              ? "Enter looks it up, saves it in your library and cites it here"
+              : null;
 
     const emptyText =
       tab === "recent"
         ? "Nothing cited near here yet. Citations you pick show up in this list."
-        : tab === "suggested"
-          ? "Write a few words of the sentence first; references that match it appear here."
-          : tab === "online"
-            ? online.status === "error"
-              ? "Could not reach Crossref or OpenAlex. Check your connection and try again."
-              : online.status === "loading" || online.query !== onlineQuery
-                ? "Searching Crossref and OpenAlex…"
-                : onlineQuery
-                  ? "Nothing found online. Try other words."
-                  : "Type a title, author or topic to search online."
-            : total
-              ? "No references match. Try a title word, author or year."
-              : "No .bib entries found in this project.";
+        : tab === "mine"
+          ? mine.length
+            ? "Nothing in your library matches. Paste a DOI or a link to add it."
+            : "Your library is empty. Paste a DOI or a link here to add the first one."
+          : tab === "suggested"
+            ? "Write a few words of the sentence first; references that match it appear here."
+            : tab === "online"
+              ? online.status === "error"
+                ? "Could not reach Crossref or OpenAlex. Check your connection and try again."
+                : online.status === "loading" || online.query !== onlineQuery
+                  ? "Searching Crossref and OpenAlex…"
+                  : onlineQuery
+                    ? "Nothing found online. Try other words."
+                    : "Type a title, author or topic to search online."
+              : total
+                ? "No references match. Try a title word, author or year."
+                : "No .bib entries found in this project.";
 
     return (
       <div
@@ -432,7 +530,7 @@ export const CitationSearchPopup = forwardRef<HTMLDivElement, CitationSearchPopu
             placeholder={
               expanded && tab === "online"
                 ? "Search Crossref and OpenAlex…"
-                : `Search ${total.toLocaleString()} reference${total === 1 ? "" : "s"} by title, author, year…`
+                : `Search ${total.toLocaleString(uiLocale())} reference${total === 1 ? "" : "s"} by title, author, year…`
             }
             spellCheck={false}
             autoComplete="off"
@@ -442,7 +540,8 @@ export const CitationSearchPopup = forwardRef<HTMLDivElement, CitationSearchPopu
               <Loader2 size={13} className="spin" aria-label="Searching online" />
             ) : (
               <span className="citation-search-count">
-                {rows.length.toLocaleString()} result{rows.length === 1 ? "" : "s"}
+                {rows.length.toLocaleString(uiLocale())} result
+                {rows.length === 1 ? "" : "s"}
               </span>
             )
           ) : (
@@ -488,7 +587,11 @@ export const CitationSearchPopup = forwardRef<HTMLDivElement, CitationSearchPopu
                     key={
                       row.kind === "entry"
                         ? `${row.entry.sourceFile}:${row.entry.key}:${index}`
-                        : `online:${row.paper.doi ?? row.paper.title}:${index}`
+                        : row.kind === "paper"
+                          ? `online:${row.paper.doi ?? row.paper.title}:${index}`
+                          : row.kind === "item"
+                            ? `mine:${row.item.id}`
+                            : "lookup"
                     }
                     id={`citation-search-${index}`}
                     role="option"
@@ -509,8 +612,17 @@ export const CitationSearchPopup = forwardRef<HTMLDivElement, CitationSearchPopu
                         }
                         suggested={tab === "suggested"}
                       />
-                    ) : (
+                    ) : row.kind === "paper" ? (
                       <PaperRow paper={row.paper} existing={row.existing} />
+                    ) : row.kind === "item" ? (
+                      <LibraryRow item={row.item} existing={row.existing} />
+                    ) : (
+                      <>
+                        <div className="citation-search-row-top">
+                          <span className="citation-search-badge add">＋ look up</span>
+                        </div>
+                        <strong>{row.text}</strong>
+                      </>
                     )}
                   </div>
                 ))
@@ -518,17 +630,19 @@ export const CitationSearchPopup = forwardRef<HTMLDivElement, CitationSearchPopu
                 <div className="citation-search-empty">{emptyText}</div>
               )}
             </div>
-            {activeNote ? (
+            {problem || activeNote ? (
               <div className="citation-search-note" role="status">
-                {activeNote}
+                {problem || activeNote}
               </div>
             ) : null}
             <div className="citation-search-footer">
               <span>
                 {rows.length > visibleRows.length
-                  ? `Showing ${visibleRows.length} of ${rows.length.toLocaleString()} — keep typing to narrow`
+                  ? `Showing ${visibleRows.length} of ${rows.length.toLocaleString(uiLocale())} — keep typing to narrow`
                   : adding
-                    ? "Adding to your bibliography…"
+                    ? activeRow?.kind === "lookup"
+                      ? "Looking it up…"
+                      : "Adding to your bibliography…"
                     : "↑↓ move · Tab next list"}
               </span>
               <span>Enter insert · Esc close</span>
@@ -583,6 +697,22 @@ function EntryRow({
   );
 }
 
+function LibraryRow({ item, existing }: { item: Item; existing?: CitationEntry }) {
+  const meta = [creatorSummary(item), year(item), item.containerTitle]
+    .filter(Boolean)
+    .join(" · ");
+  return (
+    <>
+      <div className="citation-search-row-top">
+        <code>{existing?.key ?? item.citationKey}</code>
+        {existing ? <span className="citation-search-cited">in project</span> : null}
+      </div>
+      <strong>{item.title}</strong>
+      {meta ? <small>{meta}</small> : null}
+    </>
+  );
+}
+
 function PaperRow({
   paper,
   existing,
@@ -602,13 +732,13 @@ function PaperRow({
           <Globe size={11} aria-hidden="true" /> {paper.provider}
         </span>
         {existing ? (
-          <span className="citation-search-cited">in library</span>
+          <span className="citation-search-cited">in project</span>
         ) : (
           <span className="citation-search-badge add">＋ new entry</span>
         )}
         {paper.citationCount ? (
           <span className="citation-search-badge">
-            {paper.citationCount.toLocaleString()} citations
+            {paper.citationCount.toLocaleString(uiLocale())} citations
           </span>
         ) : null}
       </div>

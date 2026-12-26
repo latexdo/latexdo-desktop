@@ -3,7 +3,12 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const registration = vi.hoisted(() => ({ handle: vi.fn(), on: vi.fn() }));
 vi.mock("electron", () => ({ ipcMain: registration }));
-import { ipcMain, trustIpcRenderer } from "./trustedIpc.js";
+import {
+  ipcMain,
+  onRequestBug,
+  trustIpcRenderer,
+  watchRequests,
+} from "./trustedIpc.js";
 
 function sender(url = "latexdo://app/index.html") {
   const mainFrame = { url };
@@ -98,5 +103,63 @@ describe("trusted sender edge cases", () => {
     mainFrame.url = "http://127.0.0.1:5173/";
     on(event as unknown as IpcMainEvent, "data");
     expect(handler).toHaveBeenCalledWith(event, "data");
+  });
+  it("reports bugs in a handler, not problems it explains", async () => {
+    const { contents, event } = sender();
+    trustIpcRenderer(contents, "latexdo://app/index.html");
+    const bugs = vi.fn();
+    onRequestBug(bugs);
+    const run = async (handler: () => unknown) => {
+      registration.handle.mockClear();
+      ipcMain.handle("git:status", handler);
+      return registration.handle.mock.calls[0][1](event);
+    };
+    const bug = new TypeError("x is undefined");
+    await expect(run(() => Promise.reject(bug))).rejects.toBe(bug);
+    await expect(
+      run(() => {
+        throw bug;
+      }),
+    ).rejects.toBe(bug);
+    expect(bugs.mock.calls).toEqual([
+      ["git:status", bug],
+      ["git:status", bug],
+    ]);
+    bugs.mockClear();
+    for (const error of [
+      new Error("That file is gone."),
+      new TypeError("fetch failed"),
+    ])
+      await expect(run(() => Promise.reject(error))).rejects.toBe(error);
+    expect(bugs).not.toHaveBeenCalled();
+  });
+
+  it("tells a watcher each request's name, time and outcome, never its content", async () => {
+    const { contents, event } = sender();
+    trustIpcRenderer(contents, "latexdo://app/index.html");
+    const watcher = vi.fn();
+    const run = async (handler: () => unknown) => {
+      registration.handle.mockClear();
+      ipcMain.handle("file:read", handler);
+      return registration.handle.mock.calls[0][1](event, "secret.tex");
+    };
+    watchRequests(watcher);
+    expect(await run(() => "now")).toBe("now");
+    expect(await run(async () => "later")).toBe("later");
+    await expect(run(() => Promise.reject(new Error("gone")))).rejects.toThrow("gone");
+    await expect(
+      run(() => {
+        throw new Error("gone");
+      }),
+    ).rejects.toThrow("gone");
+    expect(watcher.mock.calls).toEqual([
+      ["file:read", expect.any(Number), true],
+      ["file:read", expect.any(Number), true],
+      ["file:read", expect.any(Number), false],
+      ["file:read", expect.any(Number), false],
+    ]);
+    watchRequests(null);
+    await run(() => "unwatched");
+    expect(watcher).toHaveBeenCalledTimes(4);
   });
 });

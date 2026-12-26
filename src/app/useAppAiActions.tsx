@@ -1,3 +1,5 @@
+import { changeNeeds, describeNeeds } from "../features/needs/needs";
+import { writeProjectFile } from "../collaboration/liveDocuments";
 import { useCallback, useMemo, useRef } from "react";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
 import { layoutPresetFlags, type LayoutPreset } from "../features/ai/aiConfig";
@@ -21,6 +23,7 @@ import type {
 } from "../types";
 import { analyzeCitationLibrary, citationKeysInText } from "../latex/citationAnalysis";
 import { recommendCitations } from "../features/graph/citationRecommender";
+import type { AppSettings } from "../features/settings/settings";
 import { planCitationInsertion } from "../latex/citationInsertion";
 import { formatCitation, resolveCitationStyle } from "../latex/citationStyle";
 import { planScholarlyDiscoveryWithAi } from "../features/graph/aiDiscoveryPlanner";
@@ -41,6 +44,8 @@ import {
 } from "./appShared";
 import type { AppCtx10 } from "./appContext";
 import { useAppTikzFigures } from "./useAppTikzFigures";
+import { withNotation } from "../checks/runPaperChecks";
+import { addCustomCheck } from "../features/checks/checksStore";
 import { containsTikz } from "../features/tikz/tikzSnippet";
 import {
   showReformulationProgress,
@@ -59,6 +64,22 @@ function compileSummary(result: Awaited<ReturnType<AppCtx10["compile"]>>) {
   };
 }
 
+const paperCheckKinds: Record<
+  string,
+  { enabledBy: keyof AppSettings; categories: string[] }
+> = {
+  conference: { enabledBy: "conferenceCheckerEnabled", categories: ["Venue"] },
+  citations: { enabledBy: "citationAssistantEnabled", categories: ["Citations"] },
+  structure: { enabledBy: "structureAssistantEnabled", categories: ["Structure"] },
+  reproducibility: {
+    enabledBy: "reproducibilityEnabled",
+    categories: ["Reproducibility", "Linked results"],
+  },
+  acronyms: { enabledBy: "acronymManagerEnabled", categories: ["Acronyms"] },
+  notation: { enabledBy: "notationManagerEnabled", categories: ["Notation"] },
+  "pdf-compliance": { enabledBy: "pdfComplianceEnabled", categories: ["Submission"] },
+};
+
 export function useAppAiActions(ctx: AppCtx10) {
   const {
     activationWorkspaceSnapshotRef,
@@ -70,6 +91,7 @@ export function useAppAiActions(ctx: AppCtx10) {
     aiConfig,
     aiIsDesktop,
     citationAnalysis,
+    checkPaper,
     citationProjectFilesRef,
     compile,
     compileResult,
@@ -97,6 +119,7 @@ export function useAppAiActions(ctx: AppCtx10) {
     setActivePanel,
     setActivePath,
     setActiveSidebar,
+    setDocuments,
     setGraphFilter,
     setGraphViewState,
     setLatexEditorView,
@@ -111,6 +134,7 @@ export function useAppAiActions(ctx: AppCtx10) {
     setSpellCheckerSettings,
     setSpellCheckerWordDraft,
     setStatusMessage,
+    settings,
     sidebarVisible,
   } = ctx;
   const tikzFigures = useAppTikzFigures(ctx);
@@ -211,6 +235,26 @@ export function useAppAiActions(ctx: AppCtx10) {
   }, []);
 
   // --- AI agent integration -------------------------------------------------
+  /** Writes a file and its open tab, or saving the tab would undo the write. */
+  const writeFileAndTab = useCallback(
+    async (project: string, path: string, content: string) => {
+      await writeProjectFile(project, path, content);
+      if (projectIdRef.current !== project) return;
+      const target = normalizeRelativePath(path);
+      setDocuments((current) => {
+        const next = current.map((document) =>
+          isTextDocument(document) &&
+          normalizeRelativePath(document.relativePath) === target
+            ? { ...document, content, savedContent: content }
+            : document,
+        );
+        documentsRef.current = next;
+        return next;
+      });
+    },
+    [documentsRef, projectIdRef, setDocuments],
+  );
+
   const applyAgentEdit = useCallback(
     async (proposal: EditProposal) => {
       const editor = editorRef.current;
@@ -262,10 +306,10 @@ export function useAppAiActions(ctx: AppCtx10) {
       if (proposal.path === activeTextDocument?.relativePath && editor?.getModel()) {
         editor.getModel()?.setValue(proposal.newText);
       } else if (projectId) {
-        await window.latexdo.writeFile(projectId, proposal.path, proposal.newText);
+        await writeFileAndTab(projectId, proposal.path, proposal.newText);
       }
     },
-    [activeTextDocument, insertFigureInEditor, projectId],
+    [activeTextDocument, insertFigureInEditor, projectId, writeFileAndTab],
   );
 
   // --- Selection → AI workflows (reformulate / ask about selection) -------
@@ -554,6 +598,7 @@ export function useAppAiActions(ctx: AppCtx10) {
 
   const agentContext = useMemo<AgentContext>(
     () => ({
+      needs: { describe: describeNeeds, change: changeNeeds },
       hasProject: () => hasVisibleProject,
       projectName: () => (hasVisibleProject ? projectName || "Project" : ""),
       activeFilePath: () => activeTextDocument?.relativePath ?? null,
@@ -568,7 +613,7 @@ export function useAppAiActions(ctx: AppCtx10) {
           : Promise.reject(new Error("No project open")),
       writeFile: async (path, content) => {
         if (!hasVisibleProject || !projectId) throw new Error("No project open");
-        await window.latexdo.writeFile(projectId, path, content);
+        await writeFileAndTab(projectId, path, content);
       },
       documentText: () =>
         editorRef.current?.getModel()?.getValue() ?? activeTextDocument?.content ?? "",
@@ -585,18 +630,27 @@ export function useAppAiActions(ctx: AppCtx10) {
       compile: async () => compileSummary(await compile()),
       showFigure: async () => compileSummary(await tikzFigures.showFigureInPreview()),
       runChecks: async (kind) => {
-        const diagnostics = compileResult?.diagnostics ?? [];
-        if (!diagnostics.length) {
-          return `The '${kind}' checker found no compile-level issues. Open the Problems panel for the full built-in ${kind} report.`;
-        }
-        return (
-          `Current diagnostics (also feeding the ${kind} checker):\n` +
-          diagnostics
-            .slice(0, 30)
-            .map((d) => `- ${d.severity} ${d.file}:${d.line} — ${d.message}`)
-            .join("\n")
+        const check = paperCheckKinds[kind];
+        if (!check) return `There is no '${kind}' checker.`;
+        // The checker asked for runs even when it is off for the Problems panel.
+        const findings = await checkPaper(
+          { ...withNotation(settings), [check.enabledBy]: true },
+          activeTextDocument,
         );
+        if (!findings) return "No LaTeX file could be read, so nothing was checked.";
+        const own = findings.filter((item) =>
+          check.categories.includes(item.category!),
+        );
+        if (!own.length) return `The ${kind} checker found nothing to report.`;
+        const shown = own
+          .slice(0, 40)
+          .map((d) => `- ${d.file}:${d.line} ${d.message}. ${d.detail ?? ""}`.trim());
+        if (own.length > shown.length)
+          shown.push(`… and ${own.length - shown.length} more.`);
+        return `The ${kind} checker reports ${own.length}:\n${shown.join("\n")}`;
       },
+      addCheck: (rule) =>
+        projectId ? (addCustomCheck(projectId, rule)?.title ?? null) : null,
       insertCitation: async (query) => {
         const editor = editorRef.current;
         const model = editor?.getModel();
@@ -674,10 +728,13 @@ export function useAppAiActions(ctx: AppCtx10) {
       requestApproval: async () => true,
     }),
     [
+      checkPaper,
+      settings,
       projectName,
       hasVisibleProject,
       activeTextDocument,
       projectId,
+      writeFileAndTab,
       compileResult,
       compile,
       applyAgentEdit,

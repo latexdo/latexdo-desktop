@@ -911,10 +911,14 @@ export async function fetchExtensionCatalog(
     return {
       catalog: fallbackExtensionCatalog,
       source: "fallback",
-      error:
-        error instanceof Error
-          ? error.message
-          : "Could not load the LatexDo extension catalog.",
+      error: !(error instanceof Error)
+        ? "Could not load the LatexDo extension catalog."
+        : /fetch failed|failed to fetch|abort/i.test(error.message)
+          ? "The extension store cannot be reached. Showing the built-in extensions."
+          : error.message.replace(
+              /^Error invoking remote method '[^']+': (?:Error: )?/,
+              "",
+            ),
     };
   }
 }

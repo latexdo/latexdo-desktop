@@ -471,7 +471,7 @@ function parseHexColor(tikz: string): string {
   if (rgb) {
     return `#${[1, 2, 3].map((i) => parseInt(rgb[i], 10).toString(16).padStart(2, "0")).join("")}`;
   }
-  return "#d6dae2";
+  return "#000000";
 }
 
 function tikzPtToCanvas(tikzPt: string, ch: number): [number, number] | null {
@@ -488,7 +488,7 @@ function parseTikzOptions(optsStr: string): {
   rotation: number;
   fontSize: number;
 } {
-  let stroke = "#d6dae2";
+  let stroke = "#000000";
   let fill = "none";
   let strokeWidth = 1.5;
   let dashed = false;
@@ -896,7 +896,10 @@ export function parseTikzCodeWithReport(
   canvasHeight: number,
 ): TikzParseReport {
   const unsupported: TikzParseReport["unsupported"] = [];
-  code.split("\n").forEach((raw, index) => {
+  // The document around the picture is ours, not something the canvas must draw.
+  const picture = asTikzOnly(code);
+  const skipped = picture === code ? 0 : documentStart.split("\n").length - 1;
+  picture.split("\n").forEach((raw, index) => {
     const text = raw.trim();
     if (!text || text.startsWith("%")) return;
     if (/^\\(?:begin|end)\{tikzpicture\}/.test(text)) return;
@@ -905,7 +908,7 @@ export function parseTikzCodeWithReport(
       : text.startsWith("\\draw") || text.startsWith("\\fill")
         ? parseTikzDraw(text, canvasHeight)
         : null;
-    if (!parsed) unsupported.push({ line: index + 1, text });
+    if (!parsed) unsupported.push({ line: skipped + index + 1, text });
   });
   return { shapes: parseTikzCode(code, canvasWidth, canvasHeight), unsupported };
 }
@@ -916,12 +919,23 @@ export function generateFullDocument(
   canvasWidth: number,
   canvasHeight: number,
 ): string {
-  const tikz = generateTikzCode(shapes, canvasWidth, canvasHeight);
-  return (
-    "\\documentclass[border=10pt]{standalone}\n" +
-    "\\usepackage{tikz}\n\n" +
-    "\\begin{document}\n" +
-    tikz +
-    "\n\\end{document}\n"
-  );
+  return asFullDocument(generateTikzCode(shapes, canvasWidth, canvasHeight));
+}
+
+const documentStart =
+  "\\documentclass[border=10pt]{standalone}\n" +
+  "\\usepackage{tikz}\n\n" +
+  "\\begin{document}\n";
+const documentEnd = "\n\\end{document}\n";
+
+/** The code as a document LaTeX can compile; one that already is stays as it is. */
+export function asFullDocument(code: string): string {
+  return code.includes("\\documentclass") ? code : documentStart + code + documentEnd;
+}
+
+/** Undoes asFullDocument. A document with a preamble of its own is kept. */
+export function asTikzOnly(code: string): string {
+  return code.startsWith(documentStart) && code.endsWith(documentEnd)
+    ? code.slice(documentStart.length, -documentEnd.length)
+    : code;
 }

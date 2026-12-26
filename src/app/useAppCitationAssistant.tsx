@@ -1,3 +1,6 @@
+import { projectDataPath } from "../features/project/projectDataPath";
+import { notify } from "../features/notifications/notifications";
+import { writeProjectFile } from "../collaboration/liveDocuments";
 import { useCallback, useRef } from "react";
 import { removeUnusedBibliography } from "../features/citations/removeUnusedBibliography";
 import type { CitationSearchContext } from "../components/CitationSearchPopup";
@@ -19,10 +22,15 @@ import {
 } from "../features/project/projectUtils";
 import { getLatexCompletionContext } from "../latex/completionContext";
 import type { CitationEntry } from "../latex/latexIndex";
+import type { Item } from "../../electron/library/types";
+import { planLibraryCitation, usesBiblatex } from "../features/library/citeFromLibrary";
+import { errorText } from "../features/library/ui";
 import type { AppCtx16 } from "./appContext";
 
 const recentStorageKey = "latexdo.citations.recent.v1";
 const maxRememberedKeys = 12;
+
+const isTex = (file: { path: string }) => file.path.endsWith(".tex");
 
 function loadRememberedKeys(projectId: string | null): string[] {
   if (!projectId) return [];
@@ -130,6 +138,58 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
     [],
   );
 
+  const bibliographyFiles = useCallback(
+    () =>
+      flattenEntries(projectEntriesRef.current).filter(
+        (entry) => entry.type === "file" && entry.name.endsWith(".bib"),
+      ),
+    [projectEntriesRef],
+  );
+
+  /** Writes entries to the paper's bibliography, creating one when it has none. */
+  const addToBibliography = useCallback(
+    async (
+      project: string,
+      bibtex: string,
+    ): Promise<{ path: string; created: boolean } | null> => {
+      // Prefer the bibliography that already holds most of the references.
+      const counts = new Map<string, number>();
+      for (const entry of citationAnalysis.entries) {
+        const file = normalizeRelativePath(entry.sourceFile);
+        counts.set(file, (counts.get(file) ?? 0) + 1);
+      }
+      const target = bibliographyFiles().sort(
+        (a, b) =>
+          (counts.get(normalizeRelativePath(b.relativePath)) ?? 0) -
+          (counts.get(normalizeRelativePath(a.relativePath)) ?? 0),
+      )[0];
+      try {
+        if (target) {
+          // It says itself what went wrong when it could not write.
+          const written = await handleAppendBibEntry(target.relativePath, bibtex);
+          return written === false
+            ? null
+            : { path: target.relativePath, created: false };
+        }
+        await writeProjectFile(project, "references.bib", `${bibtex}\n`);
+        await refreshProject(project);
+        return { path: "references.bib", created: true };
+      } catch (error) {
+        setStatusMessage(
+          error instanceof Error ? error.message : "Could not add the reference.",
+        );
+        return null;
+      }
+    },
+    [
+      bibliographyFiles,
+      citationAnalysis.entries,
+      handleAppendBibEntry,
+      refreshProject,
+      setStatusMessage,
+    ],
+  );
+
   const addOnlineCitation = useCallback(
     async (paper: ScholarlyPaper) => {
       const currentProject = projectIdRef.current;
@@ -141,53 +201,146 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
         paper,
         citationAnalysis.entries.map((entry) => entry.key),
       );
-      const bibFiles = flattenEntries(projectEntriesRef.current).filter(
-        (entry) => entry.type === "file" && entry.name.endsWith(".bib"),
-      );
-      // Prefer the bibliography that already holds most of the references.
-      const counts = new Map<string, number>();
-      for (const entry of citationAnalysis.entries) {
-        const file = normalizeRelativePath(entry.sourceFile);
-        counts.set(file, (counts.get(file) ?? 0) + 1);
-      }
-      const target = [...bibFiles].sort(
-        (a, b) =>
-          (counts.get(normalizeRelativePath(b.relativePath)) ?? 0) -
-          (counts.get(normalizeRelativePath(a.relativePath)) ?? 0),
-      )[0];
-      try {
-        if (target) {
-          await handleAppendBibEntry(target.relativePath, bibtex);
-        } else {
-          await window.latexdo.writeFile(
-            currentProject,
-            "references.bib",
-            `${bibtex}\n`,
-          );
-          await refreshProject(currentProject);
-        }
-      } catch (error) {
-        setStatusMessage(
-          error instanceof Error ? error.message : "Could not add the reference.",
-        );
-        return;
-      }
+      const target = await addToBibliography(currentProject, bibtex);
+      if (!target) return;
       pickCitation({ key, type: "article", title: paper.title, sourceFile: "" });
       setStatusMessage(
-        target
-          ? `Added ${key} to ${target.relativePath} and cited it.`
-          : `Created references.bib with ${key} and cited it. Add \\bibliography{references} to your document to print it.`,
+        target.created
+          ? `Created references.bib with ${key} and cited it. Add \\bibliography{references} to your document to print it.`
+          : `Added ${key} to ${target.path} and cited it.`,
       );
     },
     [
+      addToBibliography,
       citationAnalysis.entries,
-      handleAppendBibEntry,
       pickCitation,
-      projectEntriesRef,
       projectIdRef,
-      refreshProject,
       setStatusMessage,
     ],
+  );
+
+  /** Adds a paper to the bibliography without citing it; its key, or null. */
+  const addReference = useCallback(
+    async (paper: ScholarlyPaper): Promise<string | null> => {
+      const currentProject = projectIdRef.current;
+      if (!currentProject) return null;
+      const { key, bibtex } = bibtexForPaper(
+        paper,
+        citationAnalysis.entries.map((entry) => entry.key),
+      );
+      return (await addToBibliography(currentProject, bibtex)) ? key : null;
+    },
+    [addToBibliography, citationAnalysis.entries, projectIdRef],
+  );
+
+  const libraryQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+
+  /**
+   * Makes sure the project's .bib has these items of the person's library, and
+   * returns the keys to cite them with (null, with a message, when it cannot).
+   */
+  const addLibraryItemsToProject = useCallback(
+    (items: Item[]): Promise<string[] | null> => {
+      const project = projectIdRef.current;
+      if (!project) {
+        setStatusMessage("Open a project before citing from your library.");
+        return Promise.resolve(null);
+      }
+      const add = async () => {
+        // The files as they are now, not the last analysis: citing twice in a
+        // row must not write the entry twice.
+        const textOf = async (path: string) =>
+          documentsRef.current.find(
+            (document) =>
+              normalizeRelativePath(document.relativePath) ===
+              normalizeRelativePath(path),
+          )?.content ?? (await window.latexdo.readFile(project, path));
+        const bibFiles = await Promise.all(
+          bibliographyFiles().map(async ({ relativePath }) => ({
+            path: relativePath,
+            content: await textOf(relativePath),
+          })),
+        );
+        if (projectIdRef.current !== project) return null;
+        const texFiles = [...citationProjectFiles.filter(isTex), ...openTexFiles()];
+        const { keys, bibtex } = planLibraryCitation(
+          items,
+          bibFiles,
+          usesBiblatex(texFiles.map((file) => file.content)) ? "biblatex" : "bibtex",
+        );
+        if (!bibtex) return keys;
+        const target = await addToBibliography(project, bibtex);
+        if (!target) return null;
+        if (target.created) {
+          const message = `Created references.bib with ${keys.join(", ")}. Add \\bibliography{references} to your document to print it.`;
+          // Before the status line, which only logs it (and drops repeats).
+          notify(message, { severity: "warning", source: "Citations" });
+          setStatusMessage(message);
+        } else {
+          setStatusMessage(`Added ${keys.join(", ")} to ${target.path}.`);
+        }
+        return keys;
+      };
+      const openTexFiles = () =>
+        documentsRef.current
+          .map((document) => ({
+            path: document.relativePath,
+            content: document.content ?? "",
+          }))
+          .filter(isTex);
+      const adding = libraryQueueRef.current.then(add).catch((error: unknown) => {
+        setStatusMessage(errorText(error));
+        return null;
+      });
+      libraryQueueRef.current = adding;
+      return adding;
+    },
+    [
+      addToBibliography,
+      bibliographyFiles,
+      citationProjectFiles,
+      documentsRef,
+      projectIdRef,
+      setStatusMessage,
+    ],
+  );
+
+  /** From the \cite popup: null when cited, or what went wrong. */
+  const citeLibraryItems = useCallback(
+    async (items: Item[]): Promise<string | null> => {
+      const keys = await addLibraryItemsToProject(items);
+      if (!keys?.length) return "The reference could not be added to this project.";
+      for (const key of [...keys].reverse()) rememberPick(key);
+      insertCitationFromSearch({
+        key: keys.join(","),
+        type: "article",
+        sourceFile: "",
+      });
+      return null;
+    },
+    [addLibraryItemsToProject, insertCitationFromSearch, rememberPick],
+  );
+
+  /** Pasted DOIs or links: into the library, then cited. */
+  const lookUpAndCite = useCallback(
+    async (text: string): Promise<string | null> => {
+      try {
+        const outcomes = await window.latexdo.library.add(text, null);
+        const ids = outcomes.flatMap((outcome) => outcome.itemId ?? []);
+        const failed = outcomes.find((outcome) => outcome.status === "failed");
+        if (!ids.length) return failed?.error ?? "Nothing was found for that.";
+        const { items } = await window.latexdo.library.snapshot();
+        const problem = await citeLibraryItems(
+          ids.flatMap((id) => items.find((item) => item.id === id) ?? []),
+        );
+        if (!problem && failed)
+          setStatusMessage(`${failed.input} was not added: ${failed.error}`);
+        return problem;
+      } catch (error) {
+        return errorText(error);
+      }
+    },
+    [citeLibraryItems, setStatusMessage],
   );
 
   /** Writes every .bib file of the project into references.bib (#230). */
@@ -215,6 +368,9 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
     }
     const target = "references.bib";
     const merged = mergeBibliographies(bibFiles);
+    const replaced = bibFiles.find(
+      (file) => normalizeRelativePath(file.path) === target,
+    );
     const retargeted = citationProjectFiles
       .filter((file) => file.path.endsWith(".tex"))
       .map(current)
@@ -223,6 +379,7 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
           file.content,
           bibFiles.map((bib) => bib.path),
           target,
+          file.path,
         );
         return next === null ? [] : [{ path: file.path, content: next }];
       });
@@ -243,15 +400,28 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
       !window.confirm(
         `Merge ${bibFiles.length} .bib files into ${target}?\n\n${summary}.\n` +
           `${plural(retargeted.length, ".tex file")} will point to ${target}. ` +
-          "The old .bib files are kept; delete them when you are happy with the result.",
+          (replaced
+            ? `The current ${target} is saved in .latexdo/recovery first. The other .bib files are kept.`
+            : "The old .bib files are kept; delete them when you are happy with the result."),
       )
     ) {
       return;
     }
     try {
+      if (replaced) {
+        await writeProjectFile(
+          currentProject,
+          projectDataPath(
+            currentProject,
+            `.latexdo/recovery/bibliography-${Date.now()}.json`,
+            target,
+          ),
+          JSON.stringify([replaced], null, 2),
+        );
+      }
       const writes = [{ path: target, content: merged.content }, ...retargeted];
       for (const write of writes) {
-        await window.latexdo.writeFile(currentProject, write.path, write.content);
+        await writeProjectFile(currentProject, write.path, write.content);
       }
       const written = new Map(
         writes.map((write) => [normalizeRelativePath(write.path), write.content]),
@@ -317,8 +487,12 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
         )
       )
         return;
-      const backup = `.latexdo/recovery/bibliography-${Date.now()}.json`;
-      await window.latexdo.writeFile(
+      const backup = projectDataPath(
+        project,
+        `.latexdo/recovery/bibliography-${Date.now()}.json`,
+        changes[0].path,
+      );
+      await writeProjectFile(
         project,
         backup,
         JSON.stringify(
@@ -328,7 +502,7 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
         ),
       );
       for (const change of changes) {
-        await window.latexdo.writeFile(project, change.path, change.content);
+        await writeProjectFile(project, change.path, change.content);
         if (projectIdRef.current !== project) continue;
         setDocuments((documents) => {
           const next = documents.map((document) =>
@@ -367,6 +541,10 @@ export function useAppCitationAssistant(ctx: AppCtx16) {
     pickCitation,
     searchCitationsOnline,
     addOnlineCitation,
+    addReference,
+    addLibraryItemsToProject,
+    citeLibraryItems,
+    lookUpAndCite,
     mergeBibliographyFiles,
   };
 }

@@ -19,7 +19,13 @@ import type {
   PageContent,
   RuleSegment,
 } from "./model.js";
-import { repairGlyphText } from "./symbols.js";
+import { joinTallDelimiters, type DelimiterPiece } from "./delimiters.js";
+import {
+  delimiterHeight,
+  hangingBaselineShift,
+  isDelimiterPiece,
+  repairGlyphText,
+} from "./symbols.js";
 
 type Matrix = [number, number, number, number, number, number];
 
@@ -200,6 +206,7 @@ export async function extractPage(
   const operatorList = await page.getOperatorList();
 
   const glyphs: Glyph[] = [];
+  const pieces: DelimiterPiece[] = [];
   const rules: RuleSegment[] = [];
   const graphics: GraphicRegion[] = [];
 
@@ -392,6 +399,18 @@ export async function extractPage(
             glyph.originalCharCode,
             glyph.unicode ?? "",
           );
+          if (isDelimiterPiece(font, glyph.originalCharCode)) {
+            pieces.push({
+              code: glyph.originalCharCode & 0xff,
+              x: render[4],
+              y: render[5],
+              width: Math.abs(advanceText * scaleX),
+              size,
+              font,
+              pageIndex: index,
+            });
+          }
+          const height = delimiterHeight(font, glyph.originalCharCode);
           const isSpace = glyph.isSpace || text === " " || text === " ";
           if (text || isSpace) {
             if (state.renderMode === 3 || state.renderMode === 7) {
@@ -402,13 +421,14 @@ export async function extractPage(
               text: isSpace ? " " : text,
               x: render[4],
               // Already in y-down page space, with any text rise folded in.
-              y: render[5],
+              y: render[5] + hangingBaselineShift(font, glyph.originalCharCode) * size,
               width: Math.abs(advanceText * scaleX),
               size,
               font,
               rise: state.rise,
               space: isSpace,
               pageIndex: index,
+              ...(height === null ? {} : { tall: height * size }),
             });
           }
         }
@@ -677,7 +697,7 @@ export async function extractPage(
     index,
     width: viewport.width,
     height: viewport.height,
-    glyphs: glyphs.sort((a, b) => a.y - b.y || a.x - b.x),
+    glyphs: joinTallDelimiters(glyphs, pieces).sort((a, b) => a.y - b.y || a.x - b.x),
     rules: dedupeRules(rules),
     graphics,
     scanned: glyphs.length === 0 && graphics.length > 0,

@@ -2,8 +2,12 @@ import { isReviewDataPath, mergeReviewContent } from "../collaborations/reviewDa
 import {
   app,
   BrowserWindow,
+  clipboard,
+  crashReporter as nativeCrashReporter,
   dialog,
   Menu,
+  net,
+  nativeImage,
   nativeTheme,
   protocol,
   shell,
@@ -22,7 +26,6 @@ import {
 import {
   constants as fsConstants,
   createReadStream,
-  createWriteStream,
   watch,
   type FSWatcher,
 } from "node:fs";
@@ -45,9 +48,6 @@ import {
   unlink,
   writeFile,
 } from "node:fs/promises";
-import { Readable, Transform } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import type { ReadableStream as NodeReadableStream } from "node:stream/web";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import {
@@ -64,9 +64,46 @@ import { createGarbageCollector, type CollectNowOptions } from "./garbageCollect
 import { importDocxIntoProject } from "./docxImport.js";
 import { assertCanonicalCompileInside } from "./compileTrust.js";
 import { assertProjectPath } from "./projectPaths.js";
-import { ipcMain, trustIpcRenderer } from "./trustedIpc.js";
+import { ipcMain, onRequestBug, trustIpcRenderer } from "./trustedIpc.js";
+import { createDeveloperMode, developerOpenChannel } from "./developerMode.js";
+import {
+  readLinkedResults,
+  recordLinkedResults,
+  syncLinkedResultsTex,
+} from "./linkedResults.js";
+import { addBaselines } from "./linkedResultsEdit.js";
+import {
+  cancelOpeningPaper,
+  fetchPaper,
+  folderNameForRepository,
+  paperRepository,
+} from "./linkedResultsOpen.js";
+import { mcpSetupCommands } from "./mcpSetup.js";
+import { libraryChangedChannel, registerLibraryIpc } from "./library/ipc.js";
+import { compareWithFolder, readPdfResults } from "./linkedResultsPdf.js";
+import {
+  cancelReproduction,
+  findDocker,
+  planReproduction,
+  reproduceResults,
+} from "./linkedResultsReproduce.js";
+import {
+  acceptLinkedResults,
+  cancelAllLinkedResultsRuns,
+  cancelLinkedResultsRun,
+  isRunningLinkedResults,
+  planLinkedResultsRun,
+  runLinkedResults,
+} from "./linkedResultsRun.js";
 import { importMarkdown } from "./markdownImport.js";
+import {
+  cancelAllPaperExperiments,
+  registerPaperExperimentIpc,
+} from "./paperExperimentIpc.js";
+import { registerPaperToolsIpc } from "./paperToolsIpc.js";
+import { exportPaperVersion, listPaperVersions } from "./paperVersions.js";
 import { importPdfIntoProject } from "./pdfImport/index.js";
+import { pdfToLatex } from "./pdfToLatex.js";
 import { backwardSyncTex, forwardSyncTex } from "./synctex.js";
 import { MAX_BIBLIOGRAPHY_FILE_BYTES, readSafeTextFile } from "./textFile.js";
 import type {
@@ -138,6 +175,7 @@ import { registerAiIpc } from "./ai/aiIpc.js";
 import { registerCloudSpeechIpc } from "./cloudSpeech.js";
 import { stopBundledSpeechServer } from "./voiceStt.js";
 import { fetchOrcidProfile } from "./orcid.js";
+import { fetchSharingStatus, statusPageUrl } from "./sharingStatus.js";
 import { listProject } from "./projectTree.js";
 import {
   createDiagnosticReporter,
@@ -183,9 +221,12 @@ import {
   linuxUpdateHelper,
   windowsUpdateHelper,
 } from "./updateHelpers.js";
+import { startWindowsUpdateHelper } from "./windowsUpdateLauncher.js";
+import { downloadResumably } from "./resumableDownload.js";
 import { runUpdateVersionProbe } from "./updateVersionProbe.js";
 import { readBuildInfo } from "./buildInfo.js";
 import { createCrashReporter } from "./crashReports.js";
+import { watchSession, type SessionWatch } from "./previousSession.js";
 import { deepLinkScheme, inviteFromArgv, inviteFromDeepLink } from "./deepLink.js";
 import {
   acceleratorFromInput,
@@ -217,6 +258,8 @@ const devUserDataPath = isDevelopment ? envString("LATEXDO_DEV_USER_DATA") : und
 const devClearRuntimeCache =
   isDevelopment && envString("LATEXDO_DEV_CLEAR_RUNTIME_CACHE") === "1";
 const appIconPath = path.join(currentDirectory, "..", "build", "icon.png");
+/** The icon in the person's own color; null for LatexDo's. */
+let chosenAppIcon: Electron.NativeImage | null = null;
 // Null in development and for builds made before build stamping existed.
 const buildInfo = readBuildInfo(currentDirectory);
 const executableProductName = path.basename(process.execPath).replace(/\.exe$/i, "");
@@ -286,8 +329,10 @@ const externalUrlHosts = new Set([
   "www.crossref.org",
   "www.doi.org",
   "www.orcid.org",
+  "conf.researchr.org",
+  "search.crossref.org",
 ]);
-for (const configuredExternalUrl of [downloadsPageUrl, privacyInfoUrl]) {
+for (const configuredExternalUrl of [downloadsPageUrl, privacyInfoUrl, statusPageUrl]) {
   const host = safeUrlHost(configuredExternalUrl);
   if (host) externalUrlHosts.add(host);
 }
@@ -395,7 +440,7 @@ const mainDiagnostics = createDiagnosticReporter({
 // Real bugs among the recorded problems are offered to the person to report.
 const crashReports = createCrashReporter({
   getUserDataPath: () => app.getPath("userData"),
-  getEnvironment: () => crashReportEnvironment(app.getVersion()),
+  getEnvironment: () => crashReportEnvironment(app.getVersion(), buildInfo),
   scrub: crashReportScrubOptions(),
   serverUrl: crashReportServerUrl(),
   openExternal: (url) => shell.openExternal(url),
@@ -453,6 +498,21 @@ function scheduleGitChanged(
   }, 150);
 }
 
+/**
+ * Files that change without changing what Git reports: its own locks and
+ * stored objects, and what LatexDo writes at every build.
+ */
+function isGitNoise(filename: string): boolean {
+  const name = filename.replaceAll("\\", "/");
+  return (
+    /\.lock$/.test(name) ||
+    /(^|\/)\.git\/objects(\/|$)/.test(name) ||
+    /(^|\/)\.latexdo\/(build|cache)(\/|$)/.test(name) ||
+    /(^|\/)node_modules\//.test(name) ||
+    /(^|\/)\.DS_Store$/.test(name)
+  );
+}
+
 function addGitWatcher(
   state: GitWatchState,
   projectId: string,
@@ -462,7 +522,11 @@ function addGitWatcher(
 ): boolean {
   try {
     const watcher = watch(targetPath, { recursive }, (_eventType, filename) => {
-      scheduleGitChanged(projectId, classify(filename?.toString() ?? ""));
+      const name = filename?.toString() ?? "";
+      const reason = classify(name);
+      if (isGitNoise(name) || (reason === "repository" && /^objects\b/.test(name)))
+        return;
+      scheduleGitChanged(projectId, reason);
     });
     watcher.on("error", () => watcher.close());
     state.watchers.push(watcher);
@@ -1052,7 +1116,7 @@ async function finishOpeningProject(
   project: OpenProject | null,
 ): Promise<OpenProject | null> {
   if (project) {
-    await rememberLastProject(project.rootPath);
+    await rememberLastProject(project.rootPath, project.name);
     projectGarbageCollector.schedule(project.id);
   }
   return project;
@@ -1655,15 +1719,85 @@ async function registerProjectIfTrusted(
   return registerProject(rootPath);
 }
 
+/** Shows how to give an agent this paper's results; the person runs it. */
+async function showMcpSetup(): Promise<void> {
+  const commands = mcpSetupCommands({
+    // An AppImage runs from a temporary folder that changes every time.
+    executable: process.env.APPIMAGE ?? process.execPath,
+    script: path.join(app.getAppPath(), "dist-electron", "mcpServer.js"),
+    platform: process.platform,
+  });
+  const { response } = await dialog.showMessageBox({
+    type: "info",
+    title: "Connect Claude Code or Codex",
+    message: "Let your coding agent work with linked results",
+    detail:
+      "Copy the command, run it once in a terminal, then start the agent in your paper's folder.\n\n" +
+      "The agent can list results, link them to scripts, run those scripts and compare with other papers. New values only enter the paper when they are accepted, and the agent asks you according to its own permission settings.",
+    buttons: ["Copy for Claude Code", "Copy for Codex", "Cancel"],
+    defaultId: 0,
+    cancelId: 2,
+    noLink: true,
+  });
+  if (response === 0) clipboard.writeText(commands.claude);
+  if (response === 1) clipboard.writeText(commands.codex);
+}
+
 /** The folder or Research Space opened last, for startup restoration. */
 const lastProjectFile = "last-project.json";
+const localProjectsFile = "local-projects.json";
+type LocalProjectRecord = { rootPath: string; name: string; lastOpened: number | null };
+
+async function readLocalProjects(): Promise<LocalProjectRecord[]> {
+  const saved = await readUserDataJson<unknown>(localProjectsFile);
+  const records: LocalProjectRecord[] = Array.isArray(saved)
+    ? saved.filter(
+        (item): item is LocalProjectRecord =>
+          isRecord(item) &&
+          typeof item.rootPath === "string" &&
+          path.isAbsolute(item.rootPath) &&
+          !item.rootPath.includes("\0") &&
+          typeof item.name === "string" &&
+          (item.lastOpened === null ||
+            (typeof item.lastOpened === "number" && Number.isFinite(item.lastOpened))),
+      )
+    : [];
+  // Once a library exists, respect removals instead of re-importing them.
+  if (Array.isArray(saved)) return records.slice(0, 100);
+  // Migrate the existing startup record without scanning unrelated folders.
+  const last = await readUserDataJson<{ rootPath?: unknown }>(lastProjectFile);
+  const paths = [
+    last?.rootPath,
+    ...[...openProjects.values()].map((project) => project.rootPath),
+  ];
+  for (const rootPath of paths) {
+    if (
+      typeof rootPath === "string" &&
+      path.isAbsolute(rootPath) &&
+      !records.some((item) => item.rootPath === rootPath)
+    ) {
+      records.push({ rootPath, name: path.basename(rootPath), lastOpened: null });
+    }
+  }
+  return records.slice(0, 100);
+}
 
 let rememberLastProjectQueue: Promise<void> = Promise.resolve();
 
-function rememberLastProject(rootPath: string): Promise<void> {
+function rememberLastProject(rootPath: string, name?: string): Promise<void> {
   // Serialize windows opening projects so an older write cannot win a race.
   rememberLastProjectQueue = rememberLastProjectQueue.then(async () => {
     try {
+      const records = await readLocalProjects();
+      await atomicWriteUtf8(
+        userDataFilePath(localProjectsFile),
+        JSON.stringify(
+          [
+            { rootPath, name: name || path.basename(rootPath), lastOpened: Date.now() },
+            ...records.filter((item) => item.rootPath !== rootPath),
+          ].slice(0, 100),
+        ),
+      );
       await atomicWriteUtf8(
         userDataFilePath(lastProjectFile),
         JSON.stringify({ rootPath }),
@@ -2295,6 +2429,7 @@ function parseCompileRequestInput(channel: string, value: unknown): CompileReque
       extensions: [".tex"],
     }),
     engine,
+    stamp: value.stamp === true,
   };
 }
 
@@ -2571,9 +2706,10 @@ async function addSpellCheckerWord(word: string): Promise<SpellCheckerSettings> 
   });
 }
 
+/** Off until asked for: checking sends the text of the open file to a server. */
 function defaultProofreadingSettings(): ProofreadingSettings {
   return {
-    enabled: true,
+    enabled: false,
     serverUrl: "https://api.languagetool.org/v2/check",
     language: "auto",
     picky: false,
@@ -2612,7 +2748,7 @@ function sanitizeProofreadingSettings(
   const normalizedServerUrl = normalizeHttpUrl(serverUrl);
 
   return {
-    enabled: stored.enabled !== false,
+    enabled: stored.enabled === true,
     serverUrl: normalizedServerUrl || defaults.serverUrl,
     language:
       language === "auto" || languageCodePattern.test(language)
@@ -2991,7 +3127,11 @@ async function proofreadDocument(
       diagnostics: [],
       output: "Proofreading could not reach the grammar service.",
       checkedTextLength: limitedText.trim().length,
-      error: error instanceof Error ? error.message : "Proofreading failed",
+      // A refused connection only says "fetch failed".
+      error:
+        error instanceof Error && error.message.startsWith("Proofreading failed")
+          ? error.message
+          : "Could not reach the grammar service. Check your internet connection and try again.",
     };
   }
 }
@@ -3057,8 +3197,21 @@ function installSpellCheckerContextMenu(window: BrowserWindow): void {
   });
 }
 
+let lastFocusedWindow: BrowserWindow | null = null;
+
 function sendToFocusedWindow(channel: string, ...args: unknown[]): void {
-  BrowserWindow.getFocusedWindow()?.webContents.send(channel, ...args);
+  // No window counts as focused while a dialog or the developer tools have the
+  // keyboard, but the menu's keys still arrive here.
+  const target =
+    BrowserWindow.getFocusedWindow() ??
+    lastFocusedWindow ??
+    BrowserWindow.getAllWindows()[0];
+  if (target && !target.isDestroyed()) {
+    target.webContents.send(channel, ...args);
+    return;
+  }
+  // On a Mac the menu stays when the last window is closed.
+  createWindow();
 }
 
 /**
@@ -3247,6 +3400,7 @@ function listMenuShortcuts(
     };
     if (shortcutId) {
       shortcut.id = shortcutId;
+      if (accelerator) shortcut.accelerator = accelerator;
       const fallback = defaultAccelerators.get(item) ?? accelerator;
       if (shortcutOverrides[shortcutId] !== undefined && fallback !== accelerator) {
         shortcut.defaultKeys = fallback ? formatAccelerator(fallback) : "";
@@ -3390,8 +3544,29 @@ function recordMenuShortcut(contents: WebContents): Promise<MenuShortcutRecordin
   });
 }
 
+const developerModeFile = "developer-mode.json";
+const developerMode = createDeveloperMode({
+  save: (enabled) =>
+    atomicWriteUtf8(
+      userDataFilePath(developerModeFile),
+      JSON.stringify({ enabled, changedAt: new Date().toISOString() }),
+    ),
+  rebuildMenu: () => buildApplicationMenu(),
+  openInWindow: (what) => sendToFocusedWindow(developerOpenChannel, what),
+  reload: reloadWindow,
+  repositoryUrl: "https://github.com/latexdo/latexdo-desktop",
+  problemLogPath: () => mainDiagnostics.logPath(),
+  technicalDetails,
+  environment: () => crashReportEnvironment(app.getVersion(), buildInfo),
+  scrub: crashReportScrubOptions(),
+  compile: (projectPath, rootFile, engine) =>
+    compileLatex({ projectPath, rootFile, engine }),
+});
+
 function buildApplicationMenu(): void {
+  const developerMenu = developerMode.menu();
   app.setAboutPanelOptions({
+    applicationName: productName,
     copyright: "Copyright © 2026 LatexDo Association",
     credits:
       "Developed, maintained, and owned by the LatexDo Association.\nFree and open-source software released under the MIT License.\nSee Settings → About for the full licence and ownership notice.",
@@ -3401,19 +3576,19 @@ function buildApplicationMenu(): void {
 
   if (isMac) {
     template.push({
-      label: app.name,
+      label: productName,
       submenu: [
-        { role: "about", label: `About ${app.name}` },
+        { role: "about", label: `About ${productName}` },
         { type: "separator" },
         settingsItem,
         { type: "separator" },
         { role: "services" },
         { type: "separator" },
-        { role: "hide", label: `Hide ${app.name}` },
+        { role: "hide", label: `Hide ${productName}` },
         { role: "hideOthers", label: "Hide Others" },
         { role: "unhide" },
         { type: "separator" },
-        { role: "quit", label: `Quit ${app.name}` },
+        { role: "quit", label: `Quit ${productName}` },
       ],
     });
   }
@@ -3477,6 +3652,7 @@ function buildApplicationMenu(): void {
         },
         menuCommand("Export PDF...", "build.downloadPdf"),
         menuCommand("Export Shared Project...", "file.exportSharedProject"),
+        menuCommand("My Projects...", "file.onlineProjects"),
         { type: "separator" },
         menuCommand("Share Project...", "file.share"),
         { type: "separator" },
@@ -3595,20 +3771,31 @@ function buildApplicationMenu(): void {
     {
       label: "View",
       submenu: [
+        menuCommand("Library", "view.environment.library", "CmdOrCtrl+Alt+1"),
+        menuCommand("Review", "view.environment.review", "CmdOrCtrl+Alt+2"),
+        menuCommand("Write", "view.environment.write", "CmdOrCtrl+Alt+3"),
+        menuCommand("Statistics", "view.environment.statistics", "CmdOrCtrl+Alt+4"),
+        { type: "separator" },
         menuCommand("Explorer", "view.explorer", "CmdOrCtrl+Shift+E"),
         menuCommand("Source Control", "view.sourceControl", "Ctrl+Shift+G"),
         menuCommand("Extensions", "view.extensions", "CmdOrCtrl+Shift+X"),
         menuCommand("AI Assistant", "view.ai", isMac ? "Ctrl+Cmd+I" : "Ctrl+Alt+I"),
         { type: "separator" },
         menuCommand("Problems", "view.problems", "CmdOrCtrl+Shift+M"),
-        menuCommand("Output", "view.output", "CmdOrCtrl+Shift+U"),
-        menuCommand("Terminal", "view.terminal", "Ctrl+`"),
+        ...(developerMode.isOn()
+          ? [menuCommand("Output", "view.output", "CmdOrCtrl+Shift+U")]
+          : []),
+        ...(developerMode.isOn()
+          ? [menuCommand("Terminal", "view.terminal", "Ctrl+`")]
+          : []),
         { type: "separator" },
         {
           label: "Appearance",
           submenu: [
             menuCommand("Toggle Sidebar", "view.toggleSidebar", "CmdOrCtrl+B"),
-            menuCommand("Toggle Panel", "view.togglePanel", "CmdOrCtrl+J"),
+            ...(developerMode.isOn()
+              ? [menuCommand("Toggle Panel", "view.togglePanel", "CmdOrCtrl+J")]
+              : []),
             menuCommand("Toggle PDF Preview", "view.togglePreview", "CmdOrCtrl+Alt+V"),
             { type: "separator" },
             // Keep in step with the labels in src/components/LayoutMenu.tsx.
@@ -3652,6 +3839,7 @@ function buildApplicationMenu(): void {
             menuCommand("Table Generator", "view.tool.tableGenerator"),
             menuCommand("Notation Manager", "view.tool.notationManager"),
             menuCommand("Citation Manager", "view.tool.citationManager"),
+            menuCommand("Reference Library", "view.tool.referenceLibrary"),
           ],
         },
         { type: "separator" },
@@ -3743,6 +3931,22 @@ function buildApplicationMenu(): void {
         menuCommand("Review Paper with AI", "tools.reviewPaper", "CmdOrCtrl+Alt+R"),
         menuCommand("Review a PDF in Reader Mode...", "tools.reviewPdf"),
         { type: "separator" },
+        menuCommand("Check What Citations Claim...", "tools.checkClaims"),
+        menuCommand("Suggest New References...", "tools.suggestReferences"),
+        menuCommand("Check Submission Rules...", "tools.checkSubmission"),
+        menuCommand("Check Data and Code Links...", "tools.checkArtifacts"),
+        menuCommand("Paper Versions...", "tools.paperVersions"),
+        { type: "separator" },
+        menuCommand("Update Paper...", "tools.updatePaper"),
+        menuCommand("Update Linked Results...", "tools.updateResults"),
+        menuCommand("Record Linked Results...", "tools.recordResults"),
+        menuCommand("Reuse or Check a Paper's PDF...", "tools.inspectPdfResults"),
+        menuCommand("Run a Paper's Experiment with AI...", "tools.runExperiment"),
+        {
+          label: "Connect Claude Code or Codex...",
+          click: () => void showMcpSetup(),
+        },
+        { type: "separator" },
         editorMenuCommand(
           "Reformulate with AI",
           "latexdo.ai.reformulateSelection",
@@ -3803,6 +4007,10 @@ function buildApplicationMenu(): void {
         },
         { type: "separator" },
         {
+          label: "Sharing Status",
+          click: () => void shell.openExternal(statusPageUrl),
+        },
+        {
           label: "Report an Issue",
           click: () => {
             void shell.openExternal(
@@ -3826,16 +4034,34 @@ function buildApplicationMenu(): void {
         menuCommand("Browse Extensions", "view.extensions"),
         { type: "separator" },
         {
-          label: "Developer",
-          submenu: [
-            { role: "reload", label: "Reload Window" },
-            { role: "forceReload", label: "Force Reload Window" },
-            { role: "toggleDevTools", label: "Toggle Developer Tools" },
-          ],
+          label: "Reload Window",
+          accelerator: "CmdOrCtrl+R",
+          click: () => reloadWindow(BrowserWindow.getFocusedWindow(), false),
         },
+        {
+          label: "Copy Technical Details",
+          click: () => clipboard.writeText(technicalDetails()),
+        },
+        ...(developerMenu
+          ? []
+          : [
+              {
+                label: "Developer Mode…",
+                click: () => sendToFocusedWindow(developerOpenChannel, "consent"),
+              },
+            ]),
       ],
     },
   );
+
+  // Like Safari's Develop menu, before Window and Help.
+  if (developerMenu) {
+    template.splice(
+      template.findIndex((menu) => menu.label === "Window"),
+      0,
+      developerMenu,
+    );
+  }
 
   applyShortcutOverrides(template);
   applicationMenuTemplate = template;
@@ -3901,6 +4127,14 @@ function safeExternalUrl(value: unknown): string | null {
   return null;
 }
 
+/** Public databases of papers, and the one path of each that is read. */
+const scholarlyMetadataPaths: Record<string, RegExp | undefined> = {
+  "api.openalex.org": /^\/works$/,
+  "api.crossref.org": /^\/works(?:\/10\.[^/]+)?$/,
+  "api.datacite.org": /^\/dois(?:\/10\.[^/]+)?$/,
+  "doi.org": /^\/api\/handles\/10\.[^/]+$/,
+};
+
 function safeScholarlyMetadataUrl(value: unknown): string | null {
   if (
     typeof value !== "string" ||
@@ -3912,14 +4146,13 @@ function safeScholarlyMetadataUrl(value: unknown): string | null {
 
   try {
     const url = new URL(value.trim());
-    const allowedHost =
-      url.hostname === "api.openalex.org" || url.hostname === "api.crossref.org";
+    const allowedPath = scholarlyMetadataPaths[url.hostname];
     if (
       url.protocol === "https:" &&
-      allowedHost &&
+      allowedPath?.test(url.pathname) &&
+      !url.port &&
       !url.username &&
       !url.password &&
-      url.pathname === "/works" &&
       url.search.length <= 2048
     ) {
       return url.href;
@@ -4098,7 +4331,10 @@ function updateFilesFromPayload(value: unknown): WebsiteUpdateFile[] {
 
 function currentUpdatePlatform(): string {
   if (process.platform === "darwin") return "macos";
-  if (process.platform === "win32") return "windows";
+  // LatexDo 1 looks for "windows", but cannot start its update helper there. The signed
+  // feed uses another name so that LatexDo 1 opens the downloads page instead.
+  // Keep in step with scripts/update-feed-files.mjs.
+  if (process.platform === "win32") return "windows-v2";
   return process.platform;
 }
 
@@ -4622,11 +4858,16 @@ async function resolveWebsiteUpdate(
   let newest: ResolvedWebsiteUpdate | null = null;
   for (const response of responses) {
     if (response.status === "rejected") {
-      errors.push(
+      const reason =
         response.reason instanceof Error
           ? response.reason.message
-          : String(response.reason),
-      );
+          : String(response.reason);
+      // Node says only "fetch failed" when there is no connection.
+      const message =
+        reason === "fetch failed"
+          ? "Could not reach latexdo.org. Check your internet connection."
+          : reason;
+      if (!errors.includes(message)) errors.push(message);
       continue;
     }
     const candidate = response.value;
@@ -4709,49 +4950,7 @@ async function downloadUpdateInstaller(
   latestVersion: string | null,
   onProgress?: UpdateProgressSink,
 ): Promise<string> {
-  const maxInstallerBytes = 1_500_000_000;
-  const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 20 * 60 * 1000);
-  let response: Response;
-  try {
-    response = await fetch(file.url, {
-      headers: {
-        "User-Agent": `latexdo/${currentVersion}`,
-      },
-      redirect: "follow",
-      signal: controller.signal,
-    });
-  } catch (error) {
-    clearTimeout(timeout);
-    if (controller.signal.aborted) {
-      throw new Error("Update installer download timed out.");
-    }
-    throw error;
-  }
-
-  if (!response.ok) {
-    clearTimeout(timeout);
-    throw new Error(`Update installer download returned ${response.status}.`);
-  }
-  if (!response.body) {
-    clearTimeout(timeout);
-    throw new Error("Update installer download did not include a response body.");
-  }
-  if (!isSafeUpdateResponseUrl(response.url)) {
-    clearTimeout(timeout);
-    throw new Error("Update installer redirected to an untrusted host.");
-  }
-
-  const contentLength = response.headers.get("content-length");
-  const parsedContentLength = contentLength ? Number.parseInt(contentLength, 10) : NaN;
-  const totalBytes =
-    Number.isFinite(parsedContentLength) && parsedContentLength > 0
-      ? parsedContentLength
-      : null;
-  if (totalBytes !== null && totalBytes > maxInstallerBytes) {
-    clearTimeout(timeout);
-    throw new Error("Update installer exceeds the maximum download size.");
-  }
+  let totalBytes: number | null = null;
   let transferredBytes = 0;
   let lastProgressSentAt = 0;
   const emitDownloadProgress = (force = false) => {
@@ -4783,24 +4982,18 @@ async function downloadUpdateInstaller(
   try {
     await mkdir(app.getPath("downloads"), { recursive: true });
     emitDownloadProgress(true);
-    await pipeline(
-      Readable.fromWeb(response.body as unknown as NodeReadableStream<Uint8Array>),
-      new Transform({
-        transform(chunk, _encoding, callback) {
-          transferredBytes +=
-            typeof chunk === "string"
-              ? Buffer.byteLength(chunk)
-              : (chunk as Uint8Array).byteLength;
-          if (transferredBytes > maxInstallerBytes) {
-            callback(new Error("Update installer exceeds the maximum download size."));
-            return;
-          }
-          emitDownloadProgress();
-          callback(null, chunk);
-        },
-      }),
-      createWriteStream(temporaryPath, { flags: "wx" }),
-    );
+    await downloadResumably({
+      url: file.url,
+      headers: { "User-Agent": `latexdo/${currentVersion}` },
+      destination: temporaryPath,
+      maxBytes: 1_500_000_000,
+      isTrustedUrl: isSafeUpdateResponseUrl,
+      onProgress: (transferred, total) => {
+        transferredBytes = transferred;
+        totalBytes = total;
+        emitDownloadProgress();
+      },
+    });
     emitDownloadProgress(true);
 
     onProgress?.(
@@ -4826,27 +5019,26 @@ async function downloadUpdateInstaller(
   } catch (error) {
     await unlink(temporaryPath).catch(() => undefined);
     throw error;
-  } finally {
-    clearTimeout(timeout);
   }
 }
 
-/** Seconds the user gets to see the restart notice before LatexDo quits. */
+/** Seconds the update screen is shown before LatexDo quits. */
 const updateRestartCountdownSeconds = 5;
 
 /**
  * Counts down before quitting so the user is told the update is about to
  * restart LatexDo (#265). Quitting goes through the normal close path, which
- * saves unsaved tabs; the updater helper waits for this process to exit.
+ * saves unsaved tabs; the updater helper waits for this process to exit. The
+ * last tick, 0, comes just before quitting.
  */
 function scheduleApplicationQuit(onTick?: (secondsLeft: number) => void): void {
   let remaining = updateRestartCountdownSeconds;
   const tick = (): void => {
+    onTick?.(remaining);
     if (remaining <= 0) {
       app.quit();
       return;
     }
-    onTick?.(remaining);
     remaining -= 1;
     setTimeout(tick, 1000).unref();
   };
@@ -5054,26 +5246,21 @@ async function launchWindowsNsisUpdater(
     windowsUpdateHelper,
   );
 
-  await spawnDetachedUpdater(
-    "powershell.exe",
-    ["-NoProfile", "-ExecutionPolicy", "Bypass", "-File", helperPath],
-    {
-      // Shortcuts start LatexDo inside its install folder; a helper inheriting that
-      // working directory keeps the folder busy while the installer replaces it.
-      cwd: app.getPath("temp"),
-      windowsHide: true,
-      env: {
-        ...windowsPowerShellEnvironment(process.env),
-        LATEXDO_UPDATE_APP_PID: String(process.pid),
-        LATEXDO_UPDATE_INSTALLER: installerPath,
-        LATEXDO_UPDATE_LOG: path.join(logsDirectory, "updater.log"),
-        LATEXDO_UPDATE_TARGET_EXE: targetExePath,
-        LATEXDO_UPDATE_TARGET_CANONICAL_EXE: canonicalTargetExePath,
-        LATEXDO_UPDATE_EXPECTED_VERSION: expectedVersion,
-        LATEXDO_UPDATE_FAILURE_FILE: failurePath,
-      },
+  await startWindowsUpdateHelper(helperPath, {
+    // Shortcuts start LatexDo inside its install folder; a helper inheriting that
+    // working directory keeps the folder busy while the installer replaces it.
+    cwd: app.getPath("temp"),
+    env: {
+      ...windowsPowerShellEnvironment(process.env),
+      LATEXDO_UPDATE_APP_PID: String(process.pid),
+      LATEXDO_UPDATE_INSTALLER: installerPath,
+      LATEXDO_UPDATE_LOG: path.join(logsDirectory, "updater.log"),
+      LATEXDO_UPDATE_TARGET_EXE: targetExePath,
+      LATEXDO_UPDATE_TARGET_CANONICAL_EXE: canonicalTargetExePath,
+      LATEXDO_UPDATE_EXPECTED_VERSION: expectedVersion,
+      LATEXDO_UPDATE_FAILURE_FILE: failurePath,
     },
-  );
+  });
 }
 
 async function launchDownloadedUpdateInstaller(
@@ -5109,6 +5296,9 @@ async function launchDownloadedUpdateInstaller(
 }
 
 let updateInstallationInProgress = false;
+
+/** Set once an update waits for LatexDo to quit: tells the window it stayed open. */
+let reportUpdateStayedOpen: (() => void) | null = null;
 
 function installedApplicationPath(): string {
   return (
@@ -5355,6 +5545,20 @@ async function updateNow(
       }),
     );
     const latestVersion = result.latestVersion;
+    reportUpdateStayedOpen = () =>
+      onProgress?.(
+        updateProgressPayload({
+          status: "error",
+          currentVersion,
+          latestVersion,
+          fileName: updateFile.filename,
+          fileLabel: updateFile.label,
+          transferredBytes: 0,
+          totalBytes: null,
+          message:
+            "LatexDo stayed open because a file could not be saved. Save it, then quit LatexDo within 5 minutes to install the update.",
+        }),
+      );
     await launchDownloadedUpdateInstaller(
       updateFile,
       installerPath,
@@ -5370,7 +5574,7 @@ async function updateNow(
             fileLabel: updateFile.label,
             transferredBytes: 1,
             totalBytes: 1,
-            message: `Save your work. LatexDo restarts to install ${latestVersion} in ${secondsLeft}…`,
+            message: `LatexDo closes to install ${latestVersion}, then opens again.`,
             phase: "installer-launched",
             restartInSeconds: secondsLeft,
           }),
@@ -5390,6 +5594,7 @@ async function updateNow(
     };
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
+    reportUpdateStayedOpen = null;
     if (attempt) {
       await markPendingUpdateFailed(app.getPath("userData"), attempt, message);
     }
@@ -5465,6 +5670,7 @@ async function buildWhatsNewResult(): Promise<WhatsNewResult> {
   return {
     fromVersion,
     toVersion: runningVersion,
+    currentCommit: buildInfo?.commit ?? null,
     releases: range.documents,
     shouldPresent,
     notesAvailable: range.available,
@@ -5655,6 +5861,21 @@ function gitRecoveryScopeLabel(relativePath?: string): string {
   return label || "changes";
 }
 
+/**
+ * Builds, history and recovery copies are LatexDo's own files. Without this
+ * they are listed as changes, and Commit All would publish them.
+ */
+async function ignoreProjectMetadata(projectPath: string): Promise<void> {
+  const directory = path.join(projectPath, ".latexdo");
+  const stats = await lstat(directory).catch(() => null);
+  if (!stats?.isDirectory()) return;
+  await writeFile(
+    path.join(directory, ".gitignore"),
+    "# LatexDo local history, recovery and workspace metadata\n*\n",
+    { flag: "wx" },
+  ).catch(() => undefined);
+}
+
 async function confirmGitDiscard(
   targetWindow: BrowserWindow | null,
   message: string,
@@ -5733,11 +5954,19 @@ async function gitAdd(projectPath: string, relativePath: string): Promise<void> 
 
 async function gitUnstage(projectPath: string, relativePath: string): Promise<void> {
   const context = await getGitRepositoryContext(projectPath);
-  const repoPath = repoPathForProjectPath(context, relativePath);
+  // A rename is staged as two changes. Unstaging only the new name would leave
+  // the old file staged as deleted, and the next commit would delete it.
+  const { entries } = await readStructuredGitStatus(projectPath);
+  const renamedFrom = entries.find(
+    (entry) => entry.path === relativePath && entry.staged,
+  )?.originalPath;
+  const paths = [relativePath, ...(renamedFrom ? [renamedFrom] : [])].map((file) =>
+    repoPathForProjectPath(context, file),
+  );
   try {
-    await runGitText(context.repositoryRoot, ["restore", "--staged", "--", repoPath]);
+    await runGitText(context.repositoryRoot, ["restore", "--staged", "--", ...paths]);
   } catch {
-    await runGitText(context.repositoryRoot, ["reset", "HEAD", "--", repoPath]);
+    await runGitText(context.repositoryRoot, ["reset", "HEAD", "--", ...paths]);
   }
 }
 
@@ -5885,6 +6114,7 @@ function recordMainDiagnosticSync(
 ): void {
   try {
     const event = mainDiagnostics.recordSync(kind, severity, error, context);
+    developerMode.problemRecorded();
     if (crashReportsEnabled()) crashReports.considerSync(event);
   } catch (diagnosticError) {
     console.error("[latexdo] failed to write diagnostic", diagnosticError);
@@ -5899,6 +6129,7 @@ async function recordMainDiagnostic(
 ): Promise<void> {
   try {
     const event = await mainDiagnostics.record(kind, severity, error, context);
+    developerMode.problemRecorded();
     if (crashReportsEnabled()) {
       void crashReports.consider(event).catch((reportError: unknown) => {
         console.error("[latexdo] crash report queue failed", reportError);
@@ -5906,6 +6137,34 @@ async function recordMainDiagnostic(
     }
   } catch (diagnosticError) {
     console.error("[latexdo] failed to write diagnostic", diagnosticError);
+  }
+}
+
+let sessionWatch: SessionWatch | null = null;
+
+/** Bugs that never reach an error handler: see previousSession.ts. */
+function watchForHiddenCrashes(): void {
+  if (!crashReportsEnabled()) return;
+  onRequestBug((channel, error) => {
+    void recordMainDiagnostic("request-error", "error", error, { source: channel });
+  });
+  try {
+    // Written on this computer only; nothing is uploaded.
+    nativeCrashReporter.start({ uploadToServer: false });
+    sessionWatch = watchSession({
+      userDataPath: app.getPath("userData"),
+      crashFilesPath: app.getPath("crashDumps"),
+    });
+  } catch (error) {
+    console.error("[latexdo] could not watch for crashes", error);
+    return;
+  }
+  if (sessionWatch.previousCrashed) {
+    void recordMainDiagnostic(
+      "previous-session-crash",
+      "fatal",
+      "LatexDo closed unexpectedly the last time",
+    );
   }
 }
 
@@ -6080,6 +6339,7 @@ function installMainProcessFailureHandlers(): void {
 
   process.on("uncaughtException", (error) => {
     recordMainDiagnosticSync("uncaught-exception", "fatal", error);
+    sessionWatch?.end();
     console.error("[latexdo] uncaught main-process exception", error);
 
     if (handlingFatalException) {
@@ -6128,6 +6388,8 @@ function installMainProcessFailureHandlers(): void {
       return;
     }
 
+    // Recorded above, so its crash file must not count as another crash.
+    setTimeout(() => sessionWatch?.discardCrashFiles(), 10_000).unref();
     void recoverRendererProcess(window, details);
   });
 
@@ -6163,7 +6425,7 @@ function createWindow(
     minWidth: 980,
     minHeight: 680,
     title: productName,
-    icon: appIconPath,
+    icon: chosenAppIcon ?? appIconPath,
     titleBarStyle: "hiddenInset",
     backgroundColor: "#111318",
     webPreferences: {
@@ -6176,6 +6438,12 @@ function createWindow(
         ? ["--latexdo-empty-workspace"]
         : [],
     },
+  });
+  window.on("focus", () => {
+    lastFocusedWindow = window;
+  });
+  window.on("closed", () => {
+    if (lastFocusedWindow === window) lastFocusedWindow = null;
   });
   console.log("[latexdo] createWindow:created");
   trustIpcRenderer(window.webContents, rendererEntryUrl());
@@ -6192,8 +6460,24 @@ function createWindow(
   // forever and the stuck process would keep the single-instance lock: every
   // relaunch would just focus the frozen window. Force the close instead.
   let closeRequested = false;
-  window.on("close", () => {
+  let closeAnsweredAt = 0;
+  // It holds the close to save, or stays open because a save failed. Electron
+  // still reports "unresponsive" 5 s after every close request that did not end
+  // in a closed window; destroying it then would lose the unsaved text.
+  window.webContents.on("will-prevent-unload", () => {
+    closeRequested = false;
+    closeAnsweredAt = Date.now();
+  });
+  window.on("close", (event) => {
+    const reload = pendingReloads.get(window);
+    pendingReloads.delete(window);
+    if (reload && Date.now() - reload.askedAt < 30_000) {
+      event.preventDefault();
+      reloadWindow(window, reload.ignoreCache);
+      return;
+    }
     closeRequested = true;
+    closeAnsweredAt = 0;
     if (isWindowUnresponsive(window)) {
       setImmediate(() => {
         if (!window.isDestroyed()) window.destroy();
@@ -6201,6 +6485,7 @@ function createWindow(
     }
   });
   window.on("unresponsive", () => {
+    if (Date.now() - closeAnsweredAt < answeredCloseGraceMs) return;
     unresponsiveWindows.add(window);
     recordMainDiagnosticSync("renderer-unresponsive", "warning", "unresponsive", {
       closeRequested,
@@ -6208,7 +6493,7 @@ function createWindow(
       url: window.webContents.getURL(),
     });
     console.warn("[latexdo] renderer unresponsive");
-    if ((closeRequested || appIsQuitting) && !window.isDestroyed()) window.destroy();
+    if (closeRequested && !window.isDestroyed()) window.destroy();
   });
   window.on("responsive", () => {
     unresponsiveWindows.delete(window);
@@ -6768,6 +7053,38 @@ const requestedOpenPaths: string[] = [];
 const windowOpenPaths = new WeakMap<BrowserWindow, string>();
 const openRequestedChannel = "project:open-requested";
 
+/**
+ * With unsaved text the page refuses to leave, saves, and then closes its
+ * window. When a reload was asked for, that close becomes the reload.
+ */
+/** Longer than the 5 s after which Electron calls a held close unresponsive. */
+const answeredCloseGraceMs = 8_000;
+
+const pendingReloads = new WeakMap<
+  BrowserWindow,
+  { askedAt: number; ignoreCache: boolean }
+>();
+
+/** What someone needs in a bug report. No names, paths or project details. */
+function technicalDetails(): string {
+  const { electron, chrome, node } = process.versions;
+  return [
+    `${productName} ${app.getVersion()}${app.isPackaged ? "" : " (development)"}`,
+    `System: ${process.platform} ${process.getSystemVersion()} (${process.arch})`,
+    `Electron ${electron}, Chromium ${chrome}, Node ${node}`,
+    `Language: ${app.getLocale()}`,
+  ].join("\n");
+}
+
+function reloadWindow(window: BrowserWindow | null, ignoreCache: boolean): void {
+  if (!window) return;
+  const { webContents } = window;
+  pendingReloads.set(window, { askedAt: Date.now(), ignoreCache });
+  webContents.once("did-finish-load", () => pendingReloads.delete(window));
+  if (ignoreCache) webContents.reloadIgnoringCache();
+  else webContents.reload();
+}
+
 function requestOpenPath(candidate: string): void {
   if (!candidate || !path.isAbsolute(candidate)) return;
   requestedOpenPaths.splice(0, requestedOpenPaths.length, path.resolve(candidate));
@@ -6962,12 +7279,46 @@ async function startApp(): Promise<void> {
       ]),
     );
   }
-  registerTerminalIpc({ getProjectRoot });
+  registerTerminalIpc({ getProjectRoot, allowed: developerMode.isOn });
   registerPeerCollabIpc({ getProjectRoot, registerProject });
   console.log("[latexdo] app:terminal-registered");
   registerAiIpc();
   registerCloudSpeechIpc();
   registerCrashReportIpc(crashReports);
+  registerPaperExperimentIpc({
+    ipcMain,
+    workspaceRoot: () => userDataFilePath("experiments"),
+    appVersion: app.getVersion(),
+  });
+  registerPaperToolsIpc({ ipcMain, appVersion: app.getVersion() });
+  registerLibraryIpc({
+    directory: path.join(app.getPath("userData"), "library"),
+    appVersion: app.getVersion(),
+    documentsPath: () => app.getPath("documents"),
+    chooseFiles: async (options) => {
+      const window = BrowserWindow.getFocusedWindow();
+      const result = window
+        ? await dialog.showOpenDialog(window, options)
+        : await dialog.showOpenDialog(options);
+      return result.canceled ? null : result.filePaths;
+    },
+    chooseSaveFile: async (options) => {
+      const window = BrowserWindow.getFocusedWindow();
+      const result = window
+        ? await dialog.showSaveDialog(window, options)
+        : await dialog.showSaveDialog(options);
+      return result.canceled ? null : (result.filePath ?? null);
+    },
+    openExternal: (url) => shell.openExternal(url),
+    openPath: (file) => shell.openPath(file),
+    showInFolder: (file) => shell.showItemInFolder(file),
+    onChange: () => {
+      for (const window of BrowserWindow.getAllWindows()) {
+        if (!window.isDestroyed()) window.webContents.send(libraryChangedChannel);
+      }
+    },
+  });
+  watchForHiddenCrashes();
   if (crashReportsEnabled()) {
     void crashReports.flushAutomatic().catch(() => undefined);
   }
@@ -6975,12 +7326,71 @@ async function startApp(): Promise<void> {
   shortcutOverrides = parseShortcutOverrides(
     await readUserDataJson<unknown>(shortcutOverridesFile),
   );
+  developerMode.restore(
+    (await readUserDataJson<{ enabled?: unknown }>(developerModeFile))?.enabled ===
+      true,
+  );
+  developerMode.registerIpc();
   buildApplicationMenu();
   console.log("[latexdo] app:menu-built");
   ipcMain.handle("project:reopen-last", async (event, ...rawArgs: unknown[]) => {
     expectIpcArgs("project:reopen-last", rawArgs, 0);
     const window = BrowserWindow.fromWebContents(event.sender) ?? null;
     return finishOpeningProject(await reopenLastProject(window));
+  });
+  ipcMain.handle("project:list-local", async (_event, ...rawArgs: unknown[]) => {
+    expectIpcArgs("project:list-local", rawArgs, 0);
+    await rememberLastProjectQueue;
+    return Promise.all(
+      (await readLocalProjects()).map(async (project) => {
+        const stats = await stat(project.rootPath).catch(() => null);
+        return {
+          ...project,
+          available: Boolean(
+            stats?.isDirectory() ||
+            (stats?.isFile() && isResearchSpaceFile(project.rootPath)),
+          ),
+        };
+      }),
+    );
+  });
+  ipcMain.handle("project:open-local", async (event, ...rawArgs: unknown[]) => {
+    expectIpcArgs("project:open-local", rawArgs, 1);
+    const [rootPath] = rawArgs;
+    await rememberLastProjectQueue;
+    if (
+      typeof rootPath !== "string" ||
+      !(await readLocalProjects()).some((project) => project.rootPath === rootPath)
+    ) {
+      throw new Error("Choose a saved local project or use Open folder.");
+    }
+    const window = BrowserWindow.fromWebContents(event.sender) ?? null;
+    const stats = await stat(rootPath).catch(() => null);
+    if (stats?.isDirectory())
+      return finishOpeningProject(await registerProjectIfTrusted(window, rootPath));
+    if (stats?.isFile() && isResearchSpaceFile(rootPath))
+      return finishOpeningProject(
+        await registerResearchSpaceFileIfTrusted(window, rootPath),
+      );
+    throw new Error(
+      "This project has moved or is unavailable. Use Open folder to locate it.",
+    );
+  });
+  ipcMain.handle("project:forget-local", async (_event, ...rawArgs: unknown[]) => {
+    expectIpcArgs("project:forget-local", rawArgs, 1);
+    const [rootPath] = rawArgs;
+    if (typeof rootPath !== "string" || !path.isAbsolute(rootPath)) {
+      throw new Error("Choose a saved local project.");
+    }
+    const write = rememberLastProjectQueue.then(async () => {
+      const records = await readLocalProjects();
+      await atomicWriteUtf8(
+        userDataFilePath(localProjectsFile),
+        JSON.stringify(records.filter((item) => item.rootPath !== rootPath)),
+      );
+    });
+    rememberLastProjectQueue = write.catch(() => undefined);
+    await write;
   });
   ipcMain.handle("collab:take-join-request", async (_event, ...rawArgs: unknown[]) => {
     expectIpcArgs("collab:take-join-request", rawArgs, 0);
@@ -7704,6 +8114,48 @@ async function startApp(): Promise<void> {
       };
     },
   );
+  ipcMain.handle("pdf:to-project", async (event, ...rawArgs: unknown[]) => {
+    const channel = "pdf:to-project";
+    const [rawName, rawTitle, rawFirstPage, rawData] = expectIpcArgs(
+      channel,
+      rawArgs,
+      4,
+    );
+    const fileName = parseString(channel, rawName, {
+      maxLength: 400,
+      rejectControlChars: true,
+    });
+    const title = parseString(channel, rawTitle, { maxLength: 400 });
+    const firstPage = parseString(channel, rawFirstPage, { maxLength: 20_000 });
+    if (!(rawData instanceof Uint8Array) || rawData.byteLength > 200 * 1024 * 1024)
+      throw new Error("Choose a PDF smaller than 200 MB.");
+    const folderName = sanitizeProjectFolderName(
+      (title || fileName.replace(/\.pdf$/i, "")).slice(0, 80),
+    );
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const options = {
+      title: "Where to keep the LaTeX project",
+      buttonLabel: "Create",
+      defaultPath: path.join(app.getPath("documents"), folderName),
+      showsTagField: false,
+    } satisfies Electron.SaveDialogOptions;
+    const chosen = window
+      ? await dialog.showSaveDialog(window, options)
+      : await dialog.showSaveDialog(options);
+    if (chosen.canceled || !chosen.filePath) return null;
+    const folder = await availableProjectPath(
+      path.dirname(chosen.filePath),
+      path.basename(chosen.filePath),
+    );
+    const result = await pdfToLatex(
+      folder,
+      { fileName, data: rawData, firstPage },
+      `${productName}/${app.getVersion()} (https://latexdo.org)`,
+    );
+    await trustWorkspace(folder);
+    const project = await finishOpeningProject(registerProject(folder));
+    return { ...result, project };
+  });
   ipcMain.handle("folder:create", async (_event, ...rawArgs: unknown[]) => {
     const channel = "folder:create";
     const [rawProjectId, rawRelativePath] = expectIpcArgs(channel, rawArgs, 2);
@@ -7929,6 +8381,7 @@ async function startApp(): Promise<void> {
     }
     const projectPath = getProjectRoot(projectId);
     await ensureGitWatchers(projectId, projectPath);
+    await ignoreProjectMetadata(projectPath);
     return readStructuredGitStatus(projectPath);
   });
   ipcMain.handle("git:stage", async (_event, ...rawArgs: unknown[]) => {
@@ -7987,6 +8440,37 @@ async function startApp(): Promise<void> {
     );
     if (action.kind === "init") await ensureGitWatchers(projectId, projectPath);
     return result;
+  });
+  ipcMain.handle("git:versions", async (_event, ...rawArgs: unknown[]) => {
+    const channel = "git:versions";
+    const [rawProjectId] = expectIpcArgs(channel, rawArgs, 1);
+    const projectId = parseProjectId(channel, rawProjectId);
+    if (isResearchSpaceProject(getOpenProject(projectId))) {
+      throwResearchSpaceGitUnavailable();
+    }
+    return listPaperVersions(getProjectRoot(projectId));
+  });
+  ipcMain.handle("git:export-version", async (event, ...rawArgs: unknown[]) => {
+    const channel = "git:export-version";
+    const [rawProjectId, rawCommit, rawName] = expectIpcArgs(channel, rawArgs, 3);
+    const projectId = parseProjectId(channel, rawProjectId);
+    if (isResearchSpaceProject(getOpenProject(projectId))) {
+      throwResearchSpaceGitUnavailable();
+    }
+    const commit = parseString(channel, rawCommit, { maxLength: 64 });
+    const name = parseString(channel, rawName, { maxLength: 250 });
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const options: Electron.SaveDialogOptions = {
+      title: "Save This Version's Files",
+      defaultPath: `${name.replace(/[^\p{L}\p{N}._-]+/gu, "-")}.zip`,
+      filters: [{ name: "ZIP archives", extensions: ["zip"] }],
+    };
+    const { canceled, filePath } = window
+      ? await dialog.showSaveDialog(window, options)
+      : await dialog.showSaveDialog(options);
+    if (canceled || !filePath) return null;
+    await exportPaperVersion(getProjectRoot(projectId), commit, filePath);
+    return filePath;
   });
   ipcMain.handle("git:patch", async (_event, ...rawArgs: unknown[]) => {
     const channel = "git:patch";
@@ -8063,7 +8547,7 @@ async function startApp(): Promise<void> {
     const projectPath = getProjectRoot(projectId);
     const confirmed = await confirmGitDiscard(
       BrowserWindow.fromWebContents(event.sender),
-      "Discard all unstaged changes?",
+      "Discard all unstaged changes? New files are kept.",
     );
     if (!confirmed) {
       return { discarded: false };
@@ -8298,6 +8782,45 @@ async function startApp(): Promise<void> {
     }
     app.setBadgeCount(Math.min(rawCount, 9999));
   });
+  // The icon in the person's own color, for as long as LatexDo runs.
+  ipcMain.handle("app:set-icon", async (_event, ...rawArgs: unknown[]) => {
+    const [picture] = expectIpcArgs("app:set-icon", rawArgs, 1);
+    if (
+      picture !== null &&
+      (typeof picture !== "string" ||
+        picture.length > 2_000_000 ||
+        !/^data:image\/png;base64,[A-Za-z0-9+/]+=*$/.test(picture))
+    ) {
+      throw new Error("Invalid app icon.");
+    }
+    const icon = picture === null ? null : nativeImage.createFromDataURL(picture);
+    if (icon?.isEmpty()) throw new Error("Invalid app icon.");
+    chosenAppIcon = icon;
+    if (process.platform === "darwin") {
+      app.dock?.setIcon(icon ?? appIconPath);
+      return;
+    }
+    for (const window of BrowserWindow.getAllWindows()) {
+      window.setIcon(icon ?? appIconPath);
+    }
+  });
+  // Without this, closing any window later would finish the abandoned quit, or
+  // turn into the abandoned reload.
+  ipcMain.handle("app:close-finished", (event, ...rawArgs: unknown[]) => {
+    expectIpcArgs("app:close-finished", rawArgs, 0);
+    BrowserWindow.fromWebContents(event.sender)?.close();
+  });
+  ipcMain.handle("app:reload-window", (event, ...rawArgs: unknown[]) => {
+    expectIpcArgs("app:reload-window", rawArgs, 0);
+    reloadWindow(BrowserWindow.fromWebContents(event.sender), false);
+  });
+  ipcMain.handle("app:close-cancelled", async (event, ...rawArgs: unknown[]) => {
+    expectIpcArgs("app:close-cancelled", rawArgs, 0);
+    appIsQuitting = false;
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (window) pendingReloads.delete(window);
+    reportUpdateStayedOpen?.();
+  });
   ipcMain.handle("app:check-updates", async (_event, ...rawArgs: unknown[]) => {
     const channel = "app:check-updates";
     expectIpcArgs(channel, rawArgs, 0);
@@ -8307,6 +8830,8 @@ async function startApp(): Promise<void> {
     const channel = "app:update-now";
     expectIpcArgs(channel, rawArgs, 0);
     return updateNow((progress) => {
+      // The window may be closed before LatexDo quits for the update.
+      if (event.sender.isDestroyed()) return;
       event.sender.send("app:update-progress", progress);
     });
   });
@@ -8354,6 +8879,10 @@ async function startApp(): Promise<void> {
       throw new Error("Unsupported external URL.");
     }
     await shell.openExternal(url);
+  });
+  ipcMain.handle("app:sharing-status", async (_event, ...rawArgs: unknown[]) => {
+    expectIpcArgs("app:sharing-status", rawArgs, 0);
+    return fetchSharingStatus((input, init) => net.fetch(String(input), init));
   });
   ipcMain.handle("app:renderer-diagnostic", async (_event, ...rawArgs: unknown[]) => {
     const channel = "app:renderer-diagnostic";
@@ -8434,11 +8963,22 @@ async function startApp(): Promise<void> {
     const controller = new AbortController();
     const untrack = trackCompileController(request.projectId, controller);
     try {
+      // While scripts run, the file on disk may hold values nobody accepted
+      // yet, and the PDF can embed that file.
+      if (isRunningLinkedResults(location.projectPath)) {
+        throw new Error("Compile again once the linked results have been updated.");
+      }
+      await syncLinkedResultsTex(location.projectPath, atomicWriteUtf8);
+      const watched = developerMode.watchCompile(
+        location.relativePath,
+        location.projectPath,
+      );
       const result = await compileLatex(
         {
           projectPath: location.projectPath,
           rootFile: location.relativePath,
           engine: request.engine,
+          stamp: request.stamp,
         },
         {
           signal: controller.signal,
@@ -8448,8 +8988,10 @@ async function startApp(): Promise<void> {
               progress,
             });
           },
+          onOutput: watched?.output,
         },
       );
+      void watched?.finish(result);
       const mappedResult = prefixResultDiagnostics(result, location);
       return {
         ...mappedResult,
@@ -8461,6 +9003,245 @@ async function startApp(): Promise<void> {
       untrack();
       projectGarbageCollector.schedule(request.projectId);
     }
+  });
+  const linkedResultsFolder = async (
+    channel: string,
+    rawProjectId: unknown,
+    rawRootFile: unknown,
+  ): Promise<string> => {
+    const { projectPath } = await resolveOpenProjectPath(
+      parseProjectId(channel, rawProjectId),
+      parseRelativePath(channel, rawRootFile),
+    );
+    return projectPath;
+  };
+  const inspectedPdfResults = new WeakMap<
+    Electron.WebContents,
+    { inspectionId: string; manifest: string; fileName: string; sha256: string }
+  >();
+  const parseResultNames = (channel: string, value: unknown): string[] => {
+    if (!Array.isArray(value) || !value.length || value.length > 4000) {
+      invalidIpcInput(channel);
+    }
+    return value.map((name) => parseString(channel, name, { maxLength: 100 }));
+  };
+  ipcMain.handle("results:status", async (_event, ...rawArgs: unknown[]) => {
+    const channel = "results:status";
+    const [projectId, rootFile] = expectIpcArgs(channel, rawArgs, 2);
+    return await readLinkedResults(
+      await linkedResultsFolder(channel, projectId, rootFile),
+    );
+  });
+  ipcMain.handle("results:record", async (_event, ...rawArgs: unknown[]) => {
+    const channel = "results:record";
+    const [projectId, rootFile, rawNames] = expectIpcArgs(channel, rawArgs, 3);
+    const names = parseResultNames(channel, rawNames);
+    const folder = await linkedResultsFolder(channel, projectId, rootFile);
+    if (isRunningLinkedResults(folder)) {
+      throw new Error("Wait until the results have been updated.");
+    }
+    return await recordLinkedResults(folder, names, atomicWriteUtf8);
+  });
+  ipcMain.handle("results:run", async (event, ...rawArgs: unknown[]) => {
+    const channel = "results:run";
+    const [projectId, rootFile, rawNames] = expectIpcArgs(channel, rawArgs, 3);
+    const names = parseResultNames(channel, rawNames);
+    const folder = await linkedResultsFolder(channel, projectId, rootFile);
+    const plan = await planLinkedResultsRun(folder, names);
+    // Asked every time: the commands come from a file in the project, which
+    // may have changed since the folder was trusted.
+    const options = {
+      type: "warning" as const,
+      buttons: ["Run", "Cancel"],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+      title: "Update Linked Results",
+      message:
+        plan.size === 1 ? "Run this command?" : `Run these ${plan.size} commands?`,
+      detail:
+        `${[...plan.keys()].join("\n\n")}\n\nFolder:\n${folder}\n\n` +
+        "They run on this computer with your full access. Only continue if you trust them.",
+    } satisfies Electron.MessageBoxOptions;
+    const targetWindow = BrowserWindow.fromWebContents(event.sender);
+    const { response } = targetWindow
+      ? await dialog.showMessageBox(targetWindow, options)
+      : await dialog.showMessageBox(options);
+    if (response !== 0) return { status: "cancelled" };
+    // Closing the window must not leave a script running unseen.
+    const stop = () => cancelLinkedResultsRun(folder);
+    event.sender.once("destroyed", stop);
+    try {
+      return await runLinkedResults(folder, plan, atomicWriteUtf8);
+    } finally {
+      event.sender.removeListener("destroyed", stop);
+    }
+  });
+  ipcMain.handle("results:inspect-pdf", async (event, ...rawArgs: unknown[]) => {
+    const channel = "results:inspect-pdf";
+    const [projectId, rootFile] = expectIpcArgs(channel, rawArgs, 2);
+    // Reusing a paper is how a reader starts, so no project needs to be open.
+    const folder =
+      projectId === null
+        ? null
+        : await linkedResultsFolder(channel, projectId, rootFile);
+    const targetWindow = BrowserWindow.fromWebContents(event.sender);
+    const options: Electron.OpenDialogOptions = {
+      title: "Choose a PDF with Linked Results",
+      properties: ["openFile"],
+      filters: [{ name: "PDF documents", extensions: ["pdf"] }],
+    };
+    const chosen = targetWindow
+      ? await dialog.showOpenDialog(targetWindow, options)
+      : await dialog.showOpenDialog(options);
+    const filePath = chosen.canceled ? undefined : chosen.filePaths[0];
+    if (!filePath) return null;
+    const info = await stat(filePath);
+    if (!info.isFile() || info.size > maxRevisionPdfBytes) {
+      throw new Error("Choose a PDF smaller than 128 MB.");
+    }
+    const bytes = await readFile(filePath);
+    // Before reading: pdf.js takes the bytes over.
+    const sha256 = createHash("sha256").update(bytes).digest("hex");
+    const manifest = await readPdfResults(new Uint8Array(bytes));
+    const report = await compareWithFolder(manifest, folder);
+    // Kept here, so what runs later is what the PDF said and nothing else.
+    const inspectionId = randomUUID();
+    const fileName = path.basename(filePath);
+    inspectedPdfResults.set(event.sender, { inspectionId, manifest, fileName, sha256 });
+    return { fileName, inspectionId, ...report };
+  });
+  const inspectedPdf = (
+    channel: string,
+    sender: Electron.WebContents,
+    rawId: unknown,
+  ) => {
+    const inspected = inspectedPdfResults.get(sender);
+    if (inspected?.inspectionId !== parseString(channel, rawId, { maxLength: 100 })) {
+      throw new Error("Choose the PDF again.");
+    }
+    return inspected;
+  };
+  ipcMain.handle("results:add-baselines", async (event, ...rawArgs: unknown[]) => {
+    const channel = "results:add-baselines";
+    const [projectId, rootFile, rawId, rawChoices] = expectIpcArgs(channel, rawArgs, 4);
+    const inspected = inspectedPdf(channel, event.sender, rawId);
+    if (!Array.isArray(rawChoices) || !rawChoices.length || rawChoices.length > 2000) {
+      invalidIpcInput(channel);
+    }
+    const choices = rawChoices.map((choice: unknown) => {
+      if (!isRecord(choice)) invalidIpcInput(channel);
+      return {
+        result: parseString(channel, choice.result, { maxLength: 100 }),
+        compareWith: parseString(channel, choice.compareWith, { maxLength: 100 }),
+      };
+    });
+    const folder = await linkedResultsFolder(channel, projectId, rootFile);
+    return (await addBaselines(folder, inspected, choices, atomicWriteUtf8)).names;
+  });
+  ipcMain.handle("results:open-paper", async (event, ...rawArgs: unknown[]) => {
+    const channel = "results:open-paper";
+    const [rawId] = expectIpcArgs(channel, rawArgs, 1);
+    const { manifest } = inspectedPdf(channel, event.sender, rawId);
+    const repository = paperRepository(manifest);
+    const name = folderNameForRepository(repository);
+    const window = BrowserWindow.fromWebContents(event.sender);
+    const options: Electron.OpenDialogOptions = {
+      title: `Choose where to save ${name}`,
+      message: `Download the paper and its code from ${repository}`,
+      buttonLabel: "Download Here",
+      properties: ["openDirectory", "createDirectory"],
+      defaultPath: app.getPath("documents"),
+    };
+    const chosen = window
+      ? await dialog.showOpenDialog(window, options)
+      : await dialog.showOpenDialog(options);
+    const parent = chosen.canceled ? undefined : chosen.filePaths[0];
+    if (!parent) return null;
+    const stop = () => cancelOpeningPaper();
+    event.sender.once("destroyed", stop);
+    try {
+      const fetched = await fetchPaper(
+        manifest,
+        await availableProjectPath(parent, name),
+      );
+      if (fetched.status === "cancelled") return null;
+      const project = await finishOpeningProject(
+        await registerProjectIfTrusted(window, fetched.paper),
+      );
+      return project && { project, found: fetched.found };
+    } finally {
+      event.sender.removeListener("destroyed", stop);
+    }
+  });
+  ipcMain.handle("results:reproduce", async (event, ...rawArgs: unknown[]) => {
+    const channel = "results:reproduce";
+    const [rawId] = expectIpcArgs(channel, rawArgs, 1);
+    const inspectionId = parseString(channel, rawId, { maxLength: 100 });
+    const inspected = inspectedPdfResults.get(event.sender);
+    if (inspected?.inspectionId !== inspectionId) {
+      throw new Error("Choose the PDF again to reproduce it.");
+    }
+    const plan = planReproduction(inspected.manifest);
+    const docker = await findDocker();
+    const options = {
+      type: "warning" as const,
+      buttons: ["Reproduce", "Cancel"],
+      defaultId: 1,
+      cancelId: 1,
+      noLink: true,
+      title: "Reproduce This Paper",
+      message: "Download and run this paper's code in Docker?",
+      detail:
+        `Code:\n${plan.repository}\n\n` +
+        `Environment:\n${plan.image ?? "The repository's Dockerfile, or a standard image"}\n\n` +
+        `Commands:\n${plan.commands.join("\n")}\n\n` +
+        "The commands run in a container without network access or your files. Building the environment can download packages. Docker lowers the risk of running unknown code but cannot remove it.",
+    } satisfies Electron.MessageBoxOptions;
+    const targetWindow = BrowserWindow.fromWebContents(event.sender);
+    const { response } = targetWindow
+      ? await dialog.showMessageBox(targetWindow, options)
+      : await dialog.showMessageBox(options);
+    if (response !== 0) return { status: "cancelled" };
+    const stop = () => cancelReproduction();
+    event.sender.once("destroyed", stop);
+    try {
+      return await reproduceResults(plan, {
+        docker,
+        workspaceRoot: userDataFilePath("reproductions"),
+        onProgress: (message) => {
+          if (!event.sender.isDestroyed()) {
+            event.sender.send("results:reproduce-progress", message);
+          }
+        },
+      });
+    } finally {
+      event.sender.removeListener("destroyed", stop);
+    }
+  });
+  ipcMain.handle(
+    "results:cancel-reproduction",
+    async (_event, ...rawArgs: unknown[]) => {
+      expectIpcArgs("results:cancel-reproduction", rawArgs, 0);
+      return cancelReproduction() || cancelOpeningPaper();
+    },
+  );
+  ipcMain.handle("results:cancel-run", async (_event, ...rawArgs: unknown[]) => {
+    const channel = "results:cancel-run";
+    const [projectId, rootFile] = expectIpcArgs(channel, rawArgs, 2);
+    return cancelLinkedResultsRun(
+      await linkedResultsFolder(channel, projectId, rootFile),
+    );
+  });
+  ipcMain.handle("results:accept", async (_event, ...rawArgs: unknown[]) => {
+    const channel = "results:accept";
+    const [projectId, rootFile, runId, names] = expectIpcArgs(channel, rawArgs, 4);
+    return await acceptLinkedResults(
+      await linkedResultsFolder(channel, projectId, rootFile),
+      parseString(channel, runId, { maxLength: 100 }),
+      parseResultNames(channel, names),
+      atomicWriteUtf8,
+    );
   });
   ipcMain.handle("latex:compile-cloud", async (event, ...rawArgs: unknown[]) => {
     const channel = "latex:compile-cloud";
@@ -8531,6 +9312,7 @@ async function startApp(): Promise<void> {
           projectPath,
           rootFile: request.rootFile,
           engine: request.engine,
+          stamp: request.stamp,
         },
         {
           signal: controller.signal,
@@ -8771,8 +9553,33 @@ app.on("window-all-closed", () => {
 
 app.on("before-quit", () => {
   appIsQuitting = true;
+});
+
+// Only once every window has closed: until then they are still saving, and one
+// that could not save stays open and keeps needing all of this.
+let quitCleanedUp = false;
+app.on("will-quit", (event) => {
+  if (quitCleanedUp) {
+    sessionWatch?.end();
+    return;
+  }
+  quitCleanedUp = true;
   for (const projectId of gitWatchStates.keys()) closeGitWatchers(projectId);
+  const scripts = cancelAllLinkedResultsRuns();
+  cancelReproduction();
+  cancelAllPaperExperiments();
   stopBundledSpeechServer();
-  disposePeerCollab();
   projectGarbageCollector.dispose();
+  const sharing = disposePeerCollab();
+  if (!sharing && !scripts) {
+    sessionWatch?.end();
+    return;
+  }
+  // The last words typed in a shared project are still on their way, or a
+  // stopped script's values are still being taken out of the paper.
+  event.preventDefault();
+  void Promise.race([
+    Promise.allSettled([sharing, scripts]),
+    new Promise((resolve) => setTimeout(resolve, 6_000)),
+  ]).finally(() => app.quit());
 });

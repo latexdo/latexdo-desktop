@@ -1,6 +1,8 @@
 import { cleanup, renderHook } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppCitationAssistant } from "./useAppCitationAssistant";
+import { sanitizeItem } from "../../electron/library/store";
+import type { Item } from "../../electron/library/types";
 import type { AppCtx16 } from "./appContext";
 import type { OpenDocument, ProjectEntry } from "../types";
 import type { CitationEntry } from "../latex/latexIndex";
@@ -171,6 +173,103 @@ describe("citation history and online search", () => {
     },
   );
 });
+describe("citing from the person's own library", () => {
+  const item = (fields: Partial<Item> = {}): Item =>
+    sanitizeItem({
+      title: "Attention is all you need",
+      type: "article-journal",
+      date: "2017",
+      doi: "10.1234/attention",
+      citationKey: "vaswani2017",
+      id: "ABCD2345",
+      ...fields,
+    })!;
+  const library = { add: vi.fn(), snapshot: vi.fn() };
+  beforeEach(() => {
+    library.add.mockReset();
+    library.snapshot.mockReset().mockResolvedValue({ items: [item()] });
+    window.latexdo = { ...api, library } as unknown as typeof window.latexdo;
+  });
+  /** A project whose .bib is really written and read back. */
+  function project(content: string) {
+    let stored = content;
+    api.readFile.mockImplementation(async () => stored);
+    return setup({
+      projectEntriesRef: { current: [entry("refs.bib")] },
+      handleAppendBibEntry: vi.fn(async (_file: string, text: string) => {
+        stored += `\n${text}`;
+        return true;
+      }),
+    });
+  }
+
+  it("adds the entry once, even when cited twice in a row", async () => {
+    const { result, ctx } = project("");
+    const [first, second] = await Promise.all([
+      result.current.addLibraryItemsToProject([item()]),
+      result.current.addLibraryItemsToProject([item()]),
+    ]);
+    expect([first, second]).toEqual([["vaswani2017"], ["vaswani2017"]]);
+    expect(ctx.handleAppendBibEntry).toHaveBeenCalledTimes(1);
+  });
+  it("cites the key the paper already uses and leaves its .bib alone", async () => {
+    const { result, ctx } = project("@article{att, doi={10.1234/attention}}");
+    expect(await result.current.citeLibraryItems([item()])).toBeNull();
+    expect(ctx.handleAppendBibEntry).not.toHaveBeenCalled();
+    expect(ctx.insertCitationFromSearch).toHaveBeenCalledWith(
+      expect.objectContaining({ key: "att" }),
+    );
+  });
+  it("sees unsaved entries in an open .bib", async () => {
+    const { result, ctx } = project("");
+    ctx.documentsRef.current = [
+      document("refs.bib", "@article{typed, doi={10.1234/attention}}"),
+    ];
+    expect(await result.current.addLibraryItemsToProject([item()])).toEqual(["typed"]);
+  });
+  it("creates references.bib in a project without one", async () => {
+    const { result } = setup();
+    expect(await result.current.addLibraryItemsToProject([item()])).toEqual([
+      "vaswani2017",
+    ]);
+    expect(api.writeFile).toHaveBeenCalledWith(
+      "p",
+      "references.bib",
+      expect.stringContaining("@article{vaswani2017,"),
+    );
+  });
+  it("does not cite what could not be written", async () => {
+    const { result, ctx } = project("");
+    ctx.handleAppendBibEntry.mockResolvedValue(false);
+    expect(await result.current.citeLibraryItems([item()])).toMatch("could not be");
+    await result.current.addOnlineCitation(paper);
+    expect(ctx.insertCitationFromSearch).not.toHaveBeenCalled();
+    ctx.projectIdRef.current = "";
+    expect(await result.current.addLibraryItemsToProject([item()])).toBeNull();
+  });
+  it("looks up a pasted DOI, saves it and cites it", async () => {
+    const { result, ctx } = project("");
+    library.add.mockResolvedValue([
+      { input: "DOI", status: "added", itemId: "ABCD2345" },
+    ]);
+    expect(await result.current.lookUpAndCite("10.1234/attention")).toBeNull();
+    expect(library.add).toHaveBeenCalledWith("10.1234/attention", null);
+    expect(ctx.insertCitationFromSearch).toHaveBeenCalledWith(
+      expect.objectContaining({ key: "vaswani2017" }),
+    );
+  });
+  it("says why a lookup failed", async () => {
+    const { result, ctx } = project("");
+    library.add.mockResolvedValue([
+      { input: "x", status: "failed", error: "No registry knows that DOI." },
+    ]);
+    expect(await result.current.lookUpAndCite("x")).toBe("No registry knows that DOI.");
+    library.add.mockRejectedValue(new Error("offline"));
+    expect(await result.current.lookUpAndCite("x")).toBe("offline");
+    expect(ctx.insertCitationFromSearch).not.toHaveBeenCalled();
+  });
+});
+
 const files = [
   { path: "a.bib", content: bib("a") },
   { path: "b.bib", content: bib("b") },

@@ -35,57 +35,57 @@ export const tierCapabilityCatalog: readonly TierCapability[] = [
   },
   {
     id: "light-chat",
-    label: "Lightweight chat",
+    label: "Chat",
     detail: "Quick answers to everyday LaTeX questions.",
   },
   {
     id: "agent-project",
-    label: "Project-aware agent",
+    label: "Works in your project",
     detail: "Read files, write LaTeX, compile, and fix errors for you.",
   },
   {
     id: "compile-diagnostics",
-    label: "Compile diagnostics",
+    label: "Explains errors",
     detail: "Explain and resolve errors reported by the compiler.",
   },
   {
     id: "citations",
-    label: "Citation lookup",
+    label: "Finds citations",
     detail: "Find and insert real references from your bibliography.",
   },
   {
     id: "conference-checks",
-    label: "Conference compliance",
+    label: "Conference checks",
     detail: "ACM, IEEE, and journal format checks on the manuscript.",
   },
   {
     id: "pdf-compliance",
-    label: "PDF compliance",
+    label: "PDF checks",
     detail: "Page limits, fonts, and submission-format checks.",
   },
   {
     id: "structure-review",
-    label: "Structure & reproducibility",
+    label: "Structure checks",
     detail: "Section flow, numbering, and reproducibility checklist.",
   },
   {
     id: "rebuttals",
-    label: "Rebuttal & review drafting",
+    label: "Rebuttals",
     detail: "Draft reviewer responses and rebuttals.",
   },
   {
     id: "long-form",
-    label: "Long-form review",
+    label: "Whole sections",
     detail: "Reads and rewrites whole sections in one pass.",
   },
   {
     id: "workspace-reasoning",
-    label: "Workspace reasoning",
+    label: "Many files at once",
     detail: "Reason over many files: related work, figures, notation.",
   },
   {
     id: "recommendations",
-    label: "Deep recommendations",
+    label: "Suggestions",
     detail: "Notation, acronyms, and cross-reference suggestions.",
   },
 ];

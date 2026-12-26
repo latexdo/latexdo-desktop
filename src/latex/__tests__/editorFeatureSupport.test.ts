@@ -178,3 +178,37 @@ describe("editor feature support", () => {
     expect(latexCommandSnippets.length).toBeGreaterThan(50);
   });
 });
+
+describe("text that only looks like LaTeX structure", () => {
+  const source = [
+    "% \\section{Commented}",
+    "\\iffalse\\section{Hidden}\\fi",
+    "\\section[Short]{Long \\emph{x} title}",
+    "\\section{Two",
+    "lines}",
+    "\\begin{verbatim}",
+    "\\section{Code}",
+    "\\end{verbatim}",
+  ].join("\n");
+
+  it("is not in the outline, and long titles are", () => {
+    expect(extractLatexOutline(source).map(({ label, line }) => [label, line])).toEqual(
+      [
+        ["Long \\emph{x} title", 3],
+        ["Two lines", 4],
+      ],
+    );
+  });
+
+  it("does not end a section's fold", () => {
+    expect(
+      buildLatexFoldingRanges(source).filter((range) => range.kind === "region"),
+    ).toContainEqual({ start: 4, end: 8, kind: "region" });
+  });
+
+  it("keeps an & that is printed with \\verb", () => {
+    const table =
+      "\\begin{tabular}{ll}\n\\verb|a&b| & c \\\\\nlonger cell & d \\\\\n\\end{tabular}";
+    expect(formatLatexTableAtOffset(table, 25)?.text).toContain("\\verb|a&b|  & c");
+  });
+});

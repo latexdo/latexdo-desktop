@@ -58,6 +58,9 @@ function makeCtx(overrides: Partial<AppCtx> = {}): AppCtx {
     projectPath: "/p",
     statusMessage: "Ready",
     terminalStarted: false,
+    terminalAllowed: true,
+    projectChecks: { off: [], custom: [], dismissed: [], outcomes: {} },
+    openSidebar: vi.fn(),
     ...overrides,
   } as unknown as AppCtx;
 }
@@ -116,6 +119,18 @@ describe("bottomPanelView", () => {
     expect(terminal).toHaveAttribute("data-active", "true");
     fireEvent.click(terminal);
     expect(ctx.refreshAfterTerminalCommand).toHaveBeenCalled();
+  });
+
+  it("has no terminal while Developer Mode is off", () => {
+    const ctx = makeCtx({ terminalAllowed: false, terminalStarted: true });
+    render(
+      <>
+        {renderPanelTabs(ctx)}
+        {renderPanelContent(ctx)}
+      </>,
+    );
+    expect(screen.queryByRole("button", { name: /Terminal/ })).toBeNull();
+    expect(screen.queryByTestId("terminal")).toBeNull();
   });
 
   it("hides the terminal pane when another panel is active", () => {

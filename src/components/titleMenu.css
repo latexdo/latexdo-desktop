@@ -1,0 +1,163 @@
+/* The paper's name and the person's picture, each with its menu. */
+.title-menu {
+  -webkit-app-region: no-drag;
+  min-width: 0;
+}
+
+.title-menu * {
+  -webkit-app-region: no-drag;
+}
+
+.title-menu .layout-menu-popup {
+  min-width: 250px;
+  border-radius: 12px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 28%);
+  outline: 0;
+}
+
+.title-menu .layout-menu-popup button {
+  border-radius: 7px;
+}
+
+.title-menu .layout-menu-popup button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.title-menu[data-align="center"] .layout-menu-popup {
+  right: auto;
+  left: 50%;
+  transform: translateX(-50%);
+}
+
+.title-center.has-menu {
+  z-index: 1200;
+  overflow: visible;
+}
+
+.title-paper-button {
+  display: flex;
+  max-width: 100%;
+  height: 28px;
+  align-items: center;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-title);
+  cursor: pointer;
+  font: inherit;
+  gap: 7px;
+  pointer-events: auto;
+}
+
+.title-center.has-menu .layout-menu-popup {
+  pointer-events: auto;
+}
+
+.title-paper-button:hover,
+.title-paper-button.active {
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+}
+
+.title-paper-button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.title-paper-button > svg:last-child {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.title-paper-live {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  color: var(--text-secondary);
+  font-size: 11.5px;
+  gap: 5px;
+}
+
+.title-paper-live::before {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--success);
+  content: "";
+}
+
+/* Who someone is, first and larger. */
+.title-menu .layout-menu-popup .person-menu-account {
+  padding: 8px 10px;
+}
+
+.person-menu-account .account-avatar {
+  width: 36px;
+  height: 36px;
+  flex: none;
+}
+
+.person-menu-account strong,
+.person-menu-account small {
+  display: block;
+  overflow: hidden;
+  max-width: 170px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.person-menu-account strong {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.person-menu-account small {
+  color: var(--text-muted);
+  font-size: 11.5px;
+}
+
+.person-menu-account > svg:last-child {
+  color: var(--text-muted);
+}
+
+.person-menu-themes {
+  display: flex;
+  justify-content: space-between;
+  padding: 6px 10px;
+  gap: 8px;
+}
+
+.title-menu .layout-menu-popup .person-menu-themes button {
+  display: grid;
+  overflow: hidden;
+  width: 48px;
+  min-height: 32px;
+  padding: 0;
+  border-radius: 8px;
+  box-shadow: 0 0 0 1px var(--border-default);
+  place-items: center;
+}
+
+.title-menu .layout-menu-popup .person-menu-themes button.checked {
+  box-shadow: 0 0 0 2px var(--accent);
+}
+
+.title-menu .layout-menu-popup .person-menu-themes button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.person-menu-themes [data-look="glass-dark"] {
+  background: linear-gradient(135deg, #3f4f86, #1d2130 55%, #6b3f63);
+}
+
+.person-menu-themes [data-look="glass-light"] {
+  background: linear-gradient(135deg, #a9bdf5, #f2f3fa 55%, #edc4e2);
+}
+
+.person-menu-themes i {
+  width: 18px;
+  height: 5px;
+  border-radius: 3px;
+}

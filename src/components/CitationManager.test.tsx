@@ -195,4 +195,26 @@ describe("CitationManager", () => {
     await waitFor(() => expect(verifyEntry).toHaveBeenCalledTimes(1));
     expect(verifyEntry.mock.calls[0]![0].key).toBe("k0");
   });
+
+  it("says why a cited reference is suspect", async () => {
+    const verifyEntry = vi.fn().mockResolvedValue({
+      status: "mismatch",
+      issue: "wrong-doi",
+      note: "This DOI belongs to another paper.",
+      matches: [],
+    });
+    const { container } = render(
+      <CitationManager
+        analysis={analyzeCitationLibrary([
+          { path: "main.tex", content: "\\cite{a}" },
+          { path: "a.bib", content: "@article{a, title = {A}}" },
+        ])}
+        verifyEntry={verifyEntry}
+      />,
+    );
+    expect(await screen.findByText("Wrong DOI")).toHaveClass("mismatch");
+    expect(container.querySelector(".citation-verification-note")).toHaveTextContent(
+      "This DOI belongs to another paper.",
+    );
+  });
 });

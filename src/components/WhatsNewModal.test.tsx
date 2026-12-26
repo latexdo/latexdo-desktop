@@ -78,6 +78,30 @@ function renderModal(props: Partial<React.ComponentProps<typeof WhatsNewModal>> 
 }
 
 describe("WhatsNewModal release notes", () => {
+  it("identifies same-version builds without repeating the original release notes", () => {
+    const { onViewFullNotes } = renderModal({
+      fromVersion: "1.0.0",
+      toVersion: "1.0.0",
+      currentCommit: "15105ca33c3151ea492a824cfde905688f213d0d",
+      releases: [release("1.0.0", { summary: "Original release highlights" })],
+      buildChanges: [{ kind: "fixed", text: "Correct update installation" }],
+      buildChangesSinceUpdate: true,
+    });
+    expect(
+      screen.getByRole("heading", {
+        name: "What’s new in LatexDo 1.0.0 (15105ca)",
+      }),
+    ).toBeVisible();
+    expect(
+      screen.getByText("You've updated to a newer build of this version."),
+    ).toBeVisible();
+    expect(screen.getByText("Correct update installation")).toBeVisible();
+    expect(screen.queryByText("Original release highlights")).toBeNull();
+    expect(screen.queryByText("You've updated from 1.0.0.")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "View full release notes" }));
+    expect(onViewFullNotes).toHaveBeenCalledOnce();
+  });
+
   it("shows every release with highlights, summaries and fixes", () => {
     const { onViewFullNotes } = renderModal({
       releases: [
@@ -146,7 +170,7 @@ describe("WhatsNewModal closing and focus", () => {
     expect(onClose).toHaveBeenCalledTimes(2);
     fireEvent.mouseDown(screen.getByRole("dialog"));
     expect(onClose).toHaveBeenCalledTimes(2);
-    fireEvent.mouseDown(container.querySelector(".whats-new-backdrop")!);
+    fireEvent.mouseDown(container.querySelector(".sheet-backdrop")!);
     expect(onClose).toHaveBeenCalledTimes(3);
   });
 
@@ -154,45 +178,6 @@ describe("WhatsNewModal closing and focus", () => {
     const { onClose } = renderModal();
     fireEvent.keyDown(window, { key: "a" });
     expect(onClose).not.toHaveBeenCalled();
-  });
-
-  it("traps Tab focus inside the dialog", () => {
-    renderModal({ releases: [release("1.2.0")] });
-    const notes = screen.getByRole("button", { name: "View full release notes" });
-    const proceed = screen.getByRole("button", { name: "Continue" });
-    const dialog = screen.getByRole("dialog");
-
-    proceed.focus();
-    fireEvent.keyDown(window, { key: "Tab" });
-    expect(document.activeElement).toBe(notes);
-
-    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(proceed);
-
-    notes.focus();
-    fireEvent.keyDown(window, { key: "Tab" });
-    expect(document.activeElement).toBe(notes);
-
-    dialog.focus();
-    fireEvent.keyDown(window, { key: "Tab" });
-    expect(document.activeElement).toBe(dialog);
-  });
-
-  it("pulls focus back into the dialog from outside", () => {
-    const outside = document.createElement("button");
-    document.body.appendChild(outside);
-    renderModal({ releases: [release("1.2.0")] });
-    const notes = screen.getByRole("button", { name: "View full release notes" });
-    const proceed = screen.getByRole("button", { name: "Continue" });
-
-    outside.focus();
-    fireEvent.keyDown(window, { key: "Tab" });
-    expect(document.activeElement).toBe(notes);
-
-    outside.focus();
-    fireEvent.keyDown(window, { key: "Tab", shiftKey: true });
-    expect(document.activeElement).toBe(proceed);
-    outside.remove();
   });
 
   it("skips disabled controls and does nothing when nothing is focusable", () => {

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { ResearcherProfile } from "../features/ai/researcherProfile";
 
@@ -88,12 +88,31 @@ describe("ProfileDialog", () => {
     fireEvent.change(screen.getByLabelText("Title"), { target: { value: "Dr" } });
     expect(onChange).toHaveBeenLastCalledWith(expect.objectContaining({ title: "Dr" }));
 
-    fireEvent.click(screen.getByRole("switch", { name: "Personalize the AI" }));
+    fireEvent.click(screen.getByRole("switch", { name: "Tell the AI who I am" }));
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ includeInContext: false }),
     );
 
-    fireEvent.click(screen.getByTitle("Close"));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(onClose).toHaveBeenCalledTimes(1);
+  });
+
+  it("explains why to tell the AI, and Escape closes only that", () => {
+    const onClose = vi.fn();
+    const onChange = vi.fn();
+    render(<ProfileDialog profile={profile()} onChange={onChange} onClose={onClose} />);
+    const why = screen.getByRole("button", { name: "Why tell the AI who I am?" });
+    fireEvent.click(why);
+    expect(screen.getByRole("note")).toHaveTextContent("Answers made for you");
+    expect(screen.getByRole("note")).toHaveTextContent("Link your ORCID iD");
+    fireEvent.keyDown(why, { key: "Escape" });
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(onClose).not.toHaveBeenCalled();
+    fireEvent.click(why);
+    fireEvent.mouseDown(document.body);
+    expect(screen.queryByRole("note")).toBeNull();
+    expect(onChange).not.toHaveBeenCalled();
+    fireEvent.keyDown(why, { key: "Escape" });
     expect(onClose).toHaveBeenCalledTimes(1);
   });
 
@@ -125,7 +144,7 @@ describe("ProfileDialog", () => {
     expect(screen.queryByLabelText("ORCID iD")).toBeNull();
     expect(screen.getByText(/This does not sign you in/)).toBeVisible();
     fireEvent.click(screen.getByRole("button", { name: "Import ORCID record" }));
-    fireEvent.click(screen.getByRole("button", { name: /Create one at orcid\.org/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Get an iD" }));
     expect(onOpenExternal).toHaveBeenCalledWith("https://orcid.org/register");
 
     fireEvent.click(screen.getByRole("button", { name: "Import record" }));
@@ -176,7 +195,7 @@ describe("ProfileDialog", () => {
       expect(orcidMock.fetchOrcidProfile).toHaveBeenCalledWith("0000-0002-1825-0097");
     });
 
-    fireEvent.click(screen.getByRole("button", { name: "Remove record" }));
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     expect(onChange).toHaveBeenLastCalledWith(
       expect.objectContaining({ mode: "anonymous", orcidId: "", papers: [] }),
     );
@@ -194,6 +213,7 @@ describe("ProfileDialog", () => {
       />,
     );
 
+    fireEvent.click(screen.getByRole("button", { name: "Import from Overleaf" }));
     fireEvent.change(screen.getByLabelText("Overleaf Git link"), {
       target: { value: "https://git.overleaf.com/abc123" },
     });
@@ -250,5 +270,100 @@ describe("ProfileDialog", () => {
         "https://git.overleaf.com/project",
       );
     });
+  });
+
+  it("greets the person by name and title", () => {
+    const show = (value: Partial<ResearcherProfile>) => (
+      <ProfileDialog profile={profile(value)} onChange={vi.fn()} onClose={vi.fn()} />
+    );
+    const { rerender, container } = render(show({}));
+    const avatar = () => container.querySelector(".account-avatar")!;
+    expect(screen.getByRole("heading", { name: "Your account" })).toBeVisible();
+    expect(avatar().querySelector("svg")).not.toBeNull();
+    // Nowhere to open a library: a browser has none.
+    expect(screen.queryByRole("region", { name: "Library" })).toBeNull();
+    rerender(show({ displayName: " Ada  Lovelace Byron ", title: "Dr" }));
+    expect(screen.getByRole("heading", { level: 2 })).toHaveTextContent(
+      "Dr Ada Lovelace Byron",
+    );
+    expect(avatar()).toHaveTextContent("AL");
+  });
+
+  it("finds the person's papers from their name, or better, their ORCID iD", async () => {
+    window.latexdo = {
+      library: {
+        snapshot: async () => ({ libraries: [], items: [], collections: [] }),
+        onChanged: () => () => undefined,
+      },
+    } as unknown as typeof window.latexdo;
+    const onFindPapers = vi.fn();
+    const show = (value: ResearcherProfile) => (
+      <ProfileDialog
+        profile={value}
+        onChange={vi.fn()}
+        onClose={vi.fn()}
+        onFindPapers={onFindPapers}
+        onOpenLibrary={vi.fn()}
+      />
+    );
+    const { rerender } = render(show(profile()));
+    await act(async () => undefined);
+    const find = () => screen.getByRole("button", { name: "Find my papers" });
+    expect(find()).toBeDisabled();
+    rerender(show(profile({ displayName: " Ada Doe " })));
+    fireEvent.click(find());
+    expect(onFindPapers).toHaveBeenLastCalledWith("Ada Doe");
+    rerender(show(profile({ displayName: "Ada", orcidId: "0000-0002-1825-0097" })));
+    fireEvent.click(find());
+    expect(onFindPapers).toHaveBeenLastCalledWith("0000-0002-1825-0097");
+  });
+
+  it("changes the account's look with the gender and an own picture", async () => {
+    const drawImage = vi.fn();
+    vi.stubGlobal(
+      "createImageBitmap",
+      vi.fn(async () => ({ width: 600, height: 400, close: vi.fn() })),
+    );
+    vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue({
+      fillRect: vi.fn(),
+      drawImage,
+    } as never);
+    vi.spyOn(HTMLCanvasElement.prototype, "toDataURL").mockReturnValue(
+      "data:image/jpeg;base64,AAAA",
+    );
+    const onChange = vi.fn();
+    const props = { onChange, onClose: vi.fn() };
+    const { rerender } = render(<ProfileDialog profile={profile()} {...props} />);
+    const look = () =>
+      document.querySelector<HTMLElement>(".account-avatar")!.dataset.look;
+    expect(look()).toBe("plain");
+    fireEvent.change(screen.getByLabelText("Gender"), { target: { value: "female" } });
+    const chosen = onChange.mock.lastCall![0] as ResearcherProfile;
+    rerender(<ProfileDialog profile={chosen} {...props} />);
+    expect(look()).toBe("female");
+
+    const file = new File(["x"], "me.png", { type: "image/png" });
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("Choose a profile picture"), {
+        target: { files: [file] },
+      });
+    });
+    // The middle square of the picture.
+    expect(drawImage.mock.lastCall!.slice(1, 5)).toEqual([100, 0, 400, 400]);
+    const pictured = onChange.mock.lastCall![0] as ResearcherProfile;
+    rerender(<ProfileDialog profile={pictured} {...props} />);
+    expect(look()).toBe("picture");
+    fireEvent.click(screen.getByRole("button", { name: "Remove picture" }));
+    expect((onChange.mock.lastCall![0] as ResearcherProfile).picture).toBeUndefined();
+
+    vi.mocked(createImageBitmap).mockRejectedValue(new Error("no"));
+    await act(async () => {
+      fireEvent.change(screen.getByLabelText("Choose a profile picture"), {
+        target: { files: [file] },
+      });
+    });
+    expect(screen.getByRole("alert")).toHaveTextContent(/not a picture/);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
   });
 });

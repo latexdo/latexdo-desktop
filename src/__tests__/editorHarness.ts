@@ -101,6 +101,8 @@ export function createEditorHarness(
         .match(/[A-Za-z0-9_-]+$/) ?? [""])[0];
       return { word, startColumn: p.column - word.length, endColumn: p.column };
     },
+    getWordAtPosition: (p: { lineNumber: number; column: number }) =>
+      model.getWordUntilPosition(p),
     getDecorationRange: (id: string) => decorations.get(id) ?? null,
     validatePosition: (p: unknown) => p,
     validateRange: (r: unknown) => r,
@@ -181,7 +183,10 @@ export function createEditorHarness(
     "onDidChangeCursorSelection",
     "onDidChangeModelContent",
     "onDidChangeModel",
+    "onDidPaste",
     "onMouseDown",
+    "onMouseMove",
+    "onMouseLeave",
     "onDidScrollChange",
   ])
     editor[name] = vi.fn((fn: (...args: any[]) => void) => {
@@ -194,11 +199,13 @@ export function createEditorHarness(
     setMonarchTokensProvider: vi.fn(),
     setLanguageConfiguration: vi.fn(),
     FoldingRangeKind: { Comment: "comment", Region: "region" },
+    SymbolKind: { Module: 1, Object: 18 },
     CompletionItemKind: { Snippet: 1, Reference: 2, Operator: 3 },
     CompletionItemInsertTextRule: { InsertAsSnippet: 4 },
   };
   for (const kind of [
     "FoldingRange",
+    "DocumentSymbol",
     "Link",
     "CompletionItem",
     "Hover",
