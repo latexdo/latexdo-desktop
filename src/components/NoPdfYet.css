@@ -1,0 +1,91 @@
+/* The logo and words stand exactly where CompilingScene.css puts its own. */
+.no-pdf {
+  display: grid;
+  height: 100%;
+  align-content: center;
+  color: var(--pdf-stage-text);
+  cursor: default;
+  gap: 14px;
+  justify-items: center;
+  text-align: center;
+  user-select: none;
+}
+
+.no-pdf > img {
+  width: 164px;
+  height: 164px;
+  filter: grayscale(1);
+  opacity: 0.22;
+}
+
+.no-pdf-words {
+  position: relative;
+  display: grid;
+  gap: 5px;
+}
+
+.no-pdf-words strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.no-pdf-words > span {
+  font-size: 13px;
+  opacity: 0.75;
+}
+
+/* Out of the flow: with them, the logo would jump when the PDF is made. */
+.no-pdf-actions {
+  position: absolute;
+  top: calc(100% + 20px);
+  left: 50%;
+  display: flex;
+  gap: 10px;
+  transform: translateX(-50%);
+}
+
+.no-pdf-actions button {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--pdf-stage-text) 12%, transparent);
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.no-pdf-actions button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--pdf-stage-text) 18%, transparent);
+}
+
+.no-pdf-actions .no-pdf-main {
+  background: var(--accent-bg);
+  color: #fff;
+}
+
+.no-pdf-actions .no-pdf-main:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-bg) 88%, #000);
+}
+
+.no-pdf-actions button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.no-pdf-actions button:focus-visible {
+  outline: 2px solid var(--pdf-stage-text);
+  outline-offset: 2px;
+}
+
+.no-pdf-actions kbd {
+  font: inherit;
+  font-weight: 400;
+  opacity: 0.7;
+}

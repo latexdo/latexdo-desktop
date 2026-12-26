@@ -364,7 +364,7 @@ function InstallRow({
             title={running ? "Cancel this download" : "Skip this download"}
             onClick={onSkip}
           >
-            <X size={14} aria-hidden="true" />
+            <X size={11} strokeWidth={3} aria-hidden="true" />
           </button>
         ) : null}
       </div>
@@ -1524,16 +1524,12 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                 <div className="ai-wizard-more">
                   <button
                     type="button"
-                    className="ai-wizard-more-toggle"
+                    className="setup-link setup-details-button"
                     aria-expanded={moreOptionsOpen}
                     onClick={() => setMoreOptionsOpen((open) => !open)}
                   >
-                    {moreOptionsOpen ? (
-                      <ChevronDown size={14} />
-                    ) : (
-                      <ChevronRight size={14} />
-                    )}
                     More options
+                    <ChevronDown size={15} aria-hidden="true" />
                   </button>
                   {moreOptionsOpen ? (
                     <div className="ai-wizard-more-body">
@@ -1957,11 +1953,12 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                 {!installFailed && (
                   <button
                     type="button"
-                    className="ai-wizard-ghost setup-details-button"
+                    className="setup-link setup-details-button"
                     aria-expanded={detailsShown}
                     onClick={() => setDetailsWanted((shown) => !shown)}
                   >
                     {detailsShown ? "Hide details" : "Show details"}
+                    <ChevronDown size={15} aria-hidden="true" />
                   </button>
                 )}
                 {detailsShown && (
@@ -2064,11 +2061,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                       <RefreshCw size={13} /> Retry install
                     </button>
                   </>
-                ) : (
-                  <button className="ai-wizard-primary" disabled>
-                    <Loader2 size={13} className="spin" /> Installing
-                  </button>
-                )
+                ) : null
               ) : step === "ready" ? (
                 <button className="ai-wizard-primary" onClick={completeReady}>
                   Start writing <Check size={15} />

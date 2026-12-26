@@ -101,6 +101,7 @@
 }
 
 .ai-wizard .setup-personalize {
+  width: 100%;
   max-width: 560px;
   margin-inline: auto;
 }
@@ -145,9 +146,115 @@
   margin: 0;
 }
 
-.ai-wizard .setup-details-button {
+.ai-wizard .setup-link.setup-details-button {
   display: flex;
-  margin: 18px auto;
+  align-items: center;
+  margin: 14px auto;
+  font-size: 13px;
+  gap: 3px;
+}
+
+.ai-wizard .setup-link.setup-details-button:hover {
+  text-decoration: none;
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.setup-details-button svg {
+  transition: transform 0.2s ease;
+}
+
+.setup-details-button[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+/* The downloads: one card of rows, as wide as the progress above it. */
+.ai-wizard .ai-wizard-install-overall,
+.ai-wizard .ai-wizard-install-panel {
+  width: 100%;
+}
+
+.ai-wizard .ai-wizard-install-step .ai-wizard-progress-bar {
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+.ai-wizard .ai-wizard-install-step .ai-wizard-progress-fill {
+  border-radius: inherit;
+}
+
+.ai-wizard .ai-wizard-install-panel {
+  box-sizing: border-box;
+  padding: 0;
+  border: 0;
+  margin-top: 0;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  gap: 0;
+}
+
+.ai-wizard .ai-wizard-install-row {
+  position: relative;
+  padding: 12px 14px;
+  border: 0;
+  background: none;
+  column-gap: 12px;
+}
+
+.ai-wizard .ai-wizard-install-row + .ai-wizard-install-row::before {
+  position: absolute;
+  top: 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  content: "";
+  inset-inline: 56px 0;
+}
+
+.ai-wizard .ai-wizard-install-actions {
+  gap: 10px;
+}
+
+/* Words, not a pill: only what can be pressed looks like a button. */
+.ai-wizard .ai-wizard-install-state {
+  padding: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+  text-transform: none;
+}
+
+.ai-wizard .ai-wizard-install-again {
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+
+.ai-wizard .ai-wizard-install-again:hover {
+  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+  color: var(--accent);
+}
+
+/* A small gray circle to see, a larger one to press. */
+.ai-wizard .ai-wizard-install-skip {
+  position: relative;
+  width: 20px;
+  height: 20px;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-primary) 13%, transparent);
+  color: var(--text-secondary);
+}
+
+.ai-wizard .ai-wizard-install-skip::after {
+  position: absolute;
+  content: "";
+  inset: -6px;
+}
+
+.ai-wizard .ai-wizard-install-skip:hover {
+  background: color-mix(in srgb, var(--text-primary) 22%, transparent);
+  color: var(--text-primary);
 }
 
 /* Your name: the circle fills in with your initials while you type. */
@@ -227,6 +334,7 @@
 
 /* One clear way forward; going back or skipping stays quiet beside it. */
 .ai-wizard .ai-wizard-footer {
+  min-height: 48px;
   padding: 16px 28px 24px;
 }
 
@@ -338,7 +446,157 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .setup-details-button svg,
   .ai-wizard .ai-wizard-footer button {
     transition: none;
   }
+}
+
+/* The assistant: one card of rows, a check on the chosen one. */
+.ai-wizard .ai-wizard-model-step .ai-choice-list {
+  overflow: hidden;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  gap: 0;
+  grid-template-columns: 1fr;
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice {
+  position: relative;
+  align-items: center;
+  padding: 13px 16px 13px 56px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  box-shadow: none;
+  gap: 14px;
+  translate: none;
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice + .ai-choice::before {
+  position: absolute;
+  top: 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  content: "";
+  inset-inline: 56px 0;
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  box-shadow: none;
+  translate: none;
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice:focus-visible {
+  border-radius: 12px;
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice-body {
+  flex: 1;
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice-title {
+  font-size: 14px;
+  gap: 8px;
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice-title > :first-child {
+  position: absolute;
+  top: 50%;
+  left: 17px;
+  width: 23px;
+  height: 23px;
+  stroke-width: 1.6;
+  transform: translateY(-50%);
+}
+
+/* The assistant's mark is a letter of an icon font, with its size set inline. */
+.ai-wizard .ai-wizard-model-step .ai-choice-title > .scm-codicon {
+  width: 23px !important;
+  height: 23px !important;
+  color: var(--accent);
+  font-size: 22px !important;
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice-desc {
+  font-size: 12.5px;
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice-badge {
+  padding: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice-badge.installed {
+  color: var(--status-success);
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice-radio {
+  width: 18px;
+  height: 18px;
+  border: 0;
+  border-radius: 0;
+  margin: 0;
+  background: var(--accent);
+  mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%23000' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M20 6 9 17l-5-5'/%3E%3C/svg%3E")
+    center / contain no-repeat;
+  order: 1;
+  visibility: hidden;
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice.selected .ai-choice-radio {
+  visibility: visible;
+}
+
+.ai-wizard .ai-wizard-model-step .ai-wizard-more-hint {
+  font-size: 13px;
+  text-align: center;
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice-panel:not(.plain) {
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
+/* The chosen half is raised, not colored. */
+.ai-wizard .ai-choice-segmented {
+  border: 0;
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
+}
+
+.ai-wizard .ai-choice-segmented button.active {
+  background: light-dark(#fff, #5b606b);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 20%);
+  color: var(--text-primary);
+}
+
+.ai-wizard .ai-wizard-model-step .ai-wizard-ghost {
+  justify-content: center;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  color: var(--text-primary);
+}
+
+.ai-wizard .ai-wizard-model-step .ai-wizard-ghost:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+}
+
+.ai-wizard .ai-wizard-model-step .cloud-form {
+  padding: 14px 16px;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
+.ai-wizard .ai-wizard-model-step .cloud-form-key-row input {
+  min-width: 0;
+  flex: 1;
 }

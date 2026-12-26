@@ -67,10 +67,17 @@ it("keeps a move of the circle when another color is chosen right after", () => 
   expect(screen.getByRole("radio", { name: "My color 2" })).toBeChecked();
 });
 
-it("fills the third place without inventing the others", () => {
-  const onChange = show({ customColors: [], colorSlot: 0 });
+it("offers one place to add a color, the first free one", () => {
+  const onChange = show({ customColors: ["", "#00ff00"], colorSlot: 0 });
   expect(screen.getByRole("radio", { name: "LatexDo blue" })).toBeChecked();
   expect(screen.queryByRole("slider", { name: "Color circle" })).toBeNull();
-  fireEvent.click(screen.getByRole("radio", { name: "Create my color 3" }));
-  expect(onChange.mock.lastCall![0].customColors).toEqual(["", "", "#e5673a"]);
+  fireEvent.click(screen.getByRole("radio", { name: /^Create/ }));
+  expect(onChange.mock.lastCall![0].customColors).toEqual(["#8b5cf6", "#00ff00"]);
+  fireEvent.click(screen.getByRole("radio", { name: /^Create/ }));
+  expect(onChange.mock.lastCall![0].customColors).toEqual([
+    "#8b5cf6",
+    "#00ff00",
+    "#e5673a",
+  ]);
+  expect(screen.queryByRole("radio", { name: /^Create/ })).toBeNull();
 });

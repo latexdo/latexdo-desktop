@@ -3913,69 +3913,6 @@ button {
   font-size: 12px;
 }
 
-.preview-empty p {
-  margin: 20px 0 6px;
-}
-
-.preview-empty > span {
-  display: flex;
-  align-items: center;
-  gap: 5px;
-  color: var(--text-dim);
-  font-size: 10px;
-}
-
-.paper-skeleton {
-  width: min(55%, 300px);
-  aspect-ratio: 0.707;
-  padding: 15% 11%;
-  border-radius: 1px;
-  background: #f2f0eb;
-  box-shadow: 0 10px 32px rgb(0 0 0 / 28%);
-}
-
-.paper-title,
-.paper-subtitle,
-.paper-line,
-.paper-heading {
-  height: 2.3%;
-  margin: 5% auto;
-  border-radius: 2px;
-  background: #c8c8c6;
-}
-
-.paper-title {
-  width: 55%;
-  height: 3.5%;
-  background: #aeb3ba;
-}
-
-.paper-subtitle {
-  width: 34%;
-  height: 2%;
-  margin-bottom: 14%;
-}
-
-.paper-line {
-  width: 88%;
-  margin: 4% 0;
-}
-
-.paper-line.wide {
-  width: 100%;
-}
-
-.paper-line.medium {
-  width: 72%;
-}
-
-.paper-heading {
-  width: 30%;
-  height: 2.7%;
-  margin: 14% 0 7%;
-  background: #afb2b6;
-}
-
 .empty-editor {
   display: flex;
   width: 100%;
@@ -5789,7 +5726,7 @@ button {
 .theme-grid {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 8px;
+  gap: 14px;
 }
 
 @media (max-width: 720px) {
@@ -5800,57 +5737,102 @@ button {
 
 .theme-picker {
   display: grid;
-  gap: 16px;
+  gap: 22px;
 }
 
-.theme-choice[data-theme-card^="glass"] {
+.theme-picker .theme-grid {
+  max-width: 560px;
+}
+
+/* A small window in the theme's own colors, with its name below. */
+.theme-choice {
+  display: grid;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  gap: 9px;
+  text-align: center;
+}
+
+.theme-choice-window {
+  display: flex;
+  overflow: hidden;
+  aspect-ratio: 8 / 5;
+  border-radius: 9px;
+  box-shadow:
+    inset 0 0 0 1px rgb(127 127 127 / 28%),
+    0 1px 3px rgb(0 0 0 / 12%);
+}
+
+.theme-choice[data-theme-card^="glass"] .theme-choice-window {
   background-image:
     radial-gradient(90% 120% at 0% 0%, rgb(82 130 240 / 60%), transparent),
     radial-gradient(80% 120% at 100% 100%, rgb(226 112 200 / 45%), transparent),
     radial-gradient(70% 90% at 100% 0%, rgb(45 212 191 / 40%), transparent);
 }
 
-/* Each card is drawn in its own theme's colors, so it previews the look. */
-.theme-choice {
-  display: grid;
-  gap: 2px;
-  padding: 10px 12px 10px;
-  border: 1px solid rgb(127 127 127 / 28%);
-  border-radius: 8px;
-  cursor: pointer;
-  text-align: left;
+.theme-choice-side {
+  width: 30%;
+  min-width: 32px;
+  background:
+    radial-gradient(circle, #ff5f57 2px, transparent 2.5px) 6px 6px / 5px 5px no-repeat,
+    radial-gradient(circle, #febc2e 2px, transparent 2.5px) 13px 6px / 5px 5px no-repeat,
+    radial-gradient(circle, #28c840 2px, transparent 2.5px) 20px 6px / 5px 5px no-repeat,
+    color-mix(in srgb, currentcolor 9%, transparent);
 }
 
-.theme-choice:hover {
-  border-color: rgb(127 127 127 / 60%);
+.theme-choice-page {
+  display: grid;
+  flex: 1;
+  align-content: center;
+  padding: 0 12px;
+  gap: 6px;
+}
+
+.theme-choice-page i {
+  height: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, currentcolor 24%, transparent);
+}
+
+.theme-choice-page i:first-child {
+  width: 45%;
+  height: 6px;
+}
+
+.theme-choice-page i:last-child {
+  width: 65%;
+}
+
+.theme-picker .theme-choice strong {
+  color: inherit;
+  font-size: 12px;
+  font-weight: 400;
 }
 
 .theme-choice.active {
-  border-color: var(--border-focus);
-  box-shadow: 0 0 0 2px var(--border-focus);
+  color: var(--text-primary);
+}
+
+.theme-picker .theme-choice.active strong {
+  font-weight: 600;
+}
+
+.theme-choice.active .theme-choice-window {
+  box-shadow: 0 0 0 3px var(--accent);
 }
 
 .theme-choice:focus-visible {
+  outline: none;
+}
+
+.theme-choice:focus-visible .theme-choice-window {
   outline: 2px solid var(--border-focus);
-  outline-offset: 2px;
-}
-
-.theme-choice-accent {
-  width: 22px;
-  height: 4px;
-  margin-bottom: 6px;
-  border-radius: 999px;
-}
-
-.theme-choice strong {
-  color: inherit;
-  font-size: 13px;
-}
-
-.theme-choice small {
-  color: inherit;
-  font-size: 11px;
-  opacity: 0.65;
+  outline-offset: 5px;
 }
 
 .settings-workspace-grid {
@@ -27358,10 +27340,6 @@ body.pane-resizing .preview-pane > * {
   border: 1.5px solid var(--separator-overlay);
   border-radius: 50%;
 }
-.ai-choice.selected .ai-choice-radio {
-  border-color: var(--accent);
-  background: radial-gradient(circle, var(--accent) 0 4px, transparent 4.5px);
-}
 .ai-choice-body {
   display: flex;
   flex-direction: column;
@@ -27475,36 +27453,8 @@ body.pane-resizing .preview-pane > * {
   border-color: var(--border-default);
 }
 
-/* Setup: the assistant question. */
-.ai-choice-list.simple {
-  grid-template-columns: 1fr;
-  gap: 10px;
-}
-.ai-choice-list.simple .ai-choice {
-  padding: 14px 16px;
-}
-.ai-choice-list.simple .ai-choice-title {
-  font-size: 14.5px;
-}
-.ai-choice-list.simple .ai-choice-desc {
-  font-size: 13px;
-}
 .ai-wizard-more {
   margin-top: 14px;
-}
-.ai-wizard-more-toggle {
-  display: inline-flex;
-  align-items: center;
-  gap: 4px;
-  padding: 2px 0;
-  border: 0;
-  font-size: 12.5px;
-  color: var(--color-text-tertiary);
-  background: none;
-  cursor: pointer;
-}
-.ai-wizard-more-toggle:hover {
-  color: var(--color-text-primary);
 }
 .ai-wizard-more-body {
   display: flex;

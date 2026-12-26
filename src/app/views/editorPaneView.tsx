@@ -1,6 +1,7 @@
 import { emitProductEvent } from "../../features/onboarding/core/ProductEvents";
 import { usePdfReviewMarkers } from "../../features/review/usePdfReviewMarkers";
 import { CompilingScene } from "../../components/CompilingScene";
+import { NoPdfYet } from "../../components/NoPdfYet";
 import { toggleFullScreen, useFullScreen } from "../../features/layout/fullScreen";
 import "./previewPane.css";
 import { PdfThemePicker } from "../../components/PdfThemePicker";
@@ -13,7 +14,6 @@ import {
   CircleAlert,
   FileText,
   FileDiff,
-  Command,
   Download,
   FileImage,
   Headphones,
@@ -600,22 +600,12 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
               />
             </Suspense>
           ) : compiling ? null : (
-            <div className="preview-empty">
-              <div className="paper-skeleton">
-                <div className="paper-title" />
-                <div className="paper-subtitle" />
-                <div className="paper-line wide" />
-                <div className="paper-line" />
-                <div className="paper-line medium" />
-                <div className="paper-heading" />
-                <div className="paper-line wide" />
-                <div className="paper-line medium" />
-              </div>
-              <p>Compile to generate the PDF preview</p>
-              <span>
-                <Command size={12} /> Ctrl/⌘ + T or Ctrl/⌘ + S
-              </span>
-            </div>
+            <NoPdfYet
+              failed={compileResult?.ok === false}
+              canCompile={Boolean(rootFile) || ctx.activeDocumentIsAsymptote}
+              onCompile={() => void ctx.compile()}
+              onShowProblems={() => ctx.openPanel("problems")}
+            />
           )}
         </div>
         <CompilingScene

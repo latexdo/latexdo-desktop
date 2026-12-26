@@ -1,5 +1,5 @@
 import React from "react";
-import { Plus, Trash2 } from "lucide-react";
+import { Plus } from "lucide-react";
 import {
   customColorCount,
   hexOfHsv,
@@ -9,6 +9,7 @@ import {
   type Hsv,
 } from "../features/settings/customColor";
 import type { AppSettings } from "../features/settings/settings";
+import "./ProfileDialog.css"; // The switch.
 import "./ColorChoice.css";
 
 export type ColorSettings = Pick<
@@ -26,9 +27,12 @@ const clamp = (value: number) => Math.min(1, Math.max(0, value));
 function ColorCircle({
   color,
   onChange,
+  children,
 }: {
   color: string;
   onChange: (color: string) => void;
+  /** What stands beside the code. */
+  children?: React.ReactNode;
 }) {
   // Kept apart from the color: black has no hue, yet the dot must not jump.
   const [hsv, setHsv] = React.useState<Hsv>(() => hsvOf(color));
@@ -132,25 +136,28 @@ function ColorCircle({
             }
           />
         </label>
-        <label>
-          <span>Code</span>
-          <input
-            type="text"
-            value={text}
-            maxLength={7}
-            spellCheck={false}
-            onChange={(event) => {
-              setText(event.target.value);
-              const typed =
-                `#${event.target.value.trim().replace(/^#/, "")}`.toLowerCase();
-              if (!isHexColor(typed)) return;
-              setHsv(hsvOf(typed));
-              sent.current = typed;
-              flush();
-            }}
-            onBlur={() => setText(sent.current)}
-          />
-        </label>
+        <div className="color-circle-code">
+          <label>
+            <span>Code</span>
+            <input
+              type="text"
+              value={text}
+              maxLength={7}
+              spellCheck={false}
+              onChange={(event) => {
+                setText(event.target.value);
+                const typed =
+                  `#${event.target.value.trim().replace(/^#/, "")}`.toLowerCase();
+                if (!isHexColor(typed)) return;
+                setHsv(hsvOf(typed));
+                sent.current = typed;
+                flush();
+              }}
+              onBlur={() => setText(sent.current)}
+            />
+          </label>
+          {children}
+        </div>
       </div>
     </div>
   );
@@ -171,60 +178,60 @@ export function ColorChoice({
       i === slot - 1 ? next : (customColors[i] ?? ""),
     );
 
+  // One place to add a color is enough, however many are still free.
+  const slots = Array.from({ length: customColorCount }, (_, i) => i + 1);
+  const free = slots.find((slot) => !customColors[slot - 1]);
+
   return (
     <div className="color-choice">
-      <div className="color-choice-row" role="radiogroup" aria-label="Color">
-        <button
-          type="button"
-          role="radio"
-          aria-checked={!color}
-          aria-label="LatexDo blue"
-          title="LatexDo blue"
-          className="color-dot color-dot-default"
-          onClick={() => onChange({ colorSlot: 0 })}
-        />
-        {Array.from({ length: customColorCount }, (_, i) => i + 1).map((slot) => {
-          const own = customColors[slot - 1];
-          return (
-            <button
-              key={slot}
-              type="button"
-              role="radio"
-              aria-checked={Boolean(own) && slot === colorSlot}
-              aria-label={own ? `My color ${slot}` : `Create my color ${slot}`}
-              title={own ? `My color ${slot}` : `Create my color ${slot}`}
-              className={`color-dot ${own ? "" : "color-dot-empty"}`}
-              style={own ? { background: own } : undefined}
-              onClick={() =>
-                onChange({
-                  colorSlot: slot,
-                  ...(own
-                    ? {}
-                    : { customColors: withColor(slot, startingColors[slot - 1]) }),
-                })
-              }
-            >
-              {own ? slot : <Plus size={15} aria-hidden="true" />}
-            </button>
-          );
-        })}
+      <div className="color-choice-line">
+        <span>Accent color</span>
+        <div className="color-choice-dots" role="radiogroup" aria-label="Accent color">
+          <button
+            type="button"
+            role="radio"
+            aria-checked={!color}
+            aria-label="LatexDo blue"
+            title="LatexDo blue"
+            className="color-dot color-dot-default"
+            onClick={() => onChange({ colorSlot: 0 })}
+          />
+          {slots.map((slot) => {
+            const own = customColors[slot - 1];
+            if (!own && slot !== free) return null;
+            const name = own ? `My color ${slot}` : `Create my color ${slot}`;
+            return (
+              <button
+                key={slot}
+                type="button"
+                role="radio"
+                aria-checked={Boolean(own) && slot === colorSlot}
+                aria-label={name}
+                title={name}
+                className={`color-dot ${own ? "" : "color-dot-empty"}`}
+                style={own ? { background: own } : undefined}
+                onClick={() =>
+                  onChange({
+                    colorSlot: slot,
+                    ...(own
+                      ? {}
+                      : { customColors: withColor(slot, startingColors[slot - 1]) }),
+                  })
+                }
+              >
+                {own ? null : <Plus size={12} aria-hidden="true" />}
+              </button>
+            );
+          })}
+        </div>
       </div>
       {color ? (
-        <div className="color-choice-editor">
+        <>
           <ColorCircle
             key={colorSlot}
             color={color}
             onChange={(next) => onChange({ customColors: withColor(colorSlot, next) })}
-          />
-          <div className="color-choice-actions">
-            <label>
-              <input
-                type="checkbox"
-                checked={colorIcon}
-                onChange={(event) => onChange({ colorIcon: event.target.checked })}
-              />
-              Use it on the LatexDo icon too
-            </label>
+          >
             <button
               type="button"
               className="color-choice-remove"
@@ -232,10 +239,20 @@ export function ColorChoice({
                 onChange({ colorSlot: 0, customColors: withColor(colorSlot, "") })
               }
             >
-              <Trash2 size={14} aria-hidden="true" /> Remove
+              Remove
             </button>
-          </div>
-        </div>
+          </ColorCircle>
+          <label className="color-choice-line">
+            <span>Tint the app icon</span>
+            <input
+              type="checkbox"
+              role="switch"
+              className="account-switch"
+              checked={colorIcon}
+              onChange={(event) => onChange({ colorIcon: event.target.checked })}
+            />
+          </label>
+        </>
       ) : null}
     </div>
   );

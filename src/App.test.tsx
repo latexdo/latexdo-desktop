@@ -2505,9 +2505,7 @@ describe("App critical UI controls", () => {
     const editor = await screen.findByRole("textbox", { name: "mock editor" });
     const original = (editor as HTMLTextAreaElement).value;
     fireEvent.change(editor, { target: { value: original + "% unsaved before tour" } });
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Start interactive tour" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Start the tour" }));
     await waitFor(() =>
       expect(screen.getByRole("button", { name: "Skip step" })).toBeEnabled(),
     );
@@ -4805,27 +4803,27 @@ describe("App critical UI controls", () => {
     const blueLogo = logo();
     expect(fill()).toBe("");
 
-    fireEvent.click(screen.getByRole("radio", { name: "Create my color 2" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Create my color 1" }));
     const green = fill();
     expect(green).toMatch(/^#/);
     const greenLogo = logo();
     expect(greenLogo).not.toBe(blueLogo);
 
-    fireEvent.click(screen.getByRole("radio", { name: "Create my color 3" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Create my color 2" }));
     fireEvent.change(screen.getByLabelText("Code"), { target: { value: "#AA0033" } });
     expect(fill()).toBe("#aa0033");
-    fireEvent.click(screen.getByLabelText("Use it on the LatexDo icon too"));
+    fireEvent.click(screen.getByLabelText("Tint the app icon"));
     expect(logo()).toBe(blueLogo);
-    fireEvent.click(screen.getByLabelText("Use it on the LatexDo icon too"));
+    fireEvent.click(screen.getByLabelText("Tint the app icon"));
 
-    fireEvent.click(screen.getByRole("radio", { name: "My color 2" }));
+    fireEvent.click(screen.getByRole("radio", { name: "My color 1" }));
     expect(fill()).toBe(green);
     expect(logo()).toBe(greenLogo);
     fireEvent.click(screen.getByRole("button", { name: "Remove" }));
     expect(fill()).toBe("");
     expect(logo()).toBe(blueLogo);
-    expect(screen.getByRole("radio", { name: "Create my color 2" })).toBeVisible();
-    expect(screen.getByRole("radio", { name: "My color 3" })).toBeVisible();
+    expect(screen.getByRole("radio", { name: "Create my color 1" })).toBeVisible();
+    expect(screen.getByRole("radio", { name: "My color 2" })).toBeVisible();
   });
 
   it("setting pdfReadingTheme: recolors PDF pages", async () => {
@@ -5273,7 +5271,8 @@ describe("App critical UI controls", () => {
           "Theme",
           "Black",
           "White",
-          "Glass",
+          "Glass Dark",
+          "Glass Light",
           "PDF reading theme",
           "Workspace layout",
           "Default compiler",

@@ -1,4 +1,5 @@
 import { colorThemeOptions, type ColorTheme } from "../features/settings/settings";
+import { chosenColor } from "../features/settings/customColor";
 import { ColorChoice, type ColorSettings } from "./ColorChoice";
 
 export type ThemeAppearance = "light" | "dark";
@@ -40,6 +41,7 @@ export function ThemePicker({
         name: colorThemeOptions.find(({ id }) => id === colorTheme)!.name,
         kind: look === "dark" ? "Dark" : "Light",
       }));
+  const own = chosenColor(colors);
   return (
     <div className="theme-picker">
       <div className="theme-grid" role="radiogroup" aria-label="Application theme">
@@ -53,16 +55,26 @@ export function ThemePicker({
               type="button"
               className={`theme-choice ${selected ? "active" : ""}`}
               data-theme-card={`${theme}-${look}`}
-              style={{ backgroundColor: background, color: text }}
               onClick={() => onChoose(theme, look)}
               role="radio"
               aria-checked={selected}
               aria-label={theme === "graphite" ? name : `${name} ${kind}`}
               title={option.description}
             >
-              <span className="theme-choice-accent" style={{ background: accent }} />
-              <strong>{name}</strong>
-              <small>{kind}</small>
+              <span
+                className="theme-choice-window"
+                style={{ backgroundColor: background, color: text }}
+                aria-hidden="true"
+              >
+                <span className="theme-choice-side" />
+                <span className="theme-choice-page">
+                  <i style={{ background: own ?? accent }} />
+                  <i />
+                  <i />
+                  <i />
+                </span>
+              </span>
+              <strong>{theme === "graphite" ? name : `${name} ${kind}`}</strong>
             </button>
           );
         })}
