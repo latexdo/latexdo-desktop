@@ -391,6 +391,58 @@ describe("useAppMenuCommands", () => {
       expect(ctx.compile).toHaveBeenCalled();
     });
 
+    it("updates the date in the editor, then every result, then the PDF", async () => {
+      const runnable = { ...result("a", "current"), command: "python3 eval.py" };
+      latexdo.getLinkedResults.mockResolvedValue(report(runnable));
+      const text = "\\date{March 3, 2020}";
+      const editor = {
+        ...makeEditor(),
+        pushUndoStop: vi.fn(),
+        executeEdits: vi.fn(),
+        getModel: () => ({
+          getValue: () => text,
+          getPositionAt: (offset: number) => ({ lineNumber: 1, column: offset + 1 }),
+        }),
+      };
+      const { ctx } = makeCtx({
+        editorRef: { current: editor },
+        readPaperFile: vi.fn(async () => text),
+        activePathRef: { current: "/p/main.tex" },
+        documentsRef: {
+          current: [{ kind: "text", path: "/p/main.tex", relativePath: "main.tex" }],
+        },
+      });
+      const hook = mount(ctx);
+      await send("tools.updatePaper");
+      await waitFor(() => expect(hook.result.current.paperUpdate?.results).toBe(1));
+      await act(() => hook.result.current.updatePaper({ dates: true, results: true }));
+      const [, edits] = editor.executeEdits.mock.calls[0]!;
+      expect(edits).toHaveLength(1);
+      expect(edits[0].range).toMatchObject({ startColumn: 7, endColumn: 20 });
+      expect(edits[0].text).toContain(String(new Date().getFullYear()));
+      // Results that look up to date are run too: this is the whole paper.
+      expect(hook.result.current.linkedResultsUpdate).toMatchObject({
+        results: [runnable],
+        wholePaper: true,
+      });
+      expect(ctx.compile).not.toHaveBeenCalled();
+      // Even without the new numbers, the PDF gets its new date.
+      act(() => hook.result.current.closeLinkedResults());
+      expect(ctx.compile).toHaveBeenCalledOnce();
+    });
+
+    it("does not change a shared paper behind the co-authors' backs", async () => {
+      const { ctx } = makeCtx({
+        collaborationState: { enabled: true },
+        activePathRef: { current: "/p/refs.bib" },
+        editorRef: { current: { ...makeEditor(), getModel: () => null } },
+      });
+      const hook = mount(ctx);
+      await expect(
+        hook.result.current.updatePaper({ dates: true, results: false }),
+      ).rejects.toThrow("Open main.tex first");
+    });
+
     it("shows the results found in a chosen PDF", async () => {
       const { ctx } = makeCtx();
       const hook = mount(ctx);

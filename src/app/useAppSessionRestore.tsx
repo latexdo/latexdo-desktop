@@ -96,7 +96,7 @@ export function useAppSessionRestore(ctx: AppCtx17) {
           );
           return;
         }
-        window.close();
+        await window.latexdo.finishClose();
       })();
     };
     window.addEventListener("beforeunload", onBeforeUnload);

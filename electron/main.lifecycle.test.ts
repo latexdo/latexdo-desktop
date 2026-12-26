@@ -589,6 +589,14 @@ describe("renderer windows", () => {
     expect(window.destroy).toHaveBeenCalledOnce();
   });
 
+  it("reloads the window that asks for it", async () => {
+    const boot = await bootMain();
+    const reload = vi.fn();
+    Object.assign(boot.window.webContents, { reload });
+    await boot.call("app:reload-window");
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
   it("forgets a quit or reload whose save failed", async () => {
     const boot = await bootMain();
     const { window } = boot;

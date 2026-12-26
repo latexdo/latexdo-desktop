@@ -1281,6 +1281,12 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
     async closeExperiment() {},
 
     async closeCancelled() {},
+    async finishClose() {
+      window.close();
+    },
+    async reloadWindow() {
+      window.location.reload();
+    },
 
     onExperimentProgress: () => () => {},
 

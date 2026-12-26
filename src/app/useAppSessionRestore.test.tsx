@@ -54,8 +54,8 @@ beforeEach(() => {
   window.latexdo = {
     runtime: "desktop",
     closeCancelled: vi.fn(async () => undefined),
+    finishClose: vi.fn(async () => undefined),
   } as unknown as typeof window.latexdo;
-  vi.spyOn(window, "close").mockImplementation(() => {});
 });
 afterEach(() => {
   cleanup();
@@ -151,7 +151,7 @@ describe("saving before close", () => {
       "a.tex",
       "b.tex",
     ]);
-    expect(window.close).toHaveBeenCalledTimes(1);
+    expect(window.latexdo.finishClose).toHaveBeenCalledTimes(1);
     expect(window.latexdo.closeCancelled).not.toHaveBeenCalled();
   });
   it.each([new Error("disk full"), "offline"])(
@@ -162,7 +162,7 @@ describe("saving before close", () => {
       ctx.saveDocument.mockRejectedValueOnce(error);
       unload();
       await act(async () => {});
-      expect(window.close).not.toHaveBeenCalled();
+      expect(window.latexdo.finishClose).not.toHaveBeenCalled();
       expect(window.latexdo.closeCancelled).toHaveBeenCalledOnce();
       expect(ctx.setStatusMessage).toHaveBeenCalledWith(
         expect.stringContaining(
@@ -171,7 +171,7 @@ describe("saving before close", () => {
       );
       unload();
       await act(async () => {});
-      expect(window.close).toHaveBeenCalledTimes(1);
+      expect(window.latexdo.finishClose).toHaveBeenCalledTimes(1);
     },
   );
   it("prompts in the browser and removes the listener on unmount", () => {

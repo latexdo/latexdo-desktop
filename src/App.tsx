@@ -102,6 +102,7 @@ import { DiscussionNotices, DiscussionPanel } from "./components/DiscussionPanel
 import { SettingsShell } from "./components/SettingsShell";
 import { PdfResultsDialog } from "./components/PdfResultsDialog";
 import { LinkedResultsDialog } from "./components/LinkedResultsDialog";
+import { UpdatePaperDialog } from "./features/paperUpdate/UpdatePaperDialog";
 import { PaperExperimentPanel } from "./features/paperExperiment/PaperExperimentPanel";
 import { PaperAgentsPanel } from "./features/paperAgents/PaperAgentsPanel";
 import { KeyboardShortcutsDialog } from "./components/KeyboardShortcutsDialog";
@@ -720,7 +721,7 @@ export default function App() {
       <DiscussionNotices discussion={ctx.discussion} />
 
       <CrashReportPrompt />
-      <DeveloperMode />
+      <DeveloperMode beforeLite={ctx.saveEverything} />
       <BlameCard
         onShowChanges={(hash) => {
           const file = ctx.activeTextDocument?.relativePath;
@@ -1171,10 +1172,17 @@ export default function App() {
           onClose={() => ctx.setPaperAgentTab(null)}
         />
       ) : null}
+      {ctx.paperUpdate ? (
+        <UpdatePaperDialog
+          {...ctx.paperUpdate}
+          onClose={() => ctx.setPaperUpdate(null)}
+          onUpdate={ctx.updatePaper}
+        />
+      ) : null}
       {ctx.linkedResultsUpdate ? (
         <LinkedResultsDialog
           {...ctx.linkedResultsUpdate}
-          onClose={() => ctx.setLinkedResultsUpdate(null)}
+          onClose={ctx.closeLinkedResults}
           onAccepted={() => void ctx.linkedResultsAccepted()}
         />
       ) : null}

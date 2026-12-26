@@ -1,16 +1,10 @@
-/* The first launch: nothing but a greeting. The app behind it can wait. */
+/* The first launch: source on squared paper becomes a page. The app can wait. */
 .ai-wizard-overlay.first-time {
+  --square: color-mix(in srgb, var(--text-primary) 5%, transparent);
+
   background:
-    radial-gradient(
-      70% 60% at 18% 12%,
-      color-mix(in srgb, var(--accent) 24%, transparent),
-      transparent
-    ),
-    radial-gradient(
-      60% 70% at 88% 92%,
-      color-mix(in srgb, var(--accent) 16%, #b06cff 14%),
-      transparent
-    ),
+    linear-gradient(var(--square) 1px, transparent 1px) 0 0 / 28px 28px,
+    linear-gradient(90deg, var(--square) 1px, transparent 1px) 0 0 / 28px 28px,
     var(--bg-surface);
   backdrop-filter: none;
 }
@@ -20,44 +14,103 @@
   display: grid;
   align-content: center;
   cursor: default;
-  gap: 9vh;
+  gap: 40px;
   inset: 0;
   justify-items: center;
 }
 
+.hello-scene {
+  display: grid;
+  animation: hello-leave 4.6s ease-in both;
+  gap: 26px;
+  justify-items: center;
+}
+
+.hello-source {
+  color: var(--text-primary);
+  font-family: var(--font-mono);
+  font-size: 22px;
+}
+
+/* One letter at a time, with the cursor at its edge. */
+.hello-source span {
+  display: block;
+  width: calc(var(--letters) * 1ch);
+  border-right: 2px solid var(--accent);
+  animation: hello-type 1.1s 0.2s steps(var(--letters)) both;
+  overflow: hidden;
+  white-space: pre;
+}
+
+.hello-source b {
+  color: var(--accent);
+  font-weight: inherit;
+}
+
+/* Paper is white, in the dark too. */
+.hello-page {
+  display: grid;
+  width: min(420px, 74vw);
+  height: min(330px, 46vh);
+  box-sizing: border-box;
+  align-content: start;
+  padding: 44px 48px 0;
+  border-radius: 3px;
+  animation: hello-appear 0.5s 1.2s ease-out both;
+  background: #fff;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 8%),
+    0 18px 44px rgb(0 0 0 / 14%);
+  color: #16181d;
+  gap: 13px;
+  justify-items: center;
+  overflow: hidden;
+}
+
 .hello-word {
-  width: min(66vw, 760px);
-  height: min(38vh, 300px);
-  animation: hello-leave 4.2s ease-in both;
-  overflow: visible;
+  height: 104px;
+  margin-bottom: 14px;
+  fill: currentcolor;
+  max-width: 100%;
 }
 
 .hello-word path {
-  animation: hello-write 2.3s cubic-bezier(0.45, 0.05, 0.35, 1) both;
-  fill: none;
-  /* The gap is a little longer than the word, or its end would show as a dot. */
-  stroke-dasharray: 1 1.1;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 9;
+  animation: hello-set 0.3s ease-out both;
 }
 
-.hello-word circle {
-  animation: hello-dot 0.25s 2.2s ease-out both;
+.hello-page i {
+  width: 100%;
+  height: 5px;
+  border-radius: 3px;
+  animation: hello-line 0.35s 2.1s ease-out both;
+  background: rgb(22 24 29 / 12%);
+  transform-origin: left;
 }
 
-.hello-ink-start {
-  stop-color: var(--accent);
+.hello-page i:nth-of-type(1) {
+  width: 34%;
+  margin-bottom: 12px;
+  transform-origin: center;
 }
 
-.hello-ink-end {
-  stop-color: color-mix(in srgb, var(--accent) 45%, #b06cff);
+.hello-page i:nth-of-type(3) {
+  animation-delay: 2.2s;
+}
+
+.hello-page i:nth-of-type(4) {
+  animation-delay: 2.3s;
+}
+
+.hello-page i:nth-of-type(5) {
+  width: 62%;
+  animation-delay: 2.4s;
+  justify-self: start;
 }
 
 .hello-start {
   padding: 11px 30px;
   border: 0;
-  border-radius: 999px;
+  border-radius: 8px;
   animation: hello-appear 0.8s 1.6s ease-out both;
   background: var(--accent-bg);
   color: var(--text-on-accent);
@@ -81,19 +134,23 @@
   animation: hello-page 0.35s ease-out both;
 }
 
-@keyframes hello-write {
+@keyframes hello-type {
   from {
-    stroke-dashoffset: 1.05;
-  }
-
-  to {
-    stroke-dashoffset: 0;
+    width: 0;
   }
 }
 
-@keyframes hello-dot {
+@keyframes hello-set {
   from {
     opacity: 0;
+    transform: translateY(-90px);
+  }
+}
+
+@keyframes hello-line {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
   }
 }
 

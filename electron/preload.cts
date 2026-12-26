@@ -2395,6 +2395,13 @@ const api = {
     ipcRenderer.invoke("app:set-icon", picture),
   /** A save failed, so the window stays open: the quit it was part of is off. */
   closeCancelled: (): Promise<void> => ipcRenderer.invoke("app:close-cancelled"),
+  /**
+   * Closes the window once everything is saved. A page that closes itself is gone
+   * at once, and a reload that waited for the save would never come.
+   */
+  finishClose: (): Promise<void> => ipcRenderer.invoke("app:close-finished"),
+  /** A page may not navigate by itself here, not even to where it already is. */
+  reloadWindow: (): Promise<void> => ipcRenderer.invoke("app:reload-window"),
   checkForUpdates: (): Promise<UpdateCheckResult> =>
     ipcRenderer.invoke("app:check-updates"),
   updateNow: (): Promise<UpdateInstallResult> => ipcRenderer.invoke("app:update-now"),

@@ -115,6 +115,18 @@ export function renderTitlebar(ctx: AppCtx) {
             <span>{shareButtonLabel}</span>
           </button>
         ) : null}
+        {activeDocumentIsLatex ? (
+          <button
+            type="button"
+            className="title-history-button"
+            onClick={() => ctx.runMenuCommand("tools.updatePaper")}
+            title="Bring the whole paper up to date: its date, its results and its PDF"
+            aria-label="Update the paper"
+          >
+            <RefreshCw size={15} aria-hidden="true" />
+            <span>Update</span>
+          </button>
+        ) : null}
         {activeDocumentIsLatex && latexEditorView === "code" ? (
           <button
             type="button"

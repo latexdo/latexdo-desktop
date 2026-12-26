@@ -39,7 +39,7 @@ export class RendererErrorBoundary extends Component<
             Something went wrong and the window cannot continue. Your saved files are
             not affected. After reloading, a notification offers to report the problem.
           </p>
-          <button type="button" onClick={() => window.location.reload()}>
+          <button type="button" onClick={() => void window.latexdo.reloadWindow()}>
             Reload LatexDo
           </button>
         </section>

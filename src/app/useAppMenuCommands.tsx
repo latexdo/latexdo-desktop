@@ -3,10 +3,12 @@ import { notify } from "../features/notifications/notifications";
 import { figureToTikzExtensionId } from "../extensions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FileText } from "lucide-react";
-import type { OpenProject } from "../types";
+import type { OpenDocument, OpenProject } from "../types";
 import type { PdfResultsReport } from "../../electron/linkedResultsPdf";
 import type { LinkedResult, LinkedResultsReport } from "../../electron/linkedResults";
 import { describeLinkedResult, describeReuse } from "../checks/linkedResults";
+import { applyPaperDates, findPaperDates } from "../features/paperUpdate/paperDates";
+import type { PaperUpdate } from "../features/paperUpdate/UpdatePaperDialog";
 import { requestFind } from "../components/FindPanel";
 import { openPdfDiff } from "../features/pdfDiff/pdfDiffStore";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
@@ -72,6 +74,15 @@ const insertCommands: Record<string, LatexToolbarCommand> = {
   "insert.formatTable": "formatTable",
 };
 
+/** Scripts read the disk, not the editor. The paper's text does not matter. */
+const unsavedScriptFile = (documents: OpenDocument[]) =>
+  documents.find(
+    (document) =>
+      isTextDocument(document) &&
+      document.content !== document.savedContent &&
+      !/\.(tex|ltx|bib|sty|cls)$/i.test(document.relativePath),
+  );
+
 /**
  * Carries out the application menu (File, Edit, Selection, View, Go, Build,
  * Insert, Tools, Help). The main process owns the menu and its shortcuts and
@@ -84,7 +95,10 @@ export function useAppMenuCommands(ctx: AppCtx20) {
     rootFile: string;
     results: LinkedResult[];
     embedding: LinkedResultsReport["embedding"];
+    /** Part of updating the whole paper: every result, without asking which. */
+    wholePaper?: boolean;
   } | null>(null);
+  const [paperUpdate, setPaperUpdate] = useState<PaperUpdate | null>(null);
   const [pdfResults, setPdfResults] = useState<
     (PdfResultsReport & { fileName: string; inspectionId: string }) | null
   >(null);
@@ -262,6 +276,23 @@ export function useAppMenuCommands(ctx: AppCtx20) {
       );
     };
 
+    const askToUpdatePaper = async () => {
+      const c = latest.current;
+      if (!c.projectId || c.hideProjectEntries) {
+        c.setStatusMessage("Open a project first.");
+        return;
+      }
+      const [source, report] = await Promise.all([
+        c.readPaperFile(c.rootFile),
+        window.latexdo.getLinkedResults(c.projectId, c.rootFile),
+      ]);
+      setPaperUpdate({
+        dates: findPaperDates(source ?? "", new Date()),
+        results: report.results.filter((item) => item.command && item.inputs.length)
+          .length,
+      });
+    };
+
     const updateResults = async () => {
       const c = latest.current;
       const { projectId, rootFile, setStatusMessage } = c;
@@ -269,13 +300,7 @@ export function useAppMenuCommands(ctx: AppCtx20) {
         setStatusMessage("Open a project first.");
         return;
       }
-      // Scripts read the disk, not the editor. The paper's text does not matter.
-      const unsaved = c.documentsRef.current.find(
-        (document) =>
-          isTextDocument(document) &&
-          document.content !== document.savedContent &&
-          !/\.(tex|ltx|bib|sty|cls)$/i.test(document.relativePath),
-      );
+      const unsaved = unsavedScriptFile(c.documentsRef.current);
       if (unsaved) {
         setStatusMessage(`Save ${unsaved.relativePath} first.`);
         return;
@@ -471,6 +496,9 @@ export function useAppMenuCommands(ctx: AppCtx20) {
         case "tools.reviewPdf":
           c.reviewPaper();
           return;
+        case "tools.updatePaper":
+          await askToUpdatePaper();
+          return;
         case "tools.updateResults":
           await updateResults();
           return;
@@ -535,6 +563,95 @@ export function useAppMenuCommands(ctx: AppCtx20) {
     (command: string) => runMenuCommandRef.current(command),
     [],
   );
+
+  /** Before the window is loaded anew. Throws when a file could not be saved. */
+  const saveEverything = useCallback(async () => {
+    const { documentsRef, saveDocument } = latest.current;
+    for (const document of documentsRef.current)
+      if (isTextDocument(document) && document.content !== document.savedContent)
+        await saveDocument(document);
+  }, []);
+
+  /** Date first, then the numbers, and the PDF last so that it shows both. */
+  const updatePaper = useCallback(
+    async (choice: { dates: boolean; results: boolean }) => {
+      const c = latest.current;
+      const { projectId, rootFile } = c;
+      if (!projectId) return;
+      const unsaved = choice.results && unsavedScriptFile(c.documentsRef.current);
+      if (unsaved) throw new Error(`Save ${unsaved.relativePath} first.`);
+      if (choice.dates) {
+        const isRoot = (document: { relativePath: string }) =>
+          document.relativePath === rootFile;
+        const active = c.documentsRef.current.find(
+          (document) => document.path === c.activePathRef.current,
+        );
+        const editor = c.editorRef.current;
+        const model = editor?.getModel();
+        if (editor && model && active && isRoot(active)) {
+          // In the editor, so Undo takes it back and co-authors see it.
+          const dates = findPaperDates(model.getValue(), new Date());
+          editor.pushUndoStop();
+          editor.executeEdits(
+            "latexdo-update-paper",
+            dates.map(({ start, end, after }) => {
+              const from = model.getPositionAt(start);
+              const to = model.getPositionAt(end);
+              return {
+                range: {
+                  startLineNumber: from.lineNumber,
+                  startColumn: from.column,
+                  endLineNumber: to.lineNumber,
+                  endColumn: to.column,
+                },
+                text: after,
+              };
+            }),
+          );
+          editor.pushUndoStop();
+        } else {
+          if (c.collaborationState.enabled || c.collaborationState.hosted)
+            throw new Error(
+              `Open ${rootFile} first, so your co-authors see the change.`,
+            );
+          const open = c.documentsRef.current.find(isRoot);
+          if (open && isTextDocument(open) && open.content !== open.savedContent)
+            await c.saveDocument(open);
+          const source = await window.latexdo.readFile(projectId, rootFile);
+          await window.latexdo.writeFile(
+            projectId,
+            rootFile,
+            applyPaperDates(source, findPaperDates(source, new Date())),
+          );
+          await c.reloadOpenDocumentsFromDisk();
+        }
+      }
+      if (choice.results) {
+        const report = await window.latexdo.getLinkedResults(projectId, rootFile);
+        setPaperUpdate(null);
+        setLinkedResultsUpdate({
+          projectId,
+          rootFile,
+          results: report.results.filter((item) => item.command && item.inputs.length),
+          embedding: report.embedding,
+          wholePaper: true,
+        });
+        return;
+      }
+      setPaperUpdate(null);
+      // The editor hands over its new text first.
+      await new Promise((resolve) => setTimeout(resolve));
+      await latest.current.compile();
+    },
+    [],
+  );
+
+  /** Left without new numbers: the paper still gets its PDF with the new date. */
+  const closeLinkedResults = useCallback(() => {
+    const whole = linkedResultsUpdate?.wholePaper;
+    setLinkedResultsUpdate(null);
+    if (whole) void latest.current.compile();
+  }, [linkedResultsUpdate]);
 
   const linkedResultsAccepted = useCallback(async () => {
     const accepted = linkedResultsUpdate;
@@ -606,9 +723,13 @@ export function useAppMenuCommands(ctx: AppCtx20) {
     shortcutsOpen,
     setShortcutsOpen,
     runMenuCommand,
+    saveEverything,
     linkedResultsUpdate,
-    setLinkedResultsUpdate,
+    closeLinkedResults,
     linkedResultsAccepted,
+    paperUpdate,
+    setPaperUpdate,
+    updatePaper,
     pdfResults,
     setPdfResults,
     savePdfBaselines,

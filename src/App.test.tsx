@@ -3439,26 +3439,24 @@ describe("App critical UI controls", () => {
 
   it("saves unsaved tabs before the window closes instead of losing them (#229)", async () => {
     const api = installLatexDoMock();
-    const close = vi.spyOn(window, "close").mockImplementation(() => undefined);
-    try {
-      render(<App />);
-      await openProjectFromWelcome();
-      const editor = await screen.findByRole("textbox", { name: "mock editor" });
-      const edited =
-        (editor as HTMLTextAreaElement).value + "% written just before closing";
-      fireEvent.change(editor, { target: { value: edited } });
+    // The app closes the window, not the page: a waiting reload needs that.
+    const finishClose = vi.fn(async () => undefined);
+    Object.assign(api, { finishClose });
+    render(<App />);
+    await openProjectFromWelcome();
+    const editor = await screen.findByRole("textbox", { name: "mock editor" });
+    const edited =
+      (editor as HTMLTextAreaElement).value + "% written just before closing";
+    fireEvent.change(editor, { target: { value: edited } });
 
-      const event = new Event("beforeunload", { cancelable: true });
-      window.dispatchEvent(event);
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
 
-      expect(event.defaultPrevented).toBe(true);
-      await waitFor(() =>
-        expect(api.writeFile).toHaveBeenCalledWith("project-1", "main.tex", edited),
-      );
-      await waitFor(() => expect(close).toHaveBeenCalled());
-    } finally {
-      close.mockRestore();
-    }
+    expect(event.defaultPrevented).toBe(true);
+    await waitFor(() =>
+      expect(api.writeFile).toHaveBeenCalledWith("project-1", "main.tex", edited),
+    );
+    await waitFor(() => expect(finishClose).toHaveBeenCalled());
   });
 
   it("reopens the tabs a project had when it was last open (#229)", async () => {

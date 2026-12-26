@@ -213,9 +213,11 @@ const networks: Record<DeveloperNetwork, string> = {
 export function TryOut({
   state,
   onInspect,
+  onLite,
 }: {
   state: DeveloperState;
   onInspect: () => void;
+  onLite: () => void;
 }) {
   const change = (patch: Parameters<typeof window.latexdo.changeDeveloperTrial>[0]) =>
     void window.latexdo.changeDeveloperTrial(patch).catch(() => {
@@ -278,6 +280,15 @@ export function TryOut({
           </span>
           <button type="button" onClick={onInspect}>
             Choose…
+          </button>
+        </div>
+        <div className="developer-try">
+          <span>
+            <strong>LatexDo Lite</strong>
+            <small>Only writing and the PDF, for a very old computer.</small>
+          </span>
+          <button type="button" onClick={onLite}>
+            Open
           </button>
         </div>
       </div>

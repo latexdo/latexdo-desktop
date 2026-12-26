@@ -278,6 +278,13 @@ describe("browser capabilities are explicit", () => {
     expect(await api.openReleaseNotesPage()).toEqual({ opened: true });
     expect(api.getDroppedFilePaths([])).toEqual([]);
   });
+  it("closes the browser window when everything is saved", async () => {
+    const close = vi.spyOn(window, "close").mockImplementation(() => {});
+    await window.latexdo.finishClose();
+    expect(close).toHaveBeenCalledOnce();
+    close.mockRestore();
+  });
+
   it("opens external links without exposing window.opener and reports fetch errors", async () => {
     await api.openExternalUrl("https://example.org/");
     expect(window.open).toHaveBeenCalledWith(

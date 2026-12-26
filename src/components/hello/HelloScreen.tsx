@@ -1,16 +1,16 @@
-import { useEffect, useMemo, useState } from "react";
-import { handwrite } from "./handwriting";
+import { useEffect, useState, type CSSProperties } from "react";
+import { texLetters } from "./texLetters";
 import "./HelloScreen.css";
 
 const greetings = [
-  { language: "en", word: "hello" },
-  { language: "fr", word: "bonjour" },
-  { language: "es", word: "hola" },
-  { language: "it", word: "ciao" },
-  { language: "de", word: "hallo" },
+  { language: "en", word: "Hello" },
+  { language: "fr", word: "Bonjour" },
+  { language: "es", word: "Hola" },
+  { language: "it", word: "Ciao" },
+  { language: "de", word: "Hallo" },
 ];
-/** Written, read, and gone again: as long as the animation in the styles. */
-const timePerWord = 4200;
+/** Typed, typeset, read, and gone again: as long as the animation in the styles. */
+const timePerWord = 4600;
 
 /** Everyone is greeted in their own language first. */
 export function greetingsFor(language: string) {
@@ -26,7 +26,19 @@ const wantsStillness = () =>
   document.documentElement.hasAttribute("data-reduce-motion") ||
   Boolean(window.matchMedia?.("(prefers-reduced-motion: reduce)")?.matches);
 
-/** The very first thing LatexDo shows: a greeting that writes itself. */
+/** Where each letter stands, and how wide the word is. */
+function typeset(word: string) {
+  let width = 0;
+  const letters = [...word].map((letter) => {
+    const { path, width: advance } = texLetters[letter]!;
+    const x = width;
+    width += advance;
+    return { path, x };
+  });
+  return { letters, width };
+}
+
+/** The very first thing LatexDo shows, and what it does: source becomes a page. */
 export function HelloScreen({
   productName,
   onStart,
@@ -38,7 +50,8 @@ export function HelloScreen({
   const [still] = useState(wantsStillness);
   const [turn, setTurn] = useState(0);
   const { language, word } = words[turn % words.length]!;
-  const { path, dots, width } = useMemo(() => handwrite(word), [word]);
+  const { letters, width } = typeset(word);
+  const source = `\\title{${word}}`;
 
   useEffect(() => {
     if (still) return;
@@ -54,27 +67,42 @@ export function HelloScreen({
       aria-label={`Welcome to ${productName}`}
       onClick={onStart}
     >
-      <svg
-        key={turn}
-        className="hello-word"
-        viewBox={`-30 -135 ${width + 60} 195`}
-        role="img"
-        aria-label={word}
-        lang={language}
-      >
-        <defs>
-          <linearGradient id="hello-ink" x1="0" x2="1" y1="0" y2="0.4">
-            <stop offset="0" className="hello-ink-start" />
-            <stop offset="1" className="hello-ink-end" />
-          </linearGradient>
-        </defs>
-        <g transform="skewX(-10)">
-          <path d={path} pathLength={1} stroke="url(#hello-ink)" />
-          {dots.map(([x, y]) => (
-            <circle key={x} cx={x} cy={y} r={6} fill="url(#hello-ink)" />
-          ))}
-        </g>
-      </svg>
+      <div key={turn} className="hello-scene" lang={language}>
+        <code
+          className="hello-source"
+          aria-hidden="true"
+          style={{ "--letters": source.length } as CSSProperties}
+        >
+          <span>
+            <b>\title</b>
+            {"{"}
+            {word}
+            {"}"}
+          </span>
+        </code>
+        <div className="hello-page">
+          <svg
+            className="hello-word"
+            viewBox={`0 -760 ${width} 1000`}
+            role="img"
+            aria-label={word}
+          >
+            {letters.map(({ path, x }, index) => (
+              <g key={x} transform={`translate(${x} 0) scale(1 -1)`}>
+                <path
+                  d={`M${path}Z`}
+                  style={{ animationDelay: `${1.5 + index * 0.05}s` }}
+                />
+              </g>
+            ))}
+          </svg>
+          <i />
+          <i />
+          <i />
+          <i />
+          <i />
+        </div>
+      </div>
       {/* A click anywhere starts, and this one is for the keyboard. */}
       <button type="button" className="hello-start" autoFocus>
         Get Started

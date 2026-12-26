@@ -18,6 +18,7 @@ import { notify } from "../notifications/notifications";
 import { DeveloperPanel, developerTabs, type DeveloperTab } from "./DeveloperPanel";
 import { ElementPicker } from "./DeveloperTools";
 import { useDeveloperState } from "./developerParts";
+import { switchLite } from "../../lite/lite";
 import "./developer.css";
 
 const askEvent = "latexdo:ask-developer-mode";
@@ -184,7 +185,7 @@ function DeveloperWelcome({
   );
 }
 
-export function DeveloperMode() {
+export function DeveloperMode({ beforeLite }: { beforeLite?: () => Promise<void> }) {
   const state = useDeveloperState();
   const [asking, setAsking] = useState(false);
   const [panel, setPanel] = useState(false);
@@ -260,6 +261,18 @@ export function DeveloperMode() {
           onTab={setTab}
           onClose={() => setPanel(false)}
           onInspect={() => setInspecting(true)}
+          onLite={() =>
+            void (async () => {
+              try {
+                await beforeLite?.();
+                switchLite(true);
+              } catch {
+                notify("Your paper could not be saved, so LatexDo stayed as it is.", {
+                  severity: "error",
+                });
+              }
+            })()
+          }
         />
       ) : null}
       {enabled && inspecting ? <ElementPicker onDone={stopInspecting} /> : null}

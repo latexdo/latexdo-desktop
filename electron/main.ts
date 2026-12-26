@@ -3924,6 +3924,7 @@ function buildApplicationMenu(): void {
         menuCommand("Check Data and Code Links...", "tools.checkArtifacts"),
         menuCommand("Paper Versions...", "tools.paperVersions"),
         { type: "separator" },
+        menuCommand("Update Paper...", "tools.updatePaper"),
         menuCommand("Update Linked Results...", "tools.updateResults"),
         menuCommand("Record Linked Results...", "tools.recordResults"),
         menuCommand("Reuse or Check a Paper's PDF...", "tools.inspectPdfResults"),
@@ -8750,6 +8751,14 @@ async function startApp(): Promise<void> {
   });
   // Without this, closing any window later would finish the abandoned quit, or
   // turn into the abandoned reload.
+  ipcMain.handle("app:close-finished", (event, ...rawArgs: unknown[]) => {
+    expectIpcArgs("app:close-finished", rawArgs, 0);
+    BrowserWindow.fromWebContents(event.sender)?.close();
+  });
+  ipcMain.handle("app:reload-window", (event, ...rawArgs: unknown[]) => {
+    expectIpcArgs("app:reload-window", rawArgs, 0);
+    reloadWindow(BrowserWindow.fromWebContents(event.sender), false);
+  });
   ipcMain.handle("app:close-cancelled", async (event, ...rawArgs: unknown[]) => {
     expectIpcArgs("app:close-cancelled", rawArgs, 0);
     appIsQuitting = false;

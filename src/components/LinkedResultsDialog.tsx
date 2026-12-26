@@ -9,6 +9,8 @@ interface Props {
   rootFile: string;
   /** Results that can be computed again. */
   results: LinkedResult[];
+  /** Run all of them at once: choosing was done before. */
+  wholePaper?: boolean;
   onClose: () => void;
   onAccepted: () => void;
 }
@@ -29,6 +31,7 @@ export function LinkedResultsDialog({
   projectId,
   rootFile,
   results,
+  wholePaper = false,
   onClose,
   onAccepted,
 }: Props) {
@@ -37,7 +40,9 @@ export function LinkedResultsDialog({
   const [selected, setSelected] = useState<ReadonlySet<string>>(
     () =>
       new Set(
-        results.filter((r) => r.status !== "current").map((result) => result.name),
+        results
+          .filter((r) => wholePaper || r.status !== "current")
+          .map((result) => result.name),
       ),
   );
   const [saving, setSaving] = useState(false);
@@ -82,6 +87,15 @@ export function LinkedResultsDialog({
       setStep({ name: "failed", message: errorMessage(reason), output: "" });
     }
   };
+
+  const started = useRef(false);
+  useEffect(() => {
+    if (!wholePaper || started.current) return;
+    started.current = true;
+    void run();
+    // Only when it opens.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   const accept = async (review: Review) => {
     setSaving(true);

@@ -416,12 +416,14 @@ export function DeveloperPanel({
   onTab,
   onClose,
   onInspect,
+  onLite,
 }: {
   state: DeveloperState;
   tab: DeveloperTab;
   onTab: (tab: DeveloperTab) => void;
   onClose: () => void;
   onInspect: () => void;
+  onLite: () => void;
 }) {
   const [paused, setPaused] = useState(false);
   const [report, setReport] = useState<DeveloperReport | null>(null);
@@ -494,7 +496,7 @@ export function DeveloperPanel({
         ) : tab === "console" ? (
           <Console version={report?.changes.console} />
         ) : (
-          <TryOut state={state} onInspect={onInspect} />
+          <TryOut state={state} onInspect={onInspect} onLite={onLite} />
         )}
       </div>
     </section>

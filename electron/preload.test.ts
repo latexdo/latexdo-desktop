@@ -177,6 +177,8 @@ describe("isolated desktop bridge", () => {
     ["cancelExperiment", "experiment:cancel", []],
     ["closeExperiment", "experiment:close", []],
     ["closeCancelled", "app:close-cancelled", []],
+    ["finishClose", "app:close-finished", []],
+    ["reloadWindow", "app:reload-window", []],
     ["checkForUpdates", "app:check-updates", []],
     ["updateNow", "app:update-now", []],
     ["lastUpdateStatus", "app:last-update-status", []],

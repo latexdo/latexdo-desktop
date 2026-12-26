@@ -25,11 +25,14 @@ const editorSurfaceColors = (background: string) => ({
   "editorGutter.background": background,
   "editorStickyScroll.background": background,
   "minimap.background": background,
-  "editorSuggestWidget.highlightForeground": "#8fcb9b",
-  "editorSuggestWidget.focusHighlightForeground": "#d6ffe3",
-  "editorSuggestWidget.selectedBackground": "#245c3f",
-  "editorSuggestWidget.selectedForeground": "#f2fff6",
-  "editorSuggestWidget.selectedIconForeground": "#baf3c7",
+});
+/** The list of suggestions, in the theme's own accent: that of its cursor. */
+const suggestColors = (accent: string, ink: string) => ({
+  "editorSuggestWidget.highlightForeground": accent,
+  "editorSuggestWidget.focusHighlightForeground": accent,
+  "editorSuggestWidget.selectedBackground": `${accent}2e`,
+  "editorSuggestWidget.selectedForeground": ink,
+  "editorSuggestWidget.selectedIconForeground": ink,
 });
 const themes = [
   {
@@ -208,6 +211,7 @@ function defineCustomTheme(instance: MonacoNamespace): void {
       ...editorSurfaceColors(look.page),
       "editor.lineHighlightBackground": mixColors(look.page, ink, 0.05),
       "editorCursor.foreground": look.accent,
+      ...suggestColors(look.accent, ink),
       "editor.selectionBackground": `${look.accent}4d`,
       "editor.inactiveSelectionBackground": `${look.accent}2e`,
       "editorIndentGuide.background1": mixColors(look.page, ink, 0.1),
@@ -232,13 +236,25 @@ export function defineEditorThemes(instance: MonacoNamespace): void {
       base: theme.base,
       inherit: true,
       rules: theme.rules,
-      colors: theme.colors,
+      colors: {
+        ...theme.colors,
+        ...suggestColors(
+          theme.colors["editorCursor.foreground"],
+          theme.colors["editor.foreground"],
+        ),
+      },
     });
     instance.editor.defineTheme(`latexdo-light-${theme.id.slice("latexdo-".length)}`, {
       base: theme.light.base,
       inherit: true,
       rules: theme.light.rules,
-      colors: theme.light.colors,
+      colors: {
+        ...theme.light.colors,
+        ...suggestColors(
+          theme.light.colors["editorCursor.foreground"],
+          theme.light.colors["editor.foreground"],
+        ),
+      },
     });
   }
   defineCustomTheme(instance);
