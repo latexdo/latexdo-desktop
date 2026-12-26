@@ -6,7 +6,7 @@ export interface WellbeingSettings {
   /** Minutes of work without a pause. */
   breakAfter: number;
   eveningDark: boolean;
-  /** Hours of the day, 0 to 23. */
+  /** Hours of the day: 19.5 is half past seven. */
   eveningFrom: number;
   morningFrom: number;
   papers: boolean;
@@ -58,10 +58,16 @@ export function readWellbeing(stored: unknown): WellbeingSettings {
       : (defaults[key] as boolean);
   const hour = (key: "eveningFrom" | "morningFrom") => {
     const value = from[key];
-    return Number.isInteger(value) && Number(value) >= 0 && Number(value) <= 23
-      ? Number(value)
+    return typeof value === "number" && value >= 0 && value < 24
+      ? Math.round(value * 60) / 60
       : defaults[key];
   };
+  const evening = {
+    eveningFrom: hour("eveningFrom"),
+    morningFrom: hour("morningFrom"),
+  };
+  // An evening that ends as it starts is none.
+  const sane = evening.eveningFrom !== evening.morningFrom;
   const choice = (key: "breakAfter" | "papersCount", choices: number[]) =>
     choices.includes(from[key] as number) ? (from[key] as number) : defaults[key];
   return {
@@ -69,8 +75,8 @@ export function readWellbeing(stored: unknown): WellbeingSettings {
     breaks: flag("breaks"),
     breakAfter: choice("breakAfter", breakChoices),
     eveningDark: flag("eveningDark"),
-    eveningFrom: hour("eveningFrom"),
-    morningFrom: hour("morningFrom"),
+    eveningFrom: sane ? evening.eveningFrom : defaults.eveningFrom,
+    morningFrom: sane ? evening.morningFrom : defaults.morningFrom,
     papers: flag("papers"),
     papersEvery: from.papersEvery === "week" ? "week" : "day",
     papersCount: choice("papersCount", paperCounts),

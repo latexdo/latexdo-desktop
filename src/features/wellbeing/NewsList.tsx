@@ -96,9 +96,11 @@ export function NewsList({
       {byNeed(items, from).map((item) => {
         const Icon = icons[item.kind];
         return (
-          <li key={item.id} className={`news-item is-${item.kind}`}>
+          <li key={item.id} className={`notification-card news-item is-${item.kind}`}>
             <div className="news-head">
-              <Icon size={16} aria-hidden="true" />
+              <span className="notification-icon">
+                <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
+              </span>
               {item.kind === "reviews" ? (
                 <button
                   type="button"
@@ -110,25 +112,15 @@ export function NewsList({
                   }}
                 >
                   {item.title}
+                  {item.detail ? <small>{item.detail}</small> : null}
                 </button>
               ) : (
-                <span className="news-title">{item.title}</span>
+                <span className="news-title">
+                  {item.title}
+                  {item.detail ? <small>{item.detail}</small> : null}
+                </span>
               )}
-              <button
-                type="button"
-                className="news-remove"
-                aria-label={`Remove: ${item.title}`}
-                title="Remove"
-                onClick={() => {
-                  // Papers speak for themselves.
-                  if (item.kind !== "papers" && !item.read) learnKind(item.kind, false);
-                  deleteNews(item.id);
-                }}
-              >
-                <X size={14} aria-hidden="true" />
-              </button>
             </div>
-            {item.detail ? <p>{item.detail}</p> : null}
             {item.papers?.length ? (
               <ul className="news-papers">
                 {item.papers.map((paper) => (
@@ -136,6 +128,19 @@ export function NewsList({
                 ))}
               </ul>
             ) : null}
+            <button
+              type="button"
+              className="notification-delete"
+              aria-label={`Remove: ${item.title}`}
+              title="Remove"
+              onClick={() => {
+                // Papers speak for themselves.
+                if (item.kind !== "papers" && !item.read) learnKind(item.kind, false);
+                deleteNews(item.id);
+              }}
+            >
+              <X size={12} strokeWidth={2.4} aria-hidden="true" />
+            </button>
           </li>
         );
       })}

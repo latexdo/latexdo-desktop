@@ -8,10 +8,10 @@ beforeEach(() => {
   forgetEnvironment();
 });
 
-it("switches between the three and remembers the place", () => {
+it("switches between the four and remembers the place", () => {
   window.latexdo = { runtime: "desktop" } as never;
   render(<EnvironmentSwitch />);
-  expect(screen.getAllByRole("button")).toHaveLength(3);
+  expect(screen.getAllByRole("button")).toHaveLength(4);
   expect(screen.getByRole("button", { name: "Write" })).toHaveAttribute(
     "aria-pressed",
     "true",

@@ -1,4 +1,10 @@
-import { BookOpenCheck, LibraryBig, SquarePen, type LucideIcon } from "lucide-react";
+import {
+  BookOpenCheck,
+  ChartNoAxesColumn,
+  LibraryBig,
+  SquarePen,
+  type LucideIcon,
+} from "lucide-react";
 import {
   environmentIds,
   hasEnvironment,
@@ -14,12 +20,14 @@ export const environmentNames: Record<Environment, string> = {
   library: "Library",
   review: "Review",
   write: "Write",
+  statistics: "Statistics",
 };
 
 const icons: Record<Environment, LucideIcon> = {
   library: LibraryBig,
   review: BookOpenCheck,
   write: SquarePen,
+  statistics: ChartNoAxesColumn,
 };
 
 /** Top left: from the library to the reviews to the paper, and back. */
@@ -30,7 +38,7 @@ export function EnvironmentSwitch() {
     <div
       className="environment-switch"
       role="group"
-      aria-label="Library, Review or Write"
+      aria-label="Library, Review, Write or Statistics"
       style={{ "--place": shown.indexOf(active) } as React.CSSProperties}
     >
       {shown.map((id) => {

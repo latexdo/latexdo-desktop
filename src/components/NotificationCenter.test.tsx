@@ -117,6 +117,30 @@ describe("NotificationCenter", () => {
     expect(toasts[0]).toHaveTextContent("No writing issues found.");
   });
 
+  it("gives every notification the same card, and drops what was only passing", () => {
+    act(() => {
+      notify("Loading project…");
+      notify("Ready");
+      notify("Opened main.tex");
+      notify("The library could not be saved. Close it and try again.", {
+        severity: "error",
+      });
+      notify("Hello", { detail: "How are you?", popup: true });
+    });
+    render(<NotificationCenter />);
+    fireEvent.click(screen.getByRole("button", { name: /^Notifications/ }));
+    const cards = [...document.querySelectorAll(".notification-card")];
+    expect(cards.map((card) => card.querySelector("strong")?.textContent)).toEqual([
+      "Hello",
+      "The library could not be saved.",
+      "Opened main.tex",
+    ]);
+    for (const card of cards)
+      expect(card.querySelectorAll(".notification-icon > svg")).toHaveLength(1);
+    expect(screen.getByText("Close it and try again.")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Activity" })).toBeVisible();
+  });
+
   it("deletes only the selected notification and shows the empty state after the last", () => {
     render(<NotificationCenter />);
     act(() => {

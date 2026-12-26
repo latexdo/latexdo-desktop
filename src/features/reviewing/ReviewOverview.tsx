@@ -17,11 +17,6 @@ export function ReviewOverview({
 }) {
   const [checking, setChecking] = useState(false);
   const [said, setSaid] = useState("");
-  const [chosen, setChosen] = useState<Outcome | null>(null);
-  const count = (outcome: Outcome) =>
-    papers.filter((paper) => paper.outcome === outcome).length;
-  const totals = venueTotals(papers, loadVenueChecks());
-  const most = Math.max(...totals.map((line) => line.reviewed));
 
   const check = async () => {
     setChecking(true);
@@ -58,6 +53,26 @@ export function ReviewOverview({
         </button>
       </header>
 
+      <ReviewNumbers papers={papers} onOpen={onOpen} />
+      <OwnPapersCard />
+    </div>
+  );
+}
+
+export function ReviewNumbers({
+  papers,
+  onOpen,
+}: {
+  papers: readonly ReviewedPaper[];
+  onOpen: (paper: ReviewedPaper) => void;
+}) {
+  const [chosen, setChosen] = useState<Outcome | null>(null);
+  const count = (outcome: Outcome) =>
+    papers.filter((paper) => paper.outcome === outcome).length;
+  const totals = venueTotals(papers, loadVenueChecks());
+  const most = Math.max(...totals.map((line) => line.reviewed));
+  return (
+    <>
       <div className="review-tiles">
         <div className="review-tile is-main">
           <strong>{papers.length}</strong>
@@ -144,8 +159,6 @@ export function ReviewOverview({
           );
         })}
       </ul>
-
-      <OwnPapersCard />
-    </div>
+    </>
   );
 }

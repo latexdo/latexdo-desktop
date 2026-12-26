@@ -28,6 +28,17 @@ it("reports two shapes of one letter, once", () => {
   ).toEqual(["Both $\\epsilon$ and $\\varepsilon$ are used"]);
 });
 
+it.each([
+  ["Let $x$ denote the sleep time. Then $x$ denotes the number of people.", 1],
+  ["Let $x$ denote the sleep time. Then $x$ denotes the time asleep.", 0],
+  ["Let $x$ be a point. Later, let $x$ be a line.", 0],
+  ["Let $x_1$ denote the sleep time. Then $x_2$ denotes the number of people.", 0],
+])("one symbol with two meanings: %s", (body, count) => {
+  expect(
+    messages(paper({ body })).filter((message) => /two different/.test(message)),
+  ).toHaveLength(count);
+});
+
 describe("symbols that are never introduced", () => {
   const far = "Rain falls. ".repeat(30);
   it("reports one used several times without any introduction", () => {

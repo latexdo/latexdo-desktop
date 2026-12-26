@@ -13,6 +13,7 @@ import {
   notify,
   openNotificationCenter,
 } from "../notifications/notifications";
+import { recordWork } from "../statistics/days";
 import { dailyLook, type Person } from "./dailyLook";
 import { dayOf, dayPart, firstName } from "./dayTime";
 import { news, type NewsItem } from "./news";
@@ -139,6 +140,7 @@ export function WellbeingHost({
       const now = Date.now();
       const clock = tick(workClock.get(), now, activeAt.current);
       workClock.set(clock);
+      recordWork(clock.day, clock.today);
       const { breaks, breakAfter } = latest.current.settings;
       if (!breaks || !mayPopUp() || !breakIsDue(clock, breakAfter, now)) return;
       // Asked once; who works on is asked again after as long.

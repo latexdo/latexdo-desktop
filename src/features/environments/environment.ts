@@ -1,10 +1,10 @@
 /*
- * The three places of LatexDo: the library to read, the papers to review, and
- * the paper to write. Each fills the window; nothing in the others is closed.
+ * The places of LatexDo: the library to read, the papers to review, the paper
+ * to write, and the numbers behind them. Each fills the window; nothing in the others is closed.
  */
 import { useSyncExternalStore } from "react";
 
-export const environmentIds = ["library", "review", "write"] as const;
+export const environmentIds = ["library", "review", "write", "statistics"] as const;
 export type Environment = (typeof environmentIds)[number];
 
 export const environmentStorageKey = "latexdo.environment";

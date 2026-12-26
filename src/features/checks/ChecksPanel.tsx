@@ -457,7 +457,9 @@ export function ChecksPanel({
                   ? "Trying your check"
                   : "Checking your paper"
               : finished
-                ? "Your paper is ready"
+                ? skipped.length
+                  ? "Nothing to fix"
+                  : "Your paper is ready"
                 : problems.length
                   ? countText(problems.flatMap(({ result }) => result.findings))
                   : started
@@ -468,7 +470,9 @@ export function ChecksPanel({
             {running
               ? `${current?.doing ?? "Checking"}…`
               : finished
-                ? "Every check is green."
+                ? skipped.length
+                  ? `${skipped.length} ${skipped.length === 1 ? "check" : "checks"} skipped.`
+                  : "Every check is green."
                 : problems.length
                   ? "Fix each one, or dismiss what does not matter."
                   : "A close look at your LaTeX and at every page of the PDF."}

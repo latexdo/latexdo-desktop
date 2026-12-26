@@ -362,3 +362,25 @@ it("moves between the tabs with the arrow keys", () => {
   expect(last.getAttribute("aria-selected")).toBe("true");
   expect(document.activeElement).toBe(last);
 });
+
+it("closes with Escape, and only hides in another place", () => {
+  const onClose = vi.fn();
+  const panel = (hidden: boolean) => (
+    <PaperAgentsPanel
+      tab="claims"
+      onTab={vi.fn()}
+      host={host as unknown as PaperAgentsHost}
+      onClose={onClose}
+      hidden={hidden}
+    />
+  );
+  const { rerender } = render(panel(false));
+  const region = screen.getByRole("region", { name: "Prepare your paper" });
+  expect(document.activeElement).toBe(region);
+  rerender(panel(true));
+  expect(region.hidden).toBe(true);
+  expect(onClose).not.toHaveBeenCalled();
+  rerender(panel(false));
+  fireEvent.keyDown(region, { key: "Escape" });
+  expect(onClose).toHaveBeenCalledOnce();
+});

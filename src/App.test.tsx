@@ -5325,6 +5325,7 @@ describe("App critical UI controls", () => {
           "White",
           "Glass Dark",
           "Glass Light",
+          "Wallpaper",
           "PDF reading theme",
           "Workspace layout",
           "Default compiler",
@@ -5347,6 +5348,13 @@ describe("App critical UI controls", () => {
           "Custom words",
           "Grammar and style checking",
           "Proofreading service",
+        ],
+        "News": [
+          "New papers for me",
+          "My interests",
+          "Learned from you",
+          "Citations of my papers",
+          "Results of papers I reviewed",
         ],
         "Notation": [
           "Enable notation manager",
@@ -5387,11 +5395,6 @@ describe("App critical UI controls", () => {
           "Say hello",
           "Remind me to take a break",
           "Dark in the evening",
-          "New papers for me",
-          "My interests",
-          "Learned from you",
-          "Citations of my papers",
-          "Results of papers I reviewed",
         ],
       }
     `);

@@ -1,0 +1,293 @@
+/* One look for every notification: as a popup, in the list, and for the news.
+   The names are doubled because the status bar around it styles all buttons. */
+.notification-center,
+.notification-toasts {
+  position: fixed;
+  z-index: 1150;
+  right: 12px;
+  bottom: 36px;
+  width: min(372px, calc(100vw - 24px));
+  font-size: 13px;
+}
+
+.notification-toasts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+/* Above the buttons at the foot of the settings. */
+body:has(.settings-shell) .notification-toasts {
+  bottom: 128px;
+}
+
+.notification-center {
+  display: flex;
+  overflow: hidden;
+  max-height: min(70vh, 600px);
+  flex-direction: column;
+  border: 1px solid var(--border-card);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--bg-elevated) 86%, transparent);
+  backdrop-filter: blur(30px) saturate(160%);
+  box-shadow: var(--shadow-xl);
+  color: var(--text-primary);
+}
+
+.notification-scroll {
+  overflow-y: auto;
+  padding: 0 10px 10px;
+}
+
+.notification-scroll h3 {
+  padding: 0 6px;
+  margin: 16px 0 7px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.notification-list {
+  display: flex;
+  flex-direction: column;
+  padding: 0;
+  margin: 0;
+  gap: 7px;
+  list-style: none;
+}
+
+/* The top: a title and how much it may disturb. */
+.notification-center-header {
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 12px 12px 10px 16px;
+  gap: 6px;
+}
+
+.notification-center-header > strong {
+  flex: 1;
+  font-size: 15px;
+  font-weight: 650;
+}
+
+.notification-center-header label,
+.notification-center-header .notification-clear.notification-clear,
+.notification-center-header .notification-close.notification-close {
+  display: flex;
+  height: 26px;
+  align-items: center;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-secondary);
+  font: inherit;
+  font-size: 12px;
+}
+
+.notification-center-header label {
+  padding-left: 9px;
+}
+
+.notification-center-header select {
+  height: 26px;
+  padding: 0 24px 0 5px;
+  border: 0;
+  background-color: transparent;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.notification-center-header .notification-clear.notification-clear {
+  padding: 0 11px;
+}
+
+.notification-center-header .notification-close.notification-close {
+  width: 26px;
+  justify-content: center;
+  padding: 0;
+}
+
+.notification-center-header button:hover:not(:disabled) {
+  color: var(--text-primary);
+}
+
+.notification-center-header button:disabled {
+  opacity: 0.45;
+}
+
+/* The card. */
+.notification-card {
+  position: relative;
+  display: flex;
+  align-items: center;
+  padding: 10px 12px 10px 10px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  color: var(--text-primary);
+  gap: 11px;
+}
+
+.notification-toast {
+  border: 1px solid var(--border-card);
+  animation: notification-in 0.32s cubic-bezier(0.2, 0.9, 0.3, 1);
+  background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
+  backdrop-filter: blur(30px) saturate(160%);
+  box-shadow: var(--shadow-lg);
+}
+
+@keyframes notification-in {
+  from {
+    opacity: 0;
+    transform: translateX(36px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .notification-toast {
+    animation: none;
+  }
+}
+
+.notification-icon {
+  display: grid;
+  width: 34px;
+  height: 34px;
+  flex: none;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+  place-items: center;
+}
+
+.error > .notification-icon {
+  background: color-mix(in srgb, var(--error) 17%, transparent);
+  color: var(--error);
+}
+
+.warning > .notification-icon {
+  background: color-mix(in srgb, var(--warning) 18%, transparent);
+  color: var(--warning);
+}
+
+.notification-card > .notification-words.notification-words {
+  display: block;
+  height: auto;
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+  text-align: start;
+  white-space: normal;
+}
+
+.notification-card > button.notification-words.notification-words {
+  cursor: pointer;
+}
+
+.notification-words > strong {
+  display: block;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.notification-words > small {
+  display: block;
+  margin-top: 1px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.notification-card:has(small) > time {
+  align-self: flex-start;
+  margin-top: 1px;
+}
+
+.notification-card > time {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+}
+
+.notification-card > .notification-action.notification-action {
+  height: 28px;
+  flex: none;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.notification-card > .notification-action.notification-action:hover {
+  background: var(--accent-hover);
+}
+
+.notification-card > .notification-delete.notification-delete {
+  position: absolute;
+  top: -5px;
+  left: -5px;
+  display: grid;
+  width: 20px;
+  height: 20px;
+  padding: 0;
+  border: 1px solid var(--border-card);
+  border-radius: 50%;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-sm);
+  color: var(--text-secondary);
+  cursor: pointer;
+  opacity: 0;
+  place-items: center;
+}
+
+.notification-card:is(:hover, :focus-within)
+  > .notification-delete.notification-delete {
+  opacity: 1;
+}
+
+@media (hover: none) {
+  .notification-card > .notification-delete.notification-delete {
+    opacity: 1;
+  }
+}
+
+.notification-center button:focus-visible,
+.notification-toasts button:focus-visible,
+.notification-center select:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.notification-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 26px 12px 30px;
+  margin: 0;
+  color: var(--text-muted);
+  gap: 9px;
+}
+
+/* What other parts of LatexDo say for a moment wears the same coat. */
+.update-banner.update-banner,
+.reflib-toast.reflib-toast,
+.notation-manager-toast.notation-manager-toast {
+  border: 1px solid var(--border-card);
+  border-radius: 16px;
+  backdrop-filter: blur(30px) saturate(160%);
+  background: color-mix(in srgb, var(--bg-elevated) 88%, transparent);
+  box-shadow: var(--shadow-lg);
+  color: var(--text-primary);
+}

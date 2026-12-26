@@ -5,8 +5,15 @@ import { useMemo } from "react";
 import { setEnvironment } from "./features/environments/environment";
 import { keepChosenAppearance } from "./features/wellbeing/dayTime";
 import { WellbeingHost } from "./features/wellbeing/WellbeingHost";
+import { NewsSettingsPage } from "./features/wellbeing/NewsSettingsPage";
+import { useWallpaper } from "./features/wallpaper/wallpaper";
+import { WordsRecorder } from "./features/statistics/WordsRecorder";
 import { WellbeingSettingsPage } from "./features/wellbeing/WellbeingSettingsPage";
-import { LibraryEnvironment, ReviewingEnvironment } from "./app/views/environmentsView";
+import {
+  LibraryEnvironment,
+  ReviewingEnvironment,
+  StatisticsEnvironment,
+} from "./app/views/environmentsView";
 import { uiLocale } from "./uiLocale";
 import { WordCountDialog } from "./components/WordCountDialog";
 import { useFolderDrop } from "./app/useFolderDrop";
@@ -24,6 +31,7 @@ import {
   GraduationCap,
   Headphones,
   HeartPulse,
+  Newspaper,
   Info,
   LibraryBig,
   ListTree,
@@ -346,6 +354,17 @@ export default function App() {
     [orcidId, profilePapers],
   );
   const colorStyle = useCustomColor(settings, resolvedAppearance);
+  const wallpaperUrl = useWallpaper();
+  const shellStyle = useMemo(
+    () =>
+      wallpaperUrl
+        ? ({
+            ...colorStyle,
+            "--wallpaper": `url("${wallpaperUrl}")`,
+          } as React.CSSProperties)
+        : colorStyle,
+    [colorStyle, wallpaperUrl],
+  );
   const chat = useMovableChat();
   const writing = ctx.environment === "write";
   const chatInPanel = sidebarVisible && activeSidebar === "ai" && !aiSidebarExpanded;
@@ -358,7 +377,8 @@ export default function App() {
         if (Array.from(event.dataTransfer.types).includes("Files"))
           event.preventDefault();
       }}
-      style={colorStyle}
+      style={shellStyle}
+      data-wallpaper={wallpaperUrl ? "" : undefined}
       data-own-color={colorStyle ? "" : undefined}
       data-theme={settings.colorTheme}
       data-pdf-theme={settings.pdfReadingTheme}
@@ -733,6 +753,7 @@ export default function App() {
 
       <LibraryEnvironment ctx={ctx} chat={chat} />
       <ReviewingEnvironment ctx={ctx} />
+      <StatisticsEnvironment ctx={ctx} />
       <StampOffer
         ready={!aiWizardOpen && !showLegalAcceptanceGate && !whatsNewOpen}
         projectId={hasVisibleProject ? ctx.projectId : null}
@@ -742,6 +763,10 @@ export default function App() {
         }
         isOn={settings.pdfStamp}
         turnOn={() => setSettings((current) => ({ ...current, pdfStamp: true }))}
+      />
+      <WordsRecorder
+        file={`${ctx.projectId}/${activeTextDocument?.relativePath ?? ""}`}
+        words={ctx.documentWordCounts?.total ?? null}
       />
       <WellbeingHost
         name={aiConfig.profile.displayName}
@@ -895,13 +920,20 @@ export default function App() {
                 title: "Well-being",
                 icon: HeartPulse,
                 group: "",
+                content: <WellbeingSettingsPage />,
+              },
+              {
+                id: "news",
+                title: "News",
+                icon: Newspaper,
+                group: "",
                 content: (
-                  <WellbeingSettingsPage
+                  <NewsSettingsPage
                     person={person}
                     onTalk={() => {
                       setSettingsOpen(false);
                       // The reviews have no room for the chat.
-                      if (ctx.environment === "review") setEnvironment("write");
+                      if (ctx.environment !== "library") setEnvironment("write");
                       void askAiAbout(ctx, "needs");
                     }}
                   />
@@ -1220,6 +1252,7 @@ export default function App() {
           onTab={ctx.setPaperAgentTab}
           host={ctx.paperAgentsHost}
           onClose={() => ctx.setPaperAgentTab(null)}
+          hidden={ctx.environment !== "write"}
         />
       ) : null}
       {ctx.paperUpdate ? (

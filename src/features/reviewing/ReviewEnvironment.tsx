@@ -104,7 +104,7 @@ export function ReviewEnvironment(props: ReviewEnvironmentProps) {
       const request = takeReviewRequest();
       if (!request) return;
       if (request.file) void addRef.current([request.file]);
-      else setOpenId(null);
+      else setOpenId(request.open ?? null);
     };
     take();
     return onReviewRequest(take);

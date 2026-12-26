@@ -34,16 +34,24 @@ export function isEvening(
   now: Date,
   { eveningFrom, morningFrom }: Pick<WellbeingSettings, "eveningFrom" | "morningFrom">,
 ): boolean {
-  const hour = now.getHours();
-  return eveningFrom > morningFrom
-    ? hour >= eveningFrom || hour < morningFrom
-    : hour >= eveningFrom && hour < morningFrom;
+  // In whole minutes: 6:40 is no exact number of hours.
+  const minute = now.getHours() * 60 + now.getMinutes();
+  const [from, to] = [Math.round(eveningFrom * 60), Math.round(morningFrom * 60)];
+  return from > to ? minute >= from || minute < to : minute >= from && minute < to;
+}
+
+/** 19.5 is "19:30". */
+export function clockText(hour: number): string {
+  const minutes = Math.round(hour * 60) % (24 * 60);
+  const two = (value: number) => String(value).padStart(2, "0");
+  return `${two(Math.floor(minutes / 60))}:${two(minutes % 60)}`;
 }
 
 /** The moment the evening that is on now ends. */
 export function endOfEvening(now: Date, morningFrom: number): number {
   const end = new Date(now);
-  end.setHours(morningFrom, 0, 0, 0);
+  const minutes = Math.round(morningFrom * 60);
+  end.setHours(Math.floor(minutes / 60), minutes % 60, 0, 0);
   if (end <= now) end.setDate(end.getDate() + 1);
   return end.getTime();
 }

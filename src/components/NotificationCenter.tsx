@@ -10,16 +10,25 @@ import { learned, learnFrom, leaning } from "../features/needs/learner";
 import { news, readAllNews } from "../features/wellbeing/news";
 import { NewsList } from "../features/wellbeing/NewsList";
 import "../features/wellbeing/wellbeing.css";
+import "./NotificationCenter.css";
 import { isCancellation } from "../rendererDiagnostics";
 import React from "react";
 import {
   AlertTriangle,
   Bell,
   BellOff,
+  BookOpenCheck,
+  Check,
   CircleAlert,
-  Info,
-  Trash2,
+  FileCode2,
+  FileText,
+  LibraryBig,
+  MessageCircle,
+  Moon,
+  Quote,
+  Users,
   X,
+  type LucideIcon,
 } from "lucide-react";
 import {
   clearNotifications,
@@ -82,34 +91,108 @@ const severityLabel: Record<NotificationSeverity, string> = {
   info: "Info",
 };
 
-function SeverityIcon({ severity, icon: Icon }: AppNotification) {
-  if (Icon)
-    return (
-      <Icon size={18} strokeWidth={1.8} className="has-topic" aria-hidden="true" />
-    );
-  if (severity === "error") return <CircleAlert size={14} aria-hidden="true" />;
-  if (severity === "warning") return <AlertTriangle size={14} aria-hidden="true" />;
-  return <Info size={14} aria-hidden="true" />;
+const sourceIcons: Record<string, LucideIcon> = {
+  Citations: Quote,
+  Discussion: MessageCircle,
+  Library: LibraryBig,
+  PDF: FileText,
+  "PDF to LaTeX": FileCode2,
+  "Reference Library": LibraryBig,
+  Review: BookOpenCheck,
+  Sharing: Users,
+  "Well-being": Moon,
+};
+
+const iconOf = ({ severity, icon, source }: AppNotification): LucideIcon =>
+  icon ??
+  (severity === "error"
+    ? CircleAlert
+    : severity === "warning"
+      ? AlertTriangle
+      : (sourceIcons[source] ?? Check));
+
+/** The first sentence is the title, when it is short enough for one. */
+function wordsOf({ message, detail }: AppNotification): [string, string] {
+  if (detail) return [message, detail];
+  const first = /^(.{3,80}?[.!?])\s+(?=\p{Lu})(.+)$/su.exec(message);
+  return first ? [first[1]!, first[2]!] : [message, ""];
 }
 
-function NotificationAction({
-  action,
-  onDone,
+/** On its way, or nothing to tell: gone from the list once more has happened. */
+const passing = /^ready\.?$|(?:…|\.{3})$/i;
+
+/** Something for the person, not only a note of what they did themselves. */
+const isForPerson = (entry: AppNotification) =>
+  entry.severity !== "info" ||
+  Boolean(entry.popup || entry.action || entry.detail || entry.icon);
+
+/** Every notification looks like this, as a popup and in the list. */
+function NotificationCard({
+  entry,
+  onOpen,
+  onAct,
+  onDelete,
 }: {
-  action: NonNullable<AppNotification["action"]>;
-  onDone: () => void;
+  entry: AppNotification;
+  /** Only a popup leads somewhere. */
+  onOpen?: () => void;
+  onAct: () => void;
+  onDelete: () => void;
 }) {
+  const Icon = iconOf(entry);
+  const [title, detail] = wordsOf(entry);
+  const words = (
+    <>
+      <strong>{title}</strong>
+      {detail ? <small>{detail}</small> : null}
+    </>
+  );
   return (
-    <button
-      type="button"
-      className="notification-action"
-      onClick={() => {
-        onDone();
-        action.run();
-      }}
-    >
-      {action.label}
-    </button>
+    <>
+      <span className="notification-icon">
+        <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
+      </span>
+      {onOpen ? (
+        <button
+          type="button"
+          className="notification-words"
+          onClick={onOpen}
+          title="Show all notifications"
+        >
+          {words}
+        </button>
+      ) : (
+        <div className="notification-words">
+          {words}
+          <span className="sr-only">
+            {severityLabel[entry.severity]} · {entry.source}
+          </span>
+        </div>
+      )}
+      {entry.action ? (
+        <button
+          type="button"
+          className="notification-action"
+          onClick={() => {
+            onAct();
+            entry.action!.run();
+          }}
+        >
+          {entry.action.label}
+        </button>
+      ) : (
+        <time>{formatTime(entry.at)}</time>
+      )}
+      <button
+        type="button"
+        className="notification-delete"
+        title="Delete"
+        aria-label={`Delete notification: ${entry.message}`}
+        onClick={onDelete}
+      >
+        <X size={12} strokeWidth={2.4} aria-hidden="true" />
+      </button>
+    </>
   );
 }
 
@@ -232,7 +315,25 @@ export function NotificationCenter() {
     if (open || !toastIds.length) holding.current = false;
   }, [open, toastIds]);
 
-  const listed = notifications.filter((entry) => !entry.unlisted);
+  const listed = notifications.filter(
+    (entry, index) =>
+      !entry.unlisted &&
+      (index === 0 || entry.severity !== "info" || !passing.test(entry.message)),
+  );
+  const own = listed.filter((entry) => !isForPerson(entry));
+  const list = (entries: readonly AppNotification[]) => (
+    <ul className="notification-list">
+      {entries.map((entry) => (
+        <li key={entry.id} className={`notification-card ${entry.severity}`}>
+          <NotificationCard
+            entry={entry}
+            onAct={() => setOpen(false)}
+            onDelete={() => deleteNotification(entry.id)}
+          />
+        </li>
+      ))}
+    </ul>
+  );
   const toasts = toastIds
     .map((id) => notifications.find((entry) => entry.id === id))
     .filter(
@@ -265,20 +366,41 @@ export function NotificationCenter() {
           aria-label="Notifications"
         >
           <header className="notification-center-header">
-            <span>Notifications</span>
+            <strong>Notifications</strong>
+            <label title={notificationModes[mode].description}>
+              {mode === "do-not-disturb" ? (
+                <BellOff size={13} aria-hidden="true" />
+              ) : (
+                <Bell size={13} aria-hidden="true" />
+              )}
+              <select
+                value={mode}
+                aria-label="Mode"
+                aria-describedby="notification-mode-description"
+                onChange={(event) => changeMode(event.target.value as NotificationMode)}
+              >
+                {Object.entries(notificationModes).map(([value, item]) => (
+                  <option key={value} value={value}>
+                    {item.label}
+                  </option>
+                ))}
+              </select>
+            </label>
+            <span id="notification-mode-description" className="sr-only">
+              {notificationModes[mode].description}
+            </span>
             <button
               type="button"
-              className="small-icon"
-              title="Clear all notifications"
+              className="notification-clear"
               aria-label="Clear all notifications"
               onClick={clearNotifications}
               disabled={!notifications.length}
             >
-              <Trash2 size={13} />
+              Clear
             </button>
             <button
               type="button"
-              className="small-icon"
+              className="notification-close"
               title="Close"
               aria-label="Close notifications"
               onClick={() => setOpen(false)}
@@ -286,61 +408,26 @@ export function NotificationCenter() {
               <X size={14} />
             </button>
           </header>
-          <div className="notification-mode">
-            <label htmlFor="notification-mode">Mode</label>
-            <select
-              id="notification-mode"
-              value={mode}
-              aria-describedby="notification-mode-description"
-              onChange={(event) => changeMode(event.target.value as NotificationMode)}
-            >
-              {Object.entries(notificationModes).map(([value, item]) => (
-                <option key={value} value={value}>
-                  {item.label}
-                </option>
-              ))}
-            </select>
-            <p id="notification-mode-description">
-              {notificationModes[mode].description}
-            </p>
+          <div className="notification-scroll">
+            {newsItems.length ? (
+              <NewsList items={newsItems} onDone={() => setOpen(false)} />
+            ) : null}
+            {listed.length > own.length ? list(listed.filter(isForPerson)) : null}
+            {own.length ? (
+              <>
+                {listed.length > own.length || newsItems.length ? (
+                  <h3>Activity</h3>
+                ) : null}
+                {list(own)}
+              </>
+            ) : null}
+            {listed.length || newsItems.length ? null : (
+              <p className="notification-empty">
+                <Bell size={26} strokeWidth={1.5} aria-hidden="true" />
+                No notifications yet.
+              </p>
+            )}
           </div>
-          {newsItems.length ? (
-            <NewsList items={newsItems} onDone={() => setOpen(false)} />
-          ) : null}
-          {listed.length ? (
-            <ul className="notification-list">
-              {listed.map((entry) => (
-                <li key={entry.id} className={`notification-item ${entry.severity}`}>
-                  <SeverityIcon {...entry} />
-                  <div className="notification-body">
-                    <p>{entry.message}</p>
-                    {entry.detail ? <p>{entry.detail}</p> : null}
-                    <span>
-                      {severityLabel[entry.severity]} · {entry.source} ·{" "}
-                      {formatTime(entry.at)}
-                    </span>
-                  </div>
-                  {entry.action ? (
-                    <NotificationAction
-                      action={entry.action}
-                      onDone={() => setOpen(false)}
-                    />
-                  ) : null}
-                  <button
-                    type="button"
-                    className="small-icon notification-delete"
-                    title="Delete notification"
-                    aria-label={`Delete notification: ${entry.message}`}
-                    onClick={() => deleteNotification(entry.id)}
-                  >
-                    <Trash2 size={13} aria-hidden="true" />
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : newsItems.length ? null : (
-            <p className="notification-empty">No notifications yet.</p>
-          )}
         </section>
       ) : null}
 
@@ -356,49 +443,24 @@ export function NotificationCenter() {
           {toasts.map((entry) => (
             <div
               key={entry.id}
-              className={`notification-toast ${entry.severity}`}
+              className={`notification-card notification-toast ${entry.severity}`}
               role={entry.severity === "error" ? "alert" : undefined}
             >
-              <SeverityIcon {...entry} />
-              <button
-                type="button"
-                className="notification-toast-message"
-                onClick={() => {
+              <NotificationCard
+                entry={entry}
+                onOpen={() => {
                   learnFromMessage(entry, true);
                   setOpen(true);
                 }}
-                title="Show all notifications"
-              >
-                {entry.detail ? (
-                  <>
-                    <strong>{entry.message}</strong>
-                    <small>{entry.detail}</small>
-                  </>
-                ) : (
-                  entry.message
-                )}
-              </button>
-              {entry.action ? (
-                <NotificationAction
-                  action={entry.action}
-                  onDone={() => {
-                    learnFromMessage(entry, true);
-                    setToastIds((current) => current.filter((id) => id !== entry.id));
-                  }}
-                />
-              ) : null}
-              <button
-                type="button"
-                className="small-icon notification-delete"
-                title="Delete notification"
-                aria-label={`Delete notification: ${entry.message}`}
-                onClick={() => {
+                onAct={() => {
+                  learnFromMessage(entry, true);
+                  setToastIds((current) => current.filter((id) => id !== entry.id));
+                }}
+                onDelete={() => {
                   learnFromMessage(entry, false);
                   deleteNotification(entry.id);
                 }}
-              >
-                <Trash2 size={13} aria-hidden="true" />
-              </button>
+              />
             </div>
           ))}
         </div>

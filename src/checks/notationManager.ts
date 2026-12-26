@@ -116,6 +116,48 @@ function analyze(view: PaperView): NotedSymbol[] {
   return all.sort((a, b) => a.firstUseLine - b.firstUseLine);
 }
 
+const smallWords = /^(?:the|a|an|our|its|their|this|that|of|in|for|and|all|total)$/;
+
+/**
+ * "$x$ denotes the time" and, further on, "$x$ denotes the number of people".
+ * Only this wording counts: "let $x$ be a point" is said anew in every proof.
+ */
+function secondMeanings(view: PaperView): Diagnostic[] {
+  const first = new Map<string, { words: string[]; text: string }>();
+  const told = new Set<string>();
+  const found: Diagnostic[] = [];
+  for (const match of view.body.matchAll(
+    /(?<!\\)\$\s*((?:\\[A-Za-z]+|[A-Za-z])(?:_(?:\w|\{[^{}$]*\}))?)\s*\$\s+denotes?\s+([^.;:,$\\]{3,80})/g,
+  )) {
+    const symbol = match[1]!;
+    const text = match[2]!.replace(/\s+/g, " ").trim();
+    const words = text
+      .toLowerCase()
+      .split(/[^\p{L}\d]+/u)
+      .filter((word) => word && !smallWords.test(word))
+      .map((word) => word.replace(/s$/, ""));
+    const earlier = first.get(symbol);
+    if (!earlier) {
+      first.set(symbol, { words, text });
+      continue;
+    }
+    // Said again in other words is still the same thing.
+    if (told.has(symbol) || words.some((word) => earlier.words.includes(word)))
+      continue;
+    told.add(symbol);
+    found.push(
+      finding(
+        "latex",
+        view.lineAt(match.index),
+        `$${symbol}$ stands for two different things`,
+        `Earlier it denotes "${earlier.text}"; here it denotes "${text}".`,
+        "Use another symbol for one of them.",
+      ),
+    );
+  }
+  return found;
+}
+
 export function runNotationChecks(
   content: string,
   settings: NotationManagerSettings,
@@ -138,6 +180,7 @@ export function runNotationChecks(
     }
   }
   if (settings.detectConflicts) {
+    diagnostics.push(...secondMeanings(viewPaper(content)));
     const reported = new Set<string>();
     for (const symbol of symbols) {
       const others = symbol.similarSymbols.filter((other) => !reported.has(other));

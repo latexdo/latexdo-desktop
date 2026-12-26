@@ -20,6 +20,7 @@ import {
 } from "../../features/settings/settings";
 import { PdfStampPicture } from "../../features/settings/PdfStampPicture";
 import { supportsProofreading } from "../../features/proofreading/proofreading";
+import { WallpaperChoice } from "../../features/wallpaper/WallpaperChoice";
 import { ThemePicker } from "../../components/ThemePicker";
 import { Fragment } from "react";
 import { AccessibilityOptions } from "../../features/accessibility/AccessibilityOptions";
@@ -218,6 +219,13 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
           colors={settings}
           onColors={(part) => setSettings((current) => ({ ...current, ...part }))}
         />
+      </div>
+
+      <div className="settings-row settings-row-stack">
+        <span>
+          <strong>Wallpaper</strong>
+        </span>
+        <WallpaperChoice />
       </div>
 
       <div className="settings-row settings-row-stack">

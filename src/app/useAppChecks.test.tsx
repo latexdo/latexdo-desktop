@@ -404,6 +404,23 @@ describe("the list of checks", () => {
     expect(left()).toHaveLength(2);
   });
 
+  it("does not call a paper ready when checks were skipped", () => {
+    changeChecks("p1", (checks) => ({
+      ...checks,
+      off: ["venue"],
+      outcomes: Object.fromEntries(
+        builtInChecks.map(({ id }) => [
+          id,
+          { state: "passed" as const, findings: [], at: 1, paper: "now" },
+        ]),
+      ),
+    }));
+    show();
+    expect(screen.getByText("Nothing to fix")).toBeVisible();
+    expect(screen.getByText("1 check skipped.")).toBeVisible();
+    expect(screen.queryByText("Your paper is ready")).toBeNull();
+  });
+
   it("never hides an error that stops the PDF", () => {
     const error = { message: "Undefined", severity: "error", file: "a.tex", line: 1 };
     changeChecks("p1", (checks) => ({

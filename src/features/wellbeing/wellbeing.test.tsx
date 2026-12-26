@@ -4,14 +4,25 @@ import {
   getNotifications,
   saveNotificationMode,
 } from "../notifications/notifications";
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { dayPart, endOfEvening, isEvening } from "./dayTime";
+import * as outcomes from "../reviewing/outcomes";
+import { dailyLook } from "./dailyLook";
+import {
+  clockText,
+  dayPart,
+  endOfEvening,
+  isEvening,
+  useEveningAppearance,
+} from "./dayTime";
 import { activeInterests, findInterests } from "./interests";
 import { addNews, news } from "./news";
 import { candidates, choosePapers, newPapersUrl, tellingWeight } from "./paperAlerts";
 import { WellbeingHost } from "./WellbeingHost";
-import { readWellbeing, wellbeingSettings } from "./wellbeingSettings";
+import { ownPapers } from "./ownPapers";
+import { NewsSettingsPage } from "./NewsSettingsPage";
+import { WellbeingSettingsPage } from "./WellbeingSettingsPage";
+import { changeWellbeing, readWellbeing, wellbeingSettings } from "./wellbeingSettings";
 import { breakIsDue, howLong, readClock, tick, workClock } from "./workClock";
 
 const minute = 60_000;
@@ -228,5 +239,156 @@ describe("its notifications", () => {
     fireEvent.click(screen.getByRole("button", { name: "In 15 min" }));
     const { next, stretch } = workClock.get();
     expect(next - stretch).toBe(15 * minute);
+  });
+});
+
+describe("the clock for the evening", () => {
+  beforeEach(() => {
+    localStorage.clear();
+    wellbeingSettings.forget();
+  });
+
+  it("is set by hand, by key and in figures, and never to nothing", () => {
+    render(<WellbeingSettingsPage />);
+    const dark = screen.getByRole("slider", { name: "Dark from" });
+    fireEvent.keyDown(dark, { key: "ArrowRight" });
+    expect(dark).toHaveAttribute("aria-valuetext", "19:15");
+    fireEvent.change(screen.getByLabelText("Light from, time"), {
+      target: { value: "06:40" },
+    });
+    expect(clockText(wellbeingSettings.get().morningFrom)).toBe("06:40");
+    fireEvent.change(screen.getByLabelText("Light from, time"), {
+      target: { value: "19:15" },
+    });
+    expect(clockText(wellbeingSettings.get().morningFrom)).toBe("06:40");
+    const hours = wellbeingSettings.get();
+    const time = (hour: number, minute: number) =>
+      isEvening(new Date(2026, 11, 26, hour, minute), hours);
+    expect([time(19, 14), time(19, 15), time(6, 39), time(6, 40)]).toEqual([
+      false,
+      true,
+      true,
+      false,
+    ]);
+    expect(new Date(endOfEvening(at(22), hours.morningFrom)).getMinutes()).toBe(40);
+    fireEvent.click(screen.getByRole("checkbox", { name: "Dark in the evening" }));
+    expect(screen.queryByRole("slider")).toBeNull();
+  });
+});
+
+describe("every switch, off and on again", () => {
+  const person = { orcid: "0000-0002-1825-0097", papers: [] };
+  beforeEach(() => {
+    localStorage.clear();
+    for (const store of [news, wellbeingSettings, workClock, ownPapers]) store.forget();
+    clearNotifications();
+    saveNotificationMode("reviewing");
+  });
+  afterEach(() => vi.useRealTimers());
+  const press = (name: string) =>
+    fireEvent.click(screen.getByRole("checkbox", { name }));
+  const titles = () => getNotifications().map(({ message }) => message);
+
+  it("Say hello", () => {
+    vi.useFakeTimers({ now: at(8) });
+    const page = (
+      <>
+        <WellbeingSettingsPage />
+        <WellbeingHost name="Ada" person={{ orcid: "", papers: [] }} ready />
+      </>
+    );
+    changeWellbeing({ greeting: false });
+    render(page);
+    act(() => void vi.advanceTimersByTime(3_000));
+    expect(titles()).toEqual([]);
+    press("Say hello");
+    act(() => void vi.advanceTimersByTime(1_000));
+    expect(titles()).toEqual(["Good morning, Ada"]);
+  });
+
+  it("Remind me to take a break", () => {
+    vi.useFakeTimers({ now: at(9) });
+    changeWellbeing({ greeting: false, breaks: false });
+    const now = Date.now();
+    workClock.set({
+      ...readClock(null),
+      stretch: 130 * minute,
+      at: now,
+      activeAt: now,
+      day: "2026-12-26",
+    });
+    render(
+      <>
+        <WellbeingSettingsPage />
+        <WellbeingHost name="Ada" person={{ orcid: "", papers: [] }} ready />
+      </>,
+    );
+    act(() => void vi.advanceTimersByTime(31_000));
+    expect(titles()).toEqual([]);
+    press("Remind me to take a break");
+    act(() => void vi.advanceTimersByTime(31_000));
+    expect(titles()).toEqual(["Time for a break"]);
+  });
+
+  it("Dark in the evening", () => {
+    vi.useFakeTimers({ now: at(21) });
+    const { result } = renderHook(() => useEveningAppearance("light"));
+    expect(result.current).toBe("dark");
+    render(<WellbeingSettingsPage />);
+    press("Dark in the evening");
+    expect(result.current).toBe("light");
+    press("Dark in the evening");
+    expect(result.current).toBe("dark");
+  });
+
+  it.each([
+    ["New papers for me", "papers", /search=|title_and_abstract/],
+    ["Citations of my papers", "citations", /author\.orcid/],
+  ])("%s", async (name, setting, asked) => {
+    const urls: string[] = [];
+    vi.stubGlobal("fetch", (url: string) => {
+      urls.push(decodeURIComponent(String(url)));
+      return Promise.resolve(new Response(JSON.stringify({ results: [] })));
+    });
+    window.latexdo = { runtime: "browser" } as never;
+    changeWellbeing({
+      papers: false,
+      citations: false,
+      reviews: false,
+      interests: ["code review"],
+    });
+    render(<NewsSettingsPage person={person} />);
+    // Months apart, so that it is time for each of them again.
+    const later = (months: number) => ({ now: Date.now() + months * 31 * 86_400_000 });
+    await act(() => dailyLook(person, later(1)));
+    expect(urls.filter((url) => asked.test(url))).toEqual([]);
+    press(name);
+    expect(wellbeingSettings.get()).toMatchObject({ [setting]: true });
+    await act(() => dailyLook(person, later(2)));
+    expect(urls.some((url) => asked.test(url))).toBe(true);
+    vi.unstubAllGlobals();
+  });
+
+  it("Results of papers I reviewed", async () => {
+    window.latexdo = { runtime: "browser" } as never;
+    changeWellbeing({ papers: false, citations: false, reviews: false });
+    const look = vi
+      .spyOn(outcomes, "checkOutcomes")
+      .mockResolvedValue([
+        { venue: "ICSE", year: 2026, reviewed: 3, accepted: 2, program: 1200 } as never,
+      ]);
+    render(<NewsSettingsPage person={person} />);
+    const later = (months: number) => ({ now: Date.now() + months * 31 * 86_400_000 });
+    await act(() => dailyLook(person, later(1)));
+    expect(look).not.toHaveBeenCalled();
+    press("Results of papers I reviewed");
+    await act(() => dailyLook(person, later(2)));
+    expect(news.get().map(({ title }) => title)).toEqual([
+      "ICSE 2026: 2 of the 3 papers you reviewed were accepted",
+    ]);
+    press("Results of papers I reviewed");
+    await act(() => dailyLook(person, later(3)));
+    expect(look).toHaveBeenCalledTimes(1);
+    look.mockRestore();
   });
 });

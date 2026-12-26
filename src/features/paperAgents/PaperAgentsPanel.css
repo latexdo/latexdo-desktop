@@ -22,6 +22,12 @@
     left: calc(50% - 230px);
   }
 }
+.paper-agents[hidden] {
+  display: none;
+}
+.paper-agents:focus {
+  outline: none;
+}
 .paper-agents button {
   padding: 5px 11px;
   border: 1px solid var(--border-default);

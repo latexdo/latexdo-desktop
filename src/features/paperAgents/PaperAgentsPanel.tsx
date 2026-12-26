@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Compass, Database, Link2, Ruler, Tag, X } from "lucide-react";
 import { ArtifactsTab } from "./ArtifactsTab";
 import { ClaimsTab } from "./ClaimsTab";
@@ -51,12 +51,17 @@ export function PaperAgentsPanel({
   onTab,
   host,
   onClose,
+  hidden,
 }: {
   tab: PaperAgentTab;
   onTab: (tab: PaperAgentTab) => void;
   host: PaperAgentsHost;
   onClose: () => void;
+  /** Another place is in front. What runs here goes on. */
+  hidden?: boolean;
 }) {
+  const panel = useRef<HTMLElement>(null);
+  useEffect(() => panel.current?.focus(), []);
   const [opened, setOpened] = useState<ReadonlySet<PaperAgentTab>>(new Set([tab]));
   const [wish, setWish] = useState("");
   if (!opened.has(tab)) setOpened(new Set([...opened, tab]));
@@ -78,7 +83,18 @@ export function PaperAgentsPanel({
   };
 
   return (
-    <section className="paper-agents" aria-labelledby="paper-agents-title">
+    <section
+      ref={panel}
+      className="paper-agents"
+      aria-labelledby="paper-agents-title"
+      tabIndex={-1}
+      hidden={hidden}
+      onKeyDown={(event) => {
+        if (event.key !== "Escape" || event.defaultPrevented) return;
+        event.stopPropagation();
+        onClose();
+      }}
+    >
       <div className="paper-agents-side">
         <h2 id="paper-agents-title">Prepare your paper</h2>
         <div

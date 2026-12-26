@@ -6,6 +6,7 @@ import { ChatPlace } from "../../components/MovableChat";
 import { setEnvironment } from "../../features/environments/environment";
 import { ReferenceLibrary } from "../../features/library/ReferenceLibrary";
 import { ReviewEnvironment } from "../../features/reviewing/ReviewEnvironment";
+import { StatisticsPanel } from "../../features/statistics/StatisticsPanel";
 import { PanelErrorBoundary } from "../../PanelErrorBoundary";
 import { PersonRail } from "./titlebarAndSidebarView";
 
@@ -135,6 +136,21 @@ export function ReviewingEnvironment({ ctx }: { ctx: AppCtx }) {
               : (file) => void ctx.turnPdfIntoLatex(file)
           }
         />
+      </PanelErrorBoundary>
+    </section>
+  );
+}
+
+/** The numbers, on the whole window. */
+export function StatisticsEnvironment({ ctx }: { ctx: AppCtx }) {
+  const active = ctx.environment === "statistics";
+  // Always counted afresh: nothing here has to stay open.
+  if (!active) return null;
+  return (
+    <section className="environment reviewing-place" aria-label="Statistics">
+      <PersonRail ctx={ctx} active />
+      <PanelErrorBoundary name="Statistics">
+        <StatisticsPanel onOpenAccount={() => ctx.setProfileOpen(true)} />
       </PanelErrorBoundary>
     </section>
   );
