@@ -16,6 +16,13 @@
   gap: 8px;
 }
 
+/* While someone reads a paper only what went wrong may interrupt; the rest
+   waits behind the bell. */
+body:has(.reviewing .research-reader)
+  .notification-toast.notification-toast:not(.error, .warning) {
+  display: none;
+}
+
 /* Above the buttons at the foot of the settings. */
 body:has(.settings-shell) .notification-toasts {
   bottom: 128px;

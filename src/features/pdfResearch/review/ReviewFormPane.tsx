@@ -3,6 +3,7 @@ import {
   Check,
   ClipboardList,
   Copy,
+  Download,
   FileUp,
   ListPlus,
   Pencil,
@@ -16,6 +17,8 @@ import type { AiConfig } from "../../ai/aiConfig";
 import { textLimit, useAgentTask } from "../../paperAgents/useAgentTask";
 import type { PdfAnnotation } from "../domain/PdfAnnotation";
 import type { ResearchDocument } from "../domain/ResearchDocument";
+import type { NotePlace } from "../reader/notePlaces";
+import { downloadTextFile, pdfReviewFileName } from "../reader/ResearchReviewExport";
 import {
   inGroups,
   mergeMessages,
@@ -120,7 +123,7 @@ function TemplateEditor({
         <>
           <input
             aria-label="Name of the form"
-            placeholder="Name, e.g. ICSE 2027"
+            placeholder="Name"
             value={name}
             maxLength={60}
             onChange={(event) => setName(event.target.value)}
@@ -234,12 +237,14 @@ function Item({
 export function ReviewFormPane({
   document,
   annotations,
+  places,
   config,
   ready,
   onShowNote,
 }: {
   document: ResearchDocument;
   annotations: readonly PdfAnnotation[];
+  places?: Readonly<Record<string, NotePlace>>;
   config: AiConfig;
   ready: boolean;
   onShowNote?: (id: string) => void;
@@ -402,10 +407,12 @@ export function ReviewFormPane({
           aria-label="Copy my review"
           disabled={!started}
           onClick={() => {
-            void navigator.clipboard?.writeText(formText(form, sections)).then(() => {
-              setCopied(true);
-              window.setTimeout(() => setCopied(false), 1500);
-            });
+            void navigator.clipboard
+              ?.writeText(formText(form, sections, places))
+              .then(() => {
+                setCopied(true);
+                window.setTimeout(() => setCopied(false), 1500);
+              });
           }}
         >
           {copied ? (
@@ -413,6 +420,20 @@ export function ReviewFormPane({
           ) : (
             <Copy size={14} aria-hidden="true" />
           )}
+        </button>
+        <button
+          type="button"
+          title="Save as text"
+          aria-label="Save my review as text"
+          disabled={!started}
+          onClick={() =>
+            downloadTextFile(
+              pdfReviewFileName(document),
+              `${formText(form, sections, places)}\n`,
+            )
+          }
+        >
+          <Download size={14} aria-hidden="true" />
         </button>
       </div>
 

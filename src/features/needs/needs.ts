@@ -14,7 +14,7 @@ import {
   type WellbeingSettings,
 } from "../wellbeing/wellbeingSettings";
 import { learned, learnFrom, leaningWords } from "./learner";
-import { titleWords } from "../reviewing/outcomes";
+import { titleWords } from "./titleWords";
 
 export const needsTools: ToolSchema[] = [
   {
@@ -51,11 +51,6 @@ export const needsTools: ToolSchema[] = [
       citations: {
         type: "string",
         description: "News of citations of their papers.",
-        enum: ["on", "off"],
-      },
-      review_results: {
-        type: "string",
-        description: "Results of the papers they reviewed.",
         enum: ["on", "off"],
       },
       break_after_minutes: {
@@ -98,7 +93,6 @@ export function describeNeeds(): string {
     line("Never", settings.avoid),
     `New papers: ${settings.papers ? `at most ${settings.papersCount} a ${settings.papersEvery}` : "never"}`,
     `Citations: ${settings.citations ? "on" : "off"}`,
-    `Results of reviewed papers: ${settings.reviews ? "on" : "off"}`,
     `Breaks: ${settings.breaks ? `after ${settings.breakAfter} minutes` : "never"}`,
     line("Learned from what they open: more", more),
     line("Learned from what they dismiss: less", less),
@@ -108,8 +102,6 @@ export function describeNeeds(): string {
 /** The words someone would use for it, in the languages most of them write in. */
 const spokenOf = {
   citations: /cit|zit|استشهاد|اقتباس|引用/i,
-  review_results:
-    /review|result|résultat|relect|évalu|revis|ergebnis|gutacht|accept|مراجع|نتائج|审/i,
   break_after_minutes: /break|paus|rest\b|repos|descans|استراح|راحة|休息/i,
 };
 
@@ -181,7 +173,7 @@ export function onlyWhatWasSaid(
 ): { args: Record<string, unknown>; held: string[] } {
   const kept = asWorded(args, conversation);
   const held: string[] = [];
-  for (const key of ["citations", "review_results", "break_after_minutes"] as const) {
+  for (const key of ["citations", "break_after_minutes"] as const) {
     if (kept[key] === undefined || spokenOf[key].test(conversation)) continue;
     delete kept[key];
     held.push(key);
@@ -253,7 +245,6 @@ export function needsFrom(
   }
   for (const [key, setting, name] of [
     ["citations", "citations", "citations"],
-    ["review_results", "reviews", "review results"],
   ] as const) {
     if (args[key] !== "on" && args[key] !== "off") continue;
     change[setting] = args[key] === "on";

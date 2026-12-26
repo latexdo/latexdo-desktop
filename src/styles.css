@@ -2857,22 +2857,32 @@ button {
 .app-shell .asset-preview-pdf-pane {
   background: var(--pdf-stage-background);
 }
+/* An icon to look at; the menu of the system opens from it. */
 .pdf-theme-picker {
-  display: inline-flex;
+  position: relative;
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
   flex: 0 0 auto;
-  align-items: center;
-  gap: 4px;
+  border-radius: 8px;
   color: var(--text-secondary);
+  place-items: center;
+}
+.pdf-theme-picker:hover {
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-primary);
+}
+.pdf-theme-picker:focus-within:has(:focus-visible) {
+  outline: 2px solid var(--accent);
 }
 .pdf-theme-picker select {
-  width: 94px;
+  position: absolute;
+  width: 100%;
   min-width: 0;
-  padding: 3px 4px;
-  border: 1px solid var(--border-default);
-  border-radius: 5px;
-  background: var(--bg-input);
-  color: var(--text-primary);
-  font-size: 11px;
+  height: 100%;
+  cursor: pointer;
+  inset: 0;
+  opacity: 0;
 }
 .pdf-theme-options {
   display: flex;
@@ -2942,6 +2952,8 @@ button {
   position: absolute;
   inset: 0;
   display: block;
+  width: 100%;
+  height: 100%;
 }
 
 .pdf-page .textLayer {
@@ -3118,23 +3130,11 @@ button {
   gap: 9px;
 }
 
-.research-review-mode > svg {
-  flex: 0 0 auto;
-  color: var(--text-secondary);
-}
-
 .research-review-mode strong {
   overflow: hidden;
   color: var(--text-primary);
   font-size: 12px;
   text-overflow: ellipsis;
-  white-space: nowrap;
-}
-
-.research-review-mode small {
-  flex: 0 0 auto;
-  color: var(--text-muted);
-  font-size: 11px;
   white-space: nowrap;
 }
 
@@ -3195,14 +3195,6 @@ button {
 .research-outline-section {
   display: grid;
   gap: 7px;
-}
-
-.research-outline-section > span {
-  color: var(--text-muted);
-  font-size: 10px;
-  font-weight: 800;
-  letter-spacing: 0.05em;
-  text-transform: uppercase;
 }
 
 .research-outline-section button,
@@ -3371,7 +3363,6 @@ button {
   font-weight: 600;
 }
 
-.research-note-editor button,
 .research-question-box button {
   border: 1px solid var(--border-default);
   border-radius: 5px;
@@ -3382,36 +3373,11 @@ button {
   cursor: pointer;
 }
 
-.research-note-editor button:hover,
 .research-question-box button:hover:not(:disabled) {
   border-color: var(--border-focus);
   color: var(--text-primary);
 }
 
-.research-note-editor {
-  display: grid;
-  flex: 0 0 auto;
-  gap: 8px;
-  margin: 0 12px 12px;
-  padding: 11px;
-  border: 1px solid var(--border-default);
-  border-radius: 7px;
-  background: var(--bg-panel);
-}
-
-.research-note-editor span {
-  color: var(--accent);
-  font-size: 11px;
-  font-weight: 800;
-}
-
-.research-note-editor q {
-  color: var(--text-muted);
-  font-size: 11px;
-  line-height: 1.4;
-}
-
-.research-note-editor textarea,
 .research-question-box textarea {
   width: 100%;
   min-width: 0;
@@ -3425,21 +3391,6 @@ button {
   line-height: 1.45;
 }
 
-.research-note-editor textarea {
-  padding: 9px;
-}
-
-.research-note-editor > div {
-  display: flex;
-  justify-content: flex-end;
-  gap: 7px;
-}
-
-.research-note-editor button {
-  padding: 7px 10px;
-}
-
-.research-note-editor button.primary,
 .research-question-box button {
   border-color: var(--accent);
   background: var(--accent-bg);
@@ -3542,18 +3493,6 @@ button {
   overflow: auto;
   padding: 12px;
   border-top: 1px solid var(--border-default);
-}
-
-.research-annotation-list h3 {
-  margin: 0 0 3px;
-  color: var(--text-secondary);
-  font-size: 12px;
-}
-
-.research-review-export-status {
-  margin: -1px 0 3px;
-  color: #9bd8a7;
-  font-size: 11px;
 }
 
 .research-annotation-list > p {

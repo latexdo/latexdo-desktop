@@ -1,10 +1,19 @@
-/* Reviewing a PDF: the paper in the middle, one thing at a time beside it. */
-.research-reader {
-  grid-template-columns: minmax(0, 1fr) clamp(260px, 30%, 360px);
+/* Reading a PDF: the paper alone, and what someone asks for beside it. */
+.research-reader.research-reader {
+  grid-template-columns: minmax(0, 1fr);
+  grid-template-rows: 46px minmax(0, 1fr);
 }
 
 .research-reader.has-outline {
-  grid-template-columns: minmax(140px, 190px) minmax(0, 1fr) clamp(260px, 30%, 360px);
+  grid-template-columns: minmax(140px, 200px) minmax(0, 1fr);
+}
+
+.research-reader.has-side {
+  grid-template-columns: minmax(0, 1fr) clamp(270px, 30%, 350px);
+}
+
+.research-reader.has-outline.has-side {
+  grid-template-columns: minmax(140px, 200px) minmax(0, 1fr) clamp(270px, 30%, 350px);
 }
 
 .research-reader:fullscreen {
@@ -12,25 +21,240 @@
   height: 100vh;
 }
 
+.research-reader .research-outline {
+  display: flex;
+  border-right-color: var(--border-subtle);
+}
+
+/* White paper on a light table, when the app is light. */
+.app-shell[data-pdf-theme="original"] .research-reader {
+  --pdf-stage-background: light-dark(#dfe1e7, #282b32);
+}
+
+.research-assistant[hidden] {
+  display: none;
+}
+
+.research-reader .research-review-command-strip {
+  padding: 0 10px 0 8px;
+  border-bottom-color: var(--border-subtle);
+}
+
+.research-reader .research-review-mode {
+  flex: 1;
+  gap: 4px;
+}
+
+.research-reader .research-review-mode > strong {
+  padding-left: 8px;
+  font-size: 13px;
+}
+
+/* One kind of button: an icon, and a soft ground under the pointer. */
+.research-review-actions.research-review-actions {
+  gap: 4px;
+}
+
+.research-review-actions.research-review-actions button {
+  display: inline-grid;
+  width: 30px;
+  height: 30px;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-secondary);
+}
+
+.research-review-actions.research-review-actions button:hover {
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-primary);
+}
+
+.research-review-actions.research-review-actions button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.research-review-actions button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
 .reader-zoom {
   display: inline-flex;
   align-items: center;
-  border: 1px solid var(--border-default);
-  border-radius: 7px;
-  background: var(--bg-button-secondary);
+  margin-right: 6px;
 }
 
-.research-review-actions .reader-zoom button {
-  border: 0;
-  background: none;
+.research-review-actions.research-review-actions .reader-zoom-value {
+  width: 48px;
+  font: inherit;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
 }
 
-.research-review-actions .reader-zoom .reader-zoom-value {
-  width: 46px;
+.research-review-actions.research-review-actions .reader-side-button {
+  display: inline-flex;
+  width: auto;
+  min-width: 30px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 7px;
+  gap: 5px;
+}
+
+.reader-side-button small {
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+/* Shown once it has its size, so that it does not jump at the start. */
+.research-pdf-scroll:not([data-settled]) .pdf-document {
+  opacity: 0;
+}
+
+.research-pdf-scroll .pdf-document {
+  transition: opacity 160ms ease;
+}
+
+/* What can be done with the selected words. */
+.pdf-selection-toolbar.pdf-selection-toolbar {
+  padding: 4px;
+  border-radius: 12px;
+  gap: 1px;
+}
+
+.pdf-selection-toolbar.pdf-selection-toolbar button {
+  min-height: 30px;
+  padding: 0 10px;
+  border-radius: 8px;
+  color: var(--text-primary);
+  font-weight: 500;
+  gap: 6px;
+}
+
+/* The note is written next to the words it is about. */
+.reader-note {
+  position: fixed;
+  z-index: 1200;
+  display: grid;
+  box-sizing: border-box;
+  padding: 12px;
+  border: 1px solid var(--border-dialog);
+  border-radius: 14px;
+  background: var(--bg-dialog);
+  box-shadow: 0 14px 38px rgb(0 0 0 / 30%);
+  gap: 9px;
+}
+
+.reader-note q {
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reader-note textarea {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 10px;
+  border: 1px solid var(--border-input);
+  border-radius: 9px;
+  background: var(--bg-input);
   color: var(--text-primary);
   font: inherit;
+  font-size: 13px;
+  line-height: 1.45;
+  outline: none;
+  resize: none;
+}
+
+.reader-note textarea:focus {
+  border-color: var(--accent);
+}
+
+.reader-note > div {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.reader-note button {
+  height: 30px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.reader-note button.primary {
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+}
+
+.reader-note button:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+.research-annotation-body.research-annotation-body {
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
+.research-annotation-body.research-annotation-body:hover {
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
+}
+
+.research-annotation-body.research-annotation-body span {
   font-size: 11.5px;
-  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+}
+
+.research-annotation-body.research-annotation-body span::first-letter {
+  text-transform: uppercase;
+}
+
+.research-annotation-body.research-annotation-body em {
+  color: var(--text-primary);
+  font-size: 13px;
+  white-space: pre-wrap;
+}
+
+.research-annotation-body.research-annotation-body q {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.reader-save-notes.pdf-review-actions {
+  padding: 10px;
+}
+
+.research-assistant .reader-explain {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  align-self: center;
+  padding: 0 16px;
+  border: 0;
+  border-radius: 999px;
+  margin-top: auto;
+  background: color-mix(in srgb, var(--accent) 15%, transparent);
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  gap: 6px;
 }
 
 .reader-tabs {

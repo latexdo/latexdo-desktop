@@ -180,7 +180,6 @@ export function NewsSettingsPage({
       ) : null}
       <LearnedRow />
       <SettingSwitch name="Citations of my papers" setting="citations" />
-      <SettingSwitch name="Results of papers I reviewed" setting="reviews" />
       {onTalk ? (
         <button type="button" className="needs-talk news-talk" onClick={onTalk}>
           <MessageCircle size={14} aria-hidden="true" />
@@ -188,7 +187,7 @@ export function NewsSettingsPage({
         </button>
       ) : null}
       <p className="settings-hint compact wellbeing-hint">
-        Sent to find news: your interests, your ORCID iD and names of conferences.
+        Sent to find news: your interests and your ORCID iD.
       </p>
     </>
   );

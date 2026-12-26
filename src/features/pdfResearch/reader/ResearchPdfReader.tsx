@@ -1,23 +1,23 @@
 import { PdfThemePicker } from "../../../components/PdfThemePicker";
 import type { PdfReadingTheme } from "../../pdf/readingThemes";
 import React from "react";
-import { PdfWheelZoom } from "../../../components/PdfWheelZoom";
+import { usePdfZoom } from "../../pdf/usePdfZoom";
 import { toggleFullScreen, useFullScreen } from "../../layout/fullScreen";
 import { PdfReviewPane } from "../review/PdfReviewPane";
 import "./readerWorkspace.css";
 import {
   ArrowUp,
-  BookOpenText,
-  Bot,
   ClipboardCheck,
   Copy,
   Download,
   Highlighter,
   type LucideIcon,
+  Lightbulb,
   Maximize2,
   MessageSquareText,
   Minimize2,
-  PanelLeft,
+  PanelRight,
+  TableOfContents,
   RotateCcw,
   Sparkles,
   Square,
@@ -52,6 +52,7 @@ import {
   loadPdfAnnotations,
   savePdfAnnotation,
 } from "../annotations/AnnotationStore";
+import { placesOf, placeText, type NotePlace } from "./notePlaces";
 import { loadPdfOutline, type OutlineEntry } from "./pdfOutline";
 import {
   buildPdfReviewText,
@@ -70,6 +71,8 @@ interface ResearchPdfReaderProps {
   onOpenSettings: () => void;
   pdfReadingTheme?: PdfReadingTheme;
   onPdfReadingThemeChange?: (theme: PdfReadingTheme) => void;
+  /** What stands before the tools, in place of the title. */
+  lead?: React.ReactNode;
 }
 
 type ReaderPane = "notes" | "ask" | "review";
@@ -78,12 +81,16 @@ const panes: { id: ReaderPane; label: string; icon: LucideIcon }[] = [
   { id: "ask", label: "Ask AI", icon: MessageSquareText },
   { id: "review", label: "Review", icon: ClipboardCheck },
 ];
-const clampScale = (scale: number) => Math.min(400, Math.max(30, Math.round(scale)));
+/** Lines longer than this on screen are hard to follow. */
+const widestPage = 900;
+const noteSize = { width: 320, height: 210 };
 
 interface ToolbarState {
   selection: PdfSelection;
   top: number;
   left: number;
+  /** Where the selection ends, for the note under it. */
+  bottom: number;
 }
 
 function annotationOverlays(
@@ -104,7 +111,7 @@ function annotationOverlays(
         .join(" "),
       title:
         annotation.type === "note"
-          ? annotation.comment || "Research note"
+          ? annotation.comment || "Note"
           : annotation.anchor.quote.exact,
     },
   ]);
@@ -142,6 +149,7 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
   onOpenSettings,
   pdfReadingTheme = "original",
   onPdfReadingThemeChange,
+  lead,
 }) => {
   const [annotations, setAnnotations] = React.useState<PdfAnnotation[]>(() =>
     loadPdfAnnotations(document.id),
@@ -152,11 +160,10 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
   );
   const [question, setQuestion] = React.useState("");
   const [noteDraft, setNoteDraft] = React.useState("");
-  const [noteSelection, setNoteSelection] = React.useState<PdfSelection | null>(null);
+  const [noteAt, setNoteAt] = React.useState<ToolbarState | null>(null);
   const [focusedAnnotationId, setFocusedAnnotationId] = React.useState<string | null>(
     null,
   );
-  const [reviewExportStatus, setReviewExportStatus] = React.useState("");
   const [outline, setOutline] = React.useState<OutlineEntry[]>([]);
   React.useEffect(() => {
     let current = true;
@@ -173,64 +180,77 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
   const readerRef = React.useRef<HTMLDivElement | null>(null);
   const scrollRef = React.useRef<HTMLDivElement | null>(null);
   const [pane, setPane] = React.useState<ReaderPane>("notes");
-  const [outlineOpen, setOutlineOpen] = React.useState(true);
+  // The paper alone, until something else is asked for.
+  const [sideOpen, setSideOpen] = React.useState(false);
+  const [outlineOpen, setOutlineOpen] = React.useState(false);
+  const [places, setPlaces] = React.useState<Record<string, NotePlace>>({});
+  React.useEffect(() => {
+    let current = true;
+    // Without it a note still has its page.
+    placesOf(data, annotations, outline).then(
+      (found) => current && setPlaces(found),
+      () => undefined,
+    );
+    return () => {
+      current = false;
+    };
+  }, [annotations, data, outline]);
   const fullScreen = useFullScreen();
 
   // The zoom belongs to this paper; the compiled PDF beside it keeps its own.
   const [scale, setScale] = React.useState(startScale);
-  const placeRef = React.useRef<number | null>(null);
-  const zoomTo = React.useCallback((next: (scale: number) => number) => {
-    const surface = scrollRef.current;
-    if (surface?.scrollHeight)
-      placeRef.current =
-        (surface.scrollTop + surface.clientHeight / 2) / surface.scrollHeight;
-    setToolbar(null);
-    setScale((current) => clampScale(next(current)));
-  }, []);
-  // The pages are drawn again at the new size: stay at the same line.
-  React.useEffect(() => {
-    const surface = scrollRef.current;
-    const pages = surface?.firstElementChild;
-    const place = placeRef.current;
-    if (!surface || !pages || place === null || typeof ResizeObserver === "undefined")
-      return;
-    const observer = new ResizeObserver(() => {
-      surface.scrollTop = place * surface.scrollHeight - surface.clientHeight / 2;
-    });
-    observer.observe(pages);
-    const timer = window.setTimeout(() => {
-      observer.disconnect();
-      placeRef.current = null;
-    }, 1200);
-    return () => {
-      observer.disconnect();
-      window.clearTimeout(timer);
-    };
-  }, [scale]);
-  // Opened no wider than the room there is; from then on the size is the reader's.
-  React.useEffect(() => {
-    const surface = scrollRef.current;
-    if (!surface) return;
-    let tries = 0;
-    const timer = window.setInterval(() => {
-      const width = surface
-        .querySelector<HTMLElement>(".pdf-page")
-        ?.getBoundingClientRect().width;
-      if (!width && (tries += 1) < 100) return;
-      window.clearInterval(timer);
-      const room = surface.clientWidth - 48;
-      if (width && room > 0 && width > room)
-        setScale((current) => clampScale((current * room) / width));
-    }, 100);
-    return () => window.clearInterval(timer);
-  }, [data]);
-  const fitWidth = () => {
+  /** Until the reader picks a size, the page fits the room there is. */
+  const ownSize = React.useRef(false);
+  const [settled, setSettled] = React.useState(false);
+  const zoom = usePdfZoom({
+    surface: scrollRef,
+    scale,
+    onScale: setScale,
+    onStart: () => {
+      ownSize.current = true;
+      setToolbar(null);
+    },
+  });
+  const scaleRef = React.useRef(scale);
+  scaleRef.current = scale;
+  const fitting = React.useCallback(() => {
     const surface = scrollRef.current;
     const width = surface
       ?.querySelector<HTMLElement>(".pdf-page")
       ?.getBoundingClientRect().width;
-    if (surface && width)
-      zoomTo((current) => (current * (surface.clientWidth - 48)) / width);
+    if (!surface || !width || surface.clientWidth < 120) return null;
+    return (scaleRef.current * Math.min(surface.clientWidth - 48, widestPage)) / width;
+  }, []);
+  const { show } = zoom;
+  React.useEffect(() => {
+    const surface = scrollRef.current;
+    if (!surface) return;
+    let tries = 0;
+    const fit = () => {
+      const next = ownSize.current ? null : fitting();
+      // What is at the top stays there: a paper opens on its title.
+      const room = surface.getBoundingClientRect();
+      if (next) show(next, { x: room.left + surface.clientWidth / 2, y: room.top });
+      return next !== null;
+    };
+    // The first page has no size until the PDF is read.
+    const timer = window.setInterval(() => {
+      if (!fit() && !ownSize.current && (tries += 1) < 250) return;
+      window.clearInterval(timer);
+      setSettled(true);
+    }, 40);
+    const observer =
+      typeof ResizeObserver === "undefined" ? null : new ResizeObserver(fit);
+    observer?.observe(surface);
+    return () => {
+      window.clearInterval(timer);
+      observer?.disconnect();
+    };
+  }, [data, fitting, show]);
+  const fitWidth = () => {
+    ownSize.current = false;
+    const next = fitting();
+    if (next) zoom.glideTo(next);
   };
   const questionInputRef = React.useRef<HTMLTextAreaElement | null>(null);
   const ready = isResearchAiReady(config, isDesktop);
@@ -246,8 +266,7 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
     setActiveContext(null);
     setQuestion("");
     setNoteDraft("");
-    setNoteSelection(null);
-    setReviewExportStatus("");
+    setNoteAt(null);
   }, [document.id]);
 
   const saveAnnotation = React.useCallback((annotation: PdfAnnotation) => {
@@ -272,6 +291,7 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
     window.setTimeout(() => {
       const selection = window.getSelection();
       if (!selection || selection.rangeCount === 0 || selection.isCollapsed) {
+        setToolbar(null);
         return;
       }
       const text = normalizedText(selection.toString());
@@ -286,16 +306,18 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
       }
       const pdfSelection = createPdfSelection(document.id, range, text);
       if (!pdfSelection) return;
-      const firstRect = Array.from(range.getClientRects()).find(
+      const rects = Array.from(range.getClientRects()).filter(
         (rect) => rect.width > 1 && rect.height > 1,
       );
+      const [firstRect] = rects;
       setToolbar({
         selection: pdfSelection,
         left: Math.min(
-          window.innerWidth - 360,
-          Math.max(16, (firstRect?.left ?? 24) + (firstRect?.width ?? 0) / 2),
+          window.innerWidth - 190,
+          Math.max(190, (firstRect?.left ?? 24) + (firstRect?.width ?? 0) / 2),
         ),
         top: Math.max(16, (firstRect?.top ?? 80) - 48),
+        bottom: Math.max(...rects.map(({ bottom }) => bottom), 80),
       });
     }, 0);
   }, [document]);
@@ -306,26 +328,17 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
       setActiveContext(context);
       setToolbar(null);
       setPane("ask");
+      setSideOpen(true);
       return context;
     },
     [resolveSelection],
-  );
-
-  const explainSelection = React.useCallback(
-    (selection: PdfSelection) => {
-      const context = attachSelection(selection);
-      if (!ready) return;
-      void send(buildResearchPrompt(context, "explain"), {
-        displayText: "Explain this passage",
-      });
-    },
-    [attachSelection, ready, send],
   );
 
   const askSelection = React.useCallback(
     (selection: PdfSelection) => {
       attachSelection(selection);
       setQuestion("");
+      window.setTimeout(() => questionInputRef.current?.focus(), 0);
     },
     [attachSelection],
   );
@@ -337,50 +350,38 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
         color: "yellow",
       });
       saveAnnotation(annotation);
-      setFocusedAnnotationId(annotation.id);
       setToolbar(null);
-      setPane("notes");
       window.getSelection()?.removeAllRanges();
     },
     [saveAnnotation],
   );
 
-  const startNote = React.useCallback(
-    (selection: PdfSelection) => {
-      setNoteSelection(selection);
-      setNoteDraft("");
-      setPane("notes");
-      setActiveContext(resolvePdfSelectionContext(document, selection));
-      setToolbar(null);
-    },
-    [document],
-  );
-
-  const saveNote = React.useCallback(() => {
-    if (!noteSelection) return;
-    const annotation = createAnnotationFromSelection(noteSelection, {
-      type: "note",
-      color: "blue",
-      comment: noteDraft.trim() || "Research note",
-    });
-    saveAnnotation(annotation);
-    setFocusedAnnotationId(annotation.id);
-    setNoteSelection(null);
+  const saveNote = () => {
+    const comment = noteDraft.trim();
+    if (!noteAt || !comment) return;
+    saveAnnotation(
+      createAnnotationFromSelection(noteAt.selection, {
+        type: "note",
+        color: "blue",
+        comment,
+      }),
+    );
+    setNoteAt(null);
     setNoteDraft("");
     window.getSelection()?.removeAllRanges();
-  }, [noteDraft, noteSelection, saveAnnotation]);
+  };
 
-  const submitQuestion = React.useCallback(() => {
-    if (!activeContext || !ready || isRunning) return;
-    const prompt = buildResearchPrompt(
-      activeContext,
-      "ask",
-      question.trim() || "Explain why this matters.",
-    );
-    const displayText = question.trim() || "Why does this matter?";
+  const submitQuestion = (asked = question.trim()) => {
+    if (!activeContext || !ready || isRunning || !asked) return;
     setQuestion("");
-    void send(prompt, { displayText });
-  }, [activeContext, isRunning, question, ready, send]);
+    void send(buildResearchPrompt(activeContext, "ask", asked), { displayText: asked });
+  };
+  const explain = () => {
+    if (!activeContext || !ready || isRunning) return;
+    void send(buildResearchPrompt(activeContext, "explain"), {
+      displayText: "Explain this",
+    });
+  };
 
   const copySelection = React.useCallback(
     (selection: PdfSelection) => {
@@ -393,11 +394,13 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
     [document.metadata.title, document.name],
   );
 
-  const generateReview = React.useCallback(() => {
-    const fileName = pdfReviewFileName(document);
-    downloadTextFile(fileName, buildPdfReviewText(document, annotations));
-    setReviewExportStatus(`Generated ${fileName}`);
-  }, [annotations, document]);
+  const saveAsText = async () => {
+    const found = await placesOf(data, annotations, outline).catch(() => places);
+    downloadTextFile(
+      pdfReviewFileName(document),
+      buildPdfReviewText(document, annotations, found),
+    );
+  };
 
   const overlays = React.useMemo(
     () => [
@@ -407,115 +410,94 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
     [activeContext, annotations, focusedAnnotationId],
   );
 
-  const notes = annotations.filter((annotation) => annotation.type === "note");
-  const highlights = annotations.filter(
-    (annotation) => annotation.type === "highlight",
-  );
-
   const showOutline = outline.length > 0 && outlineOpen;
   return (
     <div
       ref={readerRef}
-      className={`research-reader ${showOutline ? "has-outline" : ""}`}
+      className={`research-reader ${showOutline ? "has-outline" : ""} ${
+        sideOpen ? "has-side" : ""
+      }`}
       onMouseUp={handleSelectionCapture}
-      onKeyUp={handleSelectionCapture}
+      onKeyUp={(event) => {
+        if (event.key === "Escape") setToolbar(null);
+        else handleSelectionCapture();
+      }}
     >
       <div className="research-review-command-strip">
         <div className="research-review-mode">
-          {outline.length ? (
-            <button
-              type="button"
-              className="small-icon"
-              aria-pressed={outlineOpen}
-              title={outlineOpen ? "Hide the outline" : "Show the outline"}
-              aria-label="Outline"
-              onClick={() => setOutlineOpen((open) => !open)}
-            >
-              <PanelLeft size={15} />
-            </button>
-          ) : (
-            <BookOpenText size={15} />
-          )}
-          <strong>{document.metadata.title || document.name}</strong>
-          <small>
-            {highlights.length} highlights · {notes.length} notes
-          </small>
+          {lead ?? <strong>{document.metadata.title || document.name}</strong>}
         </div>
         <div className="research-review-actions" aria-label="Review tools">
+          <div className="reader-zoom" role="group" aria-label="Zoom">
+            <button
+              type="button"
+              onClick={() => zoom.step(-1)}
+              title="Zoom out"
+              aria-label="Zoom out"
+            >
+              <ZoomOut size={16} />
+            </button>
+            <button
+              type="button"
+              className="reader-zoom-value"
+              onClick={fitWidth}
+              title="Fit to the window"
+              aria-label={`Zoom ${Math.round(scale)}%. Fit to the window`}
+            >
+              {Math.round(scale)}%
+            </button>
+            <button
+              type="button"
+              onClick={() => zoom.step(1)}
+              title="Zoom in"
+              aria-label="Zoom in"
+            >
+              <ZoomIn size={16} />
+            </button>
+          </div>
           {onPdfReadingThemeChange ? (
             <PdfThemePicker
               value={pdfReadingTheme}
               onChange={onPdfReadingThemeChange}
             />
           ) : null}
-          <div className="reader-zoom" role="group" aria-label="Zoom">
-            <button
-              type="button"
-              onClick={() => zoomTo((current) => current - 10)}
-              title="Zoom out"
-              aria-label="Zoom out"
-            >
-              <ZoomOut size={15} />
-            </button>
-            <button
-              type="button"
-              className="reader-zoom-value"
-              onClick={fitWidth}
-              title="Fit the page to the width"
-              aria-label={`Zoom ${scale}%. Fit the page to the width`}
-            >
-              {scale}%
-            </button>
-            <button
-              type="button"
-              onClick={() => zoomTo((current) => current + 10)}
-              title="Zoom in"
-              aria-label="Zoom in"
-            >
-              <ZoomIn size={15} />
-            </button>
-          </div>
-          <button
-            type="button"
-            disabled={!toolbar}
-            onClick={() => toolbar && highlightSelection(toolbar.selection)}
-            title="Highlight the selection"
-            aria-label="Highlight"
-          >
-            <Highlighter size={15} />
-          </button>
-          <button
-            type="button"
-            disabled={!toolbar}
-            onClick={() => toolbar && startNote(toolbar.selection)}
-            title="Add a note to the selection"
-            aria-label="Note"
-          >
-            <StickyNote size={15} />
-          </button>
-          <button
-            type="button"
-            disabled={annotations.length === 0}
-            onClick={generateReview}
-            title="Save your notes and highlights as a text file"
-            aria-label="Generate review"
-          >
-            <Download size={15} />
-          </button>
           <button
             type="button"
             onClick={() => void toggleFullScreen(readerRef.current)}
             title={fullScreen ? "Leave full screen" : "Full screen"}
             aria-label={fullScreen ? "Leave full screen" : "Full screen"}
           >
-            {fullScreen ? <Minimize2 size={15} /> : <Maximize2 size={15} />}
+            {fullScreen ? <Minimize2 size={16} /> : <Maximize2 size={16} />}
+          </button>
+          {outline.length ? (
+            <button
+              type="button"
+              aria-pressed={outlineOpen}
+              title="Contents"
+              aria-label="Contents"
+              onClick={() => setOutlineOpen((open) => !open)}
+            >
+              <TableOfContents size={16} />
+            </button>
+          ) : null}
+          <button
+            type="button"
+            className="reader-side-button"
+            aria-pressed={sideOpen}
+            title="Notes and review"
+            aria-label={`Notes and review, ${annotations.length} ${
+              annotations.length === 1 ? "note" : "notes"
+            }`}
+            onClick={() => setSideOpen((open) => !open)}
+          >
+            <PanelRight size={16} />
+            {annotations.length ? <small>{annotations.length}</small> : null}
           </button>
         </div>
       </div>
       {showOutline ? (
-        <aside className="research-outline" aria-label="Reader navigation">
+        <aside className="research-outline" aria-label="Contents">
           <div className="research-outline-section">
-            <span>Outline</span>
             {outline.map((entry, index) => (
               <button
                 type="button"
@@ -531,7 +513,12 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
       ) : null}
 
       <main className="research-pdf-stage" aria-label={`${document.name} reader`}>
-        <div className="research-pdf-scroll" ref={scrollRef}>
+        <div
+          className="research-pdf-scroll"
+          ref={scrollRef}
+          data-settled={settled || undefined}
+          onScroll={() => toolbar && setToolbar(null)}
+        >
           <PdfPreview
             data={data}
             scale={scale}
@@ -540,14 +527,14 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
             overlays={overlays}
           />
         </div>
-        <PdfWheelZoom
-          surface={scrollRef}
-          onStep={(direction) => zoomTo((current) => current + direction * 10)}
-        />
       </main>
 
-      <aside className="research-assistant" aria-label="Review workspace">
-        <div className="reader-tabs" role="tablist" aria-label="Review workspace">
+      <aside
+        className="research-assistant"
+        aria-label="Notes and review"
+        hidden={!sideOpen}
+      >
+        <div className="reader-tabs" role="tablist" aria-label="Notes and review">
           {panes.map(({ id, label, icon: Icon }) => (
             <button
               key={id}
@@ -574,35 +561,12 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
           aria-labelledby="reader-tab-notes"
           hidden={pane !== "notes"}
         >
-          {noteSelection ? (
-            <div className="research-note-editor">
-              <span>Note on p.{noteSelection.pageNumber}</span>
-              <q>{noteSelection.text.slice(0, 120)}</q>
-              <textarea
-                value={noteDraft}
-                onChange={(event) => setNoteDraft(event.target.value)}
-                placeholder="Write your interpretation, question, or link to your own work..."
-                rows={4}
-                autoFocus
-              />
-              <div>
-                <button type="button" onClick={() => setNoteSelection(null)}>
-                  Cancel
-                </button>
-                <button type="button" className="primary" onClick={saveNote}>
-                  Save note
-                </button>
-              </div>
-            </div>
-          ) : null}
-
           <section className="research-annotation-list" aria-label="Annotations">
-            <h3>Your notes and highlights</h3>
-            {reviewExportStatus ? (
-              <p className="research-review-export-status">{reviewExportStatus}</p>
-            ) : null}
             {annotations.length === 0 ? (
-              <p>Select text in the paper to highlight it or write a note.</p>
+              <div className="research-assistant-empty">
+                <StickyNote size={34} strokeWidth={1.4} aria-hidden="true" />
+                <p>Select text to write a note</p>
+              </div>
             ) : (
               annotations.map((annotation) => (
                 <article key={annotation.id}>
@@ -614,12 +578,11 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
                       jumpToAnchor(annotation.pageNumber, annotation.anchor.geometry);
                     }}
                   >
-                    <span>
-                      {annotation.type === "note" ? "Note" : "Highlight"} · p.
-                      {annotation.pageNumber}
+                    <span title={places[annotation.id]?.section || undefined}>
+                      {placeText(annotation.pageNumber, places[annotation.id])}
                     </span>
-                    <q>{annotation.anchor.quote.exact.slice(0, 120)}</q>
                     {annotation.comment ? <em>{annotation.comment}</em> : null}
+                    <q>{annotation.anchor.quote.exact.slice(0, 120)}</q>
                   </button>
                   <button
                     type="button"
@@ -633,6 +596,14 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
               ))
             )}
           </section>
+          {annotations.length ? (
+            <div className="pdf-review-actions reader-save-notes">
+              <button type="button" onClick={() => void saveAsText()}>
+                <Download size={14} aria-hidden="true" />
+                Save as text
+              </button>
+            </div>
+          ) : null}
         </div>
 
         <div
@@ -654,9 +625,7 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
                   )
                 }
               >
-                <span>
-                  {document.name} · p.{activeContext.primarySource.pageNumber}
-                </span>
+                <span>Page {activeContext.primarySource.pageNumber}</span>
                 <q>{activeContext.primarySource.textQuote.slice(0, 180)}</q>
               </button>
               <button
@@ -714,6 +683,12 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
             ) : null}
           </div>
 
+          {ready && activeContext && !messages.length ? (
+            <button type="button" className="reader-explain" onClick={explain}>
+              <Lightbulb size={14} aria-hidden="true" />
+              Explain this
+            </button>
+          ) : null}
           <div
             className="research-question-box"
             hidden={!ready || (!activeContext && !isRunning)}
@@ -722,7 +697,18 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
               ref={questionInputRef}
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
-              placeholder="Ask about this passage"
+              placeholder="Or ask your own question"
+              aria-label="Your question"
+              onKeyDown={(event) => {
+                if (
+                  event.key !== "Enter" ||
+                  event.shiftKey ||
+                  event.nativeEvent.isComposing
+                )
+                  return;
+                event.preventDefault();
+                submitQuestion();
+              }}
               disabled={!activeContext || !ready}
               rows={2}
             />
@@ -735,8 +721,8 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
                 type="button"
                 aria-label="Ask"
                 title="Ask"
-                onClick={submitQuestion}
-                disabled={!activeContext || !ready}
+                onClick={() => submitQuestion()}
+                disabled={!activeContext || !ready || !question.trim()}
               >
                 <ArrowUp size={17} strokeWidth={2.4} aria-hidden="true" />
               </button>
@@ -762,6 +748,7 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
             document={document}
             data={data}
             annotations={annotations}
+            places={places}
             config={config}
             ready={ready}
             onOpenSettings={onOpenSettings}
@@ -784,34 +771,80 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
           onMouseDown={(event) => event.stopPropagation()}
           onMouseUp={(event) => event.stopPropagation()}
         >
-          <button type="button" onClick={() => askSelection(toolbar.selection)}>
-            <MessageSquareText size={14} />
-            Ask
-          </button>
-          <button type="button" onClick={() => explainSelection(toolbar.selection)}>
-            <Bot size={14} />
-            Explain
-          </button>
           <button type="button" onClick={() => highlightSelection(toolbar.selection)}>
-            <Highlighter size={14} />
+            <Highlighter size={15} aria-hidden="true" />
             Highlight
-          </button>
-          <button type="button" onClick={() => startNote(toolbar.selection)}>
-            <StickyNote size={14} />
-            Note
-          </button>
-          <button type="button" onClick={() => copySelection(toolbar.selection)}>
-            <Copy size={14} />
-            Copy
           </button>
           <button
             type="button"
-            aria-label="Close selection toolbar"
-            onClick={() => setToolbar(null)}
+            onClick={() => {
+              setNoteAt(toolbar);
+              setNoteDraft("");
+              setToolbar(null);
+            }}
           >
-            <X size={14} />
+            <StickyNote size={15} aria-hidden="true" />
+            Note
+          </button>
+          <button type="button" onClick={() => askSelection(toolbar.selection)}>
+            <Sparkles size={15} aria-hidden="true" />
+            Ask AI
+          </button>
+          <button
+            type="button"
+            title="Copy"
+            aria-label="Copy"
+            onClick={() => copySelection(toolbar.selection)}
+          >
+            <Copy size={15} aria-hidden="true" />
           </button>
         </div>
+      ) : null}
+
+      {noteAt ? (
+        <form
+          className="reader-note"
+          aria-label={`Note on page ${noteAt.selection.pageNumber}`}
+          style={{
+            left: Math.min(
+              window.innerWidth - noteSize.width - 16,
+              Math.max(16, noteAt.left - noteSize.width / 2),
+            ),
+            top: Math.max(
+              16,
+              Math.min(window.innerHeight - noteSize.height, noteAt.bottom + 8),
+            ),
+            width: noteSize.width,
+          }}
+          onMouseUp={(event) => event.stopPropagation()}
+          onKeyUp={(event) => event.stopPropagation()}
+          onSubmit={(event) => {
+            event.preventDefault();
+            saveNote();
+          }}
+        >
+          <q>{noteAt.selection.text.slice(0, 90)}</q>
+          <textarea
+            value={noteDraft}
+            onChange={(event) => setNoteDraft(event.target.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") setNoteAt(null);
+              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) saveNote();
+            }}
+            placeholder="Your comment"
+            aria-label="Your comment"
+            rows={4}
+            autoFocus
+          />
+          <div>
+            <button type="button" onClick={() => setNoteAt(null)}>
+              Cancel
+            </button>
+            <button type="submit" className="primary" disabled={!noteDraft.trim()}>
+              Save
+            </button>
+          </div>
+        </form>
       ) : null}
     </div>
   );

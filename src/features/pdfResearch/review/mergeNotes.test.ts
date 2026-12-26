@@ -233,7 +233,9 @@ describe("the filled-in form", () => {
     const form = { ...filled(), own: { S1: "A tool.", S6: "6" } };
     const text = formText(form, sections);
     expect(text).toContain("## Summary\nA tool.");
-    expect(text).toContain("## Weaknesses\n- No baseline. (p. 2)\n- No seeds. (p. 7)");
+    expect(text).toContain(
+      "## Weaknesses\n- No baseline. (page 2)\n- No seeds. (page 7)",
+    );
     expect(text).toContain("## Overall score (1-10): 6");
     expect(openSections(form, sections).map(({ id }) => id)).toEqual([
       "S2",

@@ -75,13 +75,17 @@ export async function outlineOf(document: PDFDocumentProxy): Promise<OutlineEntr
   return entries.slice(0, maxEntries);
 }
 
-export async function loadPdfOutline(data: Uint8Array): Promise<OutlineEntry[]> {
+export async function openPdf(data: Uint8Array): Promise<PDFDocumentProxy> {
   const [{ GlobalWorkerOptions, getDocument }, worker] = await Promise.all([
     import("pdfjs-dist"),
     import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
   ]);
   if (!GlobalWorkerOptions.workerSrc) GlobalWorkerOptions.workerSrc = worker.default;
-  const document = await getDocument({ data: data.slice() }).promise;
+  return getDocument({ data: data.slice() }).promise;
+}
+
+export async function loadPdfOutline(data: Uint8Array): Promise<OutlineEntry[]> {
+  const document = await openPdf(data);
   try {
     return await outlineOf(document);
   } finally {

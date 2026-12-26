@@ -6,7 +6,6 @@ import {
 } from "../notifications/notifications";
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import * as outcomes from "../reviewing/outcomes";
 import { dailyLook } from "./dailyLook";
 import {
   clockText,
@@ -162,7 +161,6 @@ describe("its notifications", () => {
     vi.useFakeTimers({ now: at(20) });
     window.latexdo = {
       runtime: "browser",
-      listVenues: () => Promise.resolve([]),
     } as never;
   });
   afterEach(() => vi.useRealTimers());
@@ -202,12 +200,12 @@ describe("its notifications", () => {
   it("says once that there is news, and opens it", () => {
     render(host());
     act(() => void vi.advanceTimersByTime(12_000));
-    act(() => addNews({ kind: "reviews", title: "ICSE 2026: 2 of 3", at: 1 }));
+    act(() => addNews({ kind: "citations", title: "2 new citations", at: 1 }));
     act(() => void vi.advanceTimersByTime(1_000));
-    expect(screen.getAllByText("ICSE 2026: 2 of 3")).toHaveLength(1);
+    expect(screen.getAllByText("2 new citations")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "See" }));
     expect(screen.getByRole("dialog", { name: "Notifications" })).toBeInTheDocument();
-    expect(screen.getAllByText("ICSE 2026: 2 of 3")).toHaveLength(1);
+    expect(screen.getAllByText("2 new citations")).toHaveLength(1);
     expect(news.get()).toMatchObject([{ read: true }]);
   });
 
@@ -354,7 +352,6 @@ describe("every switch, off and on again", () => {
     changeWellbeing({
       papers: false,
       citations: false,
-      reviews: false,
       interests: ["code review"],
     });
     render(<NewsSettingsPage person={person} />);
@@ -367,28 +364,5 @@ describe("every switch, off and on again", () => {
     await act(() => dailyLook(person, later(2)));
     expect(urls.some((url) => asked.test(url))).toBe(true);
     vi.unstubAllGlobals();
-  });
-
-  it("Results of papers I reviewed", async () => {
-    window.latexdo = { runtime: "browser" } as never;
-    changeWellbeing({ papers: false, citations: false, reviews: false });
-    const look = vi
-      .spyOn(outcomes, "checkOutcomes")
-      .mockResolvedValue([
-        { venue: "ICSE", year: 2026, reviewed: 3, accepted: 2, program: 1200 } as never,
-      ]);
-    render(<NewsSettingsPage person={person} />);
-    const later = (months: number) => ({ now: Date.now() + months * 31 * 86_400_000 });
-    await act(() => dailyLook(person, later(1)));
-    expect(look).not.toHaveBeenCalled();
-    press("Results of papers I reviewed");
-    await act(() => dailyLook(person, later(2)));
-    expect(news.get().map(({ title }) => title)).toEqual([
-      "ICSE 2026: 2 of the 3 papers you reviewed were accepted",
-    ]);
-    press("Results of papers I reviewed");
-    await act(() => dailyLook(person, later(3)));
-    expect(look).toHaveBeenCalledTimes(1);
-    look.mockRestore();
   });
 });

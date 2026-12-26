@@ -54,7 +54,6 @@ import type {
   UpdateAttemptResolution,
   WhatsNewResult,
 } from "./types.js" with { "resolution-mode": "import" };
-import type { AcceptedPapers } from "./venues.js" with { "resolution-mode": "import" };
 import type { PdfToLatexResult } from "./pdfToLatex.js" with {
   "resolution-mode": "import",
 };
@@ -2528,12 +2527,6 @@ const api = {
       pdf.firstPage,
       pdf.data,
     ),
-  /** The conferences whose accepted papers can be looked up. */
-  listVenues: (): Promise<{ id: string; name: string }[]> =>
-    ipcRenderer.invoke("venues:list"),
-  /** Null until the conference says which papers it accepted. */
-  fetchAcceptedPapers: (venue: string, year: number): Promise<AcceptedPapers | null> =>
-    ipcRenderer.invoke("venues:accepted", venue, year),
   fetchOrcidProfile: (orcidInput: string): Promise<OrcidProfileResult> =>
     ipcRenderer.invoke("orcid:fetch-profile", orcidInput),
   fetchExtensionCatalog: (): Promise<unknown> =>

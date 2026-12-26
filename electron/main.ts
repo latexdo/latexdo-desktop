@@ -175,7 +175,6 @@ import { registerAiIpc } from "./ai/aiIpc.js";
 import { registerCloudSpeechIpc } from "./cloudSpeech.js";
 import { stopBundledSpeechServer } from "./voiceStt.js";
 import { fetchOrcidProfile } from "./orcid.js";
-import { fetchAcceptedPapers, venues } from "./venues.js";
 import { fetchSharingStatus, statusPageUrl } from "./sharingStatus.js";
 import { listProject } from "./projectTree.js";
 import {
@@ -8156,21 +8155,6 @@ async function startApp(): Promise<void> {
     await trustWorkspace(folder);
     const project = await finishOpeningProject(registerProject(folder));
     return { ...result, project };
-  });
-  ipcMain.handle("venues:list", async (_event, ...rawArgs: unknown[]) => {
-    expectIpcArgs("venues:list", rawArgs, 0);
-    return venues.map(({ id, name }) => ({ id, name }));
-  });
-  ipcMain.handle("venues:accepted", async (_event, ...rawArgs: unknown[]) => {
-    const channel = "venues:accepted";
-    const [rawVenue, rawYear] = expectIpcArgs(channel, rawArgs, 2);
-    const venue = parseString(channel, rawVenue, { maxLength: 40 });
-    if (typeof rawYear !== "number") throw new Error("The year is missing.");
-    return fetchAcceptedPapers(
-      venue,
-      rawYear,
-      `${productName}/${app.getVersion()} (https://latexdo.org)`,
-    );
   });
   ipcMain.handle("folder:create", async (_event, ...rawArgs: unknown[]) => {
     const channel = "folder:create";

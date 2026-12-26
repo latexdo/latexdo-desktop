@@ -5,7 +5,7 @@ import { NoPdfYet } from "../../components/NoPdfYet";
 import { toggleFullScreen, useFullScreen } from "../../features/layout/fullScreen";
 import "./previewPane.css";
 import { PdfThemePicker } from "../../components/PdfThemePicker";
-import { PdfWheelZoom } from "../../components/PdfWheelZoom";
+import { usePdfZoom } from "../../features/pdf/usePdfZoom";
 import { editorLineHeight } from "../../features/settings/settings";
 import {
   ArrowLeftToLine,
@@ -435,6 +435,11 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
     ctx.pdfData,
     ctx.reviewChats,
   );
+  const zoom = usePdfZoom({
+    surface: pdfSurfaceRef,
+    scale: pdfScale,
+    onScale: setPdfScale,
+  });
   const { readPapersAloud } = ctx.settings;
   const [listening, setListening] = React.useState(readPapersAloud);
   React.useEffect(() => setListening(readPapersAloud), [readPapersAloud]);
@@ -517,17 +522,11 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
               <MessageSquarePlus size={15} />
             </button>
             <div className="preview-action-divider" aria-hidden="true" />
-            <button
-              onClick={() => setPdfScale((scale) => Math.max(30, scale - 10))}
-              title="Zoom out"
-            >
+            <button onClick={() => zoom.step(-1)} title="Zoom out">
               <ZoomOut size={15} />
             </button>
-            <span>{pdfScale}%</span>
-            <button
-              onClick={() => setPdfScale((scale) => Math.min(400, scale + 10))}
-              title="Zoom in"
-            >
+            <span>{Math.round(pdfScale)}%</span>
+            <button onClick={() => zoom.step(1)} title="Zoom in">
               <ZoomIn size={15} />
             </button>
             <button
@@ -562,12 +561,6 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
           className="pdf-surface"
           onScroll={schedulePdfScrollSync}
         >
-          <PdfWheelZoom
-            surface={pdfSurfaceRef}
-            onStep={(direction) =>
-              setPdfScale((s) => Math.max(30, Math.min(400, s + direction * 10)))
-            }
-          />
           {pdfData ? (
             <Suspense
               fallback={

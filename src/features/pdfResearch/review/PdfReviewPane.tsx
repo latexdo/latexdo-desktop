@@ -16,6 +16,7 @@ import { readPdfText } from "../../paperAgents/pdfText";
 import { textLimit, useAgentTask } from "../../paperAgents/useAgentTask";
 import type { PdfAnnotation } from "../domain/PdfAnnotation";
 import type { ResearchDocument } from "../domain/ResearchDocument";
+import type { NotePlace } from "../reader/notePlaces";
 import {
   buildPdfReviewMessages,
   loadPdfReviews,
@@ -44,6 +45,7 @@ interface PaneProps {
   document: ResearchDocument;
   data: Uint8Array;
   annotations: PdfAnnotation[];
+  places?: Readonly<Record<string, NotePlace>>;
   config: AiConfig;
   ready: boolean;
   onOpenSettings: () => void;
@@ -91,6 +93,7 @@ export function PdfReviewPane({
         <ReviewFormPane
           document={document}
           annotations={annotations}
+          places={props.places}
           config={config}
           ready={ready}
           onShowNote={onShowNote}

@@ -1,12 +1,4 @@
-import {
-  Coffee,
-  ChartNoAxesColumn,
-  Moon,
-  Newspaper,
-  Quote,
-  Sun,
-  Sunrise,
-} from "lucide-react";
+import { Coffee, Moon, Newspaper, Quote, Sun, Sunrise } from "lucide-react";
 import { useEffect, useRef } from "react";
 import {
   loadNotificationMode,
@@ -22,7 +14,7 @@ import { wellbeingSettings } from "./wellbeingSettings";
 import { breakIsDue, howLong, tick, workClock } from "./workClock";
 
 const partIcons = { morning: Sunrise, afternoon: Sun, evening: Moon };
-const newsIcons = { papers: Newspaper, citations: Quote, reviews: ChartNoAxesColumn };
+const newsIcons = { papers: Newspaper, citations: Quote };
 const lastGreeting = saved("latexdo.lastGreeting", (stored) =>
   typeof stored === "string" ? stored : "",
 );
@@ -65,11 +57,9 @@ export function WellbeingHost({
   const activeAt = useRef(Date.now());
   const latest = useRef({ name, person, settings });
   latest.current = { name, person, settings };
-  /** News that was there already waits under the bell, except results. */
+  /** News that was there already waits under the bell. */
   const told = useRef<Set<string> | null>(null);
-  told.current ??= new Set(
-    items.filter(({ kind, read }) => read || kind !== "reviews").map(({ id }) => id),
-  );
+  told.current ??= new Set(items.map(({ id }) => id));
 
   // Hello: once in the morning, the afternoon and the evening of a day.
   useEffect(() => {

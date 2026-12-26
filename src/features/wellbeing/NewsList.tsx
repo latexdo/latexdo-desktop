@@ -1,7 +1,6 @@
 import {
   BookmarkCheck,
   BookmarkPlus,
-  ChartNoAxesColumn,
   LoaderCircle,
   Newspaper,
   Quote,
@@ -13,9 +12,8 @@ import { notify } from "../notifications/notifications";
 import { learned } from "../needs/learner";
 import { byNeed, deleteNews, learnKind, markPaper, type NewsItem } from "./news";
 import type { NewPaper } from "./paperAlerts";
-import { openReviewOverview } from "./reviewNews";
 
-const icons = { papers: Newspaper, citations: Quote, reviews: ChartNoAxesColumn };
+const icons = { papers: Newspaper, citations: Quote };
 
 function PaperRow({ paper }: { paper: NewPaper }) {
   const [saved, setSaved] = useState<"no" | "saving" | "yes">("no");
@@ -82,14 +80,7 @@ function PaperRow({ paper }: { paper: NewPaper }) {
 }
 
 /** The news, on the card of the day and under the bell. */
-export function NewsList({
-  items,
-  onDone,
-}: {
-  items: readonly NewsItem[];
-  /** The list gives way to what was opened from it. */
-  onDone?: () => void;
-}) {
+export function NewsList({ items }: { items: readonly NewsItem[] }) {
   const from = learned.use();
   return (
     <ul className="news-list">
@@ -101,25 +92,10 @@ export function NewsList({
               <span className="notification-icon">
                 <Icon size={18} strokeWidth={1.9} aria-hidden="true" />
               </span>
-              {item.kind === "reviews" ? (
-                <button
-                  type="button"
-                  className="news-title"
-                  onClick={() => {
-                    learnKind(item.kind, true);
-                    onDone?.();
-                    openReviewOverview();
-                  }}
-                >
-                  {item.title}
-                  {item.detail ? <small>{item.detail}</small> : null}
-                </button>
-              ) : (
-                <span className="news-title">
-                  {item.title}
-                  {item.detail ? <small>{item.detail}</small> : null}
-                </span>
-              )}
+              <span className="news-title">
+                {item.title}
+                {item.detail ? <small>{item.detail}</small> : null}
+              </span>
             </div>
             {item.papers?.length ? (
               <ul className="news-papers">

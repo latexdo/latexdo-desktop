@@ -1,5 +1,5 @@
 /* What the small model gets to see of a paper or a message. */
-import { titleWords } from "../reviewing/outcomes";
+import { titleWords } from "./titleWords";
 
 const stem = (word: string) =>
   word.length > 4 && /[^s]s$/.test(word) ? word.slice(0, -1) : word;

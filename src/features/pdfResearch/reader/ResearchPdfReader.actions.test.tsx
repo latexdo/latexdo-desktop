@@ -16,7 +16,12 @@ const agent = vi.hoisted(() => ({
   },
 }));
 vi.mock("../../ai/useAiAgent", () => ({ useAiAgent: () => agent.state }));
-vi.mock("./pdfOutline", () => ({ loadPdfOutline: async () => [] }));
+vi.mock("./pdfOutline", () => ({
+  loadPdfOutline: async () => [],
+  openPdf: async () => {
+    throw new Error("no PDF");
+  },
+}));
 vi.mock("../../../PdfPreview", () => ({
   default: () => (
     <div className="pdf-page" data-page-number="1">
@@ -88,12 +93,14 @@ beforeEach(() => {
 });
 
 describe("asking about a passage", () => {
-  it("explains it from the toolbar", async () => {
+  it("explains it with one more click", async () => {
     open();
-    fireEvent.click((await select()).getByRole("button", { name: "Explain" }));
+    fireEvent.click((await select()).getByRole("button", { name: "Ask AI" }));
+    expect(agent.state.send).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Explain this" }));
     expect(agent.state.send).toHaveBeenCalledWith(
       expect.stringContaining("Attention is all you need."),
-      { displayText: "Explain this passage" },
+      { displayText: "Explain this" },
     );
     expect(screen.getByRole("tab", { name: /Ask AI/ })).toHaveAttribute(
       "aria-selected",
@@ -101,10 +108,10 @@ describe("asking about a passage", () => {
     );
   });
 
-  it("sends a typed question, or a default one, and empties the box", async () => {
+  it("sends a typed question, with Enter too, and empties the box", async () => {
     open();
-    fireEvent.click((await select()).getByRole("button", { name: "Ask" }));
-    const box = screen.getByPlaceholderText("Ask about this passage");
+    fireEvent.click((await select()).getByRole("button", { name: "Ask AI" }));
+    const box = screen.getByLabelText("Your question");
     fireEvent.change(box, { target: { value: "  Is it proven? " } });
     const ask = document.querySelector<HTMLElement>(".research-question-box button")!;
     fireEvent.click(ask);
@@ -112,10 +119,12 @@ describe("asking about a passage", () => {
       displayText: "Is it proven?",
     });
     expect(box).toHaveValue("");
-    fireEvent.click(ask);
-    expect(agent.state.send.mock.lastCall![1]).toEqual({
-      displayText: "Why does this matter?",
-    });
+    expect(ask).toBeDisabled();
+    fireEvent.change(box, { target: { value: "And why?" } });
+    fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
+    expect(agent.state.send).toHaveBeenCalledTimes(1);
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(agent.state.send.mock.lastCall![1]).toEqual({ displayText: "And why?" });
   });
 
   it("goes back to the passage from its chip and an answer, and forgets it", async () => {
@@ -124,7 +133,7 @@ describe("asking about a passage", () => {
       { id: "2", role: "assistant", text: "", pending: true },
     ];
     open();
-    fireEvent.click((await select()).getByRole("button", { name: "Ask" }));
+    fireEvent.click((await select()).getByRole("button", { name: "Ask AI" }));
     fireEvent.click(document.querySelector(".research-context-main")!);
     fireEvent.click(screen.getByRole("button", { name: "p. 1" }));
     expect(scrolled).toHaveBeenCalledTimes(2);
@@ -162,35 +171,45 @@ describe("asking about a passage", () => {
     ["Ollama", { ...cloud, provider: "ollama" }, true, true],
   ])("with %s", async (_name, config, isDesktop, ready) => {
     open(config as AiConfig, isDesktop);
-    fireEvent.click((await select()).getByRole("button", { name: "Explain" }));
-    expect(agent.state.send).toHaveBeenCalledTimes(ready ? 1 : 0);
+    fireEvent.click((await select()).getByRole("button", { name: "Ask AI" }));
+    expect(screen.queryByRole("button", { name: "Explain this" }) !== null).toBe(ready);
     expect(screen.queryByText("Ask the AI about this paper") === null).toBe(ready);
   });
 });
 
 describe("marking a passage", () => {
-  it("highlights and starts notes from the header; a note can be cancelled", async () => {
+  it("writes a note beside the words, which can be cancelled", async () => {
     open();
-    await select();
-    fireEvent.click(top("Highlight"));
-    expect(screen.getByText(/Highlight · p\.1/)).toBeVisible();
-    await select();
-    fireEvent.click(top("Note"));
+    fireEvent.click((await select()).getByRole("button", { name: "Note" }));
     fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-    expect(screen.queryByText(/Note on p\.1/)).toBeNull();
-    expect(screen.getAllByRole("article")).toHaveLength(1);
+    expect(screen.queryByRole("form")).toBeNull();
+    fireEvent.click((await select()).getByRole("button", { name: "Note" }));
+    fireEvent.change(screen.getByLabelText("Your comment"), {
+      target: { value: "Prove it" },
+    });
+    fireEvent.keyDown(screen.getByLabelText("Your comment"), {
+      key: "Enter",
+      metaKey: true,
+    });
+    expect(screen.queryByRole("form")).toBeNull();
+    // Reading goes on: the notes wait behind their button.
+    expect(document.querySelector(".research-assistant")).not.toBeVisible();
+    fireEvent.click(top("Notes and review, 1 note"));
+    expect(screen.getByText("Prove it")).toBeVisible();
   });
 
   it("goes to an annotation from the list, and deletes it for good", async () => {
     const { unmount } = open();
     fireEvent.click((await select()).getByRole("button", { name: "Highlight" }));
+    fireEvent.click(top("Notes and review, 1 note"));
     fireEvent.click(document.querySelector(".research-annotation-body")!);
     expect(scrolled).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Delete annotation" }));
-    expect(screen.getByText(/^Select text in the paper/)).toBeVisible();
+    expect(screen.getByText("Select text to write a note")).toBeVisible();
     unmount();
     open();
-    expect(screen.getByText(/^Select text in the paper/)).toBeVisible();
+    fireEvent.click(top("Notes and review, 0 notes"));
+    expect(screen.getByText("Select text to write a note")).toBeVisible();
   });
 });
 
@@ -207,7 +226,7 @@ describe("the selection toolbar", () => {
       '"Attention is all you need."\n— Attention Paper, p. 1',
     );
     expect(screen.queryByRole("toolbar")).toBeNull();
-    const toolbar = await select();
+    await select();
     // Pressing a button must not start a new selection underneath.
     const outside = vi.fn();
     document.addEventListener("mousedown", outside);
@@ -215,7 +234,7 @@ describe("the selection toolbar", () => {
     fireEvent.mouseUp(screen.getByRole("toolbar"));
     expect(screen.getByRole("toolbar")).toBeVisible();
     document.removeEventListener("mousedown", outside);
-    fireEvent.click(toolbar.getByRole("button", { name: "Close selection toolbar" }));
+    fireEvent.keyUp(screen.getByTestId("text"), { key: "Escape" });
     expect(screen.queryByRole("toolbar")).toBeNull();
   });
 
@@ -245,25 +264,29 @@ describe("the selection toolbar", () => {
 });
 
 describe("the size of the paper", () => {
-  it("zooms with the buttons and stays within limits", () => {
+  const value = () =>
+    Number.parseInt(document.querySelector(".reader-zoom-value")!.textContent!, 10);
+
+  it("glides to the next step, adds up quick presses and stays within limits", async () => {
     open();
-    const value = () => document.querySelector(".reader-zoom-value")!.textContent;
-    const start = Number.parseInt(value()!, 10);
-    fireEvent.click(screen.getByRole("button", { name: "Zoom in" }));
-    expect(value()).toBe(`${start + 10}%`);
-    for (let i = 0; i < 60; i += 1)
-      fireEvent.click(screen.getByRole("button", { name: "Zoom out" }));
-    expect(value()).toBe("30%");
+    const press = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    press("Zoom in");
+    press("Zoom in");
+    await waitFor(() => expect(value()).toBe(120));
+    for (let i = 0; i < 60; i += 1) press("Zoom out");
+    await waitFor(() => expect(value()).toBe(30));
   });
 
-  it("zooms with a pinch or Ctrl and the wheel, inside the paper", () => {
+  it("follows a pinch, or Ctrl and the wheel, but not scrolling", async () => {
     open();
-    const value = () => document.querySelector(".reader-zoom-value")!.textContent;
-    const start = Number.parseInt(value()!, 10);
     const surface = document.querySelector(".research-pdf-scroll")!;
-    fireEvent.wheel(surface, { ctrlKey: true, deltaY: -40 });
-    expect(value()).toBe(`${start + 10}%`);
-    fireEvent.wheel(surface, { deltaY: -40 });
-    expect(value()).toBe(`${start + 10}%`);
+    // fireEvent answers false when the page was kept from scrolling.
+    expect(fireEvent.wheel(surface, { ctrlKey: true, deltaY: -4 })).toBe(false);
+    expect(fireEvent.wheel(surface, { ctrlKey: true, deltaY: -4 })).toBe(false);
+    await waitFor(() => expect(value()).toBe(108));
+    expect(fireEvent.wheel(surface, { deltaY: -40 })).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 40));
+    expect(value()).toBe(108);
   });
 });

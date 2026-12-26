@@ -409,9 +409,7 @@ export function NotificationCenter() {
             </button>
           </header>
           <div className="notification-scroll">
-            {newsItems.length ? (
-              <NewsList items={newsItems} onDone={() => setOpen(false)} />
-            ) : null}
+            {newsItems.length ? <NewsList items={newsItems} /> : null}
             {listed.length > own.length ? list(listed.filter(isForPerson)) : null}
             {own.length ? (
               <>

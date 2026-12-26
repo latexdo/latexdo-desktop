@@ -76,7 +76,6 @@
   .activity-bar,
   .workbench > .sidebar,
   .library-environment > .sidebar,
-  .reviewing-list,
   .document-tabs,
   .welcome-page,
   .library-environment-main,
@@ -100,7 +99,7 @@
     background: none;
   }
 
-  :is(.titlebar, .activity-bar, .sidebar, .document-tabs, .reviewing-list) {
+  :is(.titlebar, .activity-bar, .sidebar, .document-tabs) {
     border-color: color-mix(in srgb, var(--text-primary) 10%, transparent);
   }
 }

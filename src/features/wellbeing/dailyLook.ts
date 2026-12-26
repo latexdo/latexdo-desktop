@@ -1,19 +1,16 @@
 /*
- * What LatexDo looks up for someone while it is open: their own papers, new
- * papers, and the conferences they reviewed for. Seldom, one after the other,
- * and silently when there is no connection.
+ * What LatexDo looks up for someone while it is open: their own papers and new
+ * ones. Seldom, one after the other, and silently when there is no connection.
  *
- * What is sent: their ORCID iD and their interests to OpenAlex, and the names
- * of conferences. Never text of a paper, a name or an address.
+ * What is sent: their ORCID iD and their interests, to OpenAlex. Never text of
+ * a paper, a name or an address.
  */
-import { checkOutcomes } from "../reviewing/outcomes";
 import { activeInterests, findInterests, foundInterests } from "./interests";
 import { paperClues } from "../needs/clues";
 import { learned, leaning } from "../needs/learner";
 import { addNews, passedOver, shownPapers } from "./news";
 import { fetchOwnPapers, newCitations, ownPapers } from "./ownPapers";
 import { findNewPapers, paperKey } from "./paperAlerts";
-import { announceReviewNews } from "./reviewNews";
 import { saved } from "./saved";
 import { wellbeingSettings } from "./wellbeingSettings";
 
@@ -160,11 +157,6 @@ export function dailyLook(
     // Each on its own: one service being away does not hide the others.
     if (settings.citations || settings.papers)
       await lookAtOwnPapers(person, now).catch(() => undefined);
-    if (settings.reviews)
-      await checkOutcomes().then(
-        (items) => items.forEach(announceReviewNews),
-        () => undefined,
-      );
     return lookForPapers(person, now, force);
   })().finally(() => {
     looking = null;

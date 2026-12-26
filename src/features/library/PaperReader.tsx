@@ -28,6 +28,7 @@ import { sortedAnnotations } from "../../../electron/library/comments";
 import PdfPreview, { type PdfPreviewOverlay } from "../../PdfPreview";
 import { PdfThemePicker } from "../../components/PdfThemePicker";
 import type { PdfReadingTheme } from "../pdf/readingThemes";
+import { usePdfZoom } from "../pdf/usePdfZoom";
 import {
   createPdfSelection,
   elementFromNode,
@@ -166,7 +167,7 @@ export function PaperReader({
   }, [item.id, attachmentId]);
 
   // Pages get their size one after another: wait for all of them, then go to
-  // the saved place. Zooming comes through here too, and stays at the place.
+  // the saved place.
   useEffect(() => {
     if (!data) return;
     const wanted = String(scale / 100);
@@ -175,7 +176,9 @@ export function PaperReader({
       if (!container?.clientHeight) return;
       const elements = pageElements(container);
       const sized = elements.every(
-        (element) => element.style.getPropertyValue("--scale-factor") === wanted,
+        (element) =>
+          element.style.height &&
+          element.style.getPropertyValue("--scale-factor") === wanted,
       );
       if (!elements.length || !sized) return;
       setPages(elements.length);
@@ -307,10 +310,7 @@ export function PaperReader({
         ? -12
         : y * bounds.height - container.clientHeight * readingLine);
   };
-  const zoom = (change: number) => {
-    goingRef.current = place;
-    setScale((current) => Math.min(300, Math.max(50, current + change)));
-  };
+  const zoom = usePdfZoom({ surface: scrollRef, scale, onScale: setScale });
 
   const annotations = useMemo(
     () =>
@@ -434,8 +434,8 @@ export function PaperReader({
           <PdfThemePicker value={theme} onChange={onThemeChange} />
         ) : null}
         <span className="reflib-reader-zoom">
-          <IconButton icon={ZoomOut} label="Smaller" onClick={() => zoom(-10)} />
-          <IconButton icon={ZoomIn} label="Larger" onClick={() => zoom(10)} />
+          <IconButton icon={ZoomOut} label="Smaller" onClick={() => zoom.step(-1)} />
+          <IconButton icon={ZoomIn} label="Larger" onClick={() => zoom.step(1)} />
         </span>
         <CommentsMenu items={[item]} name={item.title} onToast={onToast} />
         <IconButton

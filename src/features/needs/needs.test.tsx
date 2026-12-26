@@ -150,15 +150,9 @@ describe("telling the assistant what is needed", () => {
       "Only the best paper, once a week. And never anything about energy.",
     );
     expect(done).toBe("nothing on energy use, papers once a week, only the best paper");
-    expect(held).toEqual([
-      "citations",
-      "review_results",
-      "break_after_minutes",
-      "quantum computing",
-    ]);
+    expect(held).toEqual(["citations", "break_after_minutes", "quantum computing"]);
     expect(wellbeingSettings.get()).toMatchObject({
       citations: true,
-      reviews: true,
       breaks: true,
     });
     // In French as well, and as the answer to a question.
@@ -275,19 +269,15 @@ describe("papers", () => {
   });
 
   it("puts what is waited for longest first", () => {
-    const item = (kind: "papers" | "citations" | "reviews", at: number) => ({
+    const item = (kind: "papers" | "citations", at: number) => ({
       id: kind,
       kind,
       title: kind,
       at,
       read: false,
     });
-    const items = [item("papers", 3), item("citations", 2), item("reviews", 1)];
-    expect(byNeed(items).map(({ kind }) => kind)).toEqual([
-      "reviews",
-      "citations",
-      "papers",
-    ]);
+    const items = [item("papers", 3), item("citations", 2)];
+    expect(byNeed(items).map(({ kind }) => kind)).toEqual(["citations", "papers"]);
   });
 });
 

@@ -4,7 +4,6 @@ import { uiLocale } from "../../uiLocale";
 import { setEnvironment } from "../environments/environment";
 import { ReviewNumbers } from "../reviewing/ReviewOverview";
 import { useReviewedPapers } from "../reviewing/reviewedPapers";
-import { requestReview } from "../reviewing/reviewRequest";
 import { OwnPapersCard } from "../wellbeing/OwnPapersCard";
 import { ownPapers } from "../wellbeing/ownPapers";
 import { amountText, DaysChart, type Measure } from "./DaysChart";
@@ -108,13 +107,7 @@ export function StatisticsPanel({ onOpenAccount }: { onOpenAccount: () => void }
 
         <h2>Your reviews</h2>
         {papers.length ? (
-          <ReviewNumbers
-            papers={papers}
-            onOpen={(paper) => {
-              requestReview({ open: paper.id });
-              setEnvironment("review");
-            }}
-          />
+          <ReviewNumbers papers={papers} />
         ) : (
           <button
             type="button"

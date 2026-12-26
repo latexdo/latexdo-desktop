@@ -1,4 +1,5 @@
 /* A form being filled in for one paper. Kept with the paper on this computer. */
+import { placeText, type NotePlace } from "../reader/notePlaces";
 import type { PlacedNote, ReviewerNote } from "./mergeNotes";
 import { readForm, type FormSection, type ReviewTemplate } from "./reviewTemplate";
 
@@ -166,7 +167,11 @@ export const openSections = (form: FilledForm, sections: readonly FormSection[])
   );
 
 /** The form as it is handed in: the lines of the form, with what is under them. */
-export function formText(form: FilledForm, sections: readonly FormSection[]): string {
+export function formText(
+  form: FilledForm,
+  sections: readonly FormSection[],
+  places: Readonly<Record<string, NotePlace>> = {},
+): string {
   return sections
     .map(({ id, line, rating }) => {
       const items = (form.items[id] ?? []).filter(({ text }) => text.trim());
@@ -174,7 +179,8 @@ export function formText(form: FilledForm, sections: readonly FormSection[]): st
       if (rating && own && !items.length && !own.includes("\n"))
         return `${line} ${own}`;
       const points = items.map(
-        ({ text, page }) => `- ${text.trim()}${page ? ` (p. ${page})` : ""}`,
+        ({ note, text, page }) =>
+          `- ${text.trim()}${page ? ` (${placeText(page, places[note])})` : ""}`,
       );
       return [line, own, points.join("\n")].filter(Boolean).join("\n");
     })

@@ -130,11 +130,6 @@ export function ReviewingEnvironment({ ctx }: { ctx: AppCtx }) {
           onPdfThemeChange={(pdfReadingTheme) =>
             ctx.setSettings((current) => ({ ...current, pdfReadingTheme }))
           }
-          onToLatex={
-            window.latexdo.runtime === "browser"
-              ? undefined
-              : (file) => void ctx.turnPdfIntoLatex(file)
-          }
         />
       </PanelErrorBoundary>
     </section>

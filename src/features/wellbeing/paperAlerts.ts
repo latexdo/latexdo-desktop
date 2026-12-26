@@ -4,7 +4,7 @@
  */
 import { fetchJson } from "../scholarly/scholarlyClient";
 import type { ScholarlyFetchOptions } from "../scholarly/scholarlyTypes";
-import { titleWords } from "../reviewing/outcomes";
+import { titleWords } from "../needs/titleWords";
 
 export interface NewPaper {
   id: string;

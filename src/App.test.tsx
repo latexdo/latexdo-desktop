@@ -410,8 +410,6 @@ function installLatexDoMock(options?: {
     importMarkdown: vi.fn().mockResolvedValue(null),
     importPdf: vi.fn().mockResolvedValue(null),
     pdfToProject: vi.fn().mockResolvedValue(null),
-    listVenues: vi.fn().mockResolvedValue([]),
-    fetchAcceptedPapers: vi.fn().mockResolvedValue(null),
     // The panel with the output is a part of Developer Mode.
     getDeveloperState: vi.fn().mockResolvedValue({ enabled: true, borders: false }),
     onDeveloperChanged: vi.fn(() => () => undefined),
@@ -1883,7 +1881,9 @@ describe("App critical UI controls", () => {
     act(() => menuCommandListener?.("tools.reviewPdf"));
     choosePdfForReview();
 
-    expect(await screen.findByText(/0 highlights · 1 notes/)).toBeInTheDocument();
+    expect(
+      await screen.findByRole("button", { name: "Notes and review, 1 note" }),
+    ).toBeInTheDocument();
   });
 
   it("starts the updater from the available update banner", async () => {
@@ -5354,7 +5354,6 @@ describe("App critical UI controls", () => {
           "My interests",
           "Learned from you",
           "Citations of my papers",
-          "Results of papers I reviewed",
         ],
         "Notation": [
           "Enable notation manager",

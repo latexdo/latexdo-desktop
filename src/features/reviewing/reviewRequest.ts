@@ -4,8 +4,6 @@
 export interface ReviewRequest {
   /** A PDF to add; the overview when there is none. */
   file?: File;
-  /** A paper that is there already. */
-  open?: string;
 }
 
 let waiting: ReviewRequest | null = null;

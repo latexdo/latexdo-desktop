@@ -20,7 +20,6 @@ export interface WellbeingSettings {
   /** Subjects that must not come up at all. */
   avoid: string[];
   citations: boolean;
-  reviews: boolean;
 }
 
 export const breakChoices = [60, 90, 120, 180, 240, 360];
@@ -40,7 +39,6 @@ const defaults: WellbeingSettings = {
   notInterested: [],
   avoid: [],
   citations: true,
-  reviews: true,
 };
 
 const words = (value: unknown): string[] =>
@@ -84,7 +82,6 @@ export function readWellbeing(stored: unknown): WellbeingSettings {
     notInterested: words(from.notInterested),
     avoid: words(from.avoid),
     citations: flag("citations"),
-    reviews: flag("reviews"),
   };
 }
 

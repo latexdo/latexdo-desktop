@@ -1,5 +1,5 @@
 /*
- * News for the person: new papers, citations, results of reviews. Kept until it
+ * News for the person: new papers and citations. Kept until it
  * is read, also over a restart, and listed under the bell.
  */
 import { paperClues } from "../needs/clues";
@@ -9,7 +9,7 @@ import { saved } from "./saved";
 
 export interface NewsItem {
   id: string;
-  kind: "papers" | "citations" | "reviews";
+  kind: "papers" | "citations";
   title: string;
   detail?: string;
   at: number;
@@ -17,7 +17,7 @@ export interface NewsItem {
   papers?: NewPaper[];
 }
 
-const kinds: readonly unknown[] = ["papers", "citations", "reviews"];
+const kinds: readonly unknown[] = ["papers", "citations"];
 const maxNews = 30;
 
 function readItem(value: unknown): NewsItem[] {
@@ -101,7 +101,7 @@ export const learnKind = (kind: NewsItem["kind"], liked: boolean) =>
   learnFrom(kindClue(kind), liked, liked ? 1 : 0.5);
 
 /** What is waited for longest first, then what this person goes to. */
-const waitedFor = { reviews: 1, citations: 0.6, papers: 0.4 };
+const waitedFor = { citations: 0.6, papers: 0.4 };
 
 export const byNeed = (items: readonly NewsItem[], from = learned.get()) =>
   [...items].sort((left, right) => {

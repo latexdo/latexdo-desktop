@@ -12,7 +12,12 @@ vi.mock("../../PdfPreview", () => ({
         key={page}
         className="pdf-page"
         data-page-number={page}
-        style={{ "--scale-factor": String(props.scale / 100) } as React.CSSProperties}
+        style={
+          {
+            "--scale-factor": String(props.scale / 100),
+            height: 1000,
+          } as React.CSSProperties
+        }
       >
         <div className="textLayer">
           <span>{`Words of page ${page}`}</span>
