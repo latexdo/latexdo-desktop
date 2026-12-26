@@ -1,7 +1,14 @@
 /*
  * Wallpapers that move, each a small program for the graphics card. They get
  * the size, the time in seconds, and whether the app is dark (1) or light (0).
+ *
+ * The pictures of the Earth are Blue Marble and Black Marble by NASA, which are
+ * in the public domain.
  */
+import earthByDay from "./earth/day.webp";
+import earthByNight from "./earth/night.webp";
+import { isDeepNight, moonAt, sunAt, sunOverhead, type Place } from "./sky";
+
 const common = `
 precision highp float;
 uniform vec2 size;
@@ -142,9 +149,171 @@ void main() {
 }
 `;
 
-export const liveScenes: Partial<Record<string, string>> = {
-  aurora: common + aurora,
-  waves: common + waves,
-  dawn: common + dawn,
-  night: common + night,
+/** The sky of now: the sun where it is, dusk and dawn, the moon as it is. */
+const sky = `
+uniform vec3 sun;
+uniform vec4 moon;
+void main() {
+  vec2 uv = gl_FragCoord.xy / size;
+  float wide = size.x / size.y, high = sun.z;
+  vec2 p = vec2(uv.x * wide, uv.y), at = vec2(sun.x * wide, sun.y), other = vec2(moon.x * wide, moon.y);
+  float day = smoothstep(-5.0, 11.0, high);
+  float dusk = smoothstep(-15.0, -3.0, high);
+  float gold = exp(-pow((high - 1.0) / 6.5, 2.0));
+  float up = clamp((uv.y - 0.18) / 0.82, 0.0, 1.0);
+  vec3 top = mix(mix(vec3(0.02, 0.03, 0.10), vec3(0.17, 0.18, 0.42), dusk), vec3(0.20, 0.47, 0.84), day);
+  vec3 low = mix(mix(vec3(0.07, 0.10, 0.23), vec3(0.98, 0.55, 0.38), dusk), vec3(0.72, 0.87, 0.98), day);
+  /* In a dark app the day is dimmed, so that words stay readable; not the sun. */
+  vec3 dim = mix(vec3(1.0), vec3(0.36, 0.42, 0.54), dark * day);
+  top *= dim;
+  low *= dim;
+  vec3 color = mix(low, top, pow(up, 0.55));
+  color += stars(gl_FragCoord.xy, 28.0, 0.30) * (1.0 - smoothstep(-13.0, -3.0, high)) * smoothstep(0.2, 0.55, uv.y) * 0.8;
+  float away = length(p - at);
+  color += vec3(1.0, 0.42, 0.16) * gold * exp(-away * 2.3) * 0.65;
+  color += vec3(1.0, 0.90, 0.68) * day * exp(-away * 5.0) * mix(0.42, 0.30, dark);
+  color += vec3(1.0, 0.82, 0.50) * dark * day * exp(-away * 16.0) * 0.35;
+  float round = mix(0.050, 0.036, day);
+  color = mix(color, mix(vec3(1.0, 0.70, 0.40), vec3(1.0, 0.98, 0.90), smoothstep(-1.0, 14.0, high)), smoothstep(round + 0.0025, round - 0.0025, away));
+
+  vec2 q = (p - other) / 0.036;
+  float disc = smoothstep(1.03, 0.97, length(q));
+  vec3 ball = vec3(q, sqrt(max(0.0, 1.0 - dot(q, q))));
+  float lit = smoothstep(-0.06, 0.12, dot(ball, vec3(sin(moon.w), 0.0, -cos(moon.w))));
+  vec3 face = vec3(0.96, 0.95, 0.98) - 0.12 * smoothstep(0.45, 0.7, cloud(q * 1.6 + 5.0));
+  color += vec3(0.45, 0.48, 0.72) * 0.35 * (1.0 - day) * (0.5 - 0.5 * cos(moon.w)) * exp(-length(p - other) * 7.0) * step(-2.0, moon.z);
+  color = mix(color, face, disc * lit * mix(1.0, 0.45, day));
+
+  float puff = cloud(vec2(p.x * 1.5 - time * 0.012, uv.y * 4.6 + 0.6 * cloud(vec2(p.x * 3.0 - time * 0.02, 3.0))));
+  float thick = smoothstep(0.50, 0.84, puff) * smoothstep(0.22, 0.45, uv.y);
+  vec3 wool = mix(mix(vec3(0.10, 0.12, 0.24), vec3(0.55, 0.36, 0.52), dusk), vec3(0.97, 0.98, 1.0), day);
+  wool = mix(wool, vec3(1.0, 0.62, 0.45), gold * exp(-away * 1.1));
+  color = mix(color, wool * dim, thick * 0.72);
+
+  vec3 rock = mix(mix(vec3(0.012, 0.02, 0.055), vec3(0.14, 0.11, 0.25), dusk), vec3(0.10, 0.25, 0.35), day) * dim;
+  for (int i = 0; i < 4; i++) {
+    float n = float(i);
+    float line = 0.31 - 0.062 * n + (0.20 - 0.02 * n) * (cloud(vec2(p.x * (1.5 + 0.35 * n) + n * 13.0, n)) - 0.45);
+    vec3 haze = mix(low, rock, 0.30 + 0.233 * n) + vec3(1.0, 0.5, 0.25) * gold * 0.10 * exp(-pow(p.x - at.x, 2.0) * 1.6);
+    color = mix(color, haze, under(uv.y, line));
+  }
+  /* And in a light app, the night is a pale one. */
+  color = mix(color, vec3(0.86, 0.88, 0.97), (1.0 - dark) * (1.0 - day) * 0.42);
+  color += (hash(gl_FragCoord.xy) - 0.5) / 200.0;
+  gl_FragColor = vec4(color, 1.0);
+}
+`;
+
+/** The Earth from space, by day where it is day and by its lights where not. */
+const earth = `
+uniform sampler2D dayMap;
+uniform sampler2D nightMap;
+uniform float ready;
+uniform vec2 below;
+uniform vec3 sun;
+void main() {
+  vec2 uv = gl_FragCoord.xy / size;
+  float wide = size.x / size.y;
+  float radius = 0.60;
+  vec2 q = (vec2(uv.x * wide, uv.y) - vec2(0.56 * wide, 0.30)) / radius;
+  float d = length(q);
+  vec3 space = mix(vec3(0.82, 0.86, 0.96), vec3(0.008, 0.012, 0.035), dark);
+  vec3 color = space + dark * (stars(gl_FragCoord.xy, 30.0, 0.28) + 0.5 * stars(gl_FragCoord.xy + 300.0, 17.0, 0.2)) * 0.8;
+
+  float lon = below.x + (time - 60.0) * 0.006;
+  vec3 front = vec3(cos(below.y) * cos(lon), cos(below.y) * sin(lon), sin(below.y));
+  vec3 east = vec3(-sin(lon), cos(lon), 0.0);
+  vec3 north = cross(front, east);
+
+  vec3 rim = q.x / d * east + q.y / d * north;
+  float sunny = smoothstep(-0.45, 0.55, dot(rim, sun));
+  vec3 air = vec3(0.30, 0.58, 1.0);
+  float halo = exp(-max(d - 1.0, 0.0) * 13.0) * (0.22 + 0.78 * sunny);
+  color = mix(mix(color, air, halo * 0.55), color + air * halo * 0.85, dark);
+
+  if (d < 1.0) {
+    float z = sqrt(1.0 - d * d);
+    vec3 spot = q.x * east + q.y * north + z * front;
+    vec2 map = vec2(atan(spot.y, spot.x) / 6.2831853 + 0.5, 0.5 - asin(clamp(spot.z, -1.0, 1.0)) / 3.1415927);
+    /* A light app looks at the day, a dark one at what is really lit. */
+    float light = mix(0.55 + 0.45 * dot(spot, front), dot(spot, sun), dark);
+    float day = smoothstep(-0.10, 0.22, light);
+    vec3 ground = texture2D(dayMap, map).rgb;
+    ground = pow(ground, vec3(0.82)) * 1.12;
+    vec3 lamps = texture2D(nightMap, map).rgb;
+    float lamp = smoothstep(0.13, 0.52, dot(lamps, vec3(0.45, 0.45, 0.1)));
+
+    vec3 blow = spot * 3.2 + vec3(time * 0.004, 0.0, 0.0);
+    float swirl = cloud(blow.xy + blow.z * 1.7);
+    float veil = cloud(blow.yz * 1.6 + 2.4 * swirl + blow.x * 1.3);
+    float clouds = smoothstep(0.50, 0.80, veil) * 0.85;
+
+    vec3 lit = mix(ground, vec3(0.97), clouds) * (0.10 + 1.05 * max(light, 0.0));
+    float sea = smoothstep(0.02, 0.12, ground.b - ground.r) * (1.0 - clouds);
+    lit += vec3(1.0, 0.92, 0.75) * sea * 0.45 * pow(max(dot(reflect(-sun, spot), front), 0.0), 26.0);
+    vec3 unlit = ground * vec3(0.12, 0.16, 0.27) + vec3(0.045, 0.055, 0.09) * clouds;
+    unlit += vec3(1.0, 0.74, 0.38) * lamp * 1.9 * (1.0 - 0.75 * clouds);
+    vec3 globe = mix(unlit, lit, day);
+    globe += vec3(1.0, 0.42, 0.18) * 0.045 * dark * exp(-pow((light - 0.03) / 0.10, 2.0));
+    globe += air * pow(1.0 - z, 3.0) * (0.10 + 0.75 * day);
+    globe = mix(vec3(0.02, 0.04, 0.09), globe, ready);
+    globe = mix(mix(globe, vec3(0.88, 0.92, 0.99), 0.35), globe, dark);
+    color = mix(color, globe, smoothstep(0.0, 2.0, (1.0 - d) * radius * size.y));
+  }
+  color += (hash(gl_FragCoord.xy) - 0.5) / 200.0;
+  gl_FragColor = vec4(color, 1.0);
+}
+`;
+
+export interface LiveScene {
+  program: string;
+  /** What it needs to know of the moment and the place, as numbers. */
+  facts?: (time: number, place: Place) => Record<string, number[]>;
+  pictures?: Record<string, string>;
+}
+
+const skyScene: LiveScene = {
+  program: common + sky,
+  facts: (time, place) => {
+    const sun = sunAt(time, place);
+    const moon = moonAt(time, place);
+    return {
+      sun: [sun.x, sun.y, sun.height],
+      moon: [moon.x, moon.y, moon.height, (moon.phase * Math.PI) / 180],
+    };
+  },
 };
+const earthScene: LiveScene = {
+  program: common + earth,
+  pictures: { dayMap: earthByDay, nightMap: earthByNight },
+  facts: (time, place) => {
+    const turn = Math.PI / 180;
+    const { latitude, longitude } = sunOverhead(time);
+    return {
+      below: [place.longitude * turn, place.latitude * 0.6 * turn],
+      sun: [
+        Math.cos(latitude * turn) * Math.cos(longitude * turn),
+        Math.cos(latitude * turn) * Math.sin(longitude * turn),
+        Math.sin(latitude * turn),
+      ],
+    };
+  },
+};
+
+export const liveScenes: Partial<Record<string, LiveScene>> = {
+  earth: earthScene,
+  aurora: { program: common + aurora },
+  waves: { program: common + waves },
+  dawn: { program: common + dawn },
+  night: { program: common + night },
+};
+
+/** The scene of a wallpaper. "Today" is the sky, and the Earth late at night. */
+export function sceneOf(id: string, time: number, place: Place): LiveScene | undefined {
+  if (id !== "today") return liveScenes[id];
+  return isDeepNight(time, place) ? earthScene : skyScene;
+}
+
+export const moves = (id: string) => id === "today" || id in liveScenes;
+/** Those that show where someone is. */
+export const hasPlace = (id: string) => id === "today" || id === "earth";

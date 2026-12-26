@@ -2,7 +2,10 @@
 import type { PdfRect } from "../domain/PdfAnchor";
 import type { PdfSelection } from "../domain/PdfSelection";
 
+/** Enough to find the words again. */
 const textContextWindow = 220;
+/** Enough to understand them. */
+const readingWindow = 1_800;
 
 function makeSelectionId(): string {
   return `pdfsel_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`;
@@ -111,14 +114,11 @@ export function createPdfSelection(
     },
     contextBefore:
       textStart > 0
-        ? pageText.slice(Math.max(0, textStart - textContextWindow), textStart)
+        ? pageText.slice(Math.max(0, textStart - readingWindow), textStart)
         : undefined,
     contextAfter:
       textEnd >= 0
-        ? pageText.slice(
-            textEnd,
-            Math.min(pageText.length, textEnd + textContextWindow),
-          )
+        ? pageText.slice(textEnd, Math.min(pageText.length, textEnd + readingWindow))
         : undefined,
     createdAt: Date.now(),
   };

@@ -54,6 +54,20 @@ describe("AI conversation lifecycle", () => {
     expect(onComplete).not.toHaveBeenCalled();
   });
 
+  it("answers a reader without tools, and without a word of the project", async () => {
+    const { result, ctx } = setup();
+    await act(async () =>
+      result.current.send("I do not understand", { reading: "Help them read." }),
+    );
+    expect(result.current.messages.at(-1)?.text).toBe("Answer");
+    const [request] = vi.mocked(generateStep).mock.calls[0];
+    const sent = JSON.stringify(request);
+    expect(sent).toContain("Help them read.");
+    expect(sent).toContain("I do not understand");
+    expect(sent).not.toMatch(/main\.tex|original document|selected|write_file/);
+    expect(ctx.readFile).not.toHaveBeenCalled();
+  });
+
   it("sends only local models the library, and only its newest state", async () => {
     let title = "First";
     const library = {

@@ -33,9 +33,9 @@ it("remembers the choice, and ignores one it does not know", () => {
   wallpaper.set("dunes");
   wallpaper.forget();
   expect(wallpaper.get()).toBe("dunes");
-  localStorage.setItem("latexdo.wallpaper.v1", JSON.stringify("gone"));
+  localStorage.setItem("latexdo.wallpaper.v2", JSON.stringify("gone"));
   wallpaper.forget();
-  expect(wallpaper.get()).toBe("aurora");
+  expect(wallpaper.get()).toBe("today");
   // To have none is a choice too.
   wallpaper.set("");
   wallpaper.forget();
@@ -87,4 +87,10 @@ it("shows the still picture where nothing can move", () => {
   const behind = document.querySelector<HTMLElement>(".live-wallpaper")!;
   expect(behind.style.backgroundImage).toContain(wallpapers[0].url);
   expect(behind.querySelector("canvas")).toBeNull();
+});
+
+it("keeps a picture of one's own from before there was a sky", () => {
+  localStorage.setItem("latexdo.wallpaper.v1", JSON.stringify("own"));
+  wallpaper.forget();
+  expect(wallpaper.get()).toBe("own");
 });

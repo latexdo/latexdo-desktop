@@ -1,3 +1,4 @@
+import { AiMessageMarkdown } from "../../../components/AiMessageMarkdown";
 import { PdfThemePicker } from "../../../components/PdfThemePicker";
 import type { PdfReadingTheme } from "../../pdf/readingThemes";
 import { createPortal } from "react-dom";
@@ -39,6 +40,7 @@ import type { ResearchContext } from "../domain/ResearchEvidence";
 import type { ResearchDocument } from "../domain/ResearchDocument";
 import {
   buildResearchPrompt,
+  readingInstructions,
   resolvePdfSelectionContext,
 } from "../context/ResearchContextService";
 import {
@@ -375,12 +377,16 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
   const submitQuestion = (asked = question.trim()) => {
     if (!activeContext || !ready || isRunning || !asked) return;
     setQuestion("");
-    void send(buildResearchPrompt(activeContext, "ask", asked), { displayText: asked });
+    void send(buildResearchPrompt(activeContext, "ask", asked), {
+      displayText: asked,
+      reading: readingInstructions,
+    });
   };
   const explain = () => {
     if (!activeContext || !ready || isRunning) return;
     void send(buildResearchPrompt(activeContext, "explain"), {
       displayText: "Explain this",
+      reading: readingInstructions,
     });
   };
 
@@ -668,7 +674,11 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
             {messages.map((message) => (
               <div key={message.id} className={`research-ai-message ${message.role}`}>
                 <span>{message.role === "user" ? "You" : "AI"}</span>
-                <p>{message.text || (message.pending ? "…" : "")}</p>
+                {message.role === "assistant" && message.text ? (
+                  <AiMessageMarkdown text={message.text} />
+                ) : (
+                  <p>{message.text || (message.pending ? "…" : "")}</p>
+                )}
                 {message.role === "assistant" && activeContext ? (
                   <button
                     type="button"

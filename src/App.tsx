@@ -7,7 +7,7 @@ import { keepChosenAppearance } from "./features/wellbeing/dayTime";
 import { WellbeingHost } from "./features/wellbeing/WellbeingHost";
 import { NewsSettingsPage } from "./features/wellbeing/NewsSettingsPage";
 import { LiveWallpaper } from "./features/wallpaper/LiveWallpaper";
-import { liveScenes } from "./features/wallpaper/liveScenes";
+import { moves } from "./features/wallpaper/liveScenes";
 import { useWallpaper, wallpaper } from "./features/wallpaper/wallpaper";
 import { WordsRecorder } from "./features/statistics/WordsRecorder";
 import { WellbeingSettingsPage } from "./features/wellbeing/WellbeingSettingsPage";
@@ -357,7 +357,7 @@ export default function App() {
   );
   const colorStyle = useCustomColor(settings, resolvedAppearance);
   const wallpaperUrl = useWallpaper();
-  const wallpaperMoves = Boolean(liveScenes[wallpaper.use()]);
+  const wallpaperMoves = moves(wallpaper.use());
   const shellStyle = useMemo(
     () =>
       wallpaperUrl

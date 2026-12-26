@@ -1,3 +1,4 @@
+import { readingInstructions } from "../context/ResearchContextService";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultAiConfig, type AiConfig } from "../../ai/aiConfig";
@@ -100,7 +101,10 @@ describe("asking about a passage", () => {
     fireEvent.click(screen.getByRole("button", { name: "Explain this" }));
     expect(agent.state.send).toHaveBeenCalledWith(
       expect.stringContaining("Attention is all you need."),
-      { displayText: "Explain this" },
+      {
+        displayText: "Explain this",
+        reading: readingInstructions,
+      },
     );
     expect(screen.getByRole("tab", { name: /Ask AI/ })).toHaveAttribute(
       "aria-selected",
@@ -117,6 +121,7 @@ describe("asking about a passage", () => {
     fireEvent.click(ask);
     expect(agent.state.send.mock.lastCall![1]).toEqual({
       displayText: "Is it proven?",
+      reading: readingInstructions,
     });
     expect(box).toHaveValue("");
     expect(ask).toBeDisabled();
@@ -124,7 +129,10 @@ describe("asking about a passage", () => {
     fireEvent.keyDown(box, { key: "Enter", shiftKey: true });
     expect(agent.state.send).toHaveBeenCalledTimes(1);
     fireEvent.keyDown(box, { key: "Enter" });
-    expect(agent.state.send.mock.lastCall![1]).toEqual({ displayText: "And why?" });
+    expect(agent.state.send.mock.lastCall![1]).toEqual({
+      displayText: "And why?",
+      reading: readingInstructions,
+    });
   });
 
   it("goes back to the passage from its chip and an answer, and forgets it", async () => {

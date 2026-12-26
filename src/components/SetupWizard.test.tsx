@@ -86,8 +86,12 @@ function makeConfig(overrides: AiConfigOverrides = {}): AiConfig {
   };
 }
 
-function continueSetup() {
-  fireEvent.click(screen.getByRole("button", { name: /Continue|Set up workspace/i }));
+function continueSetup({ stopAtSky = false } = {}) {
+  const next = () =>
+    fireEvent.click(screen.getByRole("button", { name: /Continue|Set up workspace/i }));
+  next();
+  // The sky has a test of its own; the others go past it.
+  if (!stopAtSky && screen.queryByText("Your sky")) next();
 }
 
 function advanceToModelStep() {
@@ -379,7 +383,7 @@ describe("SetupWizard", () => {
     expect(continueButton).toBeEnabled();
   });
 
-  it("shows setup progress as six stages that are not controls", () => {
+  it("shows setup progress as seven stages that are not controls", () => {
     render(
       <SetupWizard
         initialConfig={makeConfig()}
@@ -400,8 +404,9 @@ describe("SetupWizard", () => {
       "2Accessibility",
       "3Your name",
       "4Theme",
-      "5Assistant",
-      "6Finish",
+      "5Sky",
+      "6Assistant",
+      "7Finish",
     ]);
     expect(within(progress).queryByRole("button")).toBeNull();
     expect(within(progress).getByText("Welcome").closest("li")).toHaveAttribute(
@@ -443,8 +448,13 @@ describe("SetupWizard", () => {
     expect(screen.queryByLabelText("First name")).toBeNull();
     expect(screen.getByRole("radio", { name: "Glass Light" })).toBeVisible();
 
+    continueSetup({ stopAtSky: true });
+    expect(screen.getByText("Your sky")).toBeVisible();
+    expect(screen.getByLabelText("City of your sky")).toHaveValue("");
+
     continueSetup();
     expect(screen.getByText("Want an AI assistant?")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: /Back/i }));
     fireEvent.click(screen.getByRole("button", { name: /Back/i }));
     expect(screen.getByText("Choose your theme")).toBeVisible();
   });

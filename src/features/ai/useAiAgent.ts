@@ -265,6 +265,11 @@ function buildRequest(
 interface SendOptions {
   /** Leaves the paper and the library out of this turn. */
   only?: "needs";
+  /**
+   * Someone reads and asks: these words alone tell the model what to do. It
+   * gets no tools and hears nothing of the project that is open.
+   */
+  reading?: string;
   displayText?: string;
   onComplete?: (text: string) => void;
 }
@@ -366,9 +371,10 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
       const runTurn = async () => {
         const displayText = options?.displayText?.trim() || text;
 
+        const { reading } = options ?? {};
         const access = config.access;
         // Talking about what someone wants to see needs nothing of their paper.
-        const onlyNeeds = options?.only === "needs";
+        const onlyNeeds = options?.only === "needs" || Boolean(reading);
         const hasProject = !onlyNeeds && (ctx.hasProject?.() ?? true);
         // Give the model the project layout up front so it can answer questions
         // about any file in the project without being told which one.
@@ -401,45 +407,51 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
           hasKnowledgeGraph:
             access.currentEditor && ctx.workspaceTab?.()?.kind === "knowledge-graph",
           hasLibrary: !onlyNeeds && Boolean(ctx.library),
-          hasNeeds: Boolean(ctx.needs),
+          hasNeeds: !reading && Boolean(ctx.needs),
           hasProject,
           hasActiveDocument: Boolean(activePath),
           hasSelection: sel.hasSelection,
           access,
         };
-        const availableTools = availableAgentToolSchemas(toolCapabilities);
-        const system = buildSystemPrompt({
-          perTurnContext: true,
-          // The name is part of the profile: with either switch off it stays here.
-          userName:
-            access.researcherProfile && config.profile.includeInContext
-              ? config.userName || config.profile.displayName
-              : "",
-          projectName: ctx.projectName(),
-          hasProject,
-          activeFilePath: activePath,
-          hasSelection: sel.hasSelection,
-          providerSupportsNativeTools: nativeTools,
-          availableTools,
-          access,
-          researchContext: access.researcherProfile
-            ? buildResearchContext(config.profile)
-            : null,
-          projectFiles: access.projectFiles ? projectFiles : null,
-          activeDocument,
-          workspaceTab: access.currentEditor ? ctx.workspaceTab?.() : null,
-          customWords: getCustomDictionaryWords(),
-        });
+        const availableTools = reading
+          ? []
+          : availableAgentToolSchemas(toolCapabilities);
+        const system =
+          reading ??
+          buildSystemPrompt({
+            perTurnContext: true,
+            // The name is part of the profile: with either switch off it stays here.
+            userName:
+              access.researcherProfile && config.profile.includeInContext
+                ? config.userName || config.profile.displayName
+                : "",
+            projectName: ctx.projectName(),
+            hasProject,
+            activeFilePath: activePath,
+            hasSelection: sel.hasSelection,
+            providerSupportsNativeTools: nativeTools,
+            availableTools,
+            access,
+            researchContext: access.researcherProfile
+              ? buildResearchContext(config.profile)
+              : null,
+            projectFiles: access.projectFiles ? projectFiles : null,
+            activeDocument,
+            workspaceTab: access.currentEditor ? ctx.workspaceTab?.() : null,
+            customWords: getCustomDictionaryWords(),
+          });
 
         // `\command` expands to its full instruction; `@file` mentions get the
         // referenced files' contents attached to the model-facing message. The
         // UI keeps showing exactly what the user typed.
         const mentions = extractFileMentions(text, projectFiles);
-        const modelText = await attachMentionedFiles(
-          expandSlashCommand(text),
-          mentions,
-          ctx.readFile,
-        );
+        const modelText = reading
+          ? text
+          : await attachMentionedFiles(
+              expandSlashCommand(text),
+              mentions,
+              ctx.readFile,
+            );
 
         if (!isCurrent()) return;
         if (!access.chatHistory) {
@@ -454,16 +466,18 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
         } else if (historyRef.current[0].content !== system) {
           historyRef.current[0] = { role: "system", content: system };
         }
-        const turnContext = buildTurnContext(
-          {
-            hasProject,
-            activeFilePath: activePath,
-            hasSelection: sel.hasSelection,
-            projectFiles: access.projectFiles ? projectFiles : null,
-            activeDocument,
-          },
-          lastSentFilesRef.current,
-        );
+        const turnContext = reading
+          ? ""
+          : buildTurnContext(
+              {
+                hasProject,
+                activeFilePath: activePath,
+                hasSelection: sel.hasSelection,
+                projectFiles: access.projectFiles ? projectFiles : null,
+                activeDocument,
+              },
+              lastSentFilesRef.current,
+            );
         const librarySummary =
           runtimeIsLocal && !onlyNeeds && ctx.library && access.bibliography
             ? await librarySummaryFor(text, hasProject, ctx.library).catch(() => null)
@@ -653,7 +667,7 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
           autoApprove: config.autoApproveEdits,
           maxSteps: config.maxAgentSteps,
           // On-device models need the reminder; cloud models apply changes.
-          nudgeUnappliedChanges: runtimeIsLocal,
+          nudgeUnappliedChanges: runtimeIsLocal && !reading,
           signal: controller.signal,
           onEvent,
         });

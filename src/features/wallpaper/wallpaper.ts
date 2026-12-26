@@ -7,14 +7,18 @@ import { saved } from "../wellbeing/saved";
 import aurora from "./pictures/aurora.webp";
 import dawn from "./pictures/dawn.webp";
 import dunes from "./pictures/dunes.webp";
+import earth from "./pictures/earth.webp";
 import ink from "./pictures/ink.webp";
 import night from "./pictures/night.webp";
 import paper from "./pictures/paper.webp";
 import ridge from "./pictures/ridge.webp";
+import today from "./pictures/today.webp";
 import waves from "./pictures/waves.webp";
 
 export const wallpapers = [
-  // The first four move: see liveScenes.
+  // The first six move: see liveScenes.
+  { id: "today", name: "Today", url: today },
+  { id: "earth", name: "Earth", url: earth },
   { id: "aurora", name: "Aurora", url: aurora },
   { id: "waves", name: "Waves", url: waves },
   { id: "night", name: "Night", url: night },
@@ -27,12 +31,16 @@ export const wallpapers = [
 
 export type WallpaperId = "" | "own" | (typeof wallpapers)[number]["id"];
 
-/** "" is no wallpaper; until someone chooses, there is the first one. */
-export const wallpaper = saved<WallpaperId>("latexdo.wallpaper.v1", (stored) =>
-  stored === "" || stored === "own" || wallpapers.some(({ id }) => id === stored)
-    ? (stored as WallpaperId)
-    : wallpapers[0].id,
-);
+const isWallpaper = (stored: unknown): stored is WallpaperId =>
+  stored === "" || stored === "own" || wallpapers.some(({ id }) => id === stored);
+
+/** "" is no wallpaper; until someone chooses, there is the sky of today. */
+export const wallpaper = saved<WallpaperId>("latexdo.wallpaper.v2", (stored) => {
+  if (isWallpaper(stored)) return stored;
+  // Before there was a sky, a picture of one's own or none was a choice too.
+  const before = localStorage.getItem("latexdo.wallpaper.v1");
+  return before === '"own"' ? "own" : before === '""' ? "" : "today";
+});
 
 const databaseName = "latexdo-wallpaper";
 const storeName = "pictures";

@@ -1,3 +1,4 @@
+import { SetupSky } from "../features/wallpaper/SetupSky";
 import { CapabilityIcon } from "./CapabilityIcon";
 import React from "react";
 import {
@@ -141,6 +142,7 @@ type Step =
   | "accessibility"
   | "name"
   | "theme"
+  | "sky"
   | "model"
   | "install"
   | "ready";
@@ -170,6 +172,7 @@ const steps: Step[] = [
   "accessibility",
   "name",
   "theme",
+  "sky",
   "model",
   "install",
   "ready",
@@ -180,6 +183,7 @@ const stageLabels = [
   "Accessibility",
   "Your name",
   "Theme",
+  "Sky",
   "Assistant",
   "Finish",
 ];
@@ -1283,7 +1287,10 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               );
             })}
           </ol>
-          {step === "accessibility" || step === "name" || step === "theme" ? (
+          {step === "accessibility" ||
+          step === "name" ||
+          step === "theme" ||
+          step === "sky" ? (
             <button
               type="button"
               className="setup-link setup-skip"
@@ -1410,6 +1417,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                 />
               </div>
             )}
+
+            {step === "sky" && <SetupSky dark={appearance === "dark"} />}
 
             {step === "model" && (
               <div className="ai-wizard-section ai-wizard-model-step">

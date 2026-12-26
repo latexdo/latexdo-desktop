@@ -1,6 +1,6 @@
 import { Ban, ImagePlus, LoaderCircle, Play, X } from "lucide-react";
 import { useRef, useState } from "react";
-import { liveScenes } from "./liveScenes";
+import { hasPlace, moves } from "./liveScenes";
 import {
   keepAsWallpaper,
   removeOwnWallpaper,
@@ -9,6 +9,7 @@ import {
   wallpapers,
   type WallpaperId,
 } from "./wallpaper";
+import { SkyPlace } from "./SkyPlace";
 import "./wallpaper.css";
 
 export function WallpaperChoice() {
@@ -38,13 +39,13 @@ export function WallpaperChoice() {
       role="radio"
       aria-checked={chosen === id}
       aria-label={name}
-      title={liveScenes[id] ? `${name}, moving` : name}
+      title={moves(id) ? `${name}, moving` : name}
       className="wallpaper"
       style={url ? { backgroundImage: `url("${url}")` } : undefined}
       onClick={() => wallpaper.set(id)}
     >
       {url ? null : <Ban size={18} aria-hidden="true" />}
-      {liveScenes[id] ? (
+      {moves(id) ? (
         <span className="wallpaper-moves">
           <Play size={9} fill="currentColor" aria-hidden="true" />
         </span>
@@ -86,6 +87,7 @@ export function WallpaperChoice() {
           )}
         </button>
       </div>
+      {hasPlace(chosen) ? <SkyPlace /> : null}
       <input
         ref={input}
         type="file"
