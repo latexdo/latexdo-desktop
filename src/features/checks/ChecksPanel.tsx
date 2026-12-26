@@ -11,6 +11,7 @@ import {
   type LucideIcon,
   Plus,
   Sparkles,
+  TextSearch,
   TriangleAlert,
 } from "lucide-react";
 import type { Diagnostic } from "../../types";
@@ -30,9 +31,13 @@ import {
   dismissFinding,
   removeCustomCheck,
   restoreFinding,
+  updateCustomCheck,
+  type CheckDraft,
   type CheckFinding,
+  type CustomCheck,
   type ProjectChecks,
 } from "./checksStore";
+import { OwnCheckForm } from "./OwnCheckForm";
 import "./ChecksPanel.css";
 
 export interface ChecksTools {
@@ -46,6 +51,8 @@ export interface ChecksTools {
   writing: boolean;
   running: { id: string; done: number; total: number } | null;
   run(ids: string[]): Promise<void>;
+  /** What an own check would find; null when it was stopped. */
+  tryOut(check: CheckDraft): Promise<CheckFinding[] | null>;
   stop(): void;
   fix(items: { title: string; findings: CheckFinding[] }[]): Promise<void>;
 }
@@ -56,7 +63,7 @@ interface Row {
   title: string;
   about: string;
   doing: string;
-  own: boolean;
+  own?: CustomCheck;
   pdf?: true;
   result: CheckResult;
 }
@@ -166,6 +173,7 @@ function CheckRow({
   onToggle: () => void;
 }) {
   const { host, running } = tools;
+  const [editing, setEditing] = useState(false);
   const { result } = row;
   const { findings, dismissed } = result;
   const isRunning = running?.id === row.id;
@@ -199,7 +207,18 @@ function CheckRow({
         </span>
         <ChevronRight size={14} aria-hidden="true" />
       </button>
-      {open ? (
+      {open && editing && row.own ? (
+        <OwnCheckForm
+          tools={tools}
+          check={row.own}
+          onCancel={() => setEditing(false)}
+          onSave={(draft) => {
+            updateCustomCheck(host.projectId, row.id, draft);
+            setEditing(false);
+            return undefined;
+          }}
+        />
+      ) : open ? (
         <div className="check-body">
           <p>{row.about}</p>
           {result.reason ? <p role="alert">{result.reason}</p> : null}
@@ -261,14 +280,27 @@ function CheckRow({
               </button>
             ) : null}
             {row.own ? (
-              <button
-                type="button"
-                aria-label={`Remove ${row.title}`}
-                disabled={Boolean(running)}
-                onClick={() => removeCustomCheck(host.projectId, row.id)}
-              >
-                Remove
-              </button>
+              <>
+                <button
+                  type="button"
+                  aria-label={`Edit ${row.title}`}
+                  disabled={Boolean(running)}
+                  onClick={() => setEditing(true)}
+                >
+                  Edit
+                </button>
+                <button
+                  type="button"
+                  aria-label={`Remove ${row.title}`}
+                  title={
+                    row.own.everywhere ? "Removes it from all your papers" : undefined
+                  }
+                  disabled={Boolean(running)}
+                  onClick={() => removeCustomCheck(host.projectId, row.id)}
+                >
+                  Remove
+                </button>
+              </>
             ) : alwaysOn(row.id) ? null : (
               <button
                 type="button"
@@ -332,8 +364,7 @@ export function ChecksPanel({
   onOpenTool: (tool: PaperAgentTab) => void;
 }) {
   const [open, setOpen] = useState<string | null>(null);
-  const [wish, setWish] = useState("");
-  const [note, setNote] = useState("");
+  const [adding, setAdding] = useState(false);
   const listRef = useRef<HTMLDivElement>(null);
   const runningId = tools?.running?.id;
   useEffect(() => {
@@ -361,14 +392,21 @@ export function ChecksPanel({
       : []),
     ...checks.custom.map((check) => ({
       id: check.id,
-      icon: Sparkles,
+      icon: check.words ? TextSearch : Sparkles,
       title: check.title,
-      about: `Your own check, read by the AI: ${check.instruction}`,
-      doing: "The AI is reading your paper",
+      about: [
+        `Your own check${check.words ? "" : ", read by the AI"}: ${check.instruction}.`,
+        check.where ? `Only in “${check.where}”.` : "",
+        check.everywhere ? "Used in all your papers." : "",
+      ]
+        .filter(Boolean)
+        .join(" ")
+        .replace(/([.?!])\.(?= |$)/, "$1"),
+      doing: check.words ? "Looking for these words" : "The AI is reading your paper",
     })),
   ].map((check) => ({
     ...check,
-    own: checks.custom.some(({ id }) => id === check.id),
+    own: checks.custom.find(({ id }) => id === check.id),
     result: resultOf(checks, check.id, live, paper),
   }));
   const isSkipped = ({ id }: Row) => !alwaysOn(id) && checks.off.includes(id);
@@ -394,15 +432,12 @@ export function ChecksPanel({
   ];
   const current = rows.find(({ id }) => id === runningId);
 
-  const add = () => {
-    const added = addCustomCheck(host.projectId, wish);
-    if (!added) {
-      setNote(wish.trim() ? "This project has as many own checks as fit." : "");
-      return;
-    }
-    setWish("");
-    setNote("");
+  const add = (draft: CheckDraft) => {
+    const added = addCustomCheck(host.projectId, draft);
+    if (!added) return "This project has as many own checks as fit.";
+    setAdding(false);
     setOpen(added.id);
+    return undefined;
   };
 
   return (
@@ -418,7 +453,9 @@ export function ChecksPanel({
             {running
               ? running.total === 1 && current
                 ? current.title
-                : "Checking your paper"
+                : running.id === "try"
+                  ? "Trying your check"
+                  : "Checking your paper"
               : finished
                 ? "Your paper is ready"
                 : problems.length
@@ -520,34 +557,16 @@ export function ChecksPanel({
         </section>
       ) : null}
 
-      <form
-        className="checks-add"
-        onSubmit={(event) => {
-          event.preventDefault();
-          add();
-        }}
-      >
-        <label htmlFor="checks-wish">
-          <Sparkles size={13} aria-hidden="true" /> Add your own check
-        </label>
-        <div>
-          <input
-            id="checks-wish"
-            value={wish}
-            maxLength={600}
-            placeholder="Every figure is explained in the text"
-            onChange={(event) => setWish(event.target.value)}
-          />
-          <button type="submit" aria-label="Add this check" disabled={!wish.trim()}>
-            <Plus size={14} aria-hidden="true" />
-          </button>
-        </div>
-        <small>
-          {note ||
-            host.aiProblem ||
-            "The AI reads your paper for it. You can also ask for one in the AI chat."}
-        </small>
-      </form>
+      {adding ? (
+        <section className="checks-part" aria-labelledby="checks-add-title">
+          <h3 id="checks-add-title">New check</h3>
+          <OwnCheckForm tools={tools} onSave={add} onCancel={() => setAdding(false)} />
+        </section>
+      ) : (
+        <button type="button" className="checks-add" onClick={() => setAdding(true)}>
+          <Plus size={14} aria-hidden="true" /> Add Your Own Check
+        </button>
+      )}
 
       <section className="checks-more" aria-labelledby="checks-more-title">
         <h3 id="checks-more-title">Before you submit</h3>

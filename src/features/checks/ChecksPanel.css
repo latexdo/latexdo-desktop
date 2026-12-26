@@ -30,7 +30,7 @@
   opacity: 0.5;
 }
 
-.checks-panel :is(button, input):focus-visible {
+.checks-panel :is(button, input, textarea, select):focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 1px;
 }
@@ -214,8 +214,7 @@
   color: var(--text-muted);
 }
 
-.check-hint svg,
-.checks-add label svg {
+.check-hint svg {
   vertical-align: -2px;
 }
 
@@ -348,9 +347,154 @@
   margin: 0 0 6px;
 }
 
-.checks-add {
+.checks-panel .checks-add {
+  justify-content: center;
+  padding: 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.checks-panel .checks-add:hover {
+  background: var(--bg-row-hover);
+}
+
+.own-check {
   display: grid;
+  padding: 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  gap: 12px;
+}
+
+/* In a row, the row is already the card. */
+.check-row .own-check {
+  border-radius: 0;
+  background: none;
+}
+
+.own-check-how {
+  display: grid;
+  padding: 2px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  grid-template-columns: 1fr 1fr;
+}
+
+.checks-panel .own-check-how button {
+  justify-content: center;
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.checks-panel .own-check-how button[aria-checked="true"] {
+  background: light-dark(#fff, #5b606b);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 20%);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.own-check fieldset {
+  display: grid;
+  min-width: 0;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  gap: 8px 10px;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.own-check fieldset label {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.own-check :is(input:not([type="checkbox"]), textarea, select) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 6px 9px;
+  border: 1px solid var(--border-default);
+  border-radius: 7px;
+  background-color: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+}
+
+.own-check textarea {
+  resize: vertical;
+}
+
+.own-check textarea,
+.own-check label:has(+ textarea) {
+  align-self: start;
+}
+
+.own-check .account-switch {
+  justify-self: end;
+}
+
+.own-check-examples {
+  display: flex;
+  flex-wrap: wrap;
   gap: 6px;
+}
+
+.checks-panel .own-check-examples button {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  color: var(--accent);
+  font-size: 11.5px;
+  text-align: left;
+}
+
+.own-check-found {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.own-check-found:empty {
+  display: none;
+}
+
+.own-check-found strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.own-check-found ul {
+  display: grid;
+  padding: 0;
+  margin: 6px 0;
+  gap: 8px;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.own-check-found li {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+}
+
+.own-check-problem {
+  color: var(--danger);
+}
+
+.own-check .check-actions > span {
+  flex: 1;
+}
+
+.checks-panel .own-check .checks-primary {
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+  font-weight: 600;
 }
 
 .checks-part h3 {
@@ -369,7 +513,6 @@
   font-weight: 400;
 }
 
-.checks-add label,
 .checks-part h3,
 .checks-skipped h3,
 .checks-more h3 {
@@ -377,29 +520,6 @@
   color: var(--text-secondary);
   font-size: 12px;
   font-weight: 600;
-}
-
-.checks-add > div {
-  display: flex;
-  gap: 6px;
-}
-
-.checks-add input {
-  min-width: 0;
-  flex: 1;
-  padding: 7px 10px;
-  border: 1px solid var(--border-default);
-  border-radius: 8px;
-  background: var(--bg-input);
-  color: inherit;
-  font: inherit;
-  font-size: 12px;
-}
-
-.checks-panel .checks-add button {
-  padding: 0 9px;
-  border-radius: 8px;
-  background: var(--bg-button-secondary);
 }
 
 .checks-more {

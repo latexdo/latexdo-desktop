@@ -37,6 +37,16 @@ export interface PaperCheckInput {
   onFailure?: (category: PaperCheckCategory, error: unknown) => void;
 }
 
+/**
+ * Someone who runs the notation check wants it to look for something. Its options
+ * are for Problems and start switched off, which would pass every paper.
+ */
+export function withNotation(settings: AppSettings): AppSettings {
+  return settings.detectNotationConflicts || settings.detectUndefinedNotation
+    ? settings
+    : { ...settings, detectNotationConflicts: true, detectUndefinedNotation: true };
+}
+
 export function runPaperChecks({
   source,
   settings,

@@ -21,7 +21,9 @@ import {
   forgetChecks,
   parseChecks,
   readChecks,
+  updateCustomCheck,
 } from "../features/checks/checksStore";
+import { findWords, partsOf, wordList } from "../features/checks/ownChecks";
 import { isHidden } from "../features/checks/checkProblems";
 import type { Diagnostic } from "../types";
 import type { PaperAgentsHost } from "../features/paperAgents/panelParts";
@@ -222,6 +224,42 @@ describe("running the checks", () => {
     });
   });
 
+  it("looks for symbols when notation is run, though Problems does not show them", async () => {
+    const { ctx, hook, tools } = setup();
+    const asked = () => ctx.checkPaper.mock.lastCall![0];
+    await runAll(tools(), ["notation"]);
+    expect(asked()).toMatchObject({
+      notationManagerEnabled: true,
+      detectNotationConflicts: true,
+      detectUndefinedNotation: true,
+    });
+    // One option chosen in Settings is a choice, and stays the only one.
+    const settings = { detectNotationConflicts: true, detectUndefinedNotation: false };
+    hook.rerender({ ...ctx, settings });
+    await runAll(tools(), ["notation"]);
+    expect(asked()).toMatchObject(settings);
+  });
+
+  it("finds words without the assistant, and tries a check without keeping it", async () => {
+    const { host, tools } = setup();
+    host.aiProblem = "Set up the AI first.";
+    const draft = { instruction: "Never write “show”", words: ["show"] };
+    let found: unknown;
+    await act(async () => void (found = await tools().tryOut(draft)));
+    expect(found).toMatchObject([{ file: "main.tex", line: 2 }]);
+    expect(readChecks("p1").custom).toEqual([]);
+    expect(tools().running).toBeNull();
+    await expect(
+      act(() => tools().tryOut({ instruction: "Every claim is cited" })),
+    ).rejects.toThrow("Set up the AI first.");
+    const own = addCustomCheck("p1", { ...draft, where: "Method" })!;
+    await runAll(tools(), [own.id]);
+    expect(outcome(own.id)).toMatchObject({
+      state: "broken",
+      reason: "This paper has no part called “Method”.",
+    });
+  });
+
   it("hands the problems to the assistant, or opens its settings", async () => {
     const sendPrompt = vi.fn(() => true);
     const { ctx, host, tools } = setup({
@@ -252,6 +290,7 @@ describe("the list of checks", () => {
         projectId: "p1",
         aiProblem: null,
         openPlace: vi.fn(),
+        readSource: async () => source(paper),
       } as unknown as PaperAgentsHost,
       checks: readChecks("p1"),
       paper: "now",
@@ -259,6 +298,7 @@ describe("the list of checks", () => {
       writing: false,
       running: null,
       run: vi.fn(async () => {}),
+      tryOut: vi.fn(async () => []),
       stop: vi.fn(),
       fix: vi.fn(async () => {}),
       ...over,
@@ -382,15 +422,102 @@ describe("the list of checks", () => {
 
   it("adds an own check once", () => {
     show();
-    fireEvent.change(screen.getByLabelText("Add your own check"), {
+    fireEvent.click(screen.getByRole("button", { name: "Add Your Own Check" }));
+    fireEvent.click(screen.getByRole("radio", { name: "Ask the AI" }));
+    fireEvent.change(screen.getByLabelText("Rule"), {
       target: { value: "  Every   figure is explained " },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Add this check" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
     expect(readChecks("p1").custom).toHaveLength(1);
     expect(addCustomCheck("p1", "every figure is explained")?.id).toBe(
       readChecks("p1").custom[0]!.id,
     );
     expect(addCustomCheck("p1", "  ")).toBeNull();
+  });
+
+  it("tries a check before adding it, then changes it", async () => {
+    vi.useRealTimers();
+    const tryOut = vi.fn(async () => [
+      { message: "x", detail: "… the subjects …", file: "a.tex", line: 8 },
+    ]);
+    const view = show({ tryOut });
+    fireEvent.click(screen.getByRole("button", { name: "Add Your Own Check" }));
+    expect(screen.getByRole("button", { name: "Add" })).toBeDisabled();
+    fireEvent.click(
+      screen.getByRole("button", { name: "Write “participants”, not “subjects”" }),
+    );
+    fireEvent.click(screen.getByRole("switch", { name: "Use in all my papers" }));
+    fireEvent.click(screen.getByRole("button", { name: "Try It" }));
+    expect(await screen.findByText("1 place found")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "a.tex, line 8" }));
+    expect(view.tools.host.openPlace).toHaveBeenCalledWith("a.tex", 8);
+    // Another rule: what was found no longer belongs to it.
+    fireEvent.change(screen.getByLabelText("Never write"), {
+      target: { value: "subjects, users" },
+    });
+    expect(screen.queryByText("1 place found")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Add" }));
+    expect(readChecks("p1").custom).toMatchObject([
+      { words: ["subjects", "users"], instead: "participants", everywhere: true },
+    ]);
+    view.unmount();
+    show();
+    fireEvent.click(screen.getByRole("button", { name: /^Write “participants”/ }));
+    fireEvent.click(screen.getByRole("button", { name: /^Edit/ }));
+    fireEvent.change(screen.getByLabelText("Write instead"), { target: { value: "" } });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    expect(readChecks("p1").custom[0]).toMatchObject({
+      title: "Never write “subjects”, “users”",
+    });
+    expect(readChecks("p1").custom[0]!.instead).toBeUndefined();
+  });
+});
+
+describe("own checks", () => {
+  const words = { instruction: "Never write “a”", words: ["a"] };
+
+  it("keeps one for all papers, and forgets results when its rule changes", () => {
+    const own = addCustomCheck("p1", { ...words, everywhere: true })!;
+    addCustomCheck("p1", "Only here");
+    expect(readChecks("p2").custom).toEqual([own]);
+    forgetChecks();
+    expect(readChecks("p1").custom).toHaveLength(2);
+    const passed = { state: "passed" as const, findings: [], at: 1, paper: "x" };
+    changeChecks("p1", (checks) => ({ ...checks, outcomes: { [own.id]: passed } }));
+    updateCustomCheck("p1", own.id, words);
+    expect(outcome(own.id)).toEqual(passed);
+    expect(readChecks("p2").custom).toEqual([]);
+    updateCustomCheck("p1", own.id, { instruction: "Never write “b”", words: ["b"] });
+    expect(outcome(own.id)).toBeUndefined();
+    expect(readChecks("p1").custom[0]).toMatchObject({ id: own.id, words: ["b"] });
+  });
+
+  it("finds words only where a reader sees them", () => {
+    const text = source(
+      [
+        "\\title{The Data Set}",
+        "\\newcommand{\\x}{data set}",
+        "\\begin{document}",
+        "\\begin{abstract}No data-set.\\end{abstract}",
+        "\\section{Data Set}\\label{data set}",
+        "A data",
+        "set and Data~sets; $data set$ \\url{data set}.",
+        "\\section{End} The database set. \\cite{data set}",
+        "\\end{document}",
+      ].join("\n"),
+    );
+    const lines = (list: string, where?: string) =>
+      findWords(text, { instruction: "x", words: wordList(list), where }).map(
+        ({ line }) => line,
+      );
+    expect(lines("data set, data sets")).toEqual([1, 5, 6, 7]);
+    expect(lines("data set*", "data set")).toEqual([5, 6, 7]);
+    const [, , first] = findWords(text, { instruction: "x", words: ["data set"] });
+    expect(first!.detail).toBe("… Data Set A data set and Data sets; . …");
+    expect(lines("data set", "End")).toEqual([]);
+    expect(lines("(a+")).toEqual([]);
+    expect(wordList(" a, A ;*,\n b  c ")).toEqual(["A", "b c"]);
+    expect(partsOf(text)).toEqual(["Abstract", "Data Set", "End"]);
   });
 });
 

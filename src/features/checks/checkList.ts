@@ -26,7 +26,7 @@ import {
   untrusted,
   type AgentRun,
 } from "../paperAgents/agentTools";
-import type { CheckFinding, CustomCheck } from "./checksStore";
+import type { CheckDraft, CheckFinding } from "./checksStore";
 
 export interface BuiltInCheck {
   id: string;
@@ -262,7 +262,7 @@ export function placeOfQuote(
 
 /** One of the author's own checks, answered by the assistant with quotes. */
 export async function runCustomCheck(
-  check: CustomCheck,
+  check: CheckDraft,
   source: PaperSource,
   run: AgentRun,
   limit: number,

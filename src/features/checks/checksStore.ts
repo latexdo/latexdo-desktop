@@ -26,10 +26,23 @@ export interface CheckOutcome {
   paper: string;
 }
 
-export interface CustomCheck {
+/** What the author asks for. */
+export interface CheckDraft {
+  /** The rule in words. The assistant follows it, unless there are `words`. */
+  instruction: string;
+  /** Words to find, without the assistant. */
+  words?: string[];
+  /** What to write in their place. */
+  instead?: string;
+  /** "Abstract" or the title of a section; the whole paper when missing. */
+  where?: string;
+  /** Kept for every project on this computer. */
+  everywhere?: boolean;
+}
+
+export interface CustomCheck extends CheckDraft {
   id: string;
   title: string;
-  instruction: string;
 }
 
 export interface ProjectChecks {
@@ -53,9 +66,40 @@ const empty: ProjectChecks = { off: [], custom: [], outcomes: {}, dismissed: [] 
 const cache = new Map<string, ProjectChecks>();
 const listeners = new Set<() => void>();
 const keyFor = (projectId: string) => `latexdo.checks.v1.${projectId}`;
+const everywhereKey = "latexdo.checks.everywhere.v1";
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
+}
+
+const text = (value: unknown) =>
+  typeof value === "string" && value ? value : undefined;
+
+function parseCustom(value: unknown): CustomCheck[] {
+  return (Array.isArray(value) ? value : [])
+    .flatMap((item): CustomCheck[] => {
+      if (!isRecord(item)) return [];
+      const [id, title, instruction] = [item.id, item.title, item.instruction].map(
+        text,
+      );
+      if (!id || !title || !instruction) return [];
+      const words = Array.isArray(item.words)
+        ? item.words.filter((word): word is string => Boolean(text(word)))
+        : [];
+      const [instead, where] = [text(item.instead), text(item.where)];
+      return [
+        {
+          id,
+          title,
+          instruction,
+          ...(words.length ? { words } : {}),
+          ...(instead ? { instead } : {}),
+          ...(where ? { where } : {}),
+          ...(item.everywhere === true ? { everywhere: true } : {}),
+        },
+      ];
+    })
+    .slice(0, maxCustomChecks);
 }
 
 /** Stored text can be old or edited by hand: anything unexpected is left out. */
@@ -91,15 +135,7 @@ export function parseChecks(raw: string | null): ProjectChecks {
     off: Array.isArray(value.off)
       ? value.off.filter((id): id is string => typeof id === "string")
       : [],
-    custom: (Array.isArray(value.custom) ? value.custom : [])
-      .filter(
-        (item): item is CustomCheck =>
-          isRecord(item) &&
-          [item.id, item.title, item.instruction].every(
-            (text) => typeof text === "string" && text,
-          ),
-      )
-      .slice(0, maxCustomChecks),
+    custom: parseCustom(value.custom),
     outcomes,
     dismissed: (Array.isArray(value.dismissed) ? value.dismissed : []).filter(
       (item): item is DismissedFinding =>
@@ -112,6 +148,14 @@ export function parseChecks(raw: string | null): ProjectChecks {
   };
 }
 
+function readEverywhere(): CustomCheck[] {
+  try {
+    return parseCustom(JSON.parse(window.localStorage.getItem(everywhereKey) ?? "[]"));
+  } catch {
+    return [];
+  }
+}
+
 export function readChecks(projectId: string): ProjectChecks {
   let checks = cache.get(projectId);
   if (!checks) {
@@ -122,6 +166,8 @@ export function readChecks(projectId: string): ProjectChecks {
       // Storage is off: the checks last for this session.
     }
     checks = parseChecks(raw);
+    const shared = readEverywhere();
+    if (shared.length) checks = { ...checks, custom: [...shared, ...checks.custom] };
     cache.set(projectId, checks);
   }
   return checks;
@@ -131,30 +177,60 @@ export function changeChecks(
   projectId: string,
   change: (checks: ProjectChecks) => ProjectChecks,
 ): void {
-  const next = change(readChecks(projectId));
+  const before = readChecks(projectId);
+  const next = change(before);
   cache.set(projectId, next);
+  const shared = ({ custom }: ProjectChecks) =>
+    JSON.stringify(custom.filter(({ everywhere }) => everywhere));
   try {
-    window.localStorage.setItem(keyFor(projectId), JSON.stringify(next));
+    window.localStorage.setItem(
+      keyFor(projectId),
+      JSON.stringify({
+        ...next,
+        custom: next.custom.filter(({ everywhere }) => !everywhere),
+      }),
+    );
+    if (shared(before) !== shared(next)) {
+      window.localStorage.setItem(everywhereKey, shared(next));
+      // The other projects read them again.
+      for (const id of [...cache.keys()]) if (id !== projectId) cache.delete(id);
+    }
   } catch {
     // Storage is full or off.
   }
   for (const listener of listeners) listener();
 }
 
+/** A rule on one line, as long as it may be. */
+export const ruleOf = (wish: string) => wish.replace(/\s+/g, " ").trim().slice(0, 600);
+
+const titleOf = (rule: string) =>
+  rule.length > 60 ? `${rule.slice(0, 57).trimEnd()}…` : rule;
+
+/** Two checks that would find the same things. */
+const sameRule = (a: CheckDraft, b: CheckDraft) =>
+  a.instruction.toLowerCase() === b.instruction.toLowerCase() &&
+  Boolean(a.words) === Boolean(b.words) &&
+  (a.where ?? "") === (b.where ?? "");
+
 /** Adds an own check; an equal one is not added twice. Null when it is refused. */
-export function addCustomCheck(projectId: string, wish: string): CustomCheck | null {
-  const instruction = wish.replace(/\s+/g, " ").trim().slice(0, 600);
+export function addCustomCheck(
+  projectId: string,
+  wish: string | CheckDraft,
+): CustomCheck | null {
+  const draft = typeof wish === "string" ? { instruction: wish } : wish;
+  const instruction = ruleOf(draft.instruction);
   if (!instruction) return null;
   const checks = readChecks(projectId);
-  const known = checks.custom.find(
-    (check) => check.instruction.toLowerCase() === instruction.toLowerCase(),
+  const known = checks.custom.find((check) =>
+    sameRule(check, { ...draft, instruction }),
   );
   if (known) return known;
   if (checks.custom.length >= maxCustomChecks) return null;
   const check: CustomCheck = {
+    ...draft,
     id: `own-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 7)}`,
-    title:
-      instruction.length > 60 ? `${instruction.slice(0, 57).trimEnd()}…` : instruction,
+    title: titleOf(instruction),
     instruction,
   };
   changeChecks(projectId, (current) => ({
@@ -162,6 +238,29 @@ export function addCustomCheck(projectId: string, wish: string): CustomCheck | n
     custom: [...current.custom, check],
   }));
   return check;
+}
+
+/** Changes an own check. What the old rule found says nothing about a new one. */
+export function updateCustomCheck(
+  projectId: string,
+  id: string,
+  draft: CheckDraft,
+): void {
+  const instruction = ruleOf(draft.instruction);
+  changeChecks(projectId, (checks) => {
+    const old = checks.custom.find((check) => check.id === id);
+    if (!old || !instruction) return checks;
+    const next = { ...draft, id, title: titleOf(instruction), instruction };
+    const custom = checks.custom.map((check) => (check.id === id ? next : check));
+    if (sameRule(old, next)) return { ...checks, custom };
+    const { [id]: _gone, ...outcomes } = checks.outcomes;
+    return {
+      ...checks,
+      custom,
+      outcomes,
+      dismissed: checks.dismissed.filter((item) => item.check !== id),
+    };
+  });
 }
 
 export function removeCustomCheck(projectId: string, id: string): void {

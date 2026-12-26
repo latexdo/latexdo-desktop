@@ -43,6 +43,7 @@ import {
 } from "./appShared";
 import type { AppCtx10 } from "./appContext";
 import { useAppTikzFigures } from "./useAppTikzFigures";
+import { withNotation } from "../checks/runPaperChecks";
 import { addCustomCheck } from "../features/checks/checksStore";
 import { containsTikz } from "../features/tikz/tikzSnippet";
 import {
@@ -631,7 +632,7 @@ export function useAppAiActions(ctx: AppCtx10) {
         if (!check) return `There is no '${kind}' checker.`;
         // The checker asked for runs even when it is off for the Problems panel.
         const findings = await checkPaper(
-          { ...settings, [check.enabledBy]: true },
+          { ...withNotation(settings), [check.enabledBy]: true },
           activeTextDocument,
         );
         if (!findings) return "No LaTeX file could be read, so nothing was checked.";
