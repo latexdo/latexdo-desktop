@@ -503,22 +503,15 @@
   gap: 8px;
 }
 
-.ai-wizard .ai-wizard-model-step .ai-choice-title > :first-child {
+.ai-wizard .ai-wizard-model-step .ai-choice-title > :first-child:not(.ai-choice-badge) {
   position: absolute;
   top: 50%;
   left: 17px;
   width: 23px;
   height: 23px;
+  color: var(--accent);
   stroke-width: 1.6;
   transform: translateY(-50%);
-}
-
-/* The assistant's mark is a letter of an icon font, with its size set inline. */
-.ai-wizard .ai-wizard-model-step .ai-choice-title > .scm-codicon {
-  width: 23px !important;
-  height: 23px !important;
-  color: var(--accent);
-  font-size: 22px !important;
 }
 
 .ai-wizard .ai-wizard-model-step .ai-choice-desc {
@@ -552,11 +545,6 @@
 
 .ai-wizard .ai-wizard-model-step .ai-choice.selected .ai-choice-radio {
   visibility: visible;
-}
-
-.ai-wizard .ai-wizard-model-step .ai-wizard-more-hint {
-  font-size: 13px;
-  text-align: center;
 }
 
 .ai-wizard .ai-wizard-model-step .ai-choice-panel:not(.plain) {
@@ -599,4 +587,94 @@
 .ai-wizard .ai-wizard-model-step .cloud-form-key-row input {
   min-width: 0;
   flex: 1;
+}
+
+/* What it is good for, in three glances. */
+.setup-gains {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 0;
+  margin: 10px 0 26px;
+  color: var(--text-secondary);
+  font-size: 14px;
+  gap: 6px 20px;
+  list-style: none;
+}
+
+/* The three answers: a picture each, and as few words as possible. */
+.ai-wizard .ai-wizard-model-step .ai-choice-list.simple {
+  overflow: visible;
+  background: none;
+  gap: 12px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice-list.simple .ai-choice {
+  align-items: flex-start;
+  justify-content: center;
+  padding: 22px 12px 18px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  text-align: center;
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice-list.simple .ai-choice::before {
+  display: none;
+}
+
+.ai-wizard
+  .ai-wizard-model-step
+  .ai-choice-list.simple
+  .ai-choice:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice-list.simple .ai-choice.selected {
+  background: color-mix(in srgb, var(--accent) 10%, transparent);
+  box-shadow: 0 0 0 2.5px var(--accent);
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice-list.simple .ai-choice:focus-visible {
+  border-radius: 16px;
+  outline-offset: 4px;
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice-list.simple .ai-choice-body {
+  align-items: center;
+}
+
+.ai-wizard .ai-wizard-model-step .ai-choice-list.simple .ai-choice-radio {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  width: 16px;
+  height: 16px;
+}
+
+.ai-choice-picture {
+  display: grid;
+  margin-bottom: 10px;
+  color: var(--accent);
+  font-size: 40px;
+}
+
+/* An icon in a line of text is as tall as the text. */
+.setup-gains svg,
+.ai-wizard .ai-wizard-model-step .ai-choice-meta svg {
+  width: 1.15em;
+  height: 1.15em;
+  flex: none;
+  vertical-align: -0.2em;
+}
+
+.setup-gains svg {
+  margin-right: 3px;
+  color: var(--accent);
+}
+
+@media (max-width: 560px) {
+  .ai-wizard .ai-wizard-model-step .ai-choice-list.simple {
+    grid-template-columns: 1fr;
+  }
 }

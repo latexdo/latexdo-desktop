@@ -376,7 +376,9 @@ export function renderActivityBar(ctx: AppCtx) {
             aria-label="Open account"
             aria-pressed={profileOpen}
           >
-            {ctx.aiConfig.profile.picture || ctx.aiConfig.profile.gender ? (
+            {ctx.aiConfig.profile.picture ||
+            ctx.aiConfig.profile.gender ||
+            ctx.aiConfig.profile.displayName.trim() ? (
               <ProfileAvatar profile={ctx.aiConfig.profile} />
             ) : (
               <User size={21} />

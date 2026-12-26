@@ -657,7 +657,7 @@ describe("SetupWizard", () => {
     advanceToModelStep();
 
     expect(screen.queryByRole("button", { name: /Download model/i })).toBeNull();
-    expect(screen.getByText(/Installs LatexDo AI Plus/)).toBeVisible();
+    expect(screen.getByText(/^\s*[\d.]+ GB$/)).toBeVisible();
     startSelectedInstall();
 
     expect(await screen.findByText("LatexDo is ready")).toBeVisible();
@@ -996,7 +996,7 @@ describe("SetupWizard", () => {
     );
     advanceToModelStep();
 
-    expect(screen.getByText(/is already installed/)).toBeVisible();
+    expect(screen.getByText(/^\s*Installed$/)).toBeVisible();
     startSelectedInstall();
     await completeReadyStep();
     await waitFor(() =>
@@ -1288,7 +1288,7 @@ describe("SetupWizard", () => {
     );
     advanceToModelStep();
 
-    expect(screen.getByText(/nothing is uploaded/i)).toBeVisible();
+    expect(screen.getByText(/Free and private/i)).toBeVisible();
     expect(
       screen.queryByRole("table", {
         name: /what each latexdo model can do/i,

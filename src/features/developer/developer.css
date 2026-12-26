@@ -502,6 +502,19 @@
   height: 10px;
 }
 
+/* On a face, the corner is enough. */
+.activity-button .account-avatar + .developer-badge {
+  top: 29px;
+  left: 30px;
+  width: 12px;
+  height: 12px;
+}
+
+.activity-button .account-avatar + .developer-badge svg {
+  width: 8px;
+  height: 8px;
+}
+
 .account-picture .developer-badge {
   top: -3px;
   right: -3px;

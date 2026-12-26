@@ -1,24 +1,33 @@
-import { AiIcon } from "./AiIcon";
 import React from "react";
 import {
   Check,
-  ChevronLeft,
   ChevronDown,
+  ChevronLeft,
   ChevronRight,
   CircleCheck,
   CircleSlash,
-  Cloud,
+  Clock,
   Cpu,
   Download,
   FileUp,
   GitCompareArrows,
+  GraduationCap,
   HardDrive,
+  KeyRound,
+  Laptop,
   Loader2,
+  MemoryStick,
   Package,
+  PenLine,
+  Quote,
   RefreshCw,
-  ShieldCheck,
+  Rocket,
   Sparkles,
+  Star,
+  Wrench,
   X,
+  Zap,
+  type LucideIcon,
 } from "lucide-react";
 import {
   defaultSettings,
@@ -284,6 +293,14 @@ function availabilityLabel(availability: TierAvailability): string {
   }
   return availability.reason;
 }
+
+/** What tells the models apart at a glance. */
+const tierIcons: Record<string, LucideIcon> = {
+  "latexdo-ai": Zap,
+  "latexdo-ai-plus": Star,
+  "latexdo-pro": GraduationCap,
+  "latexdo-pro-max": Rocket,
+};
 
 const partStateLabels: Record<PartState, string> = {
   queued: "Queued",
@@ -1100,15 +1117,21 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
       window.removeEventListener("focus", refresh);
     };
   }, [step, isDesktop]);
-  const localChoiceNote = !isDesktop
-    ? "Needs the LatexDo desktop app."
-    : !systemCapabilities && systemCapabilitiesState === "loading"
-      ? "Checking this computer…"
-      : !localTier
-        ? availabilityLabel(tierAvailability(recommendedTier))
-        : tierInstalledHere(localTier)
-          ? `${localTier.name} is already installed.`
-          : `Installs ${localTier.name} · ${formatBytes(localTier.runtime.downloadBytes)} download`;
+  const localChoiceNote = !isDesktop ? (
+    "Needs the LatexDo desktop app."
+  ) : !systemCapabilities && systemCapabilitiesState === "loading" ? (
+    "Checking this computer…"
+  ) : !localTier ? (
+    availabilityLabel(tierAvailability(recommendedTier))
+  ) : tierInstalledHere(localTier) ? (
+    <>
+      <Check aria-hidden="true" /> Installed
+    </>
+  ) : (
+    <>
+      <Download aria-hidden="true" /> {formatBytes(localTier.runtime.downloadBytes)}
+    </>
+  );
   const [moreOptionsOpen, setMoreOptionsOpen] = React.useState(
     () =>
       config.provider === "ollama" ||
@@ -1378,9 +1401,17 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   <Sparkles size="1em" strokeWidth={1.4} />
                 </span>
                 <h2 id="ai-wizard-title">Want an AI assistant?</h2>
-                <p className="ai-wizard-lead">
-                  It explains errors, improves sentences and finds citations.
-                </p>
+                <ul className="setup-gains">
+                  <li>
+                    <Wrench aria-hidden="true" /> Fix errors
+                  </li>
+                  <li>
+                    <PenLine aria-hidden="true" /> Write better
+                  </li>
+                  <li>
+                    <Quote aria-hidden="true" /> Find citations
+                  </li>
+                </ul>
 
                 {isDesktop &&
                 systemCapabilitiesState === "loading" &&
@@ -1436,19 +1467,17 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   >
                     <span className="ai-choice-radio" aria-hidden="true" />
                     <span className="ai-choice-body">
-                      <span className="ai-choice-title">
-                        <ShieldCheck size={15} aria-hidden="true" />
-                        Yes, on this computer
-                        <span className="ai-choice-badge">Recommended</span>
+                      <span className="ai-choice-picture" aria-hidden="true">
+                        <Laptop size="1em" strokeWidth={1.4} />
                       </span>
-                      <span className="ai-choice-desc">
-                        Free and private: it runs here and nothing is uploaded.
-                      </span>
+                      <span className="ai-choice-title">On this computer</span>
+                      <span className="ai-choice-desc">Free and private</span>
                       <span
                         className={bestTier ? "ai-choice-meta" : "ai-choice-warning"}
                       >
                         {localChoiceNote}
                       </span>
+                      <span className="ai-choice-badge">Recommended</span>
                     </span>
                   </button>
 
@@ -1464,14 +1493,11 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   >
                     <span className="ai-choice-radio" aria-hidden="true" />
                     <span className="ai-choice-body">
-                      <span className="ai-choice-title">
-                        <Cloud size={15} aria-hidden="true" />
-                        Yes, with my API key
+                      <span className="ai-choice-picture" aria-hidden="true">
+                        <KeyRound size="1em" strokeWidth={1.4} />
                       </span>
-                      <span className="ai-choice-desc">
-                        OpenAI, Anthropic, Google and others. Your text is sent to that
-                        company.
-                      </span>
+                      <span className="ai-choice-title">My API key</span>
+                      <span className="ai-choice-desc">Text goes to your provider</span>
                     </span>
                   </button>
 
@@ -1485,13 +1511,11 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   >
                     <span className="ai-choice-radio" aria-hidden="true" />
                     <span className="ai-choice-body">
-                      <span className="ai-choice-title">
-                        <CircleSlash size={15} aria-hidden="true" />
-                        Not now
+                      <span className="ai-choice-picture" aria-hidden="true">
+                        <Clock size="1em" strokeWidth={1.4} />
                       </span>
-                      <span className="ai-choice-desc">
-                        Everything else in {productName} works without AI.
-                      </span>
+                      <span className="ai-choice-title">Not now</span>
+                      <span className="ai-choice-desc">Add it later</span>
                     </span>
                   </button>
                 </div>
@@ -1533,15 +1557,13 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   </button>
                   {moreOptionsOpen ? (
                     <div className="ai-wizard-more-body">
-                      <p className="ai-wizard-more-hint">
-                        Pick a specific model, or use one you already have.
-                      </p>
                       <div
                         className="ai-choice-list"
                         role="radiogroup"
                         aria-label="Specific model"
                       >
                         {latexDoAiTiers.map((tier) => {
+                          const TierIcon = tierIcons[tier.id] ?? Sparkles;
                           const tierInstalled =
                             config.provider === "local" &&
                             config.modelId === tier.runtime.modelId &&
@@ -1568,7 +1590,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                               <span className="ai-choice-radio" aria-hidden="true" />
                               <span className="ai-choice-body">
                                 <span className="ai-choice-title">
-                                  <AiIcon size={14} aria-hidden="true" />
+                                  <TierIcon aria-hidden="true" />
                                   {tier.name}
                                   {tier.id === "latexdo-ai-plus" ? (
                                     <span className="ai-choice-badge">Recommended</span>
@@ -1579,24 +1601,16 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                                     </span>
                                   ) : null}
                                 </span>
-                                <span className="ai-choice-desc">
-                                  {tier.description}
-                                </span>
                                 <span className="ai-choice-meta">
-                                  {tierInstalled
-                                    ? "Ready on this computer"
-                                    : `${formatBytes(tier.runtime.downloadBytes)} download (disk space)`}
-                                  {" · "}
-                                  needs {formatRam(
-                                    tier.requirements.minSystemRamBytes,
-                                  )}{" "}
-                                  of memory (RAM)
+                                  {tierInstalled ? null : (
+                                    <>
+                                      <Download aria-hidden="true" />{" "}
+                                      {formatBytes(tier.runtime.downloadBytes)} ·{" "}
+                                    </>
+                                  )}
+                                  <MemoryStick aria-hidden="true" />{" "}
+                                  {formatRam(tier.requirements.minSystemRamBytes)} RAM
                                 </span>
-                                {selected && available && !tierInstalled ? (
-                                  <span className="ai-choice-note">
-                                    Will download during install
-                                  </span>
-                                ) : null}
                                 {!available && isDesktop ? (
                                   <span className="ai-choice-warning">
                                     {availabilityLabel(availability)}
@@ -1643,12 +1657,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                           <span className="ai-choice-radio" aria-hidden="true" />
                           <span className="ai-choice-body">
                             <span className="ai-choice-title">
-                              <HardDrive size={14} aria-hidden="true" />
+                              <HardDrive aria-hidden="true" />
                               Ollama or a model file
-                            </span>
-                            <span className="ai-choice-desc">
-                              A model you already run with Ollama, or a .gguf file you
-                              have.
                             </span>
                             {!isDesktop ? (
                               <span className="ai-choice-warning">

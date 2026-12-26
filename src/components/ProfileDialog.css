@@ -210,10 +210,10 @@
 
 /* The same picture, small, in the activity bar. */
 .activity-button .account-avatar {
-  width: 26px;
-  height: 26px;
+  width: 32px;
+  height: 32px;
 }
 
 .activity-button .account-avatar:not([data-look="picture"]) {
-  font-size: 15px;
+  font-size: 12.5px;
 }

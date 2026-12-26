@@ -3233,6 +3233,28 @@ describe("App critical UI controls", () => {
     ).toBeVisible();
   });
 
+  it("shows who you are on the account button: your picture, else your initials", async () => {
+    installLatexDoMock();
+    const key = "latexdo.ai.config.v1";
+    const button = () => screen.findByRole("button", { name: "Open account" });
+    const saveProfile = (profile: object) =>
+      window.localStorage.setItem(
+        key,
+        JSON.stringify({
+          ...JSON.parse(window.localStorage.getItem(key) ?? "{}"),
+          profile,
+        }),
+      );
+    const picture = "data:image/jpeg;base64,AAAA";
+    saveProfile({ displayName: "Ada Lovelace", picture });
+    const view = render(<App />);
+    expect((await button()).querySelector("img")).toHaveAttribute("src", picture);
+    view.unmount();
+    saveProfile({ displayName: "Ada Lovelace" });
+    render(<App />);
+    expect(await button()).toHaveTextContent("AL");
+  });
+
   it("opens the AI chat in a tab, keeps the draft, and moves it back", async () => {
     installLatexDoMock();
     render(<App />);
