@@ -52,7 +52,6 @@ import {
   viewLibrary,
   visibleItems,
   year,
-  type ReadingStatus,
   type SortKey,
   type View,
 } from "./view";
@@ -174,7 +173,6 @@ export function LibraryPage({
   const [tag, setTag] = useState<string | null>(null);
   const [sort, setSort] = useState<SortKey>("added");
   const [reversed, setReversed] = useState(false);
-  const [status, setStatus] = useState<ReadingStatus | null>(null);
   const [selected, setSelected] = useState<string[]>([]);
   const [anchor, setAnchor] = useState<string | null>(null);
   const [adding, setAdding] = useState(false);
@@ -199,9 +197,9 @@ export function LibraryPage({
   const items = useMemo(() => snapshot?.items ?? [], [snapshot]);
   const collections = useMemo(() => snapshot?.collections ?? [], [snapshot]);
   const list = useMemo(() => {
-    const sorted = visibleItems(items, collections, view, search, tag, sort, status);
+    const sorted = visibleItems(items, collections, view, search, tag, sort);
     return reversed ? sorted.reverse() : sorted;
-  }, [items, collections, view, search, tag, sort, reversed, status]);
+  }, [items, collections, view, search, tag, sort, reversed]);
   const libraryId = viewLibrary(view, collections);
   const libraries = snapshot?.libraries ?? [];
   const tags = useMemo(
@@ -225,7 +223,6 @@ export function LibraryPage({
   useEffect(() => {
     setSelected([]);
     setTag(null);
-    setStatus(null);
   }, [view]);
 
   // A paper asked for elsewhere: selected, and in sight.
@@ -254,10 +251,7 @@ export function LibraryPage({
     });
   }, [list]);
 
-  useEffect(
-    () => setVisibleCount(pageSize),
-    [view, search, tag, sort, reversed, status],
-  );
+  useEffect(() => setVisibleCount(pageSize), [view, search, tag, sort, reversed]);
 
   const run = async (label: string, work: () => Promise<unknown>) => {
     setBusy(label);
@@ -338,7 +332,7 @@ export function LibraryPage({
     setAnchor(item.id);
   };
 
-  const filtered = Boolean(search || tag || status);
+  const filtered = Boolean(search || tag);
   const exported = selected.length
     ? list.filter((item) => selected.includes(item.id))
     : list;
@@ -760,21 +754,6 @@ export function LibraryPage({
         </div>
         {view.kind === "duplicates" ? null : (
           <div className="reflib-list-controls">
-            {trash ? null : (
-              <select
-                className="reflib-input reflib-status-filter"
-                aria-label="Reading status"
-                value={status ?? ""}
-                onChange={(event) =>
-                  setStatus((event.target.value || null) as ReadingStatus | null)
-                }
-              >
-                <option value="">Read or not</option>
-                <option value="new">To read</option>
-                <option value="reading">Reading</option>
-                <option value="finished">Read</option>
-              </select>
-            )}
             <label className="reflib-search">
               <Search size={14} aria-hidden="true" />
               <span className="reflib-sr-only">Search</span>

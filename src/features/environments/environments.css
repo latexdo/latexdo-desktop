@@ -141,6 +141,7 @@
 .title-person-button .account-avatar {
   width: 24px;
   height: 24px;
+  font-size: 10px;
 }
 
 .title-person-button.title-person-button .developer-badge {

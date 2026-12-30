@@ -2066,11 +2066,6 @@
   }
 }
 
-.reflib-status-filter {
-  width: auto;
-  flex: 0 1 auto;
-}
-
 .reflib-list-controls .reflib-input {
   height: 30px;
 }

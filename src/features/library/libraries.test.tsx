@@ -381,17 +381,12 @@ describe("reading", () => {
     );
   });
 
-  it("filters by what is read, and sorts by when", async () => {
+  it("shows what is read by itself, and sorts by when", async () => {
     await open();
     expect(within(row("Begun")).getByRole("img", { name: "40% read" })).toBeVisible();
     expect(within(row("Finished")).getByRole("img", { name: "Read" })).toBeVisible();
-    await change("Reading status", "reading");
-    expect(shown()).toEqual(["Begun"]);
-    await change("Reading status", "new");
-    expect(shown()).toEqual(["Fresh"]);
-    await change("Reading status", "finished");
-    expect(shown()).toEqual(["Finished"]);
-    await change("Reading status", "");
+    // The app knows; nobody has to pick it.
+    expect(screen.queryByLabelText("Reading status")).toBeNull();
     await click("Sort by last read");
     expect(shown()).toEqual(["Begun", "Finished", "Fresh"]);
   });
