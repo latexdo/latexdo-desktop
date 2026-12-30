@@ -25642,32 +25642,6 @@ button {
   white-space: nowrap;
 }
 
-.renderer-error-shell {
-  min-height: 100vh;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: var(--bg-app);
-  color: var(--text-primary);
-}
-
-.renderer-error-panel {
-  width: min(560px, 100%);
-}
-
-.renderer-error-panel h1 {
-  margin: 0 0 10px;
-  font-size: 24px;
-  line-height: 1.2;
-}
-
-.renderer-error-panel p {
-  margin: 0 0 18px;
-  color: var(--text-secondary);
-  font-size: 14px;
-  line-height: 1.5;
-}
-
 /* ===== Resizable panes: sidebar and editor/PDF split ===== */
 .sidebar-resize-handle {
   position: relative;
@@ -32707,36 +32681,6 @@ select:not([multiple]) {
   font: inherit;
 }
 
-/* One part of the window failed; the rest goes on. */
-.panel-error {
-  display: flex;
-  height: 100%;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 8px;
-  padding: 24px;
-  color: var(--text-secondary);
-  font-size: 12px;
-  text-align: center;
-}
-.panel-error strong {
-  color: var(--text-primary);
-  font-size: 13px;
-}
-.panel-error p {
-  margin: 0;
-}
-.panel-error button {
-  height: 28px;
-  padding: 0 12px;
-  border: 1px solid var(--border-default);
-  border-radius: var(--radius-sm);
-  background: var(--bg-button-secondary);
-  color: var(--text-primary);
-  cursor: pointer;
-  font: inherit;
-}
 /* The tour's buttons, shaped like those of the setup. */
 .tour-actions > :is(.tour-primary, .tour-ghost) {
   min-height: 34px;

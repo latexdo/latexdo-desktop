@@ -33,9 +33,11 @@ describe("RendererErrorBoundary", () => {
     );
 
     expect(
-      screen.getByRole("heading", { name: "LatexDo needs to reload" }),
+      screen.getByRole("heading", { name: "Something went wrong" }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Reload LatexDo" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reload LatexDo" })).toHaveFocus();
+    // What failed is there for who wants it, and out of the way.
+    expect(screen.getByText("render failed")).not.toBeVisible();
 
     await waitFor(() => {
       expect(reportRendererIssue).toHaveBeenCalledWith(
@@ -47,6 +49,35 @@ describe("RendererErrorBoundary", () => {
         }),
       );
     });
+  });
+
+  it("keeps the look chosen in the app", () => {
+    window.localStorage.setItem("latexdo.settings", '{"appearanceMode":"light"}');
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(
+      <RendererErrorBoundary>
+        <BrokenChild />
+      </RendererErrorBoundary>,
+    );
+    expect(screen.getByRole("main").style.colorScheme).toBe("light");
+    window.localStorage.removeItem("latexdo.settings");
+  });
+
+  it("can be asked again when reloading fails", async () => {
+    Object.defineProperty(window, "latexdo", {
+      configurable: true,
+      value: { reloadWindow: vi.fn().mockRejectedValue(new Error("no")) },
+    });
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(
+      <RendererErrorBoundary>
+        <BrokenChild />
+      </RendererErrorBoundary>,
+    );
+    const button = screen.getByRole("button", { name: "Reload LatexDo" });
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-busy", "true");
+    await waitFor(() => expect(button).toHaveAttribute("aria-busy", "false"));
   });
 
   it("reloads the window from the recovery state", () => {

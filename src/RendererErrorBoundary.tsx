@@ -1,4 +1,7 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { RotateCw } from "lucide-react";
+import appIconUrl from "../build/icon.svg";
+import { ProblemScreen } from "./ProblemScreen";
 import { reportRendererIssue } from "./rendererDiagnostics";
 
 interface RendererErrorBoundaryProps {
@@ -7,16 +10,30 @@ interface RendererErrorBoundaryProps {
 
 interface RendererErrorBoundaryState {
   error: Error | null;
+  reloading: boolean;
+}
+
+/** Light or dark as chosen in the app: what knew it is gone by now. */
+function savedLook(): string {
+  try {
+    const { appearanceMode } = JSON.parse(
+      window.localStorage.getItem("latexdo.settings") ?? "{}",
+    );
+    if (appearanceMode === "light" || appearanceMode === "dark") return appearanceMode;
+  } catch {
+    // As the system, then.
+  }
+  return "light dark";
 }
 
 export class RendererErrorBoundary extends Component<
   RendererErrorBoundaryProps,
   RendererErrorBoundaryState
 > {
-  state: RendererErrorBoundaryState = { error: null };
+  state: RendererErrorBoundaryState = { error: null, reloading: false };
 
   static getDerivedStateFromError(error: Error): RendererErrorBoundaryState {
-    return { error };
+    return { error, reloading: false };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
@@ -26,23 +43,36 @@ export class RendererErrorBoundary extends Component<
     });
   }
 
+  private reload = () => {
+    this.setState({ reloading: true });
+    window.latexdo.reloadWindow().catch(() => this.setState({ reloading: false }));
+  };
+
   render(): ReactNode {
     if (!this.state.error) {
       return this.props.children;
     }
 
     return (
-      <main className="renderer-error-shell" role="alert">
-        <section className="renderer-error-panel">
-          <h1>LatexDo needs to reload</h1>
-          <p>
-            Something went wrong and the window cannot continue. Your saved files are
-            not affected. After reloading, a notification offers to report the problem.
-          </p>
-          <button type="button" onClick={() => void window.latexdo.reloadWindow()}>
+      <main className="problem-window" style={{ colorScheme: savedLook() }}>
+        <ProblemScreen
+          whole
+          picture={<img src={appIconUrl} alt="" />}
+          title="Something went wrong"
+          text="Your saved files are safe."
+          error={this.state.error}
+        >
+          <button
+            type="button"
+            className="problem-action"
+            autoFocus
+            aria-busy={this.state.reloading}
+            onClick={this.reload}
+          >
+            <RotateCw size={16} aria-hidden="true" />
             Reload LatexDo
           </button>
-        </section>
+        </ProblemScreen>
       </main>
     );
   }

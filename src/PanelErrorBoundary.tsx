@@ -1,4 +1,6 @@
 import { Component, type ErrorInfo, type ReactNode } from "react";
+import { RotateCw, Unplug } from "lucide-react";
+import { ProblemScreen } from "./ProblemScreen";
 import { reportRendererIssue } from "./rendererDiagnostics";
 
 /**
@@ -7,12 +9,12 @@ import { reportRendererIssue } from "./rendererDiagnostics";
  */
 export class PanelErrorBoundary extends Component<
   { name: string; children: ReactNode },
-  { failed: boolean }
+  { error: Error | null }
 > {
-  state = { failed: false };
+  state: { error: Error | null } = { error: null };
 
-  static getDerivedStateFromError() {
-    return { failed: true };
+  static getDerivedStateFromError(error: Error) {
+    return { error };
   }
 
   componentDidCatch(error: Error, info: ErrorInfo): void {
@@ -23,15 +25,23 @@ export class PanelErrorBoundary extends Component<
   }
 
   render(): ReactNode {
-    if (!this.state.failed) return this.props.children;
+    if (!this.state.error) return this.props.children;
     return (
-      <div className="panel-error" role="alert">
-        <strong>{this.props.name} stopped working</strong>
-        <p>Your document is safe, and the rest of LatexDo still works.</p>
-        <button type="button" onClick={() => this.setState({ failed: false })}>
+      <ProblemScreen
+        picture={<Unplug size={22} strokeWidth={1.75} />}
+        title={`${this.props.name} stopped working`}
+        text="The rest of LatexDo still works."
+        error={this.state.error}
+      >
+        <button
+          type="button"
+          className="problem-action"
+          onClick={() => this.setState({ error: null })}
+        >
+          <RotateCw size={14} aria-hidden="true" />
           Try again
         </button>
-      </div>
+      </ProblemScreen>
     );
   }
 }
