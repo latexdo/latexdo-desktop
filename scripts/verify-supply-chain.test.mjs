@@ -8,6 +8,10 @@ const real = {
     ".github/workflows/auto-merge.yml",
     "utf8",
   ),
+  ".github/workflows/issue-triage.yml": await realFs.readFile(
+    ".github/workflows/issue-triage.yml",
+    "utf8",
+  ),
   "package.json": await realFs.readFile("package.json", "utf8"),
   "electron/main.ts": await realFs.readFile("electron/main.ts", "utf8"),
   ".github/workflows/ci.yml": await realFs.readFile(".github/workflows/ci.yml", "utf8"),
@@ -88,16 +92,44 @@ describe("verify-supply-chain", () => {
     ).rejects.toThrow("Auto-merge must not check out");
   });
 
+  const triageFile = ".github/workflows/issue-triage.yml";
+  const triageWorkflows = ["ci.yml", "issue-triage.yml"];
+
+  it("accepts the issue triage workflow", async () => {
+    await verify({ workflows: triageWorkflows });
+  });
+
+  it.each(["persist-credentials: false", "permission-issues: write"])(
+    "rejects missing issue triage protection %s",
+    async (control) => {
+      await expect(
+        verify({ workflows: triageWorkflows, files: without(triageFile, control) }),
+      ).rejects.toThrow(`Issue triage protection is missing: ${control}`);
+    },
+  );
+
+  it.each(["permission-contents: write", "${{ secrets.LATEXDO_UPDATE_SIGNING_KEY }}"])(
+    "rejects issue triage with %s",
+    async (added) => {
+      await expect(
+        verify({
+          workflows: triageWorkflows,
+          files: { [triageFile]: `${real[triageFile]}\n${added}` },
+        }),
+      ).rejects.toThrow("Issue triage must not write code");
+    },
+  );
+
   it.each([
     [
       "a second workflow",
       { workflows: ["ci.yml", "deploy.yaml"] },
-      "GitHub Actions may expose only ci.yml and auto-merge.yml: ci.yml, deploy.yaml",
+      "GitHub Actions may expose only ci.yml, auto-merge.yml and issue-triage.yml: ci.yml, deploy.yaml",
     ],
     [
       "a renamed workflow",
       { workflows: ["main.yml"] },
-      "GitHub Actions may expose only ci.yml and auto-merge.yml: main.yml",
+      "GitHub Actions may expose only ci.yml, auto-merge.yml and issue-triage.yml: main.yml",
     ],
     [
       "no build config",

@@ -16,15 +16,16 @@ const [
   readdir(".github/workflows"),
 ]);
 
+const allowedWorkflows = ["ci.yml", "auto-merge.yml", "issue-triage.yml"];
 const workflowYamlFiles = workflowFiles
   .filter((file) => file.endsWith(".yml") || file.endsWith(".yaml"))
   .sort();
 if (
   !workflowYamlFiles.includes("ci.yml") ||
-  workflowYamlFiles.some((file) => !["ci.yml", "auto-merge.yml"].includes(file))
+  workflowYamlFiles.some((file) => !allowedWorkflows.includes(file))
 ) {
   throw new Error(
-    `GitHub Actions may expose only ci.yml and auto-merge.yml: ${workflowYamlFiles.join(", ")}`,
+    `GitHub Actions may expose only ci.yml, auto-merge.yml and issue-triage.yml: ${workflowYamlFiles.join(", ")}`,
   );
 }
 
@@ -50,6 +51,28 @@ if (workflowYamlFiles.includes("auto-merge.yml")) {
     throw new Error(
       "Auto-merge must not check out, execute, or publish repository code.",
     );
+  }
+}
+
+// Issue triage reads text anyone can write. It may comment and label, but never
+// change code or reach the release secrets.
+if (workflowYamlFiles.includes("issue-triage.yml")) {
+  const triageWorkflow = await readFile(".github/workflows/issue-triage.yml", "utf8");
+  for (const control of [
+    "permissions:\n  contents: read\n",
+    "persist-credentials: false",
+    "permission-issues: write",
+  ]) {
+    if (!triageWorkflow.includes(control)) {
+      throw new Error(`Issue triage protection is missing: ${control.trim()}`);
+    }
+  }
+  if (
+    /(?:contents|pull-requests|actions|workflows|id-token): write|write-all|npm |wrangler|LATEXDO_UPDATE_SIGNING_KEY|LATEXDO_WEBSITE_TOKEN|AUTO_MERGE_TOKEN/.test(
+      triageWorkflow,
+    )
+  ) {
+    throw new Error("Issue triage must not write code or use release secrets.");
   }
 }
 

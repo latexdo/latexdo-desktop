@@ -1,0 +1,77 @@
+name: latexdo-issue-triage
+
+# latexdo-bot comments on each new issue: likely cause, files, labels.
+# Automatic only for issues opened by someone with write access; run it by hand
+# (Actions → latexdo-issue-triage → Run workflow) for any other issue.
+#
+# The model is an open one that runs on the Actions runner: no API key, no cost.
+# Comments come from latexdo-bot when the LATEXDO_BOT_PRIVATE_KEY secret (the
+# GitHub App's private key) is set, and from github-actions otherwise.
+
+on:
+  issues:
+    types: [opened, reopened]
+  workflow_dispatch:
+    inputs:
+      issue:
+        description: Issue number
+        required: true
+        type: number
+      dry_run:
+        description: Show the comment in the run, without posting it
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+  issues: write
+
+concurrency:
+  group: latexdo-issue-triage-${{ github.event.issue.number || inputs.issue }}
+  cancel-in-progress: false
+
+jobs:
+  triage:
+    name: triage / comment and label
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      HAS_BOT_KEY: ${{ secrets.LATEXDO_BOT_PRIVATE_KEY != '' }}
+      TRIAGE_MODEL: qwen3.5:9b
+
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: 24
+
+      - name: Start the model
+        run: |
+          docker run -d --name ollama -p 127.0.0.1:11434:11434 \
+            -e OLLAMA_CONTEXT_LENGTH=32768 -e OLLAMA_KEEP_ALIVE=-1 \
+            ollama/ollama:0.40.26@sha256:668c3d617fb5909328accbb74eb435e2fde5573a6b8227636c6d90fa0abf52b5
+          timeout 60 sh -c 'until docker exec ollama ollama list >/dev/null 2>&1; do sleep 1; done'
+          docker exec ollama ollama pull "$TRIAGE_MODEL" 2>&1 | tail -n 1
+
+      # After the slow download: the token lasts one hour.
+      - name: Sign in as latexdo-bot
+        id: bot
+        if: env.HAS_BOT_KEY == 'true'
+        uses: actions/create-github-app-token@v3
+        with:
+          client-id: Iv23lidVSrzas7phszbj
+          private-key: ${{ secrets.LATEXDO_BOT_PRIVATE_KEY }}
+          permission-issues: write
+
+      - name: Triage the issue
+        run: node scripts/triage-issue.mjs
+        env:
+          GH_TOKEN: ${{ steps.bot.outputs.token || github.token }}
+          ISSUE_NUMBER: ${{ github.event.issue.number || inputs.issue }}
+          DRY_RUN: ${{ inputs.dry_run || false }}
+          TRIAGE_BASE_URL: http://127.0.0.1:11434/v1
