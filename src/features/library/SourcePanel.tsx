@@ -1,5 +1,16 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
+  ArrowRight,
+  IdCard,
+  Link2,
+  LoaderCircle,
+  Tags,
+  UserRound,
+  UserRoundPen,
+  X,
+  type LucideIcon,
+} from "lucide-react";
+import {
   mainLibraryId,
   type AuthorMatch,
   type AuthorSearch,
@@ -17,41 +28,47 @@ const sources: Array<{
   field: string;
   placeholder: string;
   hint: string;
+  icon: LucideIcon;
 }> = [
   {
     kind: "author",
+    icon: UserRound,
     label: "Author",
     field: "Author's name",
     placeholder: "First name Last name",
-    hint: "Everything they published, whatever the publisher. The name is looked up on OpenAlex and ORCID.",
+    hint: "Everything they published, from OpenAlex and ORCID.",
   },
   {
     kind: "orcid",
+    icon: IdCard,
     label: "ORCID",
     field: "ORCID iD or link",
     placeholder: "0000-0000-0000-0000",
-    hint: "All the works on a public ORCID record: yours or anyone's.",
+    hint: "Every work on a public ORCID record.",
   },
   {
     kind: "arxiv-author",
+    icon: UserRoundPen,
     label: "arXiv author",
     field: "Author's full name, or their arXiv author page",
     placeholder: "First name Last name",
-    hint: "People with the same name are listed together: untick what is not theirs.",
+    hint: "People with the same name are listed together.",
   },
   {
     kind: "arxiv-topic",
+    icon: Tags,
     label: "arXiv topic",
     field: "Words, or a category such as cat:cs.SE",
     placeholder: "program repair language models",
-    hint: "The 200 papers that fit best, or the newest of a category.",
+    hint: "Words, or a category such as cat:cs.SE. Up to 200 papers.",
   },
   {
     kind: "link",
-    label: "HAL, Zotero or .bib link",
+    icon: Link2,
+    label: "Link",
     field: "Web address",
     placeholder: "https://cv.hal.science/first-last",
-    hint: "A HAL author page, a public Zotero group, or a BibTeX file on the web.",
+    hint: "A HAL page, a public Zotero group or a .bib file.",
   },
 ];
 
@@ -110,6 +127,19 @@ export function SourcePanel({
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
   const source = sources.find((entry) => entry.kind === kind)!;
+  const own = kind === "author" ? ownName : kind === "orcid" ? ownOrcid : undefined;
+  // A click elsewhere closes the rest; what was looked up needs a button.
+  const close = (
+    <button
+      type="button"
+      className="reflib-source-close"
+      aria-label="Close"
+      title="Close"
+      onClick={onClose}
+    >
+      <X size={15} aria-hidden />
+    </button>
+  );
 
   const work = async (label: string, task: () => Promise<void>) => {
     setBusy(label);
@@ -218,7 +248,6 @@ export function SourcePanel({
           <button
             key={entry.kind}
             type="button"
-            className="reflib-button"
             aria-pressed={entry.kind === kind}
             disabled={Boolean(busy)}
             onClick={() => {
@@ -228,6 +257,7 @@ export function SourcePanel({
               setProblem("");
             }}
           >
+            <entry.icon size={14} aria-hidden />
             {entry.label}
           </button>
         ))}
@@ -239,12 +269,11 @@ export function SourcePanel({
           if (text.trim() && !busy) void search(text.trim(), kind);
         }}
       >
-        <label htmlFor="reflib-source-text">{source.field}</label>
-        <div className="reflib-add-actions">
+        <div className="reflib-source-field">
+          <source.icon size={16} aria-hidden />
           <input
-            id="reflib-source-text"
-            className="reflib-input"
             autoFocus
+            aria-label={source.field}
             spellCheck={false}
             placeholder={source.placeholder}
             value={text}
@@ -252,42 +281,33 @@ export function SourcePanel({
           />
           <button
             type="submit"
-            className="reflib-button reflib-primary"
+            aria-label="Show papers"
+            title="Show papers"
             disabled={!text.trim() || Boolean(busy)}
           >
-            {busy === "Looking…" ? busy : "Show papers"}
-          </button>
-          {kind === "author" && ownName && text.trim() !== ownName ? (
-            <button
-              type="button"
-              className="reflib-button"
-              disabled={Boolean(busy)}
-              onClick={() => {
-                setText(ownName);
-                void search(ownName, "author");
-              }}
-            >
-              My own papers
-            </button>
-          ) : null}
-          {kind === "orcid" && ownOrcid ? (
-            <button
-              type="button"
-              className="reflib-button"
-              disabled={Boolean(busy)}
-              onClick={() => {
-                setText(ownOrcid);
-                void look(ownOrcid, "orcid");
-              }}
-            >
-              My own papers
-            </button>
-          ) : null}
-          <button type="button" className="reflib-link-button" onClick={onClose}>
-            Close
+            {busy === "Looking…" ? (
+              <LoaderCircle size={15} className="spin" aria-hidden />
+            ) : (
+              <ArrowRight size={15} aria-hidden />
+            )}
           </button>
         </div>
-        <span className="reflib-muted">{source.hint}</span>
+        <div className="reflib-source-hint">
+          <span role="status">{busy === "Looking…" ? busy : source.hint}</span>
+          {own && text.trim() !== own ? (
+            <button
+              type="button"
+              disabled={Boolean(busy)}
+              onClick={() => {
+                setText(own);
+                void search(own, kind);
+              }}
+            >
+              <UserRound size={13} aria-hidden />
+              My own papers
+            </button>
+          ) : null}
+        </div>
       </form>
 
       {problem ? (
@@ -304,6 +324,7 @@ export function SourcePanel({
               {people.more ? " or more" : ""} people have this name.
             </strong>{" "}
             Choose the right one.
+            {close}
           </p>
           <ul className="reflib-source-list" aria-label="People with this name">
             {people.matches.map((person) => (
@@ -360,6 +381,7 @@ export function SourcePanel({
             {listing.total > listing.entries.length ? ` of ${listing.total}` : ""}{" "}
             {listing.entries.length === 1 ? "paper" : "papers"}
             {known ? ` · ${known} already in your library` : ""}
+            {close}
           </p>
           {kind === "author" && listing.total > listing.entries.length ? (
             <p className="reflib-muted">
@@ -412,7 +434,7 @@ export function SourcePanel({
               </li>
             ))}
           </ul>
-          <div className="reflib-add-actions">
+          <div className="reflib-add-actions reflib-source-end">
             <label htmlFor="reflib-source-folder">Put them in</label>
             <select
               id="reflib-source-folder"

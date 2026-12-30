@@ -23,6 +23,7 @@ function setup(renderView: (ctx: any) => React.ReactNode, values: any = {}) {
     aiIsDesktop: true,
     cloudModelOptions: [],
     downloadedLatexDoAiModelFiles: new Set(),
+    latexDoAiDownload: null,
     importedLocalModels: [],
     importedLocalRecordsById: new Map(),
     localTierAvailability: () => ({ state: "available" }),
@@ -55,7 +56,8 @@ describe("LatexDo AI", () => {
     const { ctx, saved } = setup(renderAiSelectionCard, {
       downloadedLatexDoAiModelFiles: new Set([tier.runtime.fileName]),
     });
-    choose("AI selection", value);
+    expect(screen.getAllByText("Ready")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("radio", { name: tier.name }));
     expect(ctx.setLocalAiProviderMode).toHaveBeenCalledWith("latexdo-ai");
     expect(saved()).toMatchObject({
       provider: "local",
@@ -64,17 +66,42 @@ describe("LatexDo AI", () => {
     });
   });
 
-  it("keeps the old choice when the computer cannot run the new one", () => {
-    const { ctx, saved } = setup(renderAiSelectionCard, {
+  it("says why this computer cannot run one, and does not offer it", () => {
+    const { saved } = setup(renderAiSelectionCard, {
       tierAvailabilityById: new Map([
         [tier.id, { state: "unsupported", reason: "Not on this computer." }],
       ]),
     });
-    choose("AI selection", value);
-    expect(ctx.setLatexDoAiModelMessage).toHaveBeenLastCalledWith(
-      expect.stringMatching(/\S/),
-    );
+    expect(screen.getByRole("radio", { name: tier.name })).toBeDisabled();
+    expect(screen.getByText("Not on this computer.")).toBeVisible();
+    expect(
+      screen.queryByRole("button", { name: `Download ${tier.name}, 1.1 GB` }),
+    ).toBeNull();
     expect(saved()).toBe(defaultAiConfig);
+  });
+
+  it("downloads one, and shows how far it is", () => {
+    const { ctx } = setup(renderAiSelectionCard);
+    fireEvent.click(
+      screen.getByRole("button", { name: `Download ${tier.name}, 1.1 GB` }),
+    );
+    expect(ctx.downloadLatexDoAiModel).toHaveBeenCalledWith(tier);
+    cleanup();
+    setup(renderAiSelectionCard, {
+      latexDoAiDownload: {
+        modelId: tier.runtime.modelId,
+        receivedBytes: 1024 ** 3 / 2,
+        totalBytes: 1024 ** 3,
+      },
+    });
+    expect(screen.getByText("0.5 GB of 1 GB")).toBeVisible();
+    for (const other of screen.getAllByRole("button")) expect(other).toBeDisabled();
+  });
+
+  it("opens the other AIs", () => {
+    const { ctx } = setup(renderAiSelectionCard, { activeAiSelectionValue: value });
+    fireEvent.click(screen.getByRole("radio", { name: "Another AI" }));
+    expect(ctx.selectCloudAiProvider).toHaveBeenCalled();
   });
 });
 

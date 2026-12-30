@@ -319,9 +319,7 @@ describe("system capabilities and local models", () => {
 
     ai.downloadModel.mockResolvedValueOnce({ ok: true });
     await act(() => result.current.downloadLatexDoAiModel(tier));
-    expect(result.current.latexDoAiModelMessage).toBe(
-      `${tier.name} is ready on this machine.`,
-    );
+    expect(result.current.latexDoAiModelMessage).toBe("");
     expect(result.current.aiConfig).toMatchObject({
       provider: "local",
       modelId: tier.runtime.modelId,

@@ -149,6 +149,9 @@ describe("getting papers from a source", () => {
     await waitFor(() =>
       expect(screen.getByText(/could not be reached/)).toBeInTheDocument(),
     );
+    expect(screen.queryByRole("button", { name: "Close" })).toBeNull();
+    library.listSource.mockResolvedValue(listing);
+    await click("Show papers");
     await click("Close");
     expect(onClose).toHaveBeenCalled();
   });

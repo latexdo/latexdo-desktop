@@ -804,12 +804,8 @@ export function LibraryPage({
                 if (addText.trim() && !busy) void add(addText);
               }}
             >
-              <label htmlFor="reflib-add-text">
-                Paste DOIs, ISBNs, arXiv IDs, PubMed IDs or links to articles — one or
-                many.
-              </label>
               <textarea
-                id="reflib-add-text"
+                aria-label="Paste DOIs, arXiv, PubMed or ISBN numbers, or links"
                 ref={addRef}
                 className="reflib-input reflib-add-input"
                 rows={3}
@@ -827,18 +823,18 @@ export function LibraryPage({
                 }}
               />
               <div className="reflib-add-actions">
+                <span className="reflib-muted">
+                  DOI, arXiv, PubMed, ISBN or a link. One per line.
+                </span>
                 <button
                   type="submit"
                   className="reflib-button reflib-primary"
+                  title="⌘/Ctrl + Enter"
                   disabled={!addText.trim() || Boolean(busy)}
                 >
                   Add to{" "}
                   {view.kind === "collection" ? viewTitle(snapshot, view) : "library"}
                 </button>
-                <span className="reflib-muted">
-                  Only the metadata and the link to the PDF are saved. ⌘/Ctrl + Enter
-                  adds.
-                </span>
               </div>
             </form>
           </ToolPopup>

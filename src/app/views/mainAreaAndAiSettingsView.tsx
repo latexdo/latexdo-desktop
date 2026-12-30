@@ -23,17 +23,15 @@ import { cloudProviders } from "../../features/ai/cloudProviders";
 import { latexDoAiTiers } from "../../features/ai/product/latexDoAiTiers";
 import { WorkspaceTabs } from "../../components/WorkspaceTabs";
 import {
-  AiPrimarySelectionValue,
   CustomAiProviderSelectValue,
   citationSearchShortcutLabel,
   formatFileSize,
   isCloudProviderSelectValue,
   isLatexDoAiTierSelectValue,
-  latexDoAiTierSelectValue,
   localRuntimeSelectionForTier,
-  tierAvailabilityLabel,
   tierFromSelectValue,
 } from "../appShared";
+import { AiModelList } from "../../components/AiModelList";
 import { ChatPlace } from "../../components/MovableChat";
 import { QuickPick } from "../../components/QuickPick";
 import type { AppCtx } from "../appContext";
@@ -598,12 +596,8 @@ export function renderAiSelectionCard(ctx: AppCtx) {
     activeAiSelectionValue,
     aiConfig,
     downloadLatexDoAiModel,
-    selectedLatexDoAiTier,
-    selectedLatexDoAiTierDownloaded,
-    selectedLatexDoAiTierCanRun,
-    selectedLatexDoAiModelDownloading,
-    selectedLatexDoAiDownloadLabel,
     downloadedLatexDoAiModelFiles,
+    latexDoAiDownload,
     localTierAvailability,
     localTierRuntimeAvailability,
     selectCloudAiProvider,
@@ -613,95 +607,34 @@ export function renderAiSelectionCard(ctx: AppCtx) {
     tierAvailabilityById,
   } = ctx;
   return (
-    <div className="ai-selection-card">
-      <div className="settings-row ai-selection-row">
-        <label htmlFor="settings-ai-selection">
-          <strong>Choose AI</strong>
-        </label>
-        <div className="ai-model-control">
-          <select
-            id="settings-ai-selection"
-            aria-label="AI selection"
-            value={activeAiSelectionValue}
-            onChange={(event) => {
-              const selection = event.target.value as AiPrimarySelectionValue;
-              setLatexDoAiModelMessage("");
-              if (isLatexDoAiTierSelectValue(selection)) {
-                const tier = latexDoAiTiers.find(
-                  (item) => item.id === tierFromSelectValue(selection),
-                );
-                if (!tier) return;
-                const tierDownloaded =
-                  downloadedLatexDoAiModelFiles.has(tier.runtime.fileName) ||
-                  (aiConfig.modelId === tier.runtime.modelId &&
-                    aiConfig.modelDownloaded);
-                const availability = tierDownloaded
-                  ? localTierRuntimeAvailability(tier)
-                  : (tierAvailabilityById.get(tier.id) ?? localTierAvailability(tier));
-                if (availability.state !== "available") {
-                  setLatexDoAiModelMessage(tierAvailabilityLabel(availability));
-                  return;
-                }
-                setLocalAiProviderMode("latexdo-ai");
-                setAiConfig((c) => ({
-                  ...c,
-                  ...localRuntimeSelectionForTier(tier),
-                  modelDownloaded: downloadedLatexDoAiModelFiles.has(
-                    tier.runtime.fileName,
-                  ),
-                }));
-                return;
-              }
-              selectCloudAiProvider(aiConfig.cloud.providerId);
-            }}
-          >
-            {latexDoAiTiers.map((tier) => {
-              const tierDownloaded =
-                downloadedLatexDoAiModelFiles.has(tier.runtime.fileName) ||
-                (aiConfig.modelId === tier.runtime.modelId && aiConfig.modelDownloaded);
-              const availability = tierDownloaded
-                ? localTierRuntimeAvailability(tier)
-                : (tierAvailabilityById.get(tier.id) ?? localTierAvailability(tier));
-              return (
-                <option
-                  key={tier.id}
-                  value={latexDoAiTierSelectValue(tier.id)}
-                  disabled={availability.state !== "available"}
-                >
-                  {tier.name}
-                  {tierDownloaded ? " ✓" : ""}
-                  {availability.state === "available" ? "" : " (unavailable)"}
-                </option>
-              );
-            })}
-            <option value="customize">Customize</option>
-          </select>
-          {activeAiSelectionValue !== "customize" &&
-          selectedLatexDoAiTier &&
-          !selectedLatexDoAiTierDownloaded ? (
-            <button
-              type="button"
-              className="ai-model-action"
-              onClick={() => void downloadLatexDoAiModel(selectedLatexDoAiTier)}
-              disabled={
-                selectedLatexDoAiModelDownloading || !selectedLatexDoAiTierCanRun
-              }
-            >
-              {selectedLatexDoAiModelDownloading ? (
-                <>
-                  <LoaderCircle size={13} className="spin" />{" "}
-                  {selectedLatexDoAiDownloadLabel || "Downloading…"}
-                </>
-              ) : (
-                <>
-                  <Download size={13} /> Download
-                </>
-              )}
-            </button>
-          ) : null}
-        </div>
-      </div>
-    </div>
+    <AiModelList
+      value={activeAiSelectionValue}
+      config={aiConfig}
+      downloaded={downloadedLatexDoAiModelFiles}
+      download={latexDoAiDownload ?? null}
+      availabilityOf={(tier, downloaded) =>
+        downloaded
+          ? localTierRuntimeAvailability(tier)
+          : (tierAvailabilityById.get(tier.id) ?? localTierAvailability(tier))
+      }
+      onDownload={(tier) => void downloadLatexDoAiModel(tier)}
+      onChoose={(selection) => {
+        setLatexDoAiModelMessage("");
+        const tier = isLatexDoAiTierSelectValue(selection)
+          ? latexDoAiTiers.find((item) => item.id === tierFromSelectValue(selection))
+          : null;
+        if (!tier) {
+          selectCloudAiProvider(aiConfig.cloud.providerId);
+          return;
+        }
+        setLocalAiProviderMode("latexdo-ai");
+        setAiConfig((c) => ({
+          ...c,
+          ...localRuntimeSelectionForTier(tier),
+          modelDownloaded: downloadedLatexDoAiModelFiles.has(tier.runtime.fileName),
+        }));
+      }}
+    />
   );
 }
 

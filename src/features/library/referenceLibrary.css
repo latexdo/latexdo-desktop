@@ -786,7 +786,7 @@
   position: absolute;
   z-index: 12;
   top: calc(100% + 10px);
-  width: min(620px, 100%);
+  width: min(560px, 100%);
   animation: reflib-popup-in 0.16s ease-out;
   filter: drop-shadow(0 18px 34px rgb(0 0 0 / 34%));
 }
@@ -806,7 +806,14 @@
   rotate: 45deg;
 }
 
+.reflib-popup .reflib-add-actions > .reflib-muted:first-child {
+  flex: 1;
+  font-size: 12px;
+}
+
 .reflib-popup > .reflib-add-panel {
+  gap: 12px;
+  padding: 14px;
   max-height: calc(100vh - 170px);
   box-sizing: border-box;
   border-color: var(--border-input);
@@ -835,8 +842,9 @@
 
 .reflib-add-input {
   height: auto;
-  min-height: 70px;
-  padding: 8px 10px;
+  min-height: 76px;
+  padding: 10px 12px;
+  border-radius: 11px;
   font-family: var(--font-mono);
   font-size: 12px;
   resize: vertical;
@@ -1504,24 +1512,164 @@
   }
 }
 
+/* One bar of choices, as in macOS. */
 .reflib-source-kinds {
   display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
+  gap: 2px;
+  padding: 3px;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+}
+
+.reflib-source-kinds button {
+  display: inline-flex;
+  height: 28px;
+  min-width: 0;
+  flex: 1 1 auto;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.reflib-source-kinds button:hover:enabled {
+  color: var(--text-primary);
 }
 
 .reflib-source-kinds [aria-pressed="true"] {
-  border-color: var(--accent);
-  color: var(--accent);
+  background: light-dark(#fff, rgb(255 255 255 / 16%));
+  box-shadow: 0 1px 3px rgb(0 0 0 / 16%);
+  color: var(--text-primary);
 }
 
 .reflib-source-form {
   display: grid;
-  gap: 6px;
+  margin: 0;
+  gap: 8px;
 }
 
-.reflib-source-form .reflib-input {
-  flex: 1 1 260px;
+.reflib-source-field {
+  display: flex;
+  height: 40px;
+  align-items: center;
+  gap: 10px;
+  padding: 0 6px 0 12px;
+  border: 1px solid var(--border-input);
+  border-radius: 11px;
+  background: var(--bg-card);
+  color: var(--text-muted);
+}
+
+.reflib-source-field:focus-within {
+  border-color: var(--border-focus);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.reflib-source-field svg {
+  flex: none;
+}
+
+.reflib-source-field input {
+  min-width: 0;
+  height: 100%;
+  flex: 1;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+}
+
+.reflib-source-field button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: var(--accent-bg);
+  color: #fff;
+  cursor: pointer;
+}
+
+.reflib-source-field button:disabled {
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.reflib-source-hint {
+  display: flex;
+  min-height: 24px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 0 2px 0 4px;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.reflib-source-hint button {
+  display: inline-flex;
+  height: 24px;
+  flex: none;
+  align-items: center;
+  gap: 5px;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+}
+
+.reflib-source-close {
+  display: grid;
+  width: 24px;
+  height: 24px;
+  float: right;
+  place-items: center;
+  margin-left: 10px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-secondary);
+  cursor: pointer;
+}
+
+:is(.reflib-source-hint button, .reflib-source-close):hover:enabled {
+  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+}
+
+.reflib-source-end select {
+  width: auto;
+  min-width: 0;
+  flex: 1 1 200px;
+}
+
+@container reflib (max-width: 560px) {
+  .reflib-source-kinds svg {
+    display: none;
+  }
+
+  .reflib-source-kinds button {
+    padding: 0 4px;
+  }
 }
 
 .reflib-source-summary {

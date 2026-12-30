@@ -483,7 +483,7 @@ export function useAppWorkspaceState() {
         modelDownloaded: true,
       }));
       setLocalAiProviderMode("latexdo-ai");
-      setLatexDoAiModelMessage(`${tier.name} is ready on this machine.`);
+      setLatexDoAiModelMessage("");
       await refreshLatexDoAiModels();
     },
     [aiSystemCapabilities, refreshAiSystemCapabilities, refreshLatexDoAiModels],

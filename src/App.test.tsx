@@ -2682,7 +2682,7 @@ describe("App critical UI controls", () => {
     fireEvent.click(await screen.findByTitle("AI settings"));
 
     const dialog = await screen.findByRole("dialog", { name: /settings/i });
-    expect(within(dialog).getByLabelText("AI selection")).toHaveValue("customize");
+    expect(within(dialog).getByRole("radio", { name: "Another AI" })).toBeChecked();
     expect(within(dialog).getByLabelText("Custom provider")).toHaveValue(
       `cloud:${defaultAiConfig.cloud.providerId}`,
     );
@@ -2916,29 +2916,23 @@ describe("App critical UI controls", () => {
     const dialog = await screen.findByRole("dialog", { name: /settings/i });
     fireEvent.click(within(dialog).getByRole("button", { name: "AI Assistant" }));
 
-    const providerSelect = within(dialog).getByLabelText(
-      "AI selection",
-    ) as HTMLSelectElement;
-    expect(providerSelect).toHaveValue("latexdo-tier:latexdo-ai-plus");
-    expect(
-      await within(dialog).findByRole("option", { name: "LatexDo AI" }),
-    ).toBeVisible();
-    expect(
-      await within(dialog).findByRole("option", { name: "LatexDo AI Plus" }),
-    ).toBeVisible();
-    expect(within(dialog).getByRole("option", { name: "Customize" })).toBeVisible();
+    const model = (name: string) => within(dialog).getByRole("radio", { name });
+    expect(model("LatexDo AI Plus")).toBeChecked();
+    expect(model("LatexDo AI")).not.toBeChecked();
     expect(within(dialog).queryByLabelText("Model")).not.toBeInTheDocument();
     expect(
       within(dialog).queryByRole("button", { name: /Import/i }),
     ).not.toBeInTheDocument();
 
-    fireEvent.click(await within(dialog).findByRole("button", { name: /Download/i }));
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: /Download LatexDo AI Plus/ }),
+    );
     await waitFor(() => {
       expect(downloadModel).toHaveBeenCalledWith("latexdo-ai-plus");
     });
 
-    fireEvent.change(providerSelect, { target: { value: "customize" } });
-    expect(providerSelect).toHaveValue("customize");
+    fireEvent.click(model("Another AI"));
+    expect(model("Another AI")).toBeChecked();
     const customProviderSelect = within(dialog).getByLabelText(
       "Custom provider",
     ) as HTMLSelectElement;
@@ -5354,7 +5348,6 @@ describe("App critical UI controls", () => {
     expect(controls).toMatchInlineSnapshot(`
       {
         "AI Assistant": [
-          "Choose AI",
           "Chat history",
           "Current editor",
           "Project files",
