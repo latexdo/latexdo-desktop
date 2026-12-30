@@ -49,11 +49,13 @@ const paperPages = (ctx: AppCtx): PaperPage[] => [
     id: "graph",
     label: "Graph",
     icon: Waypoints,
-    content: (
-      <PanelErrorBoundary name="The graph">
-        {renderKnowledgeGraphTab(ctx)}
-      </PanelErrorBoundary>
-    ),
+    // Drawn once: not here as well while its tab in the editor shows it.
+    content:
+      ctx.knowledgeGraphActive && !ctx.graphInLibrary ? null : (
+        <PanelErrorBoundary name="The graph">
+          {renderKnowledgeGraphTab(ctx)}
+        </PanelErrorBoundary>
+      ),
   },
 ];
 

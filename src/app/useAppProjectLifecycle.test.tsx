@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { subscribeProductEvents } from "../features/onboarding/core/ProductEvents";
+import { knowledgeGraphTabId } from "../features/graph/graphWorkspace";
 import { toolTabIds } from "../features/workspace/toolTabs";
 import type { CompileResult, OpenDocument, ProjectEntry } from "../types";
 import type { AppCtx03 } from "./appContext";
@@ -40,6 +41,7 @@ function makeCtx(overrides: Record<string, unknown> = {}) {
   const base: Record<string, unknown> = {
     activeDocument: null,
     aiTabInFrontRef: { current: false },
+    closeKnowledgeGraph: vi.fn(),
     setAiTabInFront: vi.fn(),
     setAiSidebarExpanded: vi.fn(),
     activePathRef: ref(""),
@@ -752,6 +754,14 @@ describe("closeActiveTab", () => {
     mount(ctx).result.current.closeActiveTab();
     expect(ctx.setAiSidebarExpanded).toHaveBeenCalledWith(false);
     expect(ctx.setAiTabInFront).toHaveBeenCalledWith(false);
+    expect(setters.setDocuments).not.toHaveBeenCalled();
+  });
+
+  it("closes the graph beside the text", () => {
+    const { ctx, setters } = makeCtx();
+    ctx.activePathRef.current = knowledgeGraphTabId;
+    mount(ctx).result.current.closeActiveTab();
+    expect(ctx.closeKnowledgeGraph).toHaveBeenCalled();
     expect(setters.setDocuments).not.toHaveBeenCalled();
   });
 

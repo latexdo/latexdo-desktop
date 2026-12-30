@@ -322,7 +322,10 @@ export function renderSourcePane(ctx: AppCtx) {
         : null}
       {renderToolTabs(ctx)}
       {toolTabActive ? null : knowledgeGraphActive ? (
-        renderKnowledgeGraphTab(ctx)
+        // Drawn once: not here as well while the library shows it.
+        ctx.graphInLibrary ? null : (
+          renderKnowledgeGraphTab(ctx)
+        )
       ) : showWelcome ? (
         <WelcomePage ctx={ctx} />
       ) : activeDocumentIsAssetPreview && activeDocument?.assetDataUrl ? (

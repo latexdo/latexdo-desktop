@@ -27,6 +27,7 @@ import {
   rememberClosedTab,
 } from "./appShared";
 import type { AppCtx03 } from "./appContext";
+import { knowledgeGraphTabId } from "../features/graph/graphWorkspace";
 import { toolTabKey } from "../features/workspace/toolTabs";
 
 export function useAppProjectLifecycle(ctx: AppCtx03) {
@@ -81,6 +82,7 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
     setGitCommitParentHash,
     setGitDiffSession,
     aiTabInFrontRef,
+    closeKnowledgeGraph,
     setAiTabInFront,
     setAiSidebarExpanded,
     setGitFileHistory,
@@ -540,6 +542,10 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
       return;
     }
     const currentPath = activePathRef.current;
+    if (currentPath === knowledgeGraphTabId) {
+      closeKnowledgeGraph();
+      return;
+    }
     // Tool tabs close their tool; the tab hook then returns to a document.
     const toolKey = toolTabKey(currentPath);
     if (toolKey) {
@@ -624,7 +630,7 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
       activePathRef.current = nextPath;
       setStatusMessage("Closed Welcome");
     }
-  }, [setGitBlameLines, setGitDiffSession, welcomeOpen]);
+  }, [closeKnowledgeGraph, setGitBlameLines, setGitDiffSession, welcomeOpen]);
 
   const downloadPdf = useCallback(async () => {
     const currentProject = projectIdRef.current;

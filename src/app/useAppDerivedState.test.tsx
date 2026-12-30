@@ -406,6 +406,7 @@ describe("workspace tabs", () => {
       activePath: toolTabIds.citationManager,
       toolTabActive: true,
       knowledgeGraphOpen: true,
+      graphTabOpen: true,
       // Drawing is an environment of its own, and no tab.
       toolTabOpen: { tikzCanvas: true, citationManager: true },
     });
@@ -440,6 +441,7 @@ describe("workspace tabs", () => {
       documents: [{ path: "/p/main.tex", name: "main.tex", kind: "asset" }],
       activePath: "/p/main.tex",
       knowledgeGraphOpen: true,
+      graphInLibrary: true,
     });
     expect(state.workspaceTabs.map((tab) => tab.label)).toEqual(["main.tex"]);
     expect(state.chatTabs.map((tab) => tab.label)).toEqual([

@@ -25,7 +25,6 @@ import {
 import type { TierAvailability } from "../features/ai/aiTypes";
 import { type WorkspaceTab } from "../components/WorkspaceTabs";
 import { knowledgeGraphTabId } from "../features/graph/graphWorkspace";
-import { paperIsInLibrary } from "../features/library/paperPage";
 import {
   toolTabIds,
   toolTabLabels,
@@ -86,6 +85,8 @@ export function useAppDerivedState(ctx: AppCtx15) {
     openToolTab,
     closeToolTab,
     knowledgeGraphOpen,
+    graphTabOpen,
+    graphInLibrary,
     latexDoAiDownload,
     legalAcceptanceRequired,
     localAiProviderMode,
@@ -351,7 +352,8 @@ export function useAppDerivedState(ctx: AppCtx15) {
             label: "Knowledge Graph",
             icon: <Waypoints size={14} />,
             active: knowledgeGraphActive,
-            onSelect: openKnowledgeGraph,
+            // Chosen in the chat beside the library, it is on show already.
+            onSelect: graphInLibrary ? () => {} : openKnowledgeGraph,
             onClose: closeKnowledgeGraph,
           },
         ]
@@ -370,16 +372,15 @@ export function useAppDerivedState(ctx: AppCtx15) {
         ]
       : []),
   ];
-  // In the library the graph is no tab of the editor, but the chat can work on it.
-  const graphElsewhere = knowledgeGraphOpen && paperIsInLibrary();
+  // On its page in the library the graph is what the chat works on, tab or not.
   const chatTabs = contentTabs;
   /** What the assistant works on; with the chat in front, the tab behind it. */
-  const activeWorkspaceTab = graphElsewhere
+  const activeWorkspaceTab = graphInLibrary
     ? knowledgeGraphTabId
     : (contentTabs.find((tab) => tab.active)?.id ?? "");
-  const editorTabs = graphElsewhere
-    ? contentTabs.filter((tab) => tab.id !== knowledgeGraphTabId)
-    : contentTabs;
+  const editorTabs = graphTabOpen
+    ? contentTabs
+    : contentTabs.filter((tab) => tab.id !== knowledgeGraphTabId);
   const workspaceTabs: WorkspaceTab[] = !ctx.aiSidebarExpanded
     ? editorTabs
     : [

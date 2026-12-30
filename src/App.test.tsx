@@ -2351,7 +2351,6 @@ describe("App critical UI controls", () => {
     // What belongs elsewhere is not in this bar.
     for (const title of [
       "Citation Manager",
-      "Knowledge graph",
       "Extensions",
       "TikZ drawing",
       "Table Generator",
@@ -2973,6 +2972,38 @@ describe("App critical UI controls", () => {
     expect(screen.queryByRole("tab", { name: "Knowledge Graph" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Write" }));
     expect(screen.getByLabelText("mock editor")).toHaveValue("Unsaved paper prose");
+  });
+
+  it("has the graph beside the text too, as a tab, and draws it only once", async () => {
+    installLatexDoMock();
+    Object.defineProperty(window, "requestAnimationFrame", {
+      configurable: true,
+      value: vi.fn(() => 1),
+    });
+    render(<App />);
+    fireEvent.click(screen.getByTitle("Knowledge graph"));
+    expect(screen.queryByRole("tab", { name: "Knowledge Graph" })).toBeNull();
+    await openProjectFromWelcome();
+    fireEvent.click(screen.getByTitle("Knowledge graph"));
+    const tab = () => screen.queryByRole("tab", { name: "Knowledge Graph" });
+    expect(tab()).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "Write" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    const drawn = () => document.querySelectorAll(".knowledge-graph-tab");
+    expect(drawn()).toHaveLength(1);
+
+    await openPaperPage("Graph");
+    expect(drawn()).toHaveLength(1);
+    expect(drawn()[0]!.closest(".library-environment")).not.toBeNull();
+    // Its tab is still there after the visit to the library.
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    expect(tab()).toHaveAttribute("aria-selected", "true");
+    expect(drawn()).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Close Knowledge Graph" }));
+    expect(tab()).toBeNull();
+    expect(screen.getByLabelText("mock editor")).toBeVisible();
   });
 
   it("lets chat target the graph and actually filters its entries using unsaved paper text", async () => {
@@ -5500,16 +5531,22 @@ describe("App critical UI controls", () => {
     `);
   });
 
-  it.each([false, true])(
-    "returns graph citations to the original editor through undoable edits (stale=%s)",
-    async (stale) => {
+  it.each([
+    [false, "library"],
+    [true, "library"],
+    [false, "editor"],
+    [true, "editor"],
+  ] as const)(
+    "returns graph citations to the original editor through undoable edits (stale=%s, from the %s)",
+    async (stale, from) => {
       const h = await mountEditorIntegration("A computing claim.");
       h.select(18);
       Object.defineProperty(window, "requestAnimationFrame", {
         configurable: true,
         value: vi.fn(() => 1),
       });
-      await openPaperPage("Graph");
+      if (from === "library") await openPaperPage("Graph");
+      else fireEvent.click(screen.getByTitle("Knowledge graph"));
       await screen.findByText(/1 papers/);
       act(() => {
         vi.mocked(window.requestAnimationFrame).mock.calls.at(-1)?.[0](0);
@@ -5518,8 +5555,14 @@ describe("App critical UI controls", () => {
       if (stale) await act(async () => h.setText("Newer source content"));
       h.editor.executeEdits.mockImplementationOnce(() => true);
       fireEvent.click(screen.getByRole("button", { name: "Insert citation" }));
+      // The tab took the editor's place: the text opens again.
+      if (from === "editor")
+        await act(async () => void editorLifecycle.onMount!(h.editor));
       if (stale) {
-        expect(h.editor.executeEdits).not.toHaveBeenCalled();
+        expect(h.editor.executeEdits).not.toHaveBeenCalledWith(
+          "knowledge-graph",
+          expect.anything(),
+        );
       } else {
         expect(h.editor.executeEdits).toHaveBeenCalledWith("knowledge-graph", [
           expect.objectContaining({ text: expect.stringContaining("ada2026") }),

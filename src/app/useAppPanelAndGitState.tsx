@@ -89,12 +89,7 @@ import {
 import type { AppCtx01 } from "./appContext";
 import type { GraphCitation } from "./graphCitation";
 import { useEnvironment } from "../features/environments/environment";
-import {
-  paperIsInLibrary,
-  setPaperPage,
-  showPaperPage,
-  usePaperPage,
-} from "../features/library/paperPage";
+import { setPaperPage, usePaperPage } from "../features/library/paperPage";
 
 export function useAppPanelAndGitState(ctx: AppCtx01) {
   const {
@@ -690,7 +685,8 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
   useEffect(() => {
     citationCitedKeysRef.current = new Set(citationAnalysis.citedKeys);
   }, [citationAnalysis.citedKeys]);
-  const [knowledgeGraphOpen, setKnowledgeGraphOpen] = useState(false);
+  /** As a tab beside the text; the library has a page of its own for it. */
+  const [graphTabOpen, setGraphTabOpen] = useState(false);
   const [graphFilter, setGraphFilter] = useState<GraphViewFilter>({
     keys: null,
     label: "All bibliography entries",
@@ -735,16 +731,15 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     }
   };
   const openKnowledgeGraph = () => {
-    if (paperIsInLibrary()) {
-      if (projectId) showPaperPage("graph");
-      else setStatusMessage("Open a project first.");
+    if (!projectId) {
+      setStatusMessage("Open a project first.");
       return;
     }
     if (activePath && activePath !== knowledgeGraphTabId)
       graphReturnPathRef.current = activePath;
     rememberGraphSource();
     graphOpenRef.current = true;
-    setKnowledgeGraphOpen(true);
+    setGraphTabOpen(true);
     setActivePath(knowledgeGraphTabId);
     activePathRef.current = knowledgeGraphTabId;
   };
@@ -752,17 +747,17 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
   const paperPage = usePaperPage();
   const inLibrary = useEnvironment() === "library";
   const graphInLibrary = inLibrary && paperPage === "graph" && Boolean(projectId);
+  const knowledgeGraphOpen = graphTabOpen || graphInLibrary;
   const rememberSource = useRef(rememberGraphSource);
   rememberSource.current = rememberGraphSource;
   useEffect(() => {
-    if (!paperIsInLibrary()) return;
     if (graphInLibrary) rememberSource.current();
-    graphOpenRef.current = graphInLibrary;
-    setKnowledgeGraphOpen(graphInLibrary);
   }, [graphInLibrary]);
+  useEffect(() => {
+    graphOpenRef.current = knowledgeGraphOpen;
+  }, [knowledgeGraphOpen]);
   const closeKnowledgeGraph = () => {
-    graphOpenRef.current = false;
-    setKnowledgeGraphOpen(false);
+    setGraphTabOpen(false);
     if (knowledgeGraphActive) {
       const next =
         documents.find((doc) => doc.path === graphReturnPathRef.current)?.path ??
@@ -777,7 +772,7 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     graphSourceRef.current = null;
     pendingGraphCitationRef.current = null;
     setGraphViewState(defaultGraphViewState);
-    setKnowledgeGraphOpen(false);
+    setGraphTabOpen(false);
     setPaperPage(null);
     setGraphFilter({ keys: null, label: "All bibliography entries" });
     setAiTabTargets({});
@@ -1092,6 +1087,8 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     citationEntriesByKey,
     citationCitedKeySet,
     knowledgeGraphOpen,
+    graphTabOpen,
+    graphInLibrary,
     graphFilter,
     setGraphFilter,
     graphViewState,

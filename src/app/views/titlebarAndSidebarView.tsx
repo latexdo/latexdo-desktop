@@ -203,13 +203,11 @@ export function renderActivityBar(ctx: AppCtx) {
   // Developer Mode has a panel for errors; without it, they are here as well.
   const troubleName = ctx.terminalAllowed ? "Warnings" : "Problems";
   const trouble = ctx.terminalAllowed ? ctx.warnings : ctx.diagnostics.length;
-  // The paper's references and their graph are in the library, where there is one.
+  // The paper's references are in the library, where there is one.
   const paperInLibrary = paperIsInLibrary();
   return (
     <nav className="activity-bar">
-      <ActivityItems
-        dividerBefore={paperInLibrary ? "AI assistant" : "Knowledge graph"}
-      >
+      <ActivityItems dividerBefore="Knowledge graph">
         <button
           className={`activity-button ${showing("explorer") ? "active" : ""}`}
           onClick={() => pick("explorer")}
@@ -316,15 +314,13 @@ export function renderActivityBar(ctx: AppCtx) {
             <Building2 size={21} />
           </button>
         ) : null}
-        {paperInLibrary ? null : (
-          <button
-            className={`activity-button ${knowledgeGraphActive ? "active" : ""}`}
-            onClick={openKnowledgeGraph}
-            title="Knowledge graph"
-          >
-            <Waypoints size={21} />
-          </button>
-        )}
+        <button
+          className={`activity-button ${knowledgeGraphActive ? "active" : ""}`}
+          onClick={openKnowledgeGraph}
+          title="Knowledge graph"
+        >
+          <Waypoints size={21} />
+        </button>
         <button
           className={`activity-button ${showing("ai") || ctx.aiTabInFront ? "active" : ""}`}
           onClick={() =>
