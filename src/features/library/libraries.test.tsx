@@ -411,20 +411,16 @@ describe("a bibliography and comments of a collection", () => {
       },
     ];
     await open();
-    await click("Thesis");
-    await click(/Bibliography: Thesis/);
-    await act(
-      async () =>
-        void fireEvent.click(screen.getByRole("menuitem", { name: /^Save as BibTeX/ })),
-    );
+    const choose = async (...names: string[]) => {
+      await click("More for Thesis");
+      for (const name of names)
+        await act(
+          async () => void fireEvent.click(screen.getByRole("menuitem", { name })),
+        );
+    };
+    await choose("Export", "Save as BibTeX…");
     expect(library.exportFile).toHaveBeenCalledWith(["AAAA2222"], "bibtex", "Thesis");
-    await click(/Bibliography: Thesis/);
-    await act(
-      async () =>
-        void fireEvent.click(
-          screen.getByRole("menuitem", { name: /^Save comments as Markdown/ }),
-        ),
-    );
+    await choose("Extract comments", "Save as Markdown…");
     expect(library.commentsFile).toHaveBeenCalledWith(
       ["AAAA2222"],
       "markdown",
@@ -445,7 +441,6 @@ describe("duplicates", () => {
     await open();
     await click(/^Duplicates/);
     expect(screen.getByRole("heading", { name: "Duplicates" })).toBeVisible();
-    expect(screen.queryByRole("button", { name: /Bibliography/ })).toBeNull();
     // The more complete one is proposed.
     const choices = screen.getAllByRole("radio");
     expect(choices.filter((entry) => (entry as HTMLInputElement).checked)).toHaveLength(

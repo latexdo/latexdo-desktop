@@ -207,7 +207,9 @@ function savePersistedState(
     history: trimHistory(
       history
         .map(normalizeChatMessage)
-        .filter((message): message is ChatMessage => message !== null),
+        .filter((message): message is ChatMessage => message !== null)
+        // A whole paper stands in it: each question brings its own.
+        .filter(({ role, content }) => role !== "system" || content.length < 20_000),
       maxPersistedHistoryMessages,
     ),
     updatedAt: Date.now(),

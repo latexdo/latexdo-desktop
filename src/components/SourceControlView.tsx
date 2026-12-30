@@ -11,6 +11,7 @@
  *   https://github.com/microsoft/vscode/blob/main/LICENSE.txt
  */
 
+import { useEscape } from "../useEscape";
 import React from "react";
 import type {
   GitChangeEntry,
@@ -211,6 +212,7 @@ function Menu({
   label: string;
 }) {
   const ref = React.useRef<HTMLDivElement>(null);
+  useEscape(onClose);
   React.useEffect(() => {
     ref.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus();
     const outside = (event: MouseEvent) => {
@@ -232,11 +234,7 @@ function Menu({
           ) ?? []),
         ];
         const index = buttons.indexOf(document.activeElement as HTMLButtonElement);
-        if (event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          onClose();
-        } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+        if (event.key === "ArrowDown" || event.key === "ArrowUp") {
           event.preventDefault();
           const step = event.key === "ArrowDown" ? 1 : -1;
           buttons[(index + step + buttons.length) % buttons.length]?.focus();

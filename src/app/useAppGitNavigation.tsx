@@ -1,3 +1,4 @@
+import { useEscape } from "../useEscape";
 import { uiLocale } from "../uiLocale";
 import { useCallback, useEffect, useRef } from "react";
 import { latexTableSnippet } from "../latex/tableSnippet";
@@ -230,6 +231,7 @@ export function useAppGitNavigation(ctx: AppCtx12) {
     };
   }, [projectPathRef, scheduleGitRefresh]);
 
+  useEscape(gitContextMenu && (() => setGitContextMenu(null)));
   useEffect(() => {
     if (!gitContextMenu) return;
     const closeContextMenu = (event: PointerEvent) => {
@@ -237,14 +239,9 @@ export function useAppGitNavigation(ctx: AppCtx12) {
       if (target instanceof Element && target.closest(".scm-context-menu")) return;
       setGitContextMenu(null);
     };
-    const closeContextMenuFromKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setGitContextMenu(null);
-    };
     window.addEventListener("pointerdown", closeContextMenu);
-    window.addEventListener("keydown", closeContextMenuFromKey);
     return () => {
       window.removeEventListener("pointerdown", closeContextMenu);
-      window.removeEventListener("keydown", closeContextMenuFromKey);
     };
   }, [gitContextMenu]);
 

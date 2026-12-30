@@ -378,6 +378,18 @@
   flex: 1 0 auto;
 }
 
+.reader-questions {
+  display: grid;
+  margin-top: 6px;
+  gap: 6px;
+}
+
+.reader-pages {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+}
+
 .reader-new-thread {
   display: inline-flex;
   align-items: center;

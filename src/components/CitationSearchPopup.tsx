@@ -1,3 +1,4 @@
+import { useEscape } from "../useEscape";
 import { uiLocale } from "../uiLocale";
 import {
   BookOpen,
@@ -382,6 +383,13 @@ export const CitationSearchPopup = forwardRef<HTMLDivElement, CitationSearchPopu
       setQuery("");
       setTab("library");
     };
+    useEscape(
+      expanded &&
+        (() => {
+          close();
+          onDismiss();
+        }),
+    );
 
     const pick = async (row: Row | undefined) => {
       if (!row || adding) return;

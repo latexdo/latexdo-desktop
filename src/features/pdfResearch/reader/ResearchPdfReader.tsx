@@ -24,7 +24,6 @@ import {
   Sparkles,
   Square,
   StickyNote,
-  TextSelect,
   Trash2,
   X,
   ZoomIn,
@@ -43,6 +42,10 @@ import {
   readingInstructions,
   resolvePdfSelectionContext,
 } from "../context/ResearchContextService";
+import { pagesNamed, paperInstructions, textFor } from "../context/paperText";
+import { readPdfText } from "../../paperAgents/pdfText";
+import { errorText, textLimit } from "../../paperAgents/useAgentTask";
+import { useEscape } from "../../../useEscape";
 import {
   createPdfSelection,
   elementFromNode,
@@ -99,6 +102,11 @@ const panes: { id: ReaderPane; label: string; icon: LucideIcon }[] = [
 ];
 /** Lines longer than this on screen are hard to follow. */
 const widestPage = 900;
+const firstQuestions = [
+  "What is the main idea?",
+  "How was it tested?",
+  "Where are its limits?",
+];
 const noteSize = { width: 320, height: 210 };
 
 interface ToolbarState {
@@ -273,6 +281,9 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
   };
   const questionInputRef = React.useRef<HTMLTextAreaElement | null>(null);
   const ready = isResearchAiReady(config, isDesktop);
+  /** Pages that are really there. */
+  const named = (answer: string) => pagesNamed(answer, 2000);
+  useEscape(noteAt ? () => setNoteAt(null) : toolbar && (() => setToolbar(null)));
   const { messages, isRunning, status, send, abort, reset } = useAiAgent(
     config,
     agentContext,
@@ -390,9 +401,56 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
     window.getSelection()?.removeAllRanges();
   };
 
+  /** The text of the paper, read for the first question about all of it. */
+  const paperPages = React.useRef<{ of: Uint8Array; pages: Promise<string[]> } | null>(
+    null,
+  );
+  const [opening, setOpening] = React.useState(false);
+  const [askProblem, setAskProblem] = React.useState("");
+  const askPaper = async (asked: string) => {
+    if (paperPages.current?.of !== data)
+      paperPages.current = {
+        of: data,
+        pages: readPdfText(data).then(({ pages }) => pages),
+      };
+    const mine = paperPages.current;
+    setOpening(true);
+    setAskProblem("");
+    try {
+      const pages = await mine.pages;
+      if (paperPages.current !== mine) return;
+      if (!pages.join("").trim())
+        throw new Error("This PDF has no text to read. It may be a scan.");
+      const before = messages.filter(({ role }) => role === "user").slice(-2);
+      const { text, whole } = textFor(
+        // "And why?" is about what was asked before.
+        [asked, ...before.map(({ text: earlier }) => earlier)].join(" "),
+        pages,
+        textLimit(config),
+      );
+      void send(asked, {
+        displayText: asked,
+        reading: paperInstructions(
+          document.metadata.title || document.name,
+          text,
+          whole,
+        ),
+      });
+    } catch (reason) {
+      paperPages.current = null;
+      setQuestion(asked);
+      setAskProblem(errorText(reason));
+    } finally {
+      setOpening(false);
+    }
+  };
   const submitQuestion = (asked = question.trim()) => {
-    if (!activeContext || !ready || isRunning || !asked) return;
+    if (!ready || isRunning || opening || !asked) return;
     setQuestion("");
+    if (!activeContext) {
+      void askPaper(asked);
+      return;
+    }
     void send(buildResearchPrompt(activeContext, "ask", asked), {
       displayText: asked,
       reading: readingInstructions,
@@ -705,12 +763,23 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
               </button>
             </div>
           ) : null}
-          {!ready || (!activeContext && !messages.length) ? (
+          {!ready || (!activeContext && !messages.length && !opening) ? (
             <div className="research-assistant-empty">
               {ready ? (
                 <>
-                  <TextSelect size={34} strokeWidth={1.4} aria-hidden="true" />
-                  <p>Select text to ask about it</p>
+                  <MessageSquareText size={34} strokeWidth={1.4} aria-hidden="true" />
+                  <p>Ask anything about this paper</p>
+                  <div className="reader-questions">
+                    {firstQuestions.map((asked) => (
+                      <button
+                        key={asked}
+                        type="button"
+                        onClick={() => submitQuestion(asked)}
+                      >
+                        {asked}
+                      </button>
+                    ))}
+                  </div>
                 </>
               ) : (
                 <>
@@ -733,7 +802,20 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
                 ) : (
                   <p>{message.text || (message.pending ? "…" : "")}</p>
                 )}
-                {message.role === "assistant" && activeContext ? (
+                {message.role === "assistant" && named(message.text).length ? (
+                  <div className="reader-pages">
+                    {named(message.text).map((page) => (
+                      <button
+                        key={page}
+                        type="button"
+                        className="research-evidence-link"
+                        onClick={() => jumpToAnchor(page, [])}
+                      >
+                        p. {page}
+                      </button>
+                    ))}
+                  </div>
+                ) : message.role === "assistant" && activeContext ? (
                   <button
                     type="button"
                     className="research-evidence-link"
@@ -749,9 +831,12 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
                 ) : null}
               </div>
             ))}
-            {isRunning && status ? (
+            {opening ? (
+              <div className="research-ai-status">Reading the paper…</div>
+            ) : isRunning && status ? (
               <div className="research-ai-status">{status}</div>
             ) : null}
+            {askProblem ? <p role="alert">{askProblem}</p> : null}
           </div>
 
           {ready && activeContext && !messages.length ? (
@@ -760,15 +845,14 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
               Explain this
             </button>
           ) : null}
-          <div
-            className="research-question-box"
-            hidden={!ready || (!activeContext && !isRunning)}
-          >
+          <div className="research-question-box" hidden={!ready}>
             <textarea
               ref={questionInputRef}
               value={question}
               onChange={(event) => setQuestion(event.target.value)}
-              placeholder="Or ask your own question"
+              placeholder={
+                activeContext ? "Ask about this passage" : "Ask about the paper"
+              }
               aria-label="Your question"
               onKeyDown={(event) => {
                 if (
@@ -780,7 +864,7 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
                 event.preventDefault();
                 submitQuestion();
               }}
-              disabled={!activeContext || !ready}
+              disabled={!ready}
               rows={2}
             />
             {isRunning ? (
@@ -793,7 +877,7 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
                 aria-label="Ask"
                 title="Ask"
                 onClick={() => submitQuestion()}
-                disabled={!activeContext || !ready || !question.trim()}
+                disabled={!ready || opening || !question.trim()}
               >
                 <ArrowUp size={17} strokeWidth={2.4} aria-hidden="true" />
               </button>
@@ -823,6 +907,11 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
             config={config}
             ready={ready}
             onOpenSettings={onOpenSettings}
+            onShowPage={(page) => jumpToAnchor(page, [])}
+            onAsk={() => {
+              setPane("ask");
+              window.setTimeout(() => questionInputRef.current?.focus(), 0);
+            }}
             onShowNote={(id) => {
               const annotation = annotations.find((item) => item.id === id);
               if (!annotation) return;

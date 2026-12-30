@@ -11,11 +11,12 @@ import {
   CloudDownload,
   CopyCheck,
   Copy,
-  FileDown,
+  FileSearch,
   FileText,
   FileUp,
   FileCode2,
   Folder,
+  FolderSearch,
   FolderMinus,
   FolderPlus,
   Import,
@@ -24,6 +25,7 @@ import {
   Paperclip,
   Plus,
   Quote,
+  ScanSearch,
   Search,
   Sparkles,
   SquarePen,
@@ -33,7 +35,6 @@ import {
 } from "lucide-react";
 import type {
   AddOutcome,
-  ExportFormat,
   ImportResult,
   Item,
   LibrarySnapshot,
@@ -59,7 +60,14 @@ import {
   type SortKey,
   type View,
 } from "./view";
-import { CommentsRows } from "./CommentsMenu";
+import {
+  completeEntry,
+  exportReferences,
+  isIncomplete,
+  localPdfOf,
+  onlyMissing,
+  takeOutEntries,
+} from "./itemActions";
 import { DuplicatesView } from "./DuplicatesView";
 import { PaperChecksPanel } from "./PaperChecksPanel";
 import { ProgressRing } from "./ReadingProgress";
@@ -85,13 +93,8 @@ const shortDate = (time: string) =>
 
 /** Rows drawn at once; a library can hold thousands. */
 const pageSize = 300;
-
-export const exportLabels: Record<ExportFormat, string> = {
-  bibtex: "BibTeX (.bib)",
-  biblatex: "biblatex (.bib)",
-  "csl-json": "CSL-JSON",
-  ris: "RIS",
-};
+/** Papers looked for online with one click; the services ask for a gentle pace. */
+const atOnce = 25;
 
 const importSummary = (verb: string, result: ImportResult) =>
   `${verb} ${result.added} ${result.added === 1 ? "item" : "items"}` +
@@ -184,7 +187,6 @@ export function LibraryPage({
   const [addText, setAddText] = useState("");
   const [outcomes, setOutcomes] = useState<AddOutcome[]>([]);
   const [busy, setBusy] = useState("");
-  const [exportOpen, setExportOpen] = useState(false);
   const [visibleCount, setVisibleCount] = useState(pageSize);
   const [source, setSource] = useState<{
     text: string;
@@ -338,17 +340,23 @@ export function LibraryPage({
   };
 
   const filtered = Boolean(search || tag);
-  const exported = selected.length
-    ? list.filter((item) => selected.includes(item.id))
-    : list;
   const exportName = viewTitle(snapshot, view);
 
-  const acceptMatches = (accepted: PaperCheck[], writeToPdf: boolean) =>
+  const acceptMatches = (
+    accepted: PaperCheck[],
+    writeToPdf: boolean,
+    keepOwn = false,
+  ) =>
     run("Saving…", async () => {
       const unwritten: string[] = [];
       for (const { itemId, match, imported } of accepted) {
         if (!match) continue;
-        await window.latexdo.library.update(itemId, match.details);
+        const own = items.find((item) => item.id === itemId);
+        await window.latexdo.library.update(
+          itemId,
+          // A paper that was here keeps what its owner has.
+          keepOwn && !imported && own ? onlyMissing(own, match.details) : match.details,
+        );
         // A paper already in the library may be cited by its key.
         if (imported) await window.latexdo.library.regenerateKey(itemId);
         checks.dismiss(itemId);
@@ -372,22 +380,18 @@ export function LibraryPage({
       );
     });
 
-  const exportItems = (format: ExportFormat, target: "copy" | "file") =>
-    run("Exporting…", async () => {
-      setExportOpen(false);
-      const ids = exported.map((item) => item.id);
-      if (target === "copy") {
-        await navigator.clipboard.writeText(
-          await window.latexdo.library.exportText(ids, format),
-        );
-        onToast(
-          `Copied ${ids.length} ${ids.length === 1 ? "reference" : "references"} as ${exportLabels[format]}.`,
-        );
-      } else {
-        const file = await window.latexdo.library.exportFile(ids, format, exportName);
-        if (file) onToast(`Saved ${file}`);
-      }
+  const trash = view.kind === "trash";
+  const say = (work: Promise<string>) =>
+    void run("Exporting…", async () => {
+      const said = await work;
+      if (said) onToast(said);
     });
+  const complete = (chosen: readonly Item[]) => {
+    for (const item of chosen) void checks.check(item, localPdfOf(item)?.id);
+  };
+  const incomplete = trash
+    ? []
+    : list.filter((item) => isIncomplete(item) && !checks.tried.has(item.id));
 
   const importReferences = (source: () => Promise<ImportResult | null>) =>
     run("Importing…", async () => {
@@ -399,7 +403,6 @@ export function LibraryPage({
 
   const selectedItems = list.filter((item) => selected.includes(item.id));
   const single = selectedItems.length === 1 ? selectedItems[0] : null;
-  const trash = view.kind === "trash";
   const trail = collectionId ? folderTrail(collections, collectionId) : [];
   // Like a file manager: the folders in here come before the items.
   const folders =
@@ -426,6 +429,8 @@ export function LibraryPage({
             void run("Restoring…", () => window.latexdo.library.trash(ids, false)),
         },
       ]);
+    const only = chosen.length === 1 ? chosen[0] : null;
+    const file = only ? localPdfOf(only) : undefined;
     onMenu(event, label, [
       ...(chosen.length === 1 && item.attachments.length
         ? [
@@ -450,6 +455,36 @@ export function LibraryPage({
             },
           ]
         : []),
+      { heading: "" },
+      completeEntry(() => complete(chosen)),
+      ...(only && !only.attachments.length
+        ? [
+            {
+              label: "Find the PDF",
+              icon: FileSearch,
+              run: () =>
+                void run("Looking for the PDF…", async () => {
+                  const found = await window.latexdo.library.findPdf(only.id);
+                  onToast(
+                    found.found ? "PDF found and attached." : "No free PDF was found.",
+                  );
+                }),
+            },
+          ]
+        : []),
+      ...(only && file
+        ? [
+            {
+              label: "Show the PDF file",
+              icon: FolderSearch,
+              run: () =>
+                void run("Opening…", () =>
+                  window.latexdo.library.revealAttachment(only.id, file.id),
+                ),
+            },
+          ]
+        : []),
+      ...takeOutEntries(chosen, only?.title ?? exportName, say),
       { heading: "In collections" },
       ...collectionTree(collections)
         .filter(({ collection }) => collection.libraryId === libraryId)
@@ -489,12 +524,6 @@ export function LibraryPage({
       },
     ]);
   };
-
-  const exportScope = selected.length
-    ? `${selected.length} selected`
-    : filtered
-      ? `${list.length} shown`
-      : exportName;
 
   return (
     <div
@@ -633,6 +662,15 @@ export function LibraryPage({
                     onClick={() => onFill(collectionId)}
                   />
                 ) : null}
+                {incomplete.length ? (
+                  <IconButton
+                    icon={ScanSearch}
+                    label="Complete the details"
+                    hint="Looks online for missing authors, dates and DOIs; you accept what fits"
+                    badge={incomplete.length}
+                    onClick={() => complete(incomplete.slice(0, atOnce))}
+                  />
+                ) : null}
                 {duplicates.length && view.kind !== "duplicates" ? (
                   <IconButton
                     icon={CopyCheck}
@@ -672,60 +710,6 @@ export function LibraryPage({
             >
               Empty trash
             </button>
-          )}
-          {view.kind === "duplicates" ? null : (
-            <div className="reflib-menu-anchor reflib-tool-group">
-              <IconButton
-                icon={FileDown}
-                label={`Bibliography: ${exportScope}`}
-                hint="Copy or save it as BibTeX, RIS and more"
-                aria-haspopup="menu"
-                aria-expanded={exportOpen}
-                disabled={!list.length}
-                badge={selected.length > 1 ? selected.length : 0}
-                onClick={() => setExportOpen((open) => !open)}
-              />
-              {exportOpen ? (
-                <div
-                  className="reflib-menu"
-                  role="menu"
-                  onMouseLeave={() => setExportOpen(false)}
-                >
-                  <p className="reflib-menu-title">Bibliography: {exportScope}</p>
-                  {(Object.keys(exportLabels) as ExportFormat[]).map((format) => (
-                    <div className="reflib-menu-row" key={format}>
-                      <span>{exportLabels[format]}</span>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="reflib-link-button"
-                        aria-label={`Copy as ${exportLabels[format]}`}
-                        onClick={() => void exportItems(format, "copy")}
-                      >
-                        Copy
-                      </button>
-                      <button
-                        type="button"
-                        role="menuitem"
-                        className="reflib-link-button"
-                        aria-label={`Save as ${exportLabels[format]}`}
-                        onClick={() => void exportItems(format, "file")}
-                      >
-                        Save…
-                      </button>
-                    </div>
-                  ))}
-                  {exported.some((item) => item.annotations.length) ? (
-                    <CommentsRows
-                      items={exported}
-                      name={exportName}
-                      onToast={onToast}
-                      onDone={() => setExportOpen(false)}
-                    />
-                  ) : null}
-                </div>
-              ) : null}
-            </div>
           )}
           {collectionId && libraries.length > 1 ? (
             <select
@@ -898,7 +882,9 @@ export function LibraryPage({
         checks={checks.checks}
         items={items}
         busy={Boolean(busy)}
-        onAccept={(accepted, writeToPdf) => void acceptMatches(accepted, writeToPdf)}
+        onAccept={(accepted, writeToPdf, keepOwn) =>
+          void acceptMatches(accepted, writeToPdf, keepOwn)
+        }
         onTitle={(check) =>
           void run("Saving…", async () => {
             await window.latexdo.library.update(check.itemId, { title: check.title });
@@ -1256,7 +1242,7 @@ export function LibraryPage({
                       <button
                         type="button"
                         className="reflib-button"
-                        onClick={() => void exportItems("bibtex", "copy")}
+                        onClick={() => say(exportReferences(selectedItems, "bibtex"))}
                       >
                         <Copy size={14} aria-hidden="true" /> Copy as BibTeX
                       </button>

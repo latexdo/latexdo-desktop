@@ -1,3 +1,4 @@
+import { useEscape } from "../useEscape";
 import {
   ChevronsLeft,
   KeyRound,
@@ -846,6 +847,7 @@ export function ReadAloudBar({
   const { controller, settings, setSettings } = readAloud;
   const { status, sentences, index, current, error } = controller;
   const [optionsOpen, setOptionsOpen] = React.useState(false);
+  useEscape(optionsOpen && (() => setOptionsOpen(false)));
   const playing = status === "playing";
   const preparing = status === "preparing";
   const hasText = sentences.length > 0;
@@ -861,8 +863,7 @@ export function ReadAloudBar({
     const typing = /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(target.tagName);
     if (event.key === "Escape") {
       event.preventDefault();
-      if (optionsOpen) setOptionsOpen(false);
-      else onClose();
+      onClose();
     } else if (!typing && (event.key === " " || event.key === "k")) {
       event.preventDefault();
       toggle();

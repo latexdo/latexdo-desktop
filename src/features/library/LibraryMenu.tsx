@@ -1,5 +1,6 @@
-import { useLayoutEffect, useRef } from "react";
-import { Check, type LucideIcon } from "lucide-react";
+import { useLayoutEffect, useRef, useState } from "react";
+import { useEscape } from "../../useEscape";
+import { Check, ChevronLeft, ChevronRight, type LucideIcon } from "lucide-react";
 
 export type MenuEntry =
   | { heading: string }
@@ -10,7 +11,9 @@ export type MenuEntry =
       /** On or off, for entries that switch something. */
       checked?: boolean;
       run: () => void;
-    };
+    }
+  /** More of the same kind, one step further in. */
+  | { label: string; icon?: LucideIcon; entries: MenuEntry[] };
 
 export interface OpenMenu {
   label: string;
@@ -46,6 +49,13 @@ export function LibraryMenu({
   const ref = useRef<HTMLDivElement>(null);
   const closeRef = useRef(onClose);
   closeRef.current = onClose;
+  useEscape(onClose);
+  const [inside, setInside] = useState<{ of: OpenMenu; at: number } | null>(null);
+  const opened = inside?.of === menu ? menu.entries[inside.at] : undefined;
+  const deeper = opened && "entries" in opened ? opened : null;
+  const entries = deeper?.entries ?? menu.entries;
+  const goInto = (at: number) => setInside({ of: menu, at });
+  const goBack = () => setInside(null);
 
   useLayoutEffect(() => {
     const element = ref.current!;
@@ -57,7 +67,6 @@ export function LibraryMenu({
       Math.max(8, Math.min(at, room - size - 8));
     element.style.left = `${fit(menu.x - area.left, box.width, area.width)}px`;
     element.style.top = `${fit(menu.y - area.top, box.height, area.height)}px`;
-    element.querySelector("button")?.focus();
     return () => {
       // Back where the keyboard was, unless the choice moved it elsewhere.
       if (
@@ -68,6 +77,15 @@ export function LibraryMenu({
         before.focus();
     };
   }, [menu]);
+  useLayoutEffect(() => {
+    const element = ref.current!;
+    element.querySelector("button")?.focus();
+    // A longer list still ends inside the tab.
+    const area = element.parentElement!.getBoundingClientRect();
+    const over = element.getBoundingClientRect().bottom - (area.bottom - 8);
+    if (over > 0)
+      element.style.top = `${Math.max(8, Number.parseFloat(element.style.top) - over)}px`;
+  }, [menu, deeper]);
 
   return (
     <div
@@ -89,9 +107,19 @@ export function LibraryMenu({
           if (!event.currentTarget.contains(event.relatedTarget)) closeRef.current();
         }}
         onKeyDown={(event) => {
-          if (event.key === "Escape" || event.key === "Tab") {
+          if (event.key === "Tab") {
             event.preventDefault();
             onClose();
+            return;
+          }
+          if (event.key === "ArrowLeft" && deeper) {
+            event.preventDefault();
+            goBack();
+            return;
+          }
+          if (event.key === "ArrowRight") {
+            const focused = document.activeElement as HTMLElement | null;
+            if (focused?.getAttribute("aria-haspopup")) focused.click();
             return;
           }
           const step = { ArrowDown: 1, ArrowUp: -1 }[event.key];
@@ -102,11 +130,35 @@ export function LibraryMenu({
           buttons.at((at + step) % buttons.length)?.focus();
         }}
       >
-        {menu.entries.map((entry, index) =>
+        {deeper ? (
+          <button
+            type="button"
+            role="menuitem"
+            className="reflib-menu-back"
+            aria-label="Back"
+            onClick={goBack}
+          >
+            <ChevronLeft size={14} aria-hidden="true" />
+            <span className="reflib-collection-name">{deeper.label}</span>
+          </button>
+        ) : null}
+        {entries.map((entry, index) =>
           "heading" in entry ? (
             <p key={index} className="reflib-menu-title">
               {entry.heading}
             </p>
+          ) : "entries" in entry ? (
+            <button
+              key={index}
+              type="button"
+              role="menuitem"
+              aria-haspopup="menu"
+              onClick={() => goInto(index)}
+            >
+              {entry.icon ? <entry.icon size={14} aria-hidden="true" /> : <span />}
+              <span className="reflib-collection-name">{entry.label}</span>
+              <ChevronRight size={13} aria-hidden="true" />
+            </button>
           ) : (
             <button
               key={index}

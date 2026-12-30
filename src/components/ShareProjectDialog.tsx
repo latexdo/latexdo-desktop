@@ -1,3 +1,4 @@
+import { useEscape } from "../useEscape";
 import { useEffect, useRef, useState } from "react";
 import {
   ArrowLeft,
@@ -134,24 +135,10 @@ export function ShareProjectDialog({
     if (!open) {
       setMenuOpen(false);
       setConfirmStop(false);
-      return;
     }
-    // Capture phase, so the editor underneath cannot swallow the key first.
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      // Escape closes the open menu first, then the window.
-      if (menuOpen) {
-        setMenuOpen(false);
-        setConfirmStop(false);
-      } else {
-        onClose();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [open, onClose, menuOpen]);
+  }, [open]);
+  // The open menu first, then the window.
+  useEscape(open && (menuOpen ? closeMenu : onClose));
 
   useEffect(() => {
     if (!menuOpen) return;

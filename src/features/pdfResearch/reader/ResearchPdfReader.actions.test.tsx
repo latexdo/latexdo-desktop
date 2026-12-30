@@ -16,6 +16,8 @@ const agent = vi.hoisted(() => ({
     reset: vi.fn(),
   },
 }));
+const text = vi.hoisted(() => ({ read: vi.fn() }));
+vi.mock("../../paperAgents/pdfText", () => ({ readPdfText: text.read }));
 vi.mock("../../ai/useAiAgent", () => ({ useAiAgent: () => agent.state }));
 vi.mock("./pdfOutline", () => ({
   loadPdfOutline: async () => [],
@@ -182,6 +184,46 @@ describe("asking about a passage", () => {
     fireEvent.click((await select()).getByRole("button", { name: "Ask AI" }));
     expect(screen.queryByRole("button", { name: "Explain this" }) !== null).toBe(ready);
     expect(screen.queryByText("Ask the AI about this paper") === null).toBe(ready);
+  });
+});
+
+describe("asking about the whole paper", () => {
+  const askTab = () => {
+    fireEvent.click(top("Notes and review, 0 notes"));
+    fireEvent.click(screen.getByRole("tab", { name: /Ask AI/ }));
+  };
+
+  it("answers from its text, and leads to the pages it names", async () => {
+    text.read.mockResolvedValue({ pages: ["We listen.", "It rose to 74%."] });
+    agent.state.messages = [];
+    const view = open();
+    askTab();
+    fireEvent.click(screen.getByRole("button", { name: "How was it tested?" }));
+    await waitFor(() => expect(agent.state.send).toHaveBeenCalledOnce());
+    const [asked, options] = agent.state.send.mock.lastCall!;
+    expect(asked).toBe("How was it tested?");
+    expect(options.reading).toContain("[Page 2]\nIt rose to 74%.");
+    view.unmount();
+    agent.state.messages = [
+      { id: "1", role: "assistant", text: "By listening (p. 1)." },
+    ];
+    open();
+    askTab();
+    document.querySelector<HTMLElement>(".pdf-page")!.scrollIntoView = scrolled;
+    fireEvent.click(screen.getByRole("button", { name: "p. 1" }));
+    expect(scrolled).toHaveBeenCalledOnce();
+  });
+
+  it("gives the question back when the paper cannot be read", async () => {
+    text.read.mockResolvedValue({ pages: [""] });
+    open();
+    askTab();
+    const box = screen.getByLabelText("Your question");
+    fireEvent.change(box, { target: { value: "Why?" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(await screen.findByRole("alert")).toHaveTextContent(/may be a scan/);
+    expect(box).toHaveValue("Why?");
+    expect(agent.state.send).not.toHaveBeenCalled();
   });
 });
 

@@ -5,6 +5,7 @@
  * Shift+Enter step through the matches; Escape closes it.
  */
 
+import { useEscape } from "../useEscape";
 import React from "react";
 import { X } from "lucide-react";
 import { ProjectSearchPanel } from "./ProjectSearchPanel";
@@ -86,11 +87,13 @@ export function FindPanel({
     };
   }, []);
 
-  if (!state) return null;
   const close = () => {
     setState(null);
     onClosed?.();
   };
+  // The key still reaches the editor, where it may mean something too.
+  useEscape(state && close, { shared: true });
+  if (!state) return null;
   const scopedFiles = state.scope === "file" ? (activeFile ? [activeFile] : []) : files;
 
   return (

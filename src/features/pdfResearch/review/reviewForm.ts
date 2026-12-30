@@ -1,5 +1,6 @@
 /* A form being filled in for one paper. Kept with the paper on this computer. */
 import { placeText, type NotePlace } from "../reader/notePlaces";
+import type { Followed, ReviewPoint, Understood } from "./deepReview";
 import type { PlacedNote, ReviewerNote } from "./mergeNotes";
 import { readForm, type FormSection, type ReviewTemplate } from "./reviewTemplate";
 
@@ -12,6 +13,17 @@ export interface FormItem {
   text: string;
   /** Written by the reviewer in the form: nothing changes it any more. */
   edited?: boolean;
+  /** Written by the AI, from this passage of the paper. */
+  ai?: { quote: string };
+}
+
+/** What the AI read before it wrote. */
+export interface PaperReading {
+  at: number;
+  read: number;
+  pages: number;
+  understood: Understood[];
+  followed?: Followed[];
 }
 
 export interface FilledForm {
@@ -23,6 +35,11 @@ export interface FilledForm {
   loose: FormItem[];
   /** Notes the reviewer took out. */
   left: string[];
+  /** The paper, to find this review again from a newer version of its PDF. */
+  title?: string;
+  reading?: PaperReading;
+  /** The review of an earlier version of this paper. */
+  previous?: { title: string; text: string };
 }
 
 const keyFor = (documentId: string) => `latexdo.review-form.v1.${documentId}`;
@@ -72,6 +89,11 @@ export function loadForm(documentId: string): FilledForm | null {
       left: Array.isArray(stored.left)
         ? stored.left.filter((id): id is string => typeof id === "string")
         : [],
+      ...(typeof stored.title === "string" ? { title: stored.title } : {}),
+      ...(Array.isArray(stored.reading?.understood) ? { reading: stored.reading } : {}),
+      ...(typeof stored.previous?.text === "string"
+        ? { previous: stored.previous }
+        : {}),
     };
   } catch {
     return null;
@@ -137,6 +159,45 @@ export const withPlaced = (form: FilledForm, placed: readonly PlacedNote[]) =>
     form,
   );
 
+/** What the AI writes takes the place of what it wrote before, unless edited. */
+export function withPoints(
+  form: FilledForm,
+  points: readonly ReviewPoint[],
+  at = Date.now(),
+): FilledForm {
+  const old = everyItem(form).filter((item) => item.ai && !item.edited);
+  return points.reduce(
+    (current, { section, text, page, quote }, index) =>
+      put(
+        current,
+        {
+          note: `ai-${at.toString(36)}-${index}`,
+          page,
+          original: text,
+          text,
+          ai: { quote },
+        },
+        section,
+      ),
+    old.reduce((current, { note }) => without(current, note), form),
+  );
+}
+
+/** Forms of other papers: this one may be a new version of one of them. */
+export function otherForms(exceptId: string): { id: string; title: string }[] {
+  const prefix = keyFor("");
+  return Object.keys(localStorage)
+    .filter((key) => key.startsWith(prefix) && key !== keyFor(exceptId))
+    .flatMap((key) => {
+      const id = key.slice(prefix.length);
+      const form = loadForm(id);
+      return form?.title && isStarted(form) ? [{ id, title: form.title }] : [];
+    });
+}
+
+export const isStarted = (form: FilledForm) =>
+  everyItem(form).length > 0 || Object.values(form.own).some((text) => text.trim());
+
 /** Leaves out what the reviewer changed, moved or took out in the meantime. */
 export const stillOpen = (form: FilledForm, placed: readonly PlacedNote[]) =>
   placed.filter(({ note }) => {
@@ -192,6 +253,9 @@ export function onTemplate(form: FilledForm, template: ReviewTemplate): FilledFo
   const to = readForm(template.text);
   let next = emptyForm(template);
   next.left = form.left;
+  next.title = form.title;
+  next.reading = form.reading;
+  next.previous = form.previous;
   next.loose = form.loose;
   for (const { id, heading } of readForm(form.template.text)) {
     const same = to.find(

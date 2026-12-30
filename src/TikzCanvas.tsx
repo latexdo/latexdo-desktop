@@ -1,3 +1,4 @@
+import { useEscape } from "./useEscape";
 import {
   ArrowDown,
   ArrowLeft,
@@ -268,21 +269,20 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
     "shapes" | "stroke" | "fill" | "width" | null
   >(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
+  useEscape(
+    openMenu &&
+      (() => {
+        setOpenMenu(null);
+        setTool("select");
+      }),
+  );
   useEffect(() => {
     if (!openMenu) return;
-    const close = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent) {
-        if (event.key === "Escape") setOpenMenu(null);
-        return;
-      }
+    const close = (event: MouseEvent) => {
       if (!toolbarRef.current?.contains(event.target as Node)) setOpenMenu(null);
     };
     window.addEventListener("mousedown", close);
-    window.addEventListener("keydown", close);
-    return () => {
-      window.removeEventListener("mousedown", close);
-      window.removeEventListener("keydown", close);
-    };
+    return () => window.removeEventListener("mousedown", close);
   }, [openMenu]);
   const [stroke, setStroke] = useState(DEFAULT_STROKE);
   const [fill, setFill] = useState(DEFAULT_FILL);
@@ -304,6 +304,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
   const rootRef = useRef<HTMLDivElement>(null);
   const codeTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [contextMenu, setContextMenu] = useState<ShapeContextMenu | null>(null);
+  useEscape(contextMenu && (() => setContextMenu(null)));
   const manualEditRef = useRef(false);
 
   const setShapes = useCallback((next: DrawShape[]) => {

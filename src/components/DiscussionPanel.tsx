@@ -5,6 +5,7 @@
  * received (two checks) and were read (two blue checks).
  */
 
+import { useEscape } from "../useEscape";
 import { uiLocale } from "../uiLocale";
 import {
   memo,
@@ -298,6 +299,7 @@ const MessageRow = memo(function MessageRow({
   };
   const look = collaboratorLook(message.from);
   const [reacting, setReacting] = useState(false);
+  useEscape(reacting && (() => setReacting(false)));
   const reactionPickerRef = useRef<HTMLDivElement>(null);
   const reactionToggleRef = useRef<HTMLButtonElement>(null);
   const myReaction = message.reactions?.[me] ?? null;
@@ -609,9 +611,6 @@ const MessageRow = memo(function MessageRow({
             className="discussion-reaction-picker"
             role="menu"
             aria-label="Choose a reaction"
-            onKeyDown={(event) => {
-              if (event.key === "Escape") setReacting(false);
-            }}
           >
             {quickReactions.map(([emoji, label]) => (
               <button
@@ -781,9 +780,16 @@ function Composer({
     setMention(null);
   };
 
+  useEscape(
+    emojiOpen &&
+      (() => {
+        setEmojiOpen(false);
+        emojiButtonRef.current?.focus();
+      }),
+  );
+
   const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (composingRef.current || event.nativeEvent.isComposing) return;
-    if (emojiOpen && event.key === "Escape") return;
     if (listOpen) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
@@ -840,14 +846,6 @@ function Composer({
       className="discussion-composer"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setEmojiOpen(false);
-      }}
-      onKeyDown={(event) => {
-        if (emojiOpen && event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          setEmojiOpen(false);
-          emojiButtonRef.current?.focus();
-        }
       }}
     >
       {replyTo ? (

@@ -21,9 +21,13 @@ import {
 import { commonForm, readForm } from "./reviewTemplate";
 
 const headings = (text: string) => readForm(text).map(({ heading }) => heading);
-const sections = readForm(commonForm);
+const withScore = commonForm.replace(
+  "## Confidence",
+  "## Overall score (1-10):\n\n## Confidence",
+);
+const sections = readForm(withScore);
 const note = (id: string, text: string, page = 1): ReviewerNote => ({ id, page, text });
-const template = { id: "t", name: "Usual", text: commonForm };
+const template = { id: "t", name: "Usual", text: withScore };
 
 beforeEach(() => localStorage.clear());
 

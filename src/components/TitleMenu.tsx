@@ -1,3 +1,4 @@
+import { useEscape } from "../useEscape";
 import React from "react";
 import "./titleMenu.css";
 
@@ -38,19 +39,20 @@ export function TitleMenu({
     };
   }, [open]);
 
+  useEscape(
+    open &&
+      (() => {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }),
+  );
+
   const run = (action: () => void) => {
     setOpen(false);
     action();
   };
 
   const onKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      setOpen(false);
-      buttonRef.current?.focus();
-      return;
-    }
     const step = { ArrowDown: 1, ArrowRight: 1, ArrowUp: -1, ArrowLeft: -1 }[event.key];
     if (!step) return;
     event.preventDefault();

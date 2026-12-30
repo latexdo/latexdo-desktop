@@ -1,3 +1,4 @@
+import { useEscape } from "../../useEscape";
 import { useEffect, useRef, useState } from "react";
 import {
   Check,
@@ -213,6 +214,8 @@ export function PaperExperimentPanel({
   const [log, setLog] = useState("");
   const [since, setSince] = useState(0);
   const [collapsed, setCollapsed] = useState(false);
+  // Out of the way, not gone: an experiment can run for hours.
+  useEscape(!collapsed && (() => setCollapsed(true)), { shared: true });
   const [stopping, setStopping] = useState(false);
   /** The run this panel shows; a stopped one no longer changes anything. */
   const run = useRef<{ cancelled: boolean; requestId: string } | null>(null);

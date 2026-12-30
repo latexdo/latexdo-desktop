@@ -1,3 +1,4 @@
+import { useEscape } from "../../useEscape";
 import { uiLocale } from "../../uiLocale";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
 import { BookOpen, ChevronDown, Folder, LibraryBig, Search } from "lucide-react";
@@ -24,6 +25,7 @@ function Dialog({
   children: ReactNode;
 }) {
   const titleId = useId();
+  useEscape(onClose);
   const before = useRef(document.activeElement);
   useEffect(() => {
     const opener = before.current;
@@ -48,10 +50,6 @@ function Dialog({
           onSubmit();
         }}
         onKeyDown={(event) => {
-          if (event.key === "Escape") {
-            event.stopPropagation();
-            onClose();
-          }
           if (event.key !== "Tab") return;
           // The keyboard stays in the dialog while it is open.
           const all = event.currentTarget.querySelectorAll<HTMLElement>(

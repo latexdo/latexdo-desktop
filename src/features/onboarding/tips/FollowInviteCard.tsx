@@ -1,3 +1,4 @@
+import { useEscape } from "../../../useEscape";
 import { X } from "lucide-react";
 import { associationSocialLinks } from "../../settings/associationSocialLinks";
 import { followInvite } from "./followInvite";
@@ -17,14 +18,12 @@ export function FollowInviteCard({
   onLater,
   onNever,
 }: FollowInviteCardProps) {
+  useEscape(onLater, { shared: true });
   return (
     <aside
       className="feature-tip"
       role="complementary"
       aria-labelledby="feature-tip-title"
-      onKeyDown={(event) => {
-        if (event.key === "Escape") onLater();
-      }}
     >
       <button
         type="button"

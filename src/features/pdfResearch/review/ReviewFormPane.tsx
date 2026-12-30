@@ -1,6 +1,8 @@
-import { useId, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
+  BookOpenCheck,
   Check,
+  ChevronLeft,
   ClipboardList,
   Copy,
   Download,
@@ -8,13 +10,17 @@ import {
   ListPlus,
   Pencil,
   Plus,
+  RefreshCw,
+  Sparkles,
   Square,
   Trash2,
   Undo2,
   X,
 } from "lucide-react";
 import type { AiConfig } from "../../ai/aiConfig";
-import { textLimit, useAgentTask } from "../../paperAgents/useAgentTask";
+import type { AgentRun } from "../../paperAgents/agentTools";
+import { readPdfText } from "../../paperAgents/pdfText";
+import { errorText, textLimit, useAgentTask } from "../../paperAgents/useAgentTask";
 import type { PdfAnnotation } from "../domain/PdfAnnotation";
 import type { ResearchDocument } from "../domain/ResearchDocument";
 import type { NotePlace } from "../reader/notePlaces";
@@ -30,6 +36,7 @@ import {
   changed,
   emptyForm,
   formText,
+  isStarted,
   loadForm,
   moved,
   newNotes,
@@ -39,8 +46,10 @@ import {
   stillOpen,
   without,
   withPlaced,
+  withPoints,
   type FilledForm,
   type FormItem,
+  type PaperReading,
 } from "./reviewForm";
 import {
   commonForm,
@@ -49,12 +58,13 @@ import {
   readForm,
   reviewTemplates,
   saveTemplate,
+  usualForm,
   type FormSection,
   type ReviewTemplate,
 } from "./reviewTemplate";
+import { formFileTypes, readFormFile } from "./formFile";
+import { writeReview } from "./writeReview";
 import "./reviewForm.css";
-
-const nameOf = (text: string) => readForm(text)[0]?.heading.slice(0, 40) ?? "My form";
 
 /** Paste the form, or open it: that is all there is to set up. */
 function TemplateEditor({
@@ -68,6 +78,7 @@ function TemplateEditor({
 }) {
   const [name, setName] = useState(template?.name ?? "");
   const [text, setText] = useState(template?.text ?? "");
+  const [problem, setProblem] = useState("");
   const file = useRef<HTMLInputElement>(null);
   const found = useMemo(() => readForm(text), [text]);
   return (
@@ -76,7 +87,7 @@ function TemplateEditor({
         <>
           <ClipboardList size={38} strokeWidth={1.4} aria-hidden="true" />
           <strong>Your review form</strong>
-          <p>Paste it once. Your notes go in.</p>
+          <p>Paste it or open the file. The AI fills it in from the paper.</p>
         </>
       )}
       <textarea
@@ -98,27 +109,40 @@ function TemplateEditor({
             <FileUp size={14} aria-hidden="true" />
             Open a file
           </button>
-          <button type="button" onClick={() => setText(commonForm)}>
+          <button
+            type="button"
+            title="Summary, strengths, weaknesses, questions"
+            onClick={() => {
+              setText(commonForm);
+              setName((current) => current || usualForm.name);
+            }}
+          >
             <ListPlus size={14} aria-hidden="true" />
             Usual form
           </button>
           <input
             ref={file}
             type="file"
-            accept=".txt,.md,text/plain,text/markdown"
+            aria-label="File with the form"
+            accept={formFileTypes}
             hidden
             onChange={(event) => {
               const [chosen] = event.target.files ?? [];
               event.target.value = "";
               if (!chosen) return;
-              void chosen.text().then((content) => {
-                setText(content);
-                setName((current) => current || chosen.name.replace(/\.\w+$/, ""));
-              });
+              setProblem("");
+              void readFormFile(chosen).then(
+                (content) => {
+                  setText(content);
+                  setName((current) => current || chosen.name.replace(/\.\w+$/, ""));
+                },
+                (reason: unknown) => setProblem(errorText(reason)),
+              );
             }}
           />
         </div>
       )}
+      {problem ? <p role="alert">{problem}</p> : null}
       {found.length ? (
         <>
           <input
@@ -140,7 +164,7 @@ function TemplateEditor({
               onClick={() =>
                 onDone({
                   id: template?.id ?? `form-${Date.now().toString(36)}`,
-                  name: name.trim() || nameOf(text),
+                  name: name.trim() || "My form",
                   text,
                 })
               }
@@ -181,7 +205,7 @@ function Item({
   return (
     <li className="review-item">
       <textarea
-        aria-label={item.page ? `Note from page ${item.page}` : "Note"}
+        aria-label={`${item.ai ? "Point" : "Note"}${item.page ? ` from page ${item.page}` : ""}`}
         value={item.text}
         rows={1}
         onChange={(event) => onChange({ text: event.target.value, edited: true })}
@@ -191,11 +215,17 @@ function Item({
           <button
             type="button"
             className="review-item-page"
-            title="Show in the paper"
+            title={item.ai ? `“${item.ai.quote}”` : "Show in the paper"}
             onClick={onShow}
           >
             p. {item.page}
           </button>
+        ) : null}
+        {item.ai ? (
+          <span className="review-item-ai" title="Written by the AI. Check it.">
+            <Sparkles size={12} aria-hidden="true" />
+            AI
+          </span>
         ) : null}
         {tidied ? (
           <button
@@ -233,21 +263,81 @@ function Item({
   );
 }
 
-/** The reviewer's form, filled in with the reviewer's notes. */
+/** What the AI took from the paper, for the reviewer to see that it holds. */
+function Understanding({
+  reading,
+  onPage,
+}: {
+  reading: PaperReading;
+  onPage: (page: number) => void;
+}) {
+  const page = (number: number) =>
+    number ? (
+      <button type="button" onClick={() => onPage(number)}>
+        p. {number}
+      </button>
+    ) : null;
+  const states = { solved: "Solved", partly: "Partly solved", open: "Still open" };
+  return (
+    <details className="review-understood" open>
+      <summary>
+        <BookOpenCheck size={14} aria-hidden="true" />
+        What it understood
+        <small>
+          {reading.read} of {reading.pages} pages
+        </small>
+      </summary>
+      <dl>
+        {reading.understood.map(({ label, text, page: number }) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              {text} {page(number)}
+            </dd>
+          </div>
+        ))}
+        {reading.followed?.map(({ issue, state, page: number }) => (
+          <div key={issue}>
+            <dt>{states[state]}</dt>
+            <dd>
+              {issue} {page(number)}
+            </dd>
+          </div>
+        ))}
+      </dl>
+    </details>
+  );
+}
+
+/** The reviewer's form, filled in from the paper, their notes, or both. */
 export function ReviewFormPane({
+  way,
   document,
+  data,
   annotations,
   places,
   config,
   ready,
+  onOpenSettings,
   onShowNote,
+  onShowPage,
+  onBack,
+  previous,
 }: {
+  /** What the reviewer came for: the form filled in, or their notes put in it. */
+  way: "paper" | "notes";
   document: ResearchDocument;
+  data: Uint8Array;
   annotations: readonly PdfAnnotation[];
   places?: Readonly<Record<string, NotePlace>>;
   config: AiConfig;
   ready: boolean;
+  onOpenSettings: () => void;
   onShowNote?: (id: string) => void;
+  onShowPage: (page: number) => void;
+  onBack: () => void;
+  /** The review of an earlier version, to go on from. */
+  previous?: { title: string; text: string; template?: ReviewTemplate } | null;
 }) {
   const task = useAgentTask(config);
   const labels = useId();
@@ -263,6 +353,7 @@ export function ReviewFormPane({
   const [editing, setEditing] = useState<"no" | "this" | "new">("no");
   const [copied, setCopied] = useState(false);
   const [said, setSaid] = useState("");
+  const [done, setDone] = useState(0);
   const change = (next: FilledForm) => {
     latest.current = next;
     setForm(next);
@@ -279,7 +370,30 @@ export function ReviewFormPane({
     setEditing("no");
   };
 
-  if (!form || editing !== "no")
+  // Notes need no form of their own: the usual one will do.
+  useEffect(() => {
+    if (way === "notes" && !latest.current) change(emptyForm(usualForm));
+  });
+  useEffect(() => {
+    if (!previous) return;
+    const base = previous.template ?? latest.current?.template;
+    const { title, text } = previous;
+    const next = latest.current ?? emptyForm(base ?? usualForm);
+    change({
+      ...(base ? onTemplate(next, base) : next),
+      previous: { title, text },
+    });
+    // Once for each review that is chosen.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [previous]);
+
+  const noForm =
+    !form ||
+    (way === "paper" &&
+      form.template.id === usualForm.id &&
+      !isStarted(form) &&
+      !form.previous);
+  if (!form || noForm || editing !== "no")
     return (
       <div className="pdf-review-pane">
         <TemplateEditor
@@ -288,7 +402,7 @@ export function ReviewFormPane({
             saveTemplate(template);
             use(template);
           }}
-          onCancel={form ? () => setEditing("no") : undefined}
+          onCancel={noForm ? onBack : () => setEditing("no")}
         />
       </div>
     );
@@ -298,17 +412,16 @@ export function ReviewFormPane({
   );
   const fresh = newNotes(form, notes);
   const waiting = openSections(form, sections);
-  const started =
-    form.loose.length > 0 ||
-    Object.values(form.items).some((items) => items.length > 0) ||
-    Object.values(form.own).some((text) => text.trim());
+  const started = isStarted(form);
+  const title = document.metadata.title || document.name;
 
-  const fill = () => {
+  const putNotesIn = () => {
     setSaid("");
     // What is plain to see is there at once; the AI then does the rest.
-    change(withPlaced(form, withoutAi(fresh, sections)));
-    if (!ready) return;
-    void task.start(async (run, note) => {
+    change({ ...withPlaced(form, withoutAi(fresh, sections)), title });
+  };
+  const tidy = async (run: AgentRun, note: (text: string) => void) => {
+    if (fresh.length) {
       note("Tidying your notes");
       let alone = false;
       for (const group of inGroups(fresh, textLimit(config) / 3)) {
@@ -325,6 +438,42 @@ export function ReviewFormPane({
       }
       if (alone)
         setSaid("The AI gave no usable answer. Your notes were sorted by their words.");
+    }
+  };
+  const fillFromNotes = () => {
+    putNotesIn();
+    if (ready) void task.start(tidy);
+  };
+  const fillFromPaper = () => {
+    putNotesIn();
+    setDone(0);
+    void task.start(async (run, note) => {
+      await tidy(run, note);
+      if (run.isStopped()) return;
+      note("Opening the paper");
+      const { pages } = await readPdfText(data);
+      if (run.isStopped()) return;
+      const review = await writeReview({
+        run,
+        title,
+        pages,
+        sections,
+        notes,
+        previous: form.previous?.text,
+        limit: textLimit(config),
+        onStep: (text, share) => {
+          note(text);
+          setDone(share);
+        },
+      });
+      if (!review || run.isStopped()) return;
+      const { points, understood, followed, read, pages: all, shallow } = review;
+      change({
+        ...withPoints(latest.current!, points),
+        reading: { at: Date.now(), read, pages: all, understood, followed },
+      });
+      if (shallow)
+        setSaid("This model stayed on the surface. A stronger one reads deeper.");
     });
   };
 
@@ -337,7 +486,7 @@ export function ReviewFormPane({
             item={item}
             place={place}
             sections={sections}
-            onShow={() => onShowNote?.(item.note)}
+            onShow={() => (item.ai ? onShowPage(item.page) : onShowNote?.(item.note))}
             onChange={(part) => change(changed(form, item.note, part))}
             onMove={(section) =>
               change(moved(form, { ...item, edited: true }, section))
@@ -354,8 +503,12 @@ export function ReviewFormPane({
   return (
     <div className="pdf-review-pane">
       <div className="pdf-review-head">
+        <button type="button" title="Back" aria-label="Back" onClick={onBack}>
+          <ChevronLeft size={15} aria-hidden="true" />
+        </button>
         <select
           aria-label="Form"
+          disabled={task.running}
           value={form.template.id}
           onChange={(event) => {
             const next = templates.find(({ id }) => id === event.target.value);
@@ -375,6 +528,7 @@ export function ReviewFormPane({
           type="button"
           title="Change this form"
           aria-label="Change this form"
+          disabled={task.running}
           onClick={() => setEditing("this")}
         >
           <Pencil size={14} aria-hidden="true" />
@@ -383,6 +537,7 @@ export function ReviewFormPane({
           type="button"
           title="Another form"
           aria-label="Another form"
+          disabled={task.running}
           onClick={() => setEditing("new")}
         >
           <Plus size={14} aria-hidden="true" />
@@ -438,6 +593,9 @@ export function ReviewFormPane({
       </div>
 
       <div className="review-form">
+        {form.reading ? (
+          <Understanding reading={form.reading} onPage={onShowPage} />
+        ) : null}
         {form.loose.length ? (
           <section className="review-loose">
             <h4>Where do these go?</h4>
@@ -470,37 +628,66 @@ export function ReviewFormPane({
           {said}
         </p>
       ) : null}
-      <div className="pdf-review-actions">
-        {task.running ? (
-          <>
+      {task.running ? (
+        <>
+          {done ? (
+            <progress className="review-progress" aria-label="Progress" value={done} />
+          ) : null}
+          <div className="pdf-review-actions">
             <span role="status">{task.note || "Working"}…</span>
             <button type="button" onClick={task.stop}>
               <Square size={12} aria-hidden="true" />
               Stop
             </button>
-          </>
-        ) : fresh.length ? (
-          <button type="button" className="primary" onClick={fill}>
-            <ListPlus size={14} aria-hidden="true" />
-            {started ? "Add" : "Put in"} my {fresh.length} {started ? "new " : ""}
-            {fresh.length === 1 ? "note" : "notes"}
-          </button>
-        ) : (
-          <span>
-            {notes.length || started
-              ? waiting.length
-                ? `${waiting.length} still open`
-                : "Every section is filled in"
-              : "Select text in the paper to write a note."}
-          </span>
-        )}
-      </div>
+          </div>
+        </>
+      ) : (
+        <div className="pdf-review-actions">
+          {fresh.length ? (
+            <button
+              type="button"
+              className={way === "notes" ? "primary" : undefined}
+              onClick={fillFromNotes}
+            >
+              <ListPlus size={14} aria-hidden="true" />
+              {started ? "Add" : "Put in"} my {fresh.length} {started ? "new " : ""}
+              {fresh.length === 1 ? "note" : "notes"}
+            </button>
+          ) : way === "notes" ? (
+            <span>
+              {notes.length || started
+                ? waiting.length
+                  ? `${waiting.length} still open`
+                  : "Every section is filled in"
+                : "Select text in the paper to write a note."}
+            </span>
+          ) : null}
+          {way === "paper" && ready ? (
+            <button type="button" className="primary" onClick={fillFromPaper}>
+              {form.reading ? (
+                <RefreshCw size={14} aria-hidden="true" />
+              ) : (
+                <Sparkles size={14} aria-hidden="true" />
+              )}
+              {form.reading ? "Read it again" : "Fill in my form"}
+            </button>
+          ) : way === "paper" ? (
+            <button type="button" className="primary" onClick={onOpenSettings}>
+              Set up the AI first
+            </button>
+          ) : null}
+        </div>
+      )}
       <small>
-        {!ready
-          ? "Sorted on this computer, without AI."
-          : config.provider === "cloud"
-            ? "The AI only sorts your notes. It gets them and your form, not the paper."
-            : "The AI only sorts your notes. It adds nothing."}
+        {way === "paper"
+          ? config.provider === "cloud"
+            ? "The whole paper goes to your AI provider. Check that your venue allows this. The score stays yours."
+            : "Many venues have rules about AI in reviews. The score stays yours."
+          : !ready
+            ? "Sorted on this computer, without AI."
+            : config.provider === "cloud"
+              ? "The AI only sorts your notes. It gets them and your form, not the paper."
+              : "The AI only sorts your notes. It adds nothing."}
       </small>
     </div>
   );

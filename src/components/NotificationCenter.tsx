@@ -4,6 +4,7 @@
  * for errors and warnings. Uncaught renderer errors are recorded too.
  */
 
+import { useEscape } from "../useEscape";
 import { uiLocale } from "../uiLocale";
 import { messageClues, unwanted } from "../features/needs/clues";
 import { learned, learnFrom, leaning } from "../features/needs/learner";
@@ -319,15 +320,9 @@ export function NotificationCenter() {
     markAllNotificationsRead();
     readAllNews();
     setToastIds([]);
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      // Claimed first, or the same key also closes the assistant beside it.
-      event.preventDefault();
-      setOpen(false);
-    };
-    window.addEventListener("keydown", onKey, true);
-    return () => window.removeEventListener("keydown", onKey, true);
   }, [open, notifications, newsItems]);
+  useEscape(open && (() => setOpen(false)));
+  useEscape(toastIds.length > 0 && !open && (() => setToastIds([])), { shared: true });
 
   const unread =
     mode === "do-not-disturb"

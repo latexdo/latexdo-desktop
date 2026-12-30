@@ -1,3 +1,4 @@
+import { useEscape } from "../../useEscape";
 import { useState } from "react";
 import { FileDown } from "lucide-react";
 import type { CommentFormat, Item } from "../../../electron/library/types";
@@ -77,6 +78,7 @@ export function CommentsMenu({
   onToast: Report;
 }) {
   const [open, setOpen] = useState(false);
+  useEscape(open && (() => setOpen(false)));
   return (
     <div className="reflib-menu-anchor">
       <IconButton

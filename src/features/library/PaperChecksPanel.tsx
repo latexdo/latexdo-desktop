@@ -1,7 +1,8 @@
 import { useState } from "react";
-import { FileCheck2, LoaderCircle, SearchX } from "lucide-react";
+import { FileCheck2, LoaderCircle, Plus, SearchX } from "lucide-react";
 import type { Item } from "../../../electron/library/types";
 import type { PaperCheck } from "./usePaperChecks";
+import { compareDetails } from "./itemActions";
 import { creatorSummary, year } from "./view";
 
 /** What the online check found for each paper, to accept or leave. */
@@ -18,7 +19,8 @@ export function PaperChecksPanel({
   checks: PaperCheck[];
   items: Item[];
   busy: boolean;
-  onAccept: (checks: PaperCheck[], writeToPdf: boolean) => void;
+  /** With `keepOwn`, only what a paper does not have yet is filled in. */
+  onAccept: (checks: PaperCheck[], writeToPdf: boolean, keepOwn?: boolean) => void;
   onTitle: (check: PaperCheck) => void;
   /** The paper was in the library already: put the PDF there. */
   onMerge: (check: PaperCheck) => void;
@@ -65,6 +67,7 @@ export function PaperChecksPanel({
               onAccept(
                 matched.map(({ check }) => check),
                 writeToPdf,
+                true,
               )
             }
           >
@@ -78,6 +81,13 @@ export function PaperChecksPanel({
             (entry) => entry.id === check.match?.duplicateId,
           );
           const details = check.match?.details;
+          // A new PDF has only a file name so far: all of the record is news.
+          const { missing, different } =
+            details && !check.imported
+              ? compareDetails(item, details)
+              : { missing: [], different: [] };
+          const complete =
+            details && !check.imported && !missing.length && !different.length;
           return (
             <li key={check.itemId}>
               {check.match ? (
@@ -106,6 +116,32 @@ export function PaperChecksPanel({
                         .filter(Boolean)
                         .join(" · ")}
                     </span>
+                    {missing.length ? (
+                      <dl className="reflib-fills">
+                        {missing.map(({ field, label, after }) => (
+                          <div key={field}>
+                            <dt>
+                              <Plus size={12} aria-hidden="true" />
+                              {label}
+                            </dt>
+                            <dd title={after}>{after}</dd>
+                          </div>
+                        ))}
+                      </dl>
+                    ) : null}
+                    {different.length ? (
+                      <dl className="reflib-fills" aria-label="Different from yours">
+                        {different.map(({ field, label, before, after }) => (
+                          <div key={field}>
+                            <dt>{label}</dt>
+                            <dd title={`${before} → ${after}`}>
+                              <del>{before}</del> {after}
+                            </dd>
+                          </div>
+                        ))}
+                      </dl>
+                    ) : null}
+                    {complete ? <span>Nothing is missing.</span> : null}
                   </>
                 ) : check.state === "none" ? (
                   <span>
@@ -130,10 +166,21 @@ export function PaperChecksPanel({
                     Add the PDF to it
                   </button>
                 ) : null}
-                {details ? (
+                {missing.length && different.length ? (
                   <button
                     type="button"
                     className={`reflib-button ${duplicate ? "" : "reflib-primary"}`}
+                    title="What you have stays as it is"
+                    disabled={busy}
+                    onClick={() => onAccept([check], writeToPdf, true)}
+                  >
+                    Fill in what is missing
+                  </button>
+                ) : null}
+                {details && !complete ? (
+                  <button
+                    type="button"
+                    className={`reflib-button ${duplicate || (missing.length && different.length) ? "" : "reflib-primary"}`}
                     disabled={busy}
                     onClick={() => onAccept([check], writeToPdf)}
                   >
@@ -164,7 +211,7 @@ export function PaperChecksPanel({
                   className="reflib-link-button"
                   onClick={() => onDismiss(check.itemId)}
                 >
-                  {details ? "Leave as it is" : "Close"}
+                  {details && !complete ? "Leave as it is" : "Close"}
                 </button>
               </div>
             </li>

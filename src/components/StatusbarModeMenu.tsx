@@ -4,6 +4,7 @@
  * in the editor toolbar, so both always agree.
  */
 
+import { useEscape } from "../useEscape";
 import React from "react";
 import {
   Check,
@@ -94,6 +95,14 @@ export function StatusbarModeMenu({
     };
   }, [open]);
 
+  useEscape(
+    open &&
+      (() => {
+        setOpen(false);
+        buttonRef.current?.focus();
+      }),
+  );
+
   const choose = (next: EditorMode) => {
     setOpen(false);
     buttonRef.current?.focus();
@@ -101,8 +110,7 @@ export function StatusbarModeMenu({
   };
 
   const onMenuKeyDown = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === "Escape" || event.key === "Tab") {
-      if (event.key === "Escape") event.preventDefault();
+    if (event.key === "Tab") {
       setOpen(false);
       buttonRef.current?.focus();
       return;

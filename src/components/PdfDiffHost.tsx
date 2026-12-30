@@ -1,3 +1,4 @@
+import { useEscape } from "../useEscape";
 import { ArrowLeftRight, LoaderCircle, RotateCw, X } from "lucide-react";
 import { useCallback, useEffect, useRef, useState } from "react";
 import type { GitCommitEntry } from "../types";
@@ -284,6 +285,7 @@ function ComparePicker({
     });
   };
 
+  useEscape(closePdfDiff);
   const ready =
     Boolean(original && modified) &&
     (context !== null || (original?.kind === "file" && modified?.kind === "file"));
@@ -294,11 +296,6 @@ function ComparePicker({
       role="presentation"
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) closePdfDiff();
-      }}
-      onKeyDown={(event) => {
-        if (event.key !== "Escape") return;
-        event.preventDefault();
-        closePdfDiff();
       }}
     >
       <section

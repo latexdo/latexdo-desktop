@@ -1,3 +1,4 @@
+import { useEscape } from "../useEscape";
 import { uiLocale } from "../uiLocale";
 import { Fragment, useEffect, useRef, useState } from "react";
 import type { CSSProperties } from "react";
@@ -78,20 +79,13 @@ export function OnlineProjectsDialog({
     if (opening === null && deleting === null) onClose();
   };
 
+  // It does not block the paper: the key still reaches what is under it.
+  useEscape(() => closeRef.current(), { shared: true });
   useEffect(() => {
     const previous = document.activeElement as HTMLElement | null;
     const dialog = dialogRef.current;
     dialog?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && dialog?.contains(document.activeElement)) {
-        event.preventDefault();
-        event.stopPropagation();
-        closeRef.current();
-      }
-    };
-    window.addEventListener("keydown", onKeyDown, true);
     return () => {
-      window.removeEventListener("keydown", onKeyDown, true);
       if (
         dialog?.contains(document.activeElement) ||
         document.activeElement === document.body

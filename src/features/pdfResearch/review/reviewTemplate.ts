@@ -65,9 +65,14 @@ export const commonForm = `## Summary
 
 ## Minor comments
 
-## Overall score (1-10):
-
 ## Confidence (1-5):`;
+
+/** There from the start, for who has no form of their own. */
+export const usualForm: ReviewTemplate = {
+  id: "usual",
+  name: "Usual form",
+  text: commonForm,
+};
 
 const ratings =
   /\b(?:scores?|ratings?|rate|confidence|expertise|recommendation|decision|verdict|overall (?:evaluation|assessment|merit)|note globale|confiance|recommandation|décision)\b/i;

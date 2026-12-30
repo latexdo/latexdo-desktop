@@ -1,3 +1,4 @@
+import { useEscape } from "../useEscape";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { RotateCcw, Search, X } from "lucide-react";
 import type { MenuShortcut } from "../../electron/types";
@@ -56,22 +57,7 @@ export function KeyboardShortcutsDialog({
     };
   }, [open, cancelRecording]);
 
-  useEffect(() => {
-    if (!open) return;
-    // Capture phase, so the editor underneath cannot swallow the key first.
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      event.preventDefault();
-      event.stopPropagation();
-      if (recordingRef.current) {
-        cancelRecording();
-        return;
-      }
-      onClose();
-    };
-    window.addEventListener("keydown", onKeyDown, true);
-    return () => window.removeEventListener("keydown", onKeyDown, true);
-  }, [open, onClose, cancelRecording]);
+  useEscape(open && (() => (recordingRef.current ? cancelRecording() : onClose())));
 
   const startRecording = useCallback(async (id: string) => {
     const api = window.latexdo;

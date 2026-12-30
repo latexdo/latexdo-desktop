@@ -1,3 +1,4 @@
+import { useEscape } from "../useEscape";
 import { useState } from "react";
 import {
   BookOpen,
@@ -152,6 +153,7 @@ export function GraphPaperCard({
   onChangeLinks: () => void;
 }) {
   const [showAll, setShowAll] = useState(false);
+  useEscape(() => onSelect(null), { shared: true });
   const [only, setOnly] = useState<EdgeRelation | null>(null);
   const [saving, setSaving] = useState(false);
   const [problem, setProblem] = useState("");

@@ -41,6 +41,7 @@ import {
   visibleItems,
   type View,
 } from "./view";
+import { completeEntry, isIncomplete, localPdfOf, takeOutEntries } from "./itemActions";
 import type { PaperPageId } from "./paperPage";
 import { PaperReader } from "./PaperReader";
 import { usePaperChecks } from "./usePaperChecks";
@@ -502,6 +503,31 @@ export function ReferenceLibrary({
       () => window.latexdo.library.removeFromCollection(ids, id),
     );
   };
+  const takeOut = (target: View, name: string) => {
+    const papers = visibleItems(
+      snapshot?.items ?? [],
+      collections,
+      target,
+      "",
+      null,
+      "added",
+    );
+    const unknown = papers.filter(isIncomplete).slice(0, 25);
+    return [
+      ...(unknown.length
+        ? [
+            completeEntry(() => {
+              // What is found is shown with the papers.
+              open(target);
+              for (const item of unknown) void checks.check(item, localPdfOf(item)?.id);
+            }),
+          ]
+        : []),
+      ...takeOutEntries(papers, name, (work) =>
+        run(work.then((said) => said && report(said))),
+      ),
+    ];
+  };
   const collectionMenu = (
     event: React.MouseEvent<HTMLElement>,
     { id, name, parentId, libraryId }: Collection,
@@ -517,6 +543,7 @@ export function ReferenceLibrary({
         icon: FolderPlus,
         run: () => startFolder(id, libraryId),
       },
+      ...takeOut({ kind: "collection", id }, name),
       { label: "Rename", icon: Pencil, run: () => setRenaming(id) },
       {
         label: "Delete the collection…",
@@ -546,6 +573,7 @@ export function ReferenceLibrary({
         icon: FolderPlus,
         run: () => startFolder(null, entry.id),
       },
+      ...takeOut({ kind: "all", library: entry.id }, entry.name),
       { label: "Rename", icon: Pencil, run: () => setRenaming(entry.id) },
       ...(entry.id === mainLibraryId
         ? []
@@ -630,8 +658,17 @@ export function ReferenceLibrary({
             ) : null}
           </section>
         ) : null}
-        <div className="reflib-nav-section">
+        <div className="reflib-nav-section reflib-libraries-head">
           {libraries.length > 1 ? "Libraries" : "Library"}
+          <button
+            type="button"
+            className="reflib-icon-button reflib-small"
+            aria-label="New library"
+            title="New library"
+            onClick={() => setNewLibrary(true)}
+          >
+            <Plus size={15} aria-hidden="true" />
+          </button>
         </div>
         <div className="reflib-libraries" ref={libraryListRef}>
           {libraries.map((entry) => {
@@ -825,14 +862,6 @@ export function ReferenceLibrary({
             );
           })}
         </div>
-        <button
-          type="button"
-          className="reflib-nav-item reflib-new-library"
-          onClick={() => setNewLibrary(true)}
-        >
-          <Plus size={16} aria-hidden="true" />
-          <span className="reflib-collection-name">New library</span>
-        </button>
       </nav>
       {splitter ?? <span />}
       {paperPage ? <div className="reflib-paper-page">{paperPage.content}</div> : null}

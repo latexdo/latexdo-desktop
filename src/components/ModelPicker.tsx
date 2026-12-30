@@ -1,3 +1,4 @@
+import { useEscape } from "../useEscape";
 import React from "react";
 import { Check, ChevronDown, Settings2 } from "lucide-react";
 import type { ChatModelOption } from "../features/ai/chatModelOptions";
@@ -49,19 +50,13 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
     const onMouseDown = (event: MouseEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key !== "Escape") return;
-      // Claimed first, or the same key also closes the assistant around it.
-      event.preventDefault();
-      setOpen(false);
-    };
     window.addEventListener("mousedown", onMouseDown);
-    window.addEventListener("keydown", onKeyDown, true);
     return () => {
       window.removeEventListener("mousedown", onMouseDown);
-      window.removeEventListener("keydown", onKeyDown, true);
     };
   }, [open]);
+
+  useEscape(open && (() => setOpen(false)));
 
   const groups = options.reduce<{ name: string; items: ChatModelOption[] }[]>(
     (all, option) => {

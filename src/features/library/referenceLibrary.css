@@ -43,9 +43,7 @@
 }
 
 .reflib-nav-item.reflib-active {
-  background: var(--bg-card);
-  /* Inside, so the scrolling list does not cut it off. */
-  box-shadow: inset 0 0 0 1px var(--border-subtle);
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
   color: var(--text-primary);
   font-weight: 600;
 }
@@ -592,6 +590,19 @@
   cursor: pointer;
   gap: 9px;
   text-align: left;
+}
+
+.reflib-context-menu > button[aria-haspopup] {
+  grid-template-columns: 16px minmax(0, 1fr) 13px;
+}
+
+.reflib-context-menu > button[aria-haspopup] > svg:last-child {
+  color: var(--text-muted);
+}
+
+.reflib-context-menu > .reflib-menu-back {
+  color: var(--text-secondary);
+  font-weight: 600;
 }
 
 .reflib-context-menu > button.reflib-danger {
@@ -1918,27 +1929,21 @@
   overflow-y: auto;
 }
 
-/* Each library stands apart from the next. */
+/* A line and some air keep one library apart from the next. */
 .reflib-libraries > section {
   flex: none;
-  padding: 5px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 12px;
-  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
 }
 
-.reflib-nav-item.reflib-new-library {
-  height: 38px;
-  flex: none;
-  justify-content: center;
-  border: 1px dashed color-mix(in srgb, var(--text-primary) 24%, transparent);
-  border-radius: 12px;
-  margin-top: 6px;
-  color: var(--text-muted);
+.reflib-libraries > section + section {
+  padding-top: 10px;
+  border-top: 1px solid var(--border-subtle);
 }
 
-.reflib-nav-item.reflib-new-library:hover {
-  color: var(--text-primary);
+.reflib-libraries-head {
+  display: flex;
+  min-height: 24px;
+  align-items: center;
+  justify-content: space-between;
 }
 
 /* In the window that makes one: where it will be. */
@@ -1953,12 +1958,13 @@
 
 .reflib-preview-library {
   display: grid;
-  padding: 5px;
-  border: 1px solid var(--border-subtle);
-  border-radius: 11px;
-  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
   gap: 1px;
   grid-template-columns: minmax(0, 1fr);
+}
+
+.reflib-preview-library + .reflib-preview-library {
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
 }
 
 .reflib-preview-row {
@@ -2452,6 +2458,42 @@
   flex: 1 1 260px;
   min-width: 0;
   overflow-wrap: anywhere;
+}
+
+/* What a record would add, field by field. */
+.reflib-fills {
+  display: grid;
+  margin: 6px 0 0;
+  gap: 3px;
+}
+
+.reflib-fills > div {
+  display: grid;
+  align-items: baseline;
+  gap: 10px;
+  grid-template-columns: 104px minmax(0, 1fr);
+}
+
+.reflib-fills dt {
+  display: flex;
+  align-items: center;
+  color: var(--text-secondary);
+  gap: 5px;
+}
+
+.reflib-fills dt > svg {
+  color: var(--accent);
+}
+
+.reflib-fills dd {
+  overflow: hidden;
+  margin: 0;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reflib-fills del {
+  color: var(--text-muted);
 }
 
 .reflib-duplicates {

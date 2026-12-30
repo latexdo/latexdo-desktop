@@ -21,6 +21,8 @@ export interface PaperCheck {
 
 export function usePaperChecks() {
   const [checks, setChecks] = useState<PaperCheck[]>([]);
+  /** Looked for since the app started: not proposed again by itself. */
+  const [tried, setTried] = useState<ReadonlySet<string>>(new Set());
   // One at a time: the services ask for a gentle pace.
   const queue = useRef<Promise<void>>(Promise.resolve());
   const alive = useRef(true);
@@ -47,6 +49,7 @@ export function usePaperChecks() {
     (item: Pick<Item, "id" | "title">, attachmentId?: string, isNew = false) => {
       const itemId = item.id;
       const imported = isNew ? { imported: true } : {};
+      setTried((current) => new Set(current).add(itemId));
       setChecks((current) => [
         ...current.filter((entry) => entry.itemId !== itemId),
         { itemId, ...imported, state: "waiting" },
@@ -55,8 +58,12 @@ export function usePaperChecks() {
         if (!alive.current) return;
         set({ itemId, ...imported, state: "checking" });
         try {
+          // A PDF that cannot be read still has a title to look for.
           const facts = attachmentId
-            ? await pdfFacts(await window.latexdo.library.readPdf(itemId, attachmentId))
+            ? await window.latexdo.library
+                .readPdf(itemId, attachmentId)
+                .then(pdfFacts)
+                .catch(() => ({ titles: [], text: "" }))
             : { titles: [], text: "" };
           const match = await window.latexdo.library.matchOnline(itemId, facts);
           if (match) set({ itemId, ...imported, state: "match", match });
@@ -91,7 +98,7 @@ export function usePaperChecks() {
     [check],
   );
 
-  return { checks, check, checkImports, dismiss };
+  return { checks, tried, check, checkImports, dismiss };
 }
 
 export type PaperChecks = ReturnType<typeof usePaperChecks>;

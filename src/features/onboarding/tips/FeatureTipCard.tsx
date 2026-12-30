@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEscape } from "../../../useEscape";
 import { X } from "lucide-react";
 import type { FeatureTip } from "./featureTips";
 import "./featureTips.css";
@@ -17,21 +17,10 @@ export function FeatureTipCard({
   onLater,
   onTurnOff,
 }: FeatureTipCardProps) {
-  const cardRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    const onKey = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && cardRef.current?.contains(document.activeElement)) {
-        onLater();
-      }
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [onLater]);
+  useEscape(onLater, { shared: true });
 
   return (
     <aside
-      ref={cardRef}
       className="feature-tip"
       role="complementary"
       aria-labelledby="feature-tip-title"

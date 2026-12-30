@@ -244,9 +244,10 @@ describe("choosing references", () => {
     expect(screen.getByRole("status")).toHaveTextContent("Copied 2 references");
     await click(/^Copy \\cite/);
     expect(writeText).toHaveBeenLastCalledWith("\\cite{a,bb}");
-    await click(/Bibliography: 2 selected/);
+    fireEvent.contextMenu(row("BB"));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Export" }));
     await act(async () => {
-      fireEvent.click(screen.getByRole("menuitem", { name: "Save as RIS" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Save as RIS…" }));
     });
     expect(library.exportFile).toHaveBeenCalledWith(
       ["AAAA2222", "BBBB2222"],
@@ -258,13 +259,14 @@ describe("choosing references", () => {
     expect(library.trash).toHaveBeenCalledWith(["AAAA2222", "BBBB2222"]);
   });
 
-  it("exports everything shown when nothing is chosen", async () => {
+  it("completes the details of the papers that miss some", async () => {
+    library.matchOnline.mockResolvedValue(null);
     await open();
-    await click(/Bibliography: My library/);
+    fireEvent.contextMenu(row("BB"));
     await act(async () => {
-      fireEvent.click(screen.getByRole("menuitem", { name: "Copy as BibTeX (.bib)" }));
+      fireEvent.click(screen.getByRole("menuitem", { name: "Complete the details" }));
     });
-    expect(library.exportText.mock.lastCall![0]).toHaveLength(3);
+    expect(library.matchOnline).toHaveBeenCalledWith("BBBB2222", expect.anything());
   });
 });
 

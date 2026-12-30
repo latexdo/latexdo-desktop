@@ -1,3 +1,4 @@
+import { useEscape } from "../../useEscape";
 import {
   useEffect,
   useLayoutEffect,
@@ -46,6 +47,10 @@ export function ToolPopup({
 
   const latest = useRef(onClose);
   latest.current = onClose;
+  useEscape(() => {
+    onClose();
+    button()?.focus();
+  });
   useEffect(() => {
     const elsewhere = (event: PointerEvent) => {
       const target = event.target as Node;
@@ -54,16 +59,9 @@ export function ToolPopup({
       if (popup.current?.querySelector("[data-keep-open]")) return;
       latest.current();
     };
-    const escape = (event: KeyboardEvent) => {
-      if (event.key !== "Escape" || event.defaultPrevented) return;
-      latest.current();
-      button()?.focus();
-    };
     document.addEventListener("pointerdown", elsewhere);
-    document.addEventListener("keydown", escape);
     return () => {
       document.removeEventListener("pointerdown", elsewhere);
-      document.removeEventListener("keydown", escape);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [tool]);

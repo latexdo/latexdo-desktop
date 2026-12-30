@@ -6,6 +6,7 @@
  * before anything is sent.
  */
 
+import { useEscape } from "../useEscape";
 import React from "react";
 import { Bug, ChevronDown, ChevronRight, Github, Send, X } from "lucide-react";
 import type { CrashReport } from "../../electron/crashReportTriage";
@@ -102,6 +103,8 @@ export function CrashReportPrompt() {
     setNote("");
     setShowDetails(false);
   };
+
+  useEscape(open && Boolean(report) && phase.kind !== "busy" && (() => setOpen(false)));
 
   if (phase.kind === "sent") {
     return (

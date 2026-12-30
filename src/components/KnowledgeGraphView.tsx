@@ -1,3 +1,4 @@
+import { useEscape } from "../useEscape";
 import { AiIcon } from "./AiIcon";
 import React, { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -242,6 +243,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     });
   const [hideUnlinked, setHideUnlinked] = useState(false);
   const [showControls, setShowControls] = useState(false);
+  useEscape(showControls && (() => setShowControls(false)));
   const [onlineDiscovery, setOnlineDiscovery] = useState(Boolean(library?.discover));
   const [discoveryQuery, setDiscoveryQuery] = useState("");
   const [addingId, setAddingId] = useState<string | null>(null);
