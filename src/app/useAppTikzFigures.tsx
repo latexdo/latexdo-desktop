@@ -20,6 +20,7 @@ import {
 } from "../features/workspace/toolTabs";
 import { normalizeRelativePath } from "../features/project/projectUtils";
 import { editorModelMatchesPath, isTextDocument, monaco } from "./appShared";
+import { paperIsInLibrary, showPaperPage } from "../features/library/paperPage";
 import type { AppCtx10 } from "./appContext";
 
 type CodeEditor = Monaco.editor.IStandaloneCodeEditor;
@@ -43,7 +44,6 @@ export function useAppTikzFigures(ctx: AppCtx10) {
   const {
     activePath,
     citationManagerOpen,
-    extensionDetailsId,
     extensionToolAvailability,
     notationManagerOpen,
     tableCanvasOpen,
@@ -57,7 +57,6 @@ export function useAppTikzFigures(ctx: AppCtx10) {
     notationManager: notationManagerOpen && extensionToolAvailability.notationManager,
     citationManager:
       citationManagerOpen && extensionToolAvailability.projectBibliography,
-    extensionDetails: Boolean(extensionDetailsId),
   };
 
   /** The document to come back to, with its cursor and scroll position. */
@@ -107,7 +106,6 @@ export function useAppTikzFigures(ctx: AppCtx10) {
   const setToolOpen = useCallback((key: ToolTabKey, open: boolean) => {
     const {
       setCitationManagerOpen,
-      setExtensionDetailsId,
       setNotationManagerOpen,
       setTableCanvasOpen,
       setTikzCanvasOpen,
@@ -119,10 +117,6 @@ export function useAppTikzFigures(ctx: AppCtx10) {
       tableGenerator: setTableCanvasOpen,
       notationManager: setNotationManagerOpen,
       citationManager: setCitationManagerOpen,
-      // Opened with an id by openExtensionDetails; here it can only close.
-      extensionDetails: (isOpen: boolean) => {
-        if (!isOpen) setExtensionDetailsId("");
-      },
     })[key](open);
   }, []);
 
@@ -132,6 +126,13 @@ export function useAppTikzFigures(ctx: AppCtx10) {
       if (!key) return;
       emitProductEvent({ type: "tool:opened", tool: key });
       rememberReturnTarget();
+      // The references of a paper are in the library, beside all the others.
+      if (key === "citationManager" && paperIsInLibrary()) {
+        const { projectIdRef, setStatusMessage } = latest.current;
+        if (projectIdRef.current) showPaperPage("citations");
+        else setStatusMessage("Open a project first.");
+        return;
+      }
       setToolOpen(key, true);
       goTo(id);
     },
@@ -148,14 +149,13 @@ export function useAppTikzFigures(ctx: AppCtx10) {
     [leaveToolTab, setToolOpen],
   );
 
-  /** Shows an extension's details page in the editor area, like VS Code. */
-  const openExtensionDetails = useCallback(
-    (extensionId: string) => {
-      latest.current.setExtensionDetailsId(extensionId);
-      openToolTab(toolTabIds.extensionDetails);
-    },
-    [openToolTab],
-  );
+  /** The extensions are a page of Settings; "" shows all of them. */
+  const openExtensionDetails = useCallback((extensionId: string) => {
+    const { setExtensionDetailsId, setSettingsOpen, setSettingsTab } = latest.current;
+    setExtensionDetailsId(extensionId);
+    setSettingsTab("extensions");
+    setSettingsOpen(true);
+  }, []);
 
   /** Activity bar button: opens the tab, or goes back to the document from it. */
   const toggleToolTab = useCallback(

@@ -254,6 +254,9 @@ body:has(> .live-wallpaper) #root {
   .library-environment .kg-canvas-wrap,
   .library-environment .kg-canvas,
   .library-environment .reflib-sidebar,
+  .reflib-paper-page .citation-manager-root,
+  .reflib-paper-page .citation-manager-root .citation-manager-header,
+  .reflib-paper-page .citation-manager-root .citation-manager-toolbar,
   .reviewing-place,
   .reviewing-place > .reviewing:not(.statistics),
   .reviewing-paper {

@@ -27,7 +27,6 @@ const editorCommandPrefix = "editor:";
 const sidebarCommands: Record<string, SidebarView> = {
   "view.explorer": "explorer",
   "view.sourceControl": "sourceControl",
-  "view.extensions": "extensions",
   "view.ai": "ai",
   "view.discussion": "discussion",
   "view.history": "history",
@@ -78,7 +77,7 @@ const insertCommands: Record<string, LatexToolbarCommand> = {
 const environmentPrefix = "view.environment.";
 /** Commands that mean the same in the library and among the reviews. */
 const staysInPlace =
-  /^(?:app\.|help\.shortcuts|tools\.(?:reviewPdf|aiSettings)|edit\.|file\.save|view\.toggle(?:WordWrap|Minimap))/;
+  /^(?:app\.|help\.shortcuts|tools\.(?:reviewPdf|aiSettings)|view\.extensions|edit\.|file\.save|view\.toggle(?:WordWrap|Minimap))/;
 
 /** Scripts read the disk, not the editor. The paper's text does not matter. */
 const unsavedScriptFile = (documents: OpenDocument[]) =>
@@ -351,6 +350,10 @@ export function useAppMenuCommands(ctx: AppCtx20) {
 
       if (command.startsWith(editorCommandPrefix)) {
         runEditorAction(command.slice(editorCommandPrefix.length));
+        return;
+      }
+      if (command === "view.extensions") {
+        c.openExtensionDetails("");
         return;
       }
       if (command in sidebarCommands) {

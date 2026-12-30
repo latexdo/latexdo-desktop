@@ -25,6 +25,7 @@ import {
 import type { TierAvailability } from "../features/ai/aiTypes";
 import { type WorkspaceTab } from "../components/WorkspaceTabs";
 import { knowledgeGraphTabId } from "../features/graph/graphWorkspace";
+import { paperIsInLibrary } from "../features/library/paperPage";
 import {
   toolTabIds,
   toolTabLabels,
@@ -37,7 +38,6 @@ const toolTabIcons: Record<ToolTabKey, typeof Pencil> = {
   tableGenerator: Box,
   notationManager: Variable,
   citationManager: BookOpenText,
-  extensionDetails: Puzzle,
 };
 import { pathForDisplay } from "../pathDisplay";
 import { gitDiffTabLabel } from "../features/git/gitUi";
@@ -66,7 +66,6 @@ export function useAppDerivedState(ctx: AppCtx15) {
     activePath,
     activePathRef,
     extensionCatalog,
-    extensionDetailsId,
     aiConfig,
     aiIsDesktop,
     aiSystemCapabilities,
@@ -364,14 +363,7 @@ export function useAppDerivedState(ctx: AppCtx15) {
         const Icon = toolTabIcons[key];
         return {
           id,
-          label:
-            key === "extensionDetails"
-              ? `Extension: ${
-                  extensionCatalog.extensions.find(
-                    (extension) => extension.id === extensionDetailsId,
-                  )?.name ?? ""
-                }`
-              : toolTabLabels[key],
+          label: toolTabLabels[key],
           icon: <Icon size={14} />,
           active: activePath === id,
           onSelect: () => openToolTab(id),
@@ -379,12 +371,20 @@ export function useAppDerivedState(ctx: AppCtx15) {
         };
       }),
   ];
+  // In the library the graph is no tab of the editor, but the chat can work on it.
+  const graphElsewhere = knowledgeGraphOpen && paperIsInLibrary();
+  const chatTabs = contentTabs;
   /** What the assistant works on; with the chat in front, the tab behind it. */
-  const activeWorkspaceTab = contentTabs.find((tab) => tab.active)?.id ?? "";
+  const activeWorkspaceTab = graphElsewhere
+    ? knowledgeGraphTabId
+    : (contentTabs.find((tab) => tab.active)?.id ?? "");
+  const editorTabs = graphElsewhere
+    ? contentTabs.filter((tab) => tab.id !== knowledgeGraphTabId)
+    : contentTabs;
   const workspaceTabs: WorkspaceTab[] = !ctx.aiSidebarExpanded
-    ? contentTabs
+    ? editorTabs
     : [
-        ...contentTabs.map((tab) => ({
+        ...editorTabs.map((tab) => ({
           ...tab,
           active: tab.active && !ctx.aiTabInFront,
         })),
@@ -444,6 +444,7 @@ export function useAppDerivedState(ctx: AppCtx15) {
     activeAiModelAvailable,
     showLegalAcceptanceGate,
     workspaceTabs,
+    chatTabs,
     activeWorkspaceTab,
   };
 }

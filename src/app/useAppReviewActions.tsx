@@ -69,6 +69,7 @@ import {
   monaco,
   offsetFromLineColumn,
 } from "./appShared";
+import { insertGraphCitation } from "./graphCitation";
 import type { AppCtx13 } from "./appContext";
 import { reformulatingContextKey } from "../features/ai/reformulationProgress";
 import { notify } from "../features/notifications/notifications";
@@ -627,36 +628,13 @@ export function useAppReviewActions(ctx: AppCtx13) {
     const pendingCitation = pendingGraphCitationRef.current;
     if (pendingCitation && editorModelMatchesPath(editor, pendingCitation.path)) {
       pendingGraphCitationRef.current = null;
-      const model = editor.getModel();
-      if (
-        !model ||
-        model.getValue() !== pendingCitation.content ||
-        activeCollaborationReadOnlyMessage
-      ) {
-        setStatusMessage(
-          "The source changed or is read-only. Return to the graph and try the citation again.",
-        );
-      } else {
-        const { plan, key } = pendingCitation;
-        const start = model.getPositionAt(plan.rangeStartOffset);
-        const end = model.getPositionAt(plan.rangeEndOffset);
-        editor.pushUndoStop();
-        editor.executeEdits("knowledge-graph", [
-          {
-            range: new monaco.Range(
-              start.lineNumber,
-              start.column,
-              end.lineNumber,
-              end.column,
-            ),
-            text: plan.text,
-            forceMoveMarkers: true,
-          },
-        ]);
-        editor.pushUndoStop();
-        setStatusMessage(`Inserted ${formatCitation(plan.command, plan.keys)}.`);
-        emitProductEvent({ type: "citation:inserted", key });
-      }
+      setStatusMessage(
+        insertGraphCitation(
+          editor,
+          pendingCitation,
+          Boolean(activeCollaborationReadOnlyMessage),
+        ),
+      );
     }
     applyPendingFigure(editor);
     connectCollaborationBinding(editor);

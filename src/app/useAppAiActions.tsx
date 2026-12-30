@@ -43,6 +43,9 @@ import {
   monaco,
 } from "./appShared";
 import type { AppCtx10 } from "./appContext";
+import { insertGraphCitation } from "./graphCitation";
+import { setEnvironment } from "../features/environments/environment";
+import { paperIsInLibrary } from "../features/library/paperPage";
 import { useAppTikzFigures } from "./useAppTikzFigures";
 import { withNotation } from "../checks/runPaperChecks";
 import { addCustomCheck } from "../features/checks/checksStore";
@@ -537,12 +540,26 @@ export function useAppAiActions(ctx: AppCtx10) {
       setStatusMessage("This reference is already cited near the cursor.");
       return;
     }
-    pendingGraphCitationRef.current = {
-      path: document.path,
-      content: source.content,
-      key,
-      plan,
-    };
+    const citation = { path: document.path, content: source.content, key, plan };
+    // From the library the paper is still open behind it, cursor and all.
+    if (paperIsInLibrary()) setEnvironment("write");
+    const editor = editorRef.current;
+    if (
+      activePathRef.current === document.path &&
+      editor &&
+      editorModelMatchesPath(editor, document.path)
+    ) {
+      setStatusMessage(
+        insertGraphCitation(
+          editor,
+          citation,
+          Boolean(ctx.activeCollaborationReadOnlyMessage),
+        ),
+      );
+      editor.focus();
+      return;
+    }
+    pendingGraphCitationRef.current = citation;
     setActivePath(document.path);
     activePathRef.current = document.path;
   };

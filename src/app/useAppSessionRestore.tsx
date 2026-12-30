@@ -8,6 +8,7 @@ import {
 import { isTextDocument } from "./appShared";
 import { toolTabIds } from "../features/workspace/toolTabs";
 import type { AppCtx17 } from "./appContext";
+import { setEnvironment } from "../features/environments/environment";
 
 const tabsStorageKey = "latexdo.session.tabs.v1";
 const maxRememberedProjects = 30;
@@ -182,7 +183,12 @@ export function useAppSessionRestore(ctx: AppCtx17) {
       if (target.kind === "settings") {
         setSettingsTab(target.tab);
         setSettingsOpen(true);
-      } else if (target.tool === "tikzConverter") {
+        return true;
+      }
+      // The list of extensions is in Settings: the tool is behind it.
+      setSettingsOpen(false);
+      setEnvironment("write");
+      if (target.tool === "tikzConverter") {
         openToolTab(toolTabIds.tikzConverter);
       } else if (target.tool === "notationManager") {
         openToolTab(toolTabIds.notationManager);

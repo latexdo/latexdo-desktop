@@ -28,6 +28,7 @@ import {
 import { TableSizePicker } from "../../components/TableSizePicker";
 import { ProjectGraph } from "../../features/library/ProjectGraph";
 import { pathForDisplay } from "../../pathDisplay";
+import { setPaperPage } from "../../features/library/paperPage";
 import type { AppCtx } from "../appContext";
 import {
   CommitContextMenu,
@@ -604,7 +605,10 @@ export function renderKnowledgeGraphTab(ctx: AppCtx) {
           // A browser has no library of its own.
           window.latexdo?.runtime === "browser"
             ? undefined
-            : () => setEnvironment("library")
+            : () => {
+                setPaperPage(null);
+                setEnvironment("library");
+              }
         }
         graph={knowledgeGraph}
         params={knowledgeGraphParams}

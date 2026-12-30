@@ -40,6 +40,7 @@ import {
 } from "../../features/pdfDiff/revisionSources";
 import type { GitDiffSession } from "../../types";
 import { PanelErrorBoundary } from "../../PanelErrorBoundary";
+import { setEnvironment } from "../../features/environments/environment";
 import { CitationManager } from "../../components/CitationManager";
 import { ProjectVisualEditor } from "../../components/visualEditor/ProjectVisualEditor";
 import { ResearchPdfReader } from "../../features/pdfResearch/reader/ResearchPdfReader";
@@ -618,6 +619,32 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
  * while open, so their state survives switching to a document and back; only
  * the active one is shown.
  */
+/** The references of the paper: a page of the library, or a tab in a browser. */
+export function renderCitationManager(
+  ctx: AppCtx,
+  activeDocumentPath: string | undefined,
+  onClose?: () => void,
+) {
+  return (
+    <CitationManager
+      analysis={ctx.citationAnalysis}
+      loading={ctx.citationLibraryLoading}
+      error={ctx.citationLibraryError}
+      activeDocumentPath={activeDocumentPath}
+      onInsertCitation={(key, command) => {
+        // To see where it went.
+        if (ctx.runInReturnDocument(() => ctx.handleInsertCitationCode(key, command)))
+          setEnvironment("write");
+      }}
+      onAppendBibEntry={ctx.handleAppendBibEntry}
+      onMergeBibFiles={() => void ctx.mergeBibliographyFiles()}
+      onRemoveUnused={() => void ctx.removeUnusedBibliographyEntries()}
+      onClose={onClose}
+      verifyEntry={verifyCitationCached}
+    />
+  );
+}
+
 export function renderToolTabs(ctx: AppCtx) {
   const {
     activePath,
@@ -647,9 +674,6 @@ export function renderToolTabs(ctx: AppCtx) {
   } = ctx;
   const returnDocument = documents.find(
     (document) => document.path === toolReturnPath(),
-  );
-  const detailsExtension = extensionCatalog.extensions.find(
-    (extension) => extension.id === extensionDetailsId,
   );
   const tab = (key: ToolTabKey, label: string, content: React.ReactNode) =>
     toolTabOpen[key] ? (
@@ -698,34 +722,10 @@ export function renderToolTabs(ctx: AppCtx) {
       {tab(
         "citationManager",
         "Citation manager",
-        <CitationManager
-          analysis={citationAnalysis}
-          loading={citationLibraryLoading}
-          error={citationLibraryError}
-          activeDocumentPath={returnDocument?.relativePath}
-          onInsertCitation={(key, command) =>
-            runInReturnDocument(() => handleInsertCitationCode(key, command))
-          }
-          onAppendBibEntry={handleAppendBibEntry}
-          onMergeBibFiles={() => void mergeBibliographyFiles()}
-          onRemoveUnused={() => void ctx.removeUnusedBibliographyEntries()}
-          onClose={() => closeToolTab(toolTabIds.citationManager)}
-          verifyEntry={verifyCitationCached}
-        />,
+        renderCitationManager(ctx, returnDocument?.relativePath, () =>
+          closeToolTab(toolTabIds.citationManager),
+        ),
       )}
-      {detailsExtension
-        ? tab(
-            "extensionDetails",
-            `${detailsExtension.name} extension`,
-            <ExtensionDetailPanel
-              extension={detailsExtension}
-              installed={installedExtensionIdSet.has(detailsExtension.id)}
-              onInstallExtension={installExtension}
-              onUninstallExtension={uninstallExtension}
-              onOpenExternal={openExternalLink}
-            />,
-          )
-        : null}
     </>
   );
 }

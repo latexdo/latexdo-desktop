@@ -52,6 +52,7 @@ import {
 } from "../../features/ai/chatModelOptions";
 import { latexDoAiTiers } from "../../features/ai/product/latexDoAiTiers";
 import { toolTabIds } from "../../features/workspace/toolTabs";
+import { paperIsInLibrary } from "../../features/library/paperPage";
 import type { AppCtx } from "../appContext";
 
 /** A Mac draws its window buttons over the title bar; elsewhere they have their own. */
@@ -200,9 +201,13 @@ export function renderActivityBar(ctx: AppCtx) {
   // Developer Mode has a panel for errors; without it, they are here as well.
   const troubleName = ctx.terminalAllowed ? "Warnings" : "Problems";
   const trouble = ctx.terminalAllowed ? ctx.warnings : ctx.diagnostics.length;
+  // The paper's references and their graph are in the library, where there is one.
+  const paperInLibrary = paperIsInLibrary();
   return (
     <nav className="activity-bar">
-      <ActivityItems dividerBefore="Knowledge graph">
+      <ActivityItems
+        dividerBefore={paperInLibrary ? "AI assistant" : "Knowledge graph"}
+      >
         <button
           className={`activity-button ${showing("explorer") ? "active" : ""}`}
           onClick={() => pick("explorer")}
@@ -309,13 +314,15 @@ export function renderActivityBar(ctx: AppCtx) {
             <Building2 size={21} />
           </button>
         ) : null}
-        <button
-          className={`activity-button ${knowledgeGraphActive ? "active" : ""}`}
-          onClick={openKnowledgeGraph}
-          title="Knowledge graph"
-        >
-          <Waypoints size={21} />
-        </button>
+        {paperInLibrary ? null : (
+          <button
+            className={`activity-button ${knowledgeGraphActive ? "active" : ""}`}
+            onClick={openKnowledgeGraph}
+            title="Knowledge graph"
+          >
+            <Waypoints size={21} />
+          </button>
+        )}
         <button
           className={`activity-button ${showing("ai") || ctx.aiTabInFront ? "active" : ""}`}
           onClick={() =>
@@ -366,7 +373,7 @@ export function renderActivityBar(ctx: AppCtx) {
             <Variable size={21} />
           </button>
         ) : null}
-        {extensionToolAvailability.projectBibliography ? (
+        {extensionToolAvailability.projectBibliography && !paperInLibrary ? (
           <button
             className={`activity-button ${
               activePath === toolTabIds.citationManager ? "active" : ""
@@ -377,14 +384,6 @@ export function renderActivityBar(ctx: AppCtx) {
             <BookOpenText size={21} />
           </button>
         ) : null}
-        <button
-          className={`activity-button ${showing("extensions") ? "active" : ""}`}
-          onClick={() => pick("extensions")}
-          aria-pressed={showing("extensions")}
-          title="Extensions"
-        >
-          <Puzzle size={21} />
-        </button>
       </ActivityItems>
     </nav>
   );
@@ -411,9 +410,8 @@ export function renderAiChat(ctx: AppCtx) {
     setAiSidebarExpanded,
     setAiTabTargets,
     setSidebarVisible,
-    workspaceTabs: allTabs,
+    chatTabs: workspaceTabs,
   } = ctx;
-  const workspaceTabs = allTabs.filter((tab) => tab.id !== aiChatTabId);
   const toggleTab = () => {
     ctx.setAiTabInFront(!aiSidebarExpanded);
     setAiSidebarExpanded(!aiSidebarExpanded);
@@ -604,23 +602,6 @@ export function renderAiSidebar(ctx: AppCtx, chat: HTMLElement) {
         <X size={15} />
       </button>
     </aside>
-  );
-}
-
-export function renderSmallIcon(ctx: AppCtx) {
-  const { extensionCatalogLoading, refreshExtensionCatalog } = ctx;
-  return (
-    <>
-      <button
-        className="small-icon"
-        onClick={() => void refreshExtensionCatalog()}
-        title="Refresh extensions"
-        aria-label="Refresh extensions"
-        disabled={extensionCatalogLoading}
-      >
-        <RefreshCw size={14} className={extensionCatalogLoading ? "spin" : ""} />
-      </button>
-    </>
   );
 }
 

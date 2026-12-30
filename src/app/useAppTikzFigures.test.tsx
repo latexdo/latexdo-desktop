@@ -1,3 +1,8 @@
+import {
+  forgetEnvironment,
+  getEnvironment,
+} from "../features/environments/environment";
+import { getPaperPage, setPaperPage } from "../features/library/paperPage";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import * as monacoApi from "monaco-editor";
 import type * as Monaco from "monaco-editor";
@@ -114,7 +119,6 @@ function makeCtx(overrides: Record<string, unknown> = {}) {
     aiTabInFrontRef: { current: false },
     activePath: "",
     citationManagerOpen: false,
-    extensionDetailsId: "",
     extensionToolAvailability: {
       tikzConverter: true,
       tableGenerator: true,
@@ -137,6 +141,8 @@ function makeCtx(overrides: Record<string, unknown> = {}) {
     setStatusMessage: vi.fn(),
     setCitationManagerOpen: vi.fn(),
     setExtensionDetailsId: vi.fn(),
+    setSettingsOpen: vi.fn(),
+    setSettingsTab: vi.fn(),
     setNotationManagerOpen: vi.fn(),
     setTableCanvasOpen: vi.fn(),
     setTikzCanvasOpen: vi.fn(),
@@ -175,6 +181,9 @@ beforeEach(() => {
 
 afterEach(() => {
   delete (window as { latexdo?: unknown }).latexdo;
+  setPaperPage(null);
+  localStorage.clear();
+  forgetEnvironment();
 });
 
 describe("tool tabs", () => {
@@ -185,7 +194,6 @@ describe("tool tabs", () => {
       tableCanvasOpen: true,
       notationManagerOpen: true,
       citationManagerOpen: true,
-      extensionDetailsId: "x",
       extensionToolAvailability: {
         tikzConverter: false,
         tableGenerator: true,
@@ -200,7 +208,6 @@ describe("tool tabs", () => {
       tableGenerator: true,
       notationManager: false,
       citationManager: true,
-      extensionDetails: true,
     });
   });
 
@@ -261,7 +268,28 @@ describe("tool tabs", () => {
     const { result } = mount(ctx);
     act(() => result.current.openToolTab(toolTabIds.citationManager));
     expect(result.current.toolReturnPath()).toBe(pdf.path);
+    // The references of the paper are a page of the library, not a tab here.
+    expect(ctx.setCitationManagerOpen).not.toHaveBeenCalled();
+    expect(ctx.setActivePath).not.toHaveBeenCalled();
+    expect(getPaperPage()).toBe("citations");
+    expect(getEnvironment()).toBe("library");
+  });
+
+  it("asks for a project before it shows the references of one", () => {
+    const ctx = makeCtx({ projectIdRef: { current: null } });
+    const { result } = mount(ctx);
+    act(() => result.current.openToolTab(toolTabIds.citationManager));
+    expect(ctx.setStatusMessage).toHaveBeenCalledWith("Open a project first.");
+    expect(getPaperPage()).toBeNull();
+  });
+
+  it("keeps the references a tab in a browser, which has no library", () => {
+    (window as { latexdo?: unknown }).latexdo = { runtime: "browser" };
+    const ctx = makeCtx();
+    const { result } = mount(ctx);
+    act(() => result.current.openToolTab(toolTabIds.citationManager));
     expect(ctx.setCitationManagerOpen).toHaveBeenCalledWith(true);
+    expect(ctx.setActivePath).toHaveBeenCalledWith(toolTabIds.citationManager);
   });
 
   it("does not remember a tool tab, nothing, or an unknown document", () => {
@@ -295,9 +323,9 @@ describe("tool tabs", () => {
     expect(ctx.setTikzCanvasOpen).toHaveBeenCalledWith(false);
     expect(ctx.setActivePath).not.toHaveBeenCalled();
 
-    ctx.activePathRef.current = toolTabIds.extensionDetails;
-    act(() => result.current.closeToolTab(toolTabIds.extensionDetails));
-    expect(ctx.setExtensionDetailsId).toHaveBeenCalledWith("");
+    ctx.activePathRef.current = toolTabIds.notationManager;
+    act(() => result.current.closeToolTab(toolTabIds.notationManager));
+    expect(ctx.setNotationManagerOpen).toHaveBeenCalledWith(false);
     expect(ctx.setActivePath).toHaveBeenCalledWith(a.path);
 
     ctx.documentsRef.current = [];
@@ -306,14 +334,14 @@ describe("tool tabs", () => {
     expect(ctx.setActivePath).toHaveBeenLastCalledWith("");
   });
 
-  it("opens extension details by id", () => {
+  it("opens extension details by id, in Settings", () => {
     const ctx = makeCtx();
     const { result } = mount(ctx);
     act(() => result.current.openExtensionDetails("ext.id"));
     expect(ctx.setExtensionDetailsId).toHaveBeenCalledWith("ext.id");
-    expect(ctx.setActivePath).toHaveBeenCalledWith(toolTabIds.extensionDetails);
-    // extensionDetails' setter only closes.
-    expect(ctx.setExtensionDetailsId).toHaveBeenCalledTimes(1);
+    expect(ctx.setSettingsTab).toHaveBeenCalledWith("extensions");
+    expect(ctx.setSettingsOpen).toHaveBeenCalledWith(true);
+    expect(ctx.setActivePath).not.toHaveBeenCalled();
   });
 
   it("leaves an active tab whose tool was closed elsewhere", () => {

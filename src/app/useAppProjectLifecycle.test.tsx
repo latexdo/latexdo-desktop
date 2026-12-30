@@ -738,7 +738,6 @@ describe("closeActiveTab", () => {
     ["tableGenerator", "setTableCanvasOpen", false],
     ["notationManager", "setNotationManagerOpen", false],
     ["citationManager", "setCitationManagerOpen", false],
-    ["extensionDetails", "setExtensionDetailsId", ""],
   ] as const)("closes the %s tool tab", (key, setter, value) => {
     const { ctx, setters } = makeCtx();
     ctx.activePathRef.current = toolTabIds[key];

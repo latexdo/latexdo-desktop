@@ -1,10 +1,17 @@
 import { useState } from "react";
-import { X } from "lucide-react";
+import { BookOpenText, Waypoints, X } from "lucide-react";
 import type { AppCtx } from "../appContext";
 import { askAiAboutLibrary } from "../askAiAboutLibrary";
 import { ChatPlace } from "../../components/MovableChat";
 import { setEnvironment } from "../../features/environments/environment";
-import { ReferenceLibrary } from "../../features/library/ReferenceLibrary";
+import { setPaperPage, usePaperPage } from "../../features/library/paperPage";
+import {
+  ReferenceLibrary,
+  type PaperPage,
+} from "../../features/library/ReferenceLibrary";
+import { toolTabIds } from "../../features/workspace/toolTabs";
+import { renderCitationManager } from "./editorPaneView";
+import { renderKnowledgeGraphTab } from "./sourceControlAndToolbarView";
 import { ReviewEnvironment } from "../../features/reviewing/ReviewEnvironment";
 import { StatisticsPanel } from "../../features/statistics/StatisticsPanel";
 import { PanelErrorBoundary } from "../../PanelErrorBoundary";
@@ -14,6 +21,40 @@ export const chatIsOpen = (ctx: AppCtx) =>
   ctx.aiSidebarExpanded
     ? ctx.aiTabInFront
     : ctx.sidebarVisible && ctx.activeSidebar === "ai";
+
+const closeChat = (ctx: AppCtx) => {
+  if (ctx.aiSidebarExpanded) ctx.setAiTabInFront(false);
+  else ctx.openSidebar("explorer");
+};
+
+/** The paper's own references, and how they hang together. */
+const paperPages = (ctx: AppCtx): PaperPage[] => [
+  ...(ctx.extensionToolAvailability.projectBibliography
+    ? [
+        {
+          id: "citations" as const,
+          label: "Citations",
+          icon: BookOpenText,
+          count: ctx.citationAnalysis.entries.length,
+          content: (
+            <PanelErrorBoundary name="Citations">
+              {renderCitationManager(ctx, ctx.activeTextDocument?.relativePath)}
+            </PanelErrorBoundary>
+          ),
+        },
+      ]
+    : []),
+  {
+    id: "graph",
+    label: "Graph",
+    icon: Waypoints,
+    content: (
+      <PanelErrorBoundary name="The graph">
+        {renderKnowledgeGraphTab(ctx)}
+      </PanelErrorBoundary>
+    ),
+  },
+];
 
 /** True from the first visit on: what was opened there stays open. */
 function useVisited(active: boolean): boolean {
@@ -26,6 +67,7 @@ function useVisited(active: boolean): boolean {
 export function LibraryEnvironment({ ctx, chat }: { ctx: AppCtx; chat: HTMLElement }) {
   const active = ctx.environment === "library";
   const visited = useVisited(active);
+  const paperPage = usePaperPage();
   if (!visited) return null;
   const { projectId, runInReturnDocument } = ctx;
   return (
@@ -46,11 +88,25 @@ export function LibraryEnvironment({ ctx, chat }: { ctx: AppCtx; chat: HTMLEleme
             onPdfThemeChange={(pdfReadingTheme) =>
               ctx.setSettings((current) => ({ ...current, pdfReadingTheme }))
             }
-            onOpenPaperGraph={
+            onOpenPaperGraph={projectId ? ctx.openKnowledgeGraph : undefined}
+            paper={
               projectId
-                ? () => {
-                    setEnvironment("write");
-                    ctx.openKnowledgeGraph();
+                ? {
+                    pages: paperPages(ctx),
+                    shown: paperPage,
+                    onShow: (page) => {
+                      if (page === "citations")
+                        ctx.openToolTab(toolTabIds.citationManager);
+                      else setPaperPage(page);
+                    },
+                    chat: {
+                      open: chatIsOpen(ctx),
+                      onToggle: () => {
+                        if (chatIsOpen(ctx)) closeChat(ctx);
+                        else if (ctx.aiSidebarExpanded) ctx.setAiTabInFront(true);
+                        else ctx.openSidebar("ai");
+                      },
+                    },
                   }
                 : undefined
             }
@@ -91,10 +147,7 @@ export function LibraryEnvironment({ ctx, chat }: { ctx: AppCtx; chat: HTMLEleme
           <button
             type="button"
             className="small-icon ai-sidebar-app-close"
-            onClick={() => {
-              if (ctx.aiSidebarExpanded) ctx.setAiTabInFront(false);
-              else ctx.openSidebar("explorer");
-            }}
+            onClick={() => closeChat(ctx)}
             aria-label="Close AI assistant"
             title="Close AI assistant"
           >

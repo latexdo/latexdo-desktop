@@ -13,7 +13,9 @@ import {
   LibraryBig,
   Pencil,
   Plus,
+  Sparkles,
   Trash2,
+  type LucideIcon,
 } from "lucide-react";
 import {
   mainLibraryId,
@@ -39,6 +41,7 @@ import {
   visibleItems,
   type View,
 } from "./view";
+import type { PaperPageId } from "./paperPage";
 import { PaperReader } from "./PaperReader";
 import { usePaperChecks } from "./usePaperChecks";
 import { useLibraryDrag, type Undo } from "./useLibraryDrag";
@@ -66,6 +69,14 @@ function loadClosedFolders(): Set<string> {
   } catch {
     return new Set();
   }
+}
+
+export interface PaperPage {
+  id: PaperPageId;
+  label: string;
+  icon: LucideIcon;
+  count?: number;
+  content: React.ReactNode;
 }
 
 /** A graph is another way to look at a list: the same place in the sidebar. */
@@ -103,6 +114,7 @@ export function ReferenceLibrary({
   graphParams = defaultKnowledgeGraphParams,
   onGraphParamsChange = () => undefined,
   onOpenPaperGraph,
+  paper,
   pdfTheme = "original",
   onPdfThemeChange,
 }: {
@@ -125,11 +137,23 @@ export function ReferenceLibrary({
   onGraphParamsChange?: (params: KnowledgeGraphParams) => void;
   /** Shows the graph of the paper being written; absent without a project. */
   onOpenPaperGraph?: () => void;
+  /** What there is of the paper being written; absent without a project. */
+  paper?: {
+    pages: PaperPage[];
+    shown: PaperPageId | null;
+    onShow: (page: PaperPageId | null) => void;
+    /** The assistant beside it all. */
+    chat?: { open: boolean; onToggle: () => void };
+  };
   /** The background PDFs are read on, shared with the paper's preview. */
   pdfTheme?: PdfReadingTheme;
   onPdfThemeChange?: (theme: PdfReadingTheme) => void;
 }) {
   const [view, setView] = useState<View>(loadLastView);
+  const paperPage = paper?.pages.find(({ id }) => id === paper.shown);
+  /** Whatever is asked of the library is shown, also over a page of the paper. */
+  const leavePaper = useRef(() => undefined as void);
+  leavePaper.current = () => paper?.onShow(null);
   const [snapshot, setSnapshot] = useState<LibrarySnapshot | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
   const [newCollection, setNewCollection] = useState<{
@@ -175,6 +199,7 @@ export function ReferenceLibrary({
   /** The paper to have selected in the list or the graph that opens. */
   const [focus, setFocus] = useState<{ itemId: string; id: number }>();
   const open = (next: View, itemId?: string) => {
+    leavePaper.current();
     setReading(null);
     setFocus((last) => (itemId ? { itemId, id: (last?.id ?? 0) + 1 } : undefined));
     setView(next);
@@ -198,6 +223,7 @@ export function ReferenceLibrary({
   // "Find my papers", asked for elsewhere in LatexDo.
   const [authorSearch, setAuthorSearch] = useState<{ name: string; id: number }>();
   const searchAuthor = useCallback((name: string) => {
+    leavePaper.current();
     setReading(null);
     setView((current) =>
       current.kind === "all" || current.kind === "graph"
@@ -418,7 +444,7 @@ export function ReferenceLibrary({
     Icon: typeof Inbox,
     count?: number,
   ) => {
-    const active = sameView(view, target);
+    const active = !paperPage && sameView(view, target);
     return (
       <button
         type="button"
@@ -561,6 +587,39 @@ export function ReferenceLibrary({
   return (
     <div className="reflib-shell">
       <nav className="reflib-sidebar" aria-label="Reference library">
+        {paper ? (
+          <section className="reflib-paper" aria-label="This paper">
+            <div className="reflib-nav-section">This paper</div>
+            {paper.pages.map(({ id, label, icon: Icon, count }) => (
+              <button
+                key={id}
+                type="button"
+                className={`reflib-nav-item ${paperPage?.id === id ? "reflib-active" : ""}`}
+                aria-current={paperPage?.id === id ? "page" : undefined}
+                onClick={() => paper.onShow(id)}
+              >
+                <Icon size={16} aria-hidden="true" />
+                <span className="reflib-collection-name">{label}</span>
+                {count ? (
+                  <span className="reflib-nav-badge" aria-hidden="true">
+                    {count}
+                  </span>
+                ) : null}
+              </button>
+            ))}
+            {paper.chat ? (
+              <button
+                type="button"
+                className="reflib-nav-item"
+                aria-pressed={paper.chat.open}
+                onClick={paper.chat.onToggle}
+              >
+                <Sparkles size={16} aria-hidden="true" />
+                <span className="reflib-collection-name">AI assistant</span>
+              </button>
+            ) : null}
+          </section>
+        ) : null}
         <div className="reflib-nav-section reflib-nav-section-row">
           Libraries
           <button
@@ -650,7 +709,7 @@ export function ReferenceLibrary({
                       .filter(({ collection }) => collection.libraryId === entry.id)
                       .map(({ collection, depth }) => {
                         const target: View = { kind: "collection", id: collection.id };
-                        const active = sameView(view, target);
+                        const active = !paperPage && sameView(view, target);
                         if (renaming === collection.id) {
                           return (
                             <NameField
@@ -782,7 +841,8 @@ export function ReferenceLibrary({
           })}
         </div>
       </nav>
-      <div className="reflib-main reflib-list-main">
+      {paperPage ? <div className="reflib-paper-page">{paperPage.content}</div> : null}
+      <div className="reflib-main reflib-list-main" hidden={Boolean(paperPage)}>
         {openItem ? (
           <PaperReader
             key={reading!.pdf}

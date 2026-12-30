@@ -156,7 +156,7 @@ describe("useAppMenuCommands", () => {
   it.each([
     ["view.explorer", "openSidebar", "explorer"],
     ["view.sourceControl", "openSidebar", "sourceControl"],
-    ["view.extensions", "openSidebar", "extensions"],
+    ["view.extensions", "openExtensionDetails", ""],
     ["view.ai", "openSidebar", "ai"],
     ["view.problems", "openPanel", "problems"],
     ["view.output", "openPanel", "output"],

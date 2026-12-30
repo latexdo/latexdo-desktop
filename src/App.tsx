@@ -46,6 +46,7 @@ import {
   Sparkles,
   Stethoscope,
   Accessibility,
+  Puzzle,
 } from "lucide-react";
 import { productConfig } from "./productConfig";
 import { appVersion } from "./appVersion";
@@ -54,7 +55,7 @@ import { RebuttalSidebar } from "./components/RebuttalSidebar";
 import { FindPanel } from "./components/FindPanel";
 import { normalizeRelativePath } from "./features/project/projectUtils";
 import { EnterpriseDashboard } from "./components/EnterpriseDashboard";
-import { ExtensionsSidebar } from "./components/ExtensionsSidebar";
+import { ExtensionsSettings } from "./components/ExtensionsSettings";
 import { SetupWizard } from "./components/SetupWizard";
 import { useAccessibility } from "./features/accessibility/useAccessibility";
 import "./features/accessibility/accessibility.css";
@@ -130,7 +131,6 @@ import {
   renderReviewFiles,
   renderAiChat,
   renderAiSidebar,
-  renderSmallIcon,
   renderTitlebar,
 } from "./app/views/titlebarAndSidebarView";
 import { renderSidebarPanel } from "./app/views/sourceControlAndToolbarView";
@@ -530,9 +530,7 @@ export default function App() {
                                 : "Problems"
                               : activeSidebar === "discussion"
                                 ? "Discussion"
-                                : activeSidebar === "history"
-                                  ? "History"
-                                  : "Extensions"}
+                                : "History"}
                   </span>
                   <div>
                     {activeSidebar === "enterprise" ? (
@@ -543,8 +541,6 @@ export default function App() {
                       >
                         <Download size={14} />
                       </button>
-                    ) : activeSidebar === "extensions" ? (
-                      renderSmallIcon(ctx)
                     ) : null}
                   </div>
                 </div>
@@ -655,26 +651,6 @@ export default function App() {
                       )}
                     </div>
                   </>
-                ) : activeSidebar === "extensions" ? (
-                  <ExtensionsSidebar
-                    catalog={extensionCatalog}
-                    catalogLoading={extensionCatalogLoading}
-                    catalogError={extensionCatalogError}
-                    query={extensionQuery}
-                    onQueryChange={setExtensionQuery}
-                    categoryFilter={extensionCategoryFilter}
-                    onCategoryFilterChange={setExtensionCategoryFilter}
-                    installedExtensionIdSet={installedExtensionIdSet}
-                    filteredExtensions={filteredExtensions}
-                    onInstallExtension={installExtension}
-                    onOpenExtension={openInstalledExtension}
-                    onShowDetails={(extension) => openExtensionDetails(extension.id)}
-                    selectedExtensionId={
-                      activePath === toolTabIds.extensionDetails
-                        ? extensionDetailsId
-                        : ""
-                    }
-                  />
                 ) : activeSidebar === "sourceControl" ? (
                   renderSidebarPanel(ctx)
                 ) : activeSidebar === "reviews" ? (
@@ -918,6 +894,32 @@ export default function App() {
                 icon: Settings,
                 group: "",
                 content: renderSettingsSectionHeading(ctx),
+              },
+              {
+                id: "extensions",
+                title: "Extensions",
+                icon: Puzzle,
+                group: "",
+                content: (
+                  <ExtensionsSettings
+                    catalog={extensionCatalog}
+                    catalogLoading={extensionCatalogLoading}
+                    catalogError={extensionCatalogError}
+                    query={extensionQuery}
+                    onQueryChange={setExtensionQuery}
+                    categoryFilter={extensionCategoryFilter}
+                    onCategoryFilterChange={setExtensionCategoryFilter}
+                    installedExtensionIdSet={installedExtensionIdSet}
+                    filteredExtensions={filteredExtensions}
+                    onInstallExtension={installExtension}
+                    onOpenExtension={openInstalledExtension}
+                    detailsId={extensionDetailsId}
+                    onShowDetails={openExtensionDetails}
+                    onRefresh={() => void ctx.refreshExtensionCatalog()}
+                    onUninstallExtension={ctx.uninstallExtension}
+                    onOpenExternal={openExternalLink}
+                  />
+                ),
               },
               {
                 id: "wellbeing",

@@ -556,6 +556,8 @@ describe("graph and workspace actions", () => {
       offset: 0,
       selection: "",
     };
+    // Another tab is in front: the citation waits for its own.
+    h.ctx.activePathRef.current = "/other.tex";
     h.result.current.insertCitationKey("smith");
     expect(h.ctx.pendingGraphCitationRef.current).toMatchObject({
       path: h.document.path,

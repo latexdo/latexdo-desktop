@@ -106,7 +106,6 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
     setTableCanvasOpen,
     setNotationManagerOpen,
     setCitationManagerOpen,
-    setExtensionDetailsId,
     setWelcomeOpen,
     settings,
     settingsRef,
@@ -550,7 +549,6 @@ export function useAppProjectLifecycle(ctx: AppCtx03) {
         tableGenerator: setTableCanvasOpen,
         notationManager: setNotationManagerOpen,
         citationManager: setCitationManagerOpen,
-        extensionDetails: () => setExtensionDetailsId(""),
       })[toolKey](false);
       return;
     }

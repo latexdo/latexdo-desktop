@@ -100,7 +100,6 @@ export const sidebarVisibleKey = "latexdo.sidebar-visible";
 export type SidebarView =
   | "explorer"
   | "sourceControl"
-  | "extensions"
   | "ai"
   | "enterprise"
   | "discussion"

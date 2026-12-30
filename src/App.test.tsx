@@ -614,6 +614,14 @@ function openFromPicture(name: string | RegExp) {
   fireEvent.click(screen.getByRole("menuitem", { name }));
 }
 
+/** A page of the paper being written, in the library. */
+async function openPaperPage(name: "Citations" | "Graph") {
+  fireEvent.click(screen.getByRole("button", { name: "Library" }));
+  const paper = await screen.findByRole("region", { name: "This paper" });
+  fireEvent.click(within(paper).getByRole("button", { name }));
+  return paper;
+}
+
 async function openProjectFromWelcome({ showOutput = true } = {}) {
   fireEvent.click(screen.getByRole("button", { name: /open folder/i }));
   await waitFor(() => {
@@ -2330,13 +2338,15 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    expect(screen.getByTitle("Citation Manager")).toBeVisible();
+    // What belongs elsewhere is not in this bar.
+    for (const title of ["Citation Manager", "Knowledge graph", "Extensions"])
+      expect(screen.queryByTitle(title)).toBeNull();
     expect(screen.getByTitle("Table Generator")).toBeVisible();
     expect(screen.getByTitle("Notation Manager")).toBeVisible();
     // Figure → TikZ is a store extension, not part of the app.
     expect(screen.queryByTitle("Figure → TikZ Converter")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTitle("Extensions"));
+    await openSettingsPage("Extensions");
     expect(await screen.findByText("Plots and Figures")).toBeVisible();
     expect(screen.queryByText("Citation Workbench")).not.toBeInTheDocument();
     expect(screen.queryByText("Table Generator", { selector: "article *" })).toBeNull();
@@ -2357,12 +2367,12 @@ describe("App critical UI controls", () => {
     expect(within(details).getByText("latexdo.figure-to-tikz")).toBeVisible();
   });
 
-  it("shows extension manifest details from the sidebar list", async () => {
+  it("shows extension manifest details in Settings, and goes back to the list", async () => {
     installLatexDoMock();
 
     render(<App />);
 
-    fireEvent.click(screen.getByTitle("Extensions"));
+    await openSettingsPage("Extensions");
     const card = (await screen.findByText("Plots and Figures")).closest("article");
     expect(card).not.toBeNull();
 
@@ -2382,9 +2392,11 @@ describe("App critical UI controls", () => {
     expect(
       within(details).getByText("\\lineplot", { selector: "li code" }),
     ).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "All extensions" }));
+    expect(screen.getByLabelText("Search extensions")).toBeVisible();
   });
 
-  it("keeps Citation Manager visible when citation checks are disabled", async () => {
+  it("keeps the citations of the paper when citation checks are disabled", async () => {
     installLatexDoMock();
     window.localStorage.setItem(
       installedExtensionsStorageKey,
@@ -2402,10 +2414,12 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    expect(screen.getByTitle("Citation Manager")).toBeVisible();
+    await openProjectFromWelcome();
+    await openPaperPage("Citations");
+    expect(await screen.findByRole("heading", { name: "Bibliography" })).toBeVisible();
   });
 
-  it("closes settings with Escape and opens the citation manager as a tab", async () => {
+  it("closes settings with Escape", async () => {
     installLatexDoMock();
 
     render(<App />);
@@ -2420,24 +2434,58 @@ describe("App critical UI controls", () => {
         screen.queryByRole("dialog", { name: /settings/i }),
       ).not.toBeInTheDocument();
     });
+  });
 
-    fireEvent.click(screen.getByTitle("Citation Manager"));
+  it("has the paper's citations in the library, beside one's own papers", async () => {
+    installLatexDoMock();
+    render(<App />);
+    // Without a paper there is nothing to show of one.
+    fireEvent.click(screen.getByRole("button", { name: "Library" }));
+    const library = await screen.findByRole("region", { name: "Library" });
+    expect(within(library).queryByText("This paper")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    await openProjectFromWelcome();
+    const paper = await openPaperPage("Citations");
     expect(await screen.findByRole("heading", { name: "Bibliography" })).toBeVisible();
-    // A tab, not an overlay: Escape leaves it open, its tab closes it.
-    expect(screen.getByRole("tab", { name: "Citation Manager" })).toHaveAttribute(
+    expect(within(paper).getByRole("button", { name: "Citations" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.queryByRole("tab", { name: "Citation Manager" })).toBeNull();
+    // A library is one click away again.
+    fireEvent.click(within(library).getByRole("button", { name: /^My library/ }));
+    expect(screen.queryByRole("heading", { name: "Bibliography" })).toBeNull();
+    // The menu goes to the same place.
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    act(() => menuCommandListener?.("view.tool.citationManager"));
+    expect(await screen.findByRole("heading", { name: "Bibliography" })).toBeVisible();
+    expect(library).not.toHaveAttribute("inert");
+  });
+
+  it("keeps the citations and the graph as tabs in a browser", async () => {
+    const api = installLatexDoMock();
+    // The graph moves by itself; here it stands still.
+    Object.defineProperty(window, "requestAnimationFrame", {
+      configurable: true,
+      value: () => 0,
+    });
+    Object.assign(api, { runtime: "browser" });
+    render(<App />);
+    // It opens its project by itself.
+    await screen.findByLabelText("mock editor");
+    fireEvent.click(screen.getByTitle("Citation Manager"));
+    expect(
+      await screen.findByRole("tab", { name: "Citation Manager" }),
+    ).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Close Citation Manager" }));
+    fireEvent.click(screen.getByTitle("Knowledge graph"));
+    expect(screen.getByRole("tab", { name: "Knowledge Graph" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.getByRole("heading", { name: "Bibliography" })).toBeInTheDocument();
-
-    fireEvent.click(screen.getByRole("button", { name: "Close Citation Manager" }));
-
-    await waitFor(() => {
-      expect(
-        screen.queryByRole("heading", { name: "Bibliography" }),
-      ).not.toBeInTheDocument();
-    });
+    fireEvent.click(screen.getByRole("button", { name: "Close Knowledge Graph" }));
+    expect(screen.queryByRole("tab", { name: "Knowledge Graph" })).toBeNull();
+    expect(screen.getByLabelText("mock editor")).toBeVisible();
   });
 
   it("hides the open panel when its icon is clicked again, leaving the tabs", async () => {
@@ -2452,7 +2500,7 @@ describe("App critical UI controls", () => {
     // Also the next time the app starts.
     expect(localStorage.getItem("latexdo.sidebar-visible")).toBe("false");
     // Another one opens its own panel, and does not close anything.
-    fireEvent.click(screen.getByTitle("Extensions"));
+    fireEvent.click(screen.getByTitle("Checks"));
     fireEvent.click(explorer);
     expect(container.querySelector(".sidebar")).toHaveAttribute(
       "data-view",
@@ -2891,7 +2939,7 @@ describe("App critical UI controls", () => {
     });
   });
 
-  it("opens the knowledge graph as a reorderable tab and returns to the unsaved document", async () => {
+  it("opens the graph of the paper in the library and returns to the unsaved document", async () => {
     installLatexDoMock();
     Object.defineProperty(window, "requestAnimationFrame", {
       configurable: true,
@@ -2902,25 +2950,14 @@ describe("App critical UI controls", () => {
     fireEvent.change(await screen.findByLabelText("mock editor"), {
       target: { value: "Unsaved paper prose" },
     });
-    fireEvent.click(screen.getByTitle("Knowledge graph"));
-    expect(screen.getByRole("tab", { name: "Knowledge Graph" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    const paper = await openPaperPage("Graph");
     expect(screen.getByRole("tabpanel", { name: "Knowledge Graph" })).toBeVisible();
-    expect(document.querySelector(".kg-modal-overlay")).toBeNull();
-    fireEvent.click(screen.getByTitle("Knowledge graph"));
-    expect(screen.getAllByRole("tab", { name: "Knowledge Graph" })).toHaveLength(1);
-    fireEvent.keyDown(screen.getByRole("tab", { name: "Knowledge Graph" }), {
-      key: "ArrowLeft",
-      altKey: true,
-      shiftKey: true,
-    });
-    fireEvent.click(screen.getByRole("tab", { name: "main.tex" }));
-    expect(screen.getByLabelText("mock editor")).toHaveValue("Unsaved paper prose");
-    fireEvent.click(screen.getByRole("tab", { name: "Knowledge Graph" }));
-    fireEvent.click(screen.getByRole("button", { name: "Close Knowledge Graph" }));
+    expect(within(paper).getByRole("button", { name: "Graph" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
     expect(screen.queryByRole("tab", { name: "Knowledge Graph" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
     expect(screen.getByLabelText("mock editor")).toHaveValue("Unsaved paper prose");
   });
 
@@ -2970,9 +3007,9 @@ describe("App critical UI controls", () => {
     fireEvent.change(await screen.findByLabelText("mock editor"), {
       target: { value: "We study graph neural networks for citation recommendation." },
     });
-    fireEvent.click(screen.getByTitle("Knowledge graph"));
+    const paper = await openPaperPage("Graph");
     await screen.findByText(/2 papers/);
-    fireEvent.click(screen.getByTitle("AI assistant"));
+    fireEvent.click(within(paper).getByRole("button", { name: "AI assistant" }));
     fireEvent.change(await screen.findByLabelText("AI target tab"), {
       target: { value: "workspace:knowledge-graph" },
     });
@@ -2993,11 +3030,9 @@ describe("App critical UI controls", () => {
       ),
     ).toBe(false);
     expect(api.writeFile).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("tab", { name: "main.tex" }));
-    expect(screen.getByLabelText("AI target tab")).toHaveValue(
-      "workspace:knowledge-graph",
-    );
-    fireEvent.click(screen.getByRole("tab", { name: "Knowledge Graph" }));
+    // The filter is still there after a look at the text.
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    await openPaperPage("Graph");
     expect(document.querySelectorAll(".kg-node")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Show all entries" }));
     act(() => {
@@ -3044,7 +3079,7 @@ describe("App critical UI controls", () => {
     fireEvent.change(composer, { target: { value: "Read this tab" } });
     fireEvent.keyDown(composer, { key: "Enter" });
     await waitFor(() => expect(generate).toHaveBeenCalledOnce());
-    fireEvent.click(screen.getByTitle("Knowledge graph"));
+    await openPaperPage("Graph");
     await act(async () =>
       respond({
         type: "tool_calls",
@@ -3058,10 +3093,7 @@ describe("App critical UI controls", () => {
         ?.content,
     ).toBe("Unsaved target document");
     expect(screen.getByLabelText("AI target tab")).toHaveValue(entries[0].path);
-    expect(screen.getByRole("tab", { name: "Knowledge Graph" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    expect(screen.getByRole("tabpanel", { name: "Knowledge Graph" })).toBeVisible();
     generate.mockRestore();
   });
 
@@ -5325,6 +5357,7 @@ describe("App critical UI controls", () => {
           "Suggest fixes",
           "One-click fixes",
         ],
+        "Extensions": [],
         "General": [
           "Theme",
           "Black",
@@ -5414,32 +5447,28 @@ describe("App critical UI controls", () => {
         configurable: true,
         value: vi.fn(() => 1),
       });
-      fireEvent.click(screen.getByTitle("Knowledge graph"));
+      await openPaperPage("Graph");
       await screen.findByText(/1 papers/);
       act(() => {
         vi.mocked(window.requestAnimationFrame).mock.calls.at(-1)?.[0](0);
       });
       fireEvent.pointerDown(document.querySelector(".kg-node")!, { pointerId: 1 });
-      fireEvent.click(screen.getByRole("button", { name: "Insert citation" }));
-      await screen.findByLabelText("mock editor");
-      expect(h.editor.executeEdits).not.toHaveBeenCalled();
-      if (stale) h.setText("Newer source content");
+      if (stale) await act(async () => h.setText("Newer source content"));
       h.editor.executeEdits.mockImplementationOnce(() => true);
-      await act(async () => {
-        editorLifecycle.onMount!(h.editor);
-      });
+      fireEvent.click(screen.getByRole("button", { name: "Insert citation" }));
       if (stale) {
         expect(h.editor.executeEdits).not.toHaveBeenCalled();
-        expect(
-          screen.getByRole("button", { name: /^The source changed or is read-only/ }),
-        ).toBeVisible();
       } else {
         expect(h.editor.executeEdits).toHaveBeenCalledWith("knowledge-graph", [
           expect.objectContaining({ text: expect.stringContaining("ada2026") }),
         ]);
         expect(h.editor.pushUndoStop).toHaveBeenCalledTimes(2);
+        // Back at the text, to see where it went.
+        expect(screen.getByRole("button", { name: "Write" })).toHaveAttribute(
+          "aria-pressed",
+          "true",
+        );
       }
-      expect(screen.getByRole("tab", { name: "Knowledge Graph" })).toBeInTheDocument();
     },
   );
 
