@@ -12,6 +12,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultAiConfig, type AiConfig } from "../features/ai/aiConfig";
 import type { AgentContext, EditProposal } from "../features/ai/aiTools";
 import type { UiMessage } from "../features/ai/useAiAgent";
+import { forgetWaiting, getWaiting } from "../features/waiting/waiting";
 import type { AiSidebarApi } from "./AiSidebar";
 
 const agentMock = vi.hoisted(() => ({
@@ -234,6 +235,61 @@ describe("AiSidebar", () => {
       expect.stringMatching(/search_research[\s\S]*Does sleep help memory\?$/),
       { displayText: "Does sleep help memory?" },
     );
+  });
+
+  it("does a deep research, and says how long it takes until it is ready", () => {
+    forgetWaiting();
+    const config = makeConfig({
+      provider: "cloud",
+      cloud: { credentialConfigured: true },
+    });
+    const sidebar = () => (
+      <AiSidebar
+        config={config}
+        ctx={ctx}
+        isDesktop
+        expanded={false}
+        onToggleExpanded={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />
+    );
+    const { rerender } = render(sidebar());
+    fireEvent.click(screen.getByRole("button", { name: "Deep research" }));
+    const input = screen.getByPlaceholderText("What should the report answer?");
+    const ask = () => {
+      fireEvent.change(input, { target: { value: "Does sleep help?" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+    };
+    const run = (part: Partial<typeof agentMock.state>) => {
+      Object.assign(agentMock.state, part);
+      rerender(sidebar());
+    };
+    ask();
+    expect(agentMock.state.send).toHaveBeenCalledWith(
+      expect.stringMatching(/deep research[\s\S]*Does sleep help\?$/),
+      { displayText: "Does sleep help?", deep: true },
+    );
+    expect(getWaiting()[0]).toMatchObject({ state: "running", kind: "research" });
+    const answer = (text: string): UiMessage[] => [
+      { id: "a", role: "assistant", text, activity: [] },
+    ];
+    run({ isRunning: true });
+    run({ isRunning: false, messages: answer("The report.") });
+    expect(getWaiting()[0]!.state).toBe("ready");
+
+    // Stopped by the person: nothing waits. An error: it says so.
+    forgetWaiting();
+    ask();
+    run({ isRunning: true });
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(agentMock.state.abort).toHaveBeenCalled();
+    run({ isRunning: false });
+    expect(getWaiting()).toEqual([]);
+    ask();
+    run({ isRunning: true });
+    run({ isRunning: false, messages: answer("\u26A0\uFE0E No connection") });
+    expect(getWaiting()[0]!.state).toBe("failed");
+    forgetWaiting();
   });
 
   it("offers no online research when it is off in the settings", () => {

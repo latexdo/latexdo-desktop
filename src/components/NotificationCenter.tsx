@@ -9,6 +9,8 @@ import { messageClues, unwanted } from "../features/needs/clues";
 import { learned, learnFrom, leaning } from "../features/needs/learner";
 import { news, readAllNews } from "../features/wellbeing/news";
 import { NewsList } from "../features/wellbeing/NewsList";
+import { useWaiting } from "../features/waiting/waiting";
+import { WaitingCard, WaitingTime } from "../features/waiting/WaitingCard";
 import "../features/wellbeing/wellbeing.css";
 import "./NotificationCenter.css";
 import { isCancellation } from "../rendererDiagnostics";
@@ -213,6 +215,9 @@ export function NotificationCenter() {
   const notifications = useNotifications();
   const mode = useNotificationMode();
   const newsItems = news.use();
+  const waiting = useWaiting();
+  /** Work whose popup went away; once it is ready it comes back. */
+  const [tucked, setTucked] = React.useState<ReadonlySet<string>>(new Set());
   const changeMode = (next: NotificationMode) => {
     saveNotificationMode(next);
     setToastIds([]);
@@ -245,6 +250,25 @@ export function NotificationCenter() {
   }, []);
 
   React.useEffect(() => onOpenNotificationCenter(() => setOpen(true)), []);
+
+  const tuck = React.useCallback(
+    (key: string) => setTucked((keys) => new Set(keys).add(key)),
+    [],
+  );
+  // While it works, the time beside the bell is enough. What is ready stays:
+  // they may be away for a coffee.
+  const runningKeys = waiting
+    .filter(({ state }) => state === "running")
+    .map(({ id }) => `${id} running`)
+    .join();
+  React.useEffect(() => {
+    if (!runningKeys) return;
+    const timer = window.setTimeout(
+      () => runningKeys.split(",").forEach(tuck),
+      actionToastLifetimeMs,
+    );
+    return () => window.clearTimeout(timer);
+  }, [runningKeys, tuck]);
 
   // New errors and warnings pop up as toasts.
   React.useEffect(() => {
@@ -341,8 +365,16 @@ export function NotificationCenter() {
         Boolean(entry) && (entry!.popup || allowsToast(mode, entry!.severity)),
     );
 
+  const waitingPopups =
+    mode === "do-not-disturb"
+      ? []
+      : waiting.filter(({ id, state }) => !tucked.has(`${id} ${state}`));
+
   return (
     <>
+      {waiting.map((task) => (
+        <WaitingTime key={task.id} task={task} />
+      ))}
       <button
         type="button"
         className={`statusbar-item notification-bell ${unread ? "has-unread" : ""}`}
@@ -409,6 +441,9 @@ export function NotificationCenter() {
             </button>
           </header>
           <div className="notification-scroll">
+            {waiting.map((task) => (
+              <WaitingCard key={task.id} task={task} onHide={() => setOpen(false)} />
+            ))}
             {newsItems.length ? <NewsList items={newsItems} /> : null}
             {listed.length > own.length ? list(listed.filter(isForPerson)) : null}
             {own.length ? (
@@ -419,7 +454,7 @@ export function NotificationCenter() {
                 {list(own)}
               </>
             ) : null}
-            {listed.length || newsItems.length ? null : (
+            {listed.length || newsItems.length || waiting.length ? null : (
               <p className="notification-empty">
                 <Bell size={26} strokeWidth={1.5} aria-hidden="true" />
                 No notifications yet.
@@ -429,7 +464,7 @@ export function NotificationCenter() {
         </section>
       ) : null}
 
-      {!open && toasts.length ? (
+      {!open && (toasts.length || waitingPopups.length) ? (
         <div
           className="notification-toasts"
           aria-live="polite"
@@ -438,6 +473,14 @@ export function NotificationCenter() {
           onFocus={() => (holding.current = true)}
           onBlur={() => (holding.current = false)}
         >
+          {waitingPopups.map((task) => (
+            <WaitingCard
+              key={task.id}
+              task={task}
+              popup
+              onHide={() => tuck(`${task.id} ${task.state}`)}
+            />
+          ))}
           {toasts.map((entry) => (
             <div
               key={entry.id}

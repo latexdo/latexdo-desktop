@@ -1,5 +1,8 @@
 import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
 import { beforeEach, expect, it, vi } from "vitest";
+import { defaultAiConfig, type AiConfig } from "../ai/aiConfig";
+import { codeUser, takeCode } from "../paperExperiment/inUse";
+import { forgetWaiting, getWaiting } from "../waiting/waiting";
 import type { ExperimentRequest } from "../paperExperiment/PaperExperimentPanel";
 import type { ScholarlyPaper } from "../scholarly/scholarlyTypes";
 import {
@@ -22,6 +25,16 @@ const search = vi.hoisted(() => ({
   dataCite: vi.fn(),
   text: vi.fn(),
   facts: vi.fn(),
+  research: vi.fn(),
+  ask: vi.fn(),
+}));
+vi.mock("../ai/researchSearch", async (original) => ({
+  ...(await original<typeof import("../ai/researchSearch")>()),
+  searchResearch: search.research,
+}));
+vi.mock("../paperExperiment/askAssistant", () => ({
+  askAssistant: search.ask,
+  newExperimentRequestId: () => "id",
 }));
 vi.mock("../scholarly/scholarlyClient", async (original) => ({
   ...(await original<typeof import("../scholarly/scholarlyClient")>()),
@@ -51,6 +64,19 @@ const onArxiv: ScholarlyPaper = {
   url: "https://doi.org/10.48550/arxiv.2501.1",
 };
 const checkArtifactLinks = vi.fn();
+const onOpenSettings = vi.fn();
+const ready: AiConfig = {
+  ...defaultAiConfig,
+  provider: "cloud",
+  cloud: { ...defaultAiConfig.cloud, credentialConfigured: true },
+};
+let config = ready;
+const experiment = {
+  openGivenExperimentPaper: vi.fn(),
+  fetchExperimentCode: vi.fn(),
+  readExperimentFiles: vi.fn(),
+  closeExperiment: vi.fn(async () => undefined),
+};
 const data = new Uint8Array([1]);
 const onOpenLink = vi.fn();
 const onRunExperiment = vi.fn<(request: ExperimentRequest) => void>();
@@ -61,7 +87,39 @@ beforeEach(() => {
   localStorage.setItem(reviewedPapersKey, JSON.stringify([paper]));
   forgetReviewedPapers();
   paperChecks.forget();
-  window.latexdo = { runtime: "desktop", checkArtifactLinks } as never;
+  window.latexdo = { runtime: "desktop", checkArtifactLinks, ...experiment } as never;
+  config = ready;
+  forgetWaiting();
+  search.research.mockImplementation(async (_: unknown, { onProgress }) => {
+    onProgress({
+      found: [
+        { title: "Listening to Programs", url: "https://doi.org/1", about: "2024" },
+        { title: "Our code is at https", url: "https://doi.org/2", about: "2020" },
+        { title, url: "https://doi.org/3", about: "2025" },
+      ],
+    });
+    return "";
+  });
+  experiment.openGivenExperimentPaper.mockResolvedValue({
+    paperId: "p",
+    text: "We train with a learning rate of 0.001 for ten epochs.",
+  });
+  experiment.fetchExperimentCode.mockResolvedValue({
+    commit: "abcdef123",
+    files: [{ path: "train.py", size: 1 }],
+    documents: [],
+  });
+  experiment.readExperimentFiles.mockResolvedValue([
+    { path: "train.py", text: "lr = 0.01" },
+  ]);
+  search.ask
+    .mockReset()
+    .mockResolvedValueOnce(
+      '{"claims":[{"claim":"Learning rate","quote":"a learning rate of 0.001"}],"read":["train.py"]}',
+    )
+    .mockResolvedValueOnce(
+      '{"findings":[{"number":1,"verdict":"differs","file":"train.py","code":"lr = 0.01","note":"0.001 and 0.01."}]}',
+    );
   search.openAlex.mockResolvedValue([]);
   search.crossref.mockResolvedValue([]);
   search.dataCite.mockResolvedValue([onArxiv]);
@@ -84,6 +142,9 @@ function Pane({ of = paper }: { of?: ReviewedPaper }) {
       state={state}
       onOpenLink={onOpenLink}
       onRunExperiment={onRunExperiment}
+      config={config}
+      onOpenSettings={onOpenSettings}
+      onShow={vi.fn()}
     />
   );
 }
@@ -213,4 +274,76 @@ it("shows each thing it looks at, and never sends the name of a file by itself",
   render(<Pane of={{ ...paper, title: "submission-12" }} />);
   expect(await screen.findByText("github.com/a/b")).toBeVisible();
   expect(search.openAlex).not.toHaveBeenCalled();
+});
+
+it("checks the paper against the code someone names, then runs it", async () => {
+  render(<Pane />);
+  await screen.findByText("github.com/a/b");
+  const link = screen.getByRole("textbox", { name: "Link to the code" });
+  expect(link).toHaveValue("https://github.com/a/b");
+  // Nothing of the paper goes to an AI before it is asked for.
+  expect(search.ask).not.toHaveBeenCalled();
+  fireEvent.change(link, { target: { value: " https://github.com/c/d " } });
+  fireEvent.click(screen.getByRole("button", { name: "Check" }));
+  const compared = await screen.findByRole("region", { name: "Paper and code" });
+  expect(compared).toHaveTextContent("1 different");
+  expect(compared).toHaveTextContent("lr = 0.01");
+  expect(experiment.fetchExperimentCode).toHaveBeenCalledWith(
+    "p",
+    "https://github.com/c/d",
+  );
+  const close = screen.getByRole("region", { name: "Close work" });
+  expect(close).toHaveTextContent("Title not in the paper · 2024");
+  expect(close).toHaveTextContent("Cited · 2020");
+  expect(close).not.toHaveTextContent(title);
+  await waitFor(() => expect(onRunExperiment).toHaveBeenCalled());
+  expect(onRunExperiment.mock.calls[0]![0]).toMatchObject({
+    repository: "https://github.com/c/d",
+    start: true,
+  });
+  expect(experiment.closeExperiment).toHaveBeenCalled();
+  expect(codeUser()).toBeNull();
+  expect(getWaiting()[0]).toMatchObject({ kind: "check", state: "ready" });
+
+  paperChecks.forget();
+  expect(paperChecks.get().a).toMatchObject({
+    codeLink: "https://github.com/c/d",
+    comparison: { commit: "abcdef123" },
+    related: { found: [{ cited: false }, { cited: true }] },
+  });
+});
+
+it("says what went wrong with the code, and keeps the rest", async () => {
+  experiment.fetchExperimentCode.mockRejectedValue(
+    new Error("Error invoking remote method 'x': Error: It is private."),
+  );
+  render(<Pane />);
+  await screen.findByText("github.com/a/b");
+  fireEvent.click(screen.getByRole("button", { name: "Check" }));
+  expect(await screen.findByText("It is private.")).toBeVisible();
+  expect(await screen.findByRole("region", { name: "Close work" })).toBeVisible();
+  await waitFor(() => expect(getWaiting()[0]!.state).toBe("failed"));
+  expect(onRunExperiment).not.toHaveBeenCalled();
+  expect(codeUser()).toBeNull();
+});
+
+it("stops when asked, waits for an open experiment, and needs an AI", async () => {
+  experiment.fetchExperimentCode.mockReturnValue(new Promise(() => {}));
+  const { unmount } = render(<Pane />);
+  await screen.findByText("github.com/a/b");
+  const giveBack = takeCode("experiment")!;
+  fireEvent.click(screen.getByRole("button", { name: "Check" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("Close the experiment");
+  giveBack();
+  fireEvent.click(screen.getByRole("button", { name: "Check" }));
+  await waitFor(() => expect(experiment.fetchExperimentCode).toHaveBeenCalled());
+  fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+  expect(codeUser()).toBeNull();
+  expect(getWaiting()).toEqual([]);
+  unmount();
+
+  config = { ...ready, provider: "off" };
+  render(<Pane />);
+  fireEvent.click(screen.getByRole("button", { name: "Set up AI" }));
+  expect(onOpenSettings).toHaveBeenCalled();
 });

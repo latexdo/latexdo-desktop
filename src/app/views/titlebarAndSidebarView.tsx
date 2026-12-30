@@ -29,7 +29,10 @@ import {
 } from "lucide-react";
 import FileTree from "../../FileTree";
 import { EnvironmentSwitch } from "../../features/environments/EnvironmentSwitch";
-import { setEnvironment } from "../../features/environments/environment";
+import {
+  getEnvironment,
+  setEnvironment,
+} from "../../features/environments/environment";
 import { environmentNames } from "../../features/environments/environmentLooks";
 import { LayoutOptions } from "../../components/LayoutOptions";
 import { ActivityItems } from "../../components/ActivityItems";
@@ -537,6 +540,10 @@ export function renderAiChat(ctx: AppCtx) {
                 onToggleExpanded={toggleTab}
                 onOpenSettings={openAiSettings}
                 onOpenExternal={openExternalLink}
+                onShow={() => {
+                  ctx.setActiveAiChatId(chat.id);
+                  if (getEnvironment() !== "ai") void ctx.openAiSidebarApi();
+                }}
                 apiRef={active ? activeAiSidebarApiRef : undefined}
                 modelOptions={modelOptions}
                 onSelectModel={selectModel}

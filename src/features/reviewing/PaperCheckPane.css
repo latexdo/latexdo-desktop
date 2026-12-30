@@ -149,3 +149,86 @@
   font-weight: 600;
   gap: 5px;
 }
+
+/* The link to the code, and one button. */
+.paper-check-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.paper-check-form > .paper-check-link {
+  display: flex;
+  min-width: 0;
+  height: 32px;
+  box-sizing: border-box;
+  flex: 1 0 100%;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  color: var(--text-muted);
+  gap: 7px;
+}
+
+.paper-check-form > .paper-check-link:focus-within {
+  outline: 2px solid var(--accent);
+}
+
+.paper-check-link input {
+  width: 100%;
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font: inherit;
+  outline: none;
+}
+
+.paper-check .paper-check-form .paper-check-button {
+  height: 32px;
+  flex: none;
+}
+
+.paper-check .paper-check-option {
+  display: flex;
+  margin: 0;
+  align-items: center;
+  color: var(--text-secondary);
+  gap: 7px;
+}
+
+.paper-check-finding > summary {
+  cursor: pointer;
+  list-style: none;
+}
+
+.paper-check-finding > summary::-webkit-details-marker {
+  display: none;
+}
+
+.paper-check-finding blockquote,
+.paper-check-finding figure {
+  padding: 0 0 0 12px;
+  border-left: 2px solid var(--border-subtle);
+  margin: 8px 0 8px 17px;
+  color: var(--text-secondary);
+}
+
+.paper-check-finding figcaption {
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  font-size: 11px;
+  gap: 5px;
+  overflow-wrap: anywhere;
+}
+
+.paper-check-finding pre {
+  margin: 4px 0 0;
+  font-size: 12px;
+  overflow-x: auto;
+}

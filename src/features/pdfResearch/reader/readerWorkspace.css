@@ -306,6 +306,7 @@
 
 .reader-tabs {
   display: flex;
+  container-type: inline-size;
   flex: none;
   padding: 3px;
   border-radius: 10px;
@@ -337,6 +338,14 @@
   box-shadow: 0 1px 3px rgb(0 0 0 / 14%);
   color: var(--text-primary);
   font-weight: 600;
+}
+
+/* Four names have no room for pictures beside a narrow paper. */
+@container (max-width: 350px) {
+  .reader-tabs button:first-child:nth-last-child(4) > svg,
+  .reader-tabs button:first-child:nth-last-child(4) ~ button > svg {
+    display: none;
+  }
 }
 
 .reader-tabs small {

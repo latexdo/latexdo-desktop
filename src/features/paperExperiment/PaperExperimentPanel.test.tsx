@@ -3,6 +3,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { ExperimentProgress } from "../../../electron/paperExperiment";
 import { defaultAiConfig } from "../ai/aiConfig";
 import { askAssistant } from "./askAssistant";
+import { codeUser, takeCode } from "./inUse";
 import { formatElapsed, PaperExperimentPanel } from "./PaperExperimentPanel";
 
 vi.mock("./askAssistant", () => ({
@@ -188,4 +189,38 @@ it("runs a paper that is open already, and tells what came of it", async () => {
   await act(async () => finishRun({ status: "done", output: "accuracy 94.2%" }));
   expect(given.onOutcome).toHaveBeenCalledTimes(1);
   expect(given.onOutcome.mock.calls[0]![0].plan.scope).toBe("reduced");
+});
+
+it("begins at once with the code someone named, when no other reads it", async () => {
+  const given = {
+    fileName: "a.pdf",
+    data: new Uint8Array([1]),
+    repository: "https://github.com/c/d",
+    start: true,
+    onOutcome: vi.fn(),
+  };
+  api.openGivenExperimentPaper.mockResolvedValue({
+    paperId: "p",
+    fileName: "a.pdf",
+    text: "Accuracy is 94.2%.",
+    repositories: ["https://github.com/a/b"],
+  });
+  const panel = (
+    <PaperExperimentPanel
+      aiConfig={config}
+      given={given}
+      onOpenAiSettings={vi.fn()}
+      onClose={vi.fn()}
+    />
+  );
+  const giveBack = takeCode("checker")!;
+  render(panel);
+  expect((await screen.findByRole("alert")).textContent).toContain("Checker");
+  cleanup();
+  expect(api.closeExperiment).not.toHaveBeenCalled();
+  giveBack();
+  await act(async () => void render(panel));
+  expect(api.fetchExperimentCode).toHaveBeenCalledWith("p", "https://github.com/c/d");
+  cleanup();
+  expect(codeUser()).toBeNull();
 });

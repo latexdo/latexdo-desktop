@@ -260,3 +260,17 @@ export function keptSteps(value: unknown): AgentStep[] {
       ];
     });
 }
+
+/** "3 searches · 4 papers read", while it goes on. */
+export function doneSoFar(steps: readonly AgentStep[]): string {
+  const count = (...kinds: StepKind[]) =>
+    steps.filter(({ kind, ms }) => ms !== undefined && kinds.includes(kind)).length;
+  const searches = count("search", "follow");
+  const read = count("read");
+  return [
+    searches ? `${searches} ${searches === 1 ? "search" : "searches"}` : "",
+    read ? `${read} ${read === 1 ? "paper" : "papers"} read` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}

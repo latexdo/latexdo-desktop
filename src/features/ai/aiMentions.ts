@@ -34,6 +34,23 @@ export const researchPrompt = `Research this online before you answer. If the me
 
 Every claim needs a source from the results. Never add a paper, number or link that is not in them.`;
 
+/** The same with more searches and more reading, for a report instead of an answer. */
+export function deepResearchPrompt(onThisComputer: boolean): string {
+  // A small model forgets the beginning when it reads too much.
+  const [searches, papers, followed] = onThisComputer
+    ? ["four to five", "four to five", "the most important one"]
+    : ["six to ten", "eight to twelve", "the two or three most important ones"];
+  return `Do a deep research online on my question and write a report. I am away meanwhile: do not ask me anything, choose sensibly and say what you chose.
+
+1. Split the question into its parts. Make ${searches} searches with search_research, for each part and with different words (synonyms, the method, the problem, the opposite view). Look for reviews and meta-analyses, and for recent work with from_year. Use topic words only, never sentences from my paper. Search code or data too when it helps. In why, say in one short sentence what each search is for.
+2. Open ${papers} papers with read_paper, the ones the answer depends on, and check there what they really did and found: how many people or cases, which method, how large the effect, which limits.
+3. Use follow_citations on ${followed}, for newer work, replications and criticism.
+4. Look at what is still missing or contested, and search again for that before you write.
+5. Write the report with these headings: Answer (a few sentences), Evidence (strongest first), Compared (a table of the main studies: study, method, size, result), Disagreements, Gaps (what nobody has studied yet), Next steps for me.
+
+Put the source right after each claim as a numbered link, like [1](https://doi.org/10.1000/xyz), with the link exactly as in the results and the same number for the same paper. Say which are preprints and which papers you read only as an abstract. Every claim needs a source from the results. Never add a paper, number or link that is not in them.`;
+}
+
 export const slashCommands: SlashCommand[] = [
   {
     name: "research",

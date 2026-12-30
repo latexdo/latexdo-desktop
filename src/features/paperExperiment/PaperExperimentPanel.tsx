@@ -12,6 +12,7 @@ import type { ExperimentPaper } from "../../../electron/paperExperiment";
 import { isAiReady, type AiConfig } from "../ai/aiConfig";
 import { abortGeneration, isLocalRuntimeAvailable } from "../ai/aiClient";
 import { askAssistant, newExperimentRequestId } from "./askAssistant";
+import { takeCode } from "./inUse";
 import {
   ExperimentCancelled,
   experimentSteps,
@@ -36,6 +37,10 @@ const verdictLabels: Record<ExperimentValue["verdict"], string> = {
 export interface ExperimentRequest {
   fileName: string;
   data: Uint8Array;
+  /** Where its code is, when the person said so. */
+  repository?: string;
+  /** Begins at once; Docker still asks before anything runs. */
+  start?: boolean;
   onOutcome: (outcome: ExperimentOutcome) => void;
 }
 
@@ -202,6 +207,7 @@ export function PaperExperimentPanel({
   const [link, setLink] = useState("");
   const [repository, setRepository] = useState("");
   const [loading, setLoading] = useState(false);
+  const [beginNow, setBeginNow] = useState(false);
   const [stage, setStage] = useState<Stage>({ name: "setup" });
   const [plan, setPlan] = useState<ExperimentPlan | null>(null);
   const [log, setLog] = useState("");
@@ -223,17 +229,22 @@ export function PaperExperimentPanel({
     void window.latexdo.cancelExperiment().catch(() => undefined);
   };
 
-  useEffect(
-    () => () => {
+  /** Gives the code back; null while the Checker still reads it. */
+  const release = useRef<(() => void) | null>(null);
+  useEffect(() => {
+    release.current ??= takeCode("experiment");
+    return () => {
       const current = run.current;
       if (current) {
         current.cancelled = true;
         void abortGeneration(current.requestId).catch(() => undefined);
       }
+      if (!release.current) return;
+      release.current();
+      release.current = null;
       void window.latexdo.closeExperiment().catch(() => undefined);
-    },
-    [],
-  );
+    };
+  }, []);
 
   /** The given paper, as the runner calls it. */
   const givenId = useRef("");
@@ -241,6 +252,11 @@ export function PaperExperimentPanel({
     setLoading(true);
     setStage({ name: "setup" });
     try {
+      release.current ??= takeCode("experiment");
+      if (!release.current)
+        throw new Error(
+          "The Checker is reading a paper's code. Try again when it is done.",
+        );
       const opened =
         arxivLink && typeof arxivLink === "object"
           ? await window.latexdo.openGivenExperimentPaper(
@@ -252,7 +268,9 @@ export function PaperExperimentPanel({
         setPaper(opened);
         givenId.current =
           typeof arxivLink === "object" && arxivLink ? opened.paperId : "";
-        setRepository(opened.repositories[0] ?? "");
+        const asked = typeof arxivLink === "object" ? arxivLink : null;
+        setRepository(asked?.repository ?? opened.repositories[0] ?? "");
+        setBeginNow(Boolean(asked?.start));
       }
     } catch (error) {
       setStage({ name: "setup", error: errorText(error) });
@@ -330,6 +348,14 @@ export function PaperExperimentPanel({
       setStopping(false);
     }
   };
+
+  const startRef = useRef(start);
+  startRef.current = start;
+  useEffect(() => {
+    if (!beginNow || !paper || !ready || !repository.trim()) return;
+    setBeginNow(false);
+    void startRef.current();
+  }, [beginNow, paper, ready, repository]);
 
   const currentIndex = running
     ? experimentSteps.findIndex(({ id }) => id === stage.step)

@@ -1,8 +1,9 @@
 /*
  * Is a paper someone reviews on the web already, and is its code there? Only
  * its title is sent, to the public databases of papers, and the addresses of
- * its code repositories are opened. The PDF, the notes and the review never
- * leave this computer.
+ * its code repositories are opened. Its text goes to the AI someone set up
+ * only when they start the Checker (codeCheck.ts). The PDF, the notes and the
+ * review never leave this computer.
  */
 import { findRepositories } from "../../../electron/repositories";
 import type { LinkReport } from "../../../electron/paperTools";
@@ -15,6 +16,13 @@ import {
 import type { ScholarlyPaper } from "../scholarly/scholarlyTypes";
 import { pdfFacts } from "../library/pdfFacts";
 import { saved } from "../wellbeing/saved";
+import {
+  maxResearchQueryLength,
+  searchResearch,
+  type ResearchOptions,
+} from "../ai/researchSearch";
+import type { FoundSource } from "../ai/agentSteps";
+import type { CodeCheck } from "./codeCheck";
 import type { ReviewedPaper } from "./reviewedPapers";
 
 /** No names: who wrote it may be hidden from the reviewer on purpose. */
@@ -39,7 +47,17 @@ export interface Replication {
   reduced: boolean;
 }
 
+/** Papers close to this one, by its title. */
+export interface RelatedWork {
+  at: number;
+  found: { title: string; url: string; about: string; cited: boolean }[];
+}
+
 export interface PaperCheck {
+  /** Where the reviewer said the code is. */
+  codeLink?: string;
+  comparison?: CodeCheck;
+  related?: RelatedWork;
   web?: { at: number; found: WebFinding[]; unanswered: string[] };
   code?: { at: number; repositories: string[]; reports: LinkReport[] };
   replication?: Replication;
@@ -65,7 +83,8 @@ export const paperChecks = saved<Record<string, PaperCheck>>(
       ? Object.fromEntries(
           Object.entries(stored).flatMap(([id, check]) => {
             if (!isRecord(check)) return [];
-            const { web, code, replication } = check as PaperCheck;
+            const { web, code, replication, codeLink, comparison, related } =
+              check as PaperCheck;
             return [
               [
                 id,
@@ -77,6 +96,12 @@ export const paperChecks = saved<Record<string, PaperCheck>>(
                     ? { code }
                     : {}),
                   ...(typeof replication?.compared === "number" ? { replication } : {}),
+                  ...(typeof codeLink === "string" ? { codeLink } : {}),
+                  ...(Array.isArray(comparison?.findings) &&
+                  Array.isArray(comparison.read)
+                    ? { comparison }
+                    : {}),
+                  ...(Array.isArray(related?.found) ? { related } : {}),
                 },
               ],
             ];
@@ -241,4 +266,38 @@ export async function checkCode(
       : "None named",
   });
   return { at: Date.now(), repositories, reports };
+}
+
+const onlyLetters = (text: string) => normalizeTitle(text).replaceAll(" ", "");
+
+/** What is close to the paper, and whether it cites it. Only its title is sent. */
+export async function findRelated(
+  title: string,
+  paperText: string,
+  options: ResearchOptions = {},
+): Promise<RelatedWork> {
+  let found: FoundSource[] = [];
+  await searchResearch(
+    { query: title.slice(0, maxResearchQueryLength), limit: 10 },
+    {
+      ...options,
+      onProgress: (progress) => {
+        if (progress.found) found = progress.found;
+        options.onProgress?.(progress);
+      },
+    },
+  );
+  const text = onlyLetters(paperText);
+  return {
+    at: Date.now(),
+    found: found
+      // The paper itself is not its own related work.
+      .filter((other) => titleLikeness(title, other.title) < 0.75)
+      .map(({ title: name, url, about }) => ({
+        title: name,
+        url,
+        about,
+        cited: onlyLetters(name).length >= 12 && text.includes(onlyLetters(name)),
+      })),
+  };
 }

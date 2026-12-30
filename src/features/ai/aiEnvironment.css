@@ -108,3 +108,9 @@
   background: color-mix(in srgb, var(--text-primary) 12%, transparent);
   color: var(--text-primary);
 }
+
+.ai-research-toggles {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}

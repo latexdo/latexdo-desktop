@@ -273,6 +273,8 @@ function buildRequest(
   };
 }
 
+const deepSteps = 45;
+
 interface SendOptions {
   /** Leaves the paper and the library out of this turn. */
   only?: "needs";
@@ -282,6 +284,8 @@ interface SendOptions {
    */
   reading?: string;
   displayText?: string;
+  /** Many searches and papers: it may take more steps, each paper a bit shorter. */
+  deep?: boolean;
   onComplete?: (text: string) => void;
 }
 
@@ -389,6 +393,9 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
         const displayText = options?.displayText?.trim() || text;
 
         const { reading } = options ?? {};
+        const maxSteps = options?.deep
+          ? Math.max(config.maxAgentSteps, deepSteps)
+          : config.maxAgentSteps;
         const access = config.access;
         // Talking about what someone wants to see needs nothing of their paper.
         const onlyNeeds = options?.only === "needs" || Boolean(reading);
@@ -680,7 +687,7 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
                 ...m,
                 text:
                   event.reason === "max-steps"
-                    ? `${m.text ? `${m.text}\n\n` : ""}_I paused after ${config.maxAgentSteps} steps. Say "continue" to let me keep going._`
+                    ? `${m.text ? `${m.text}\n\n` : ""}_I paused after ${maxSteps} steps. Say "continue" to let me keep going._`
                     : m.text,
                 pending: false,
                 steps: endSteps(m.steps ?? [], Date.now()),
@@ -716,7 +723,13 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
                   request,
                   { ...asked, signal: controller.signal },
                   // A model on this computer remembers less.
-                  runtimeIsLocal ? 9_000 : 40_000,
+                  runtimeIsLocal
+                    ? options?.deep
+                      ? 5_000
+                      : 9_000
+                    : options?.deep
+                      ? 24_000
+                      : 40_000,
                 ))
               : accessDenied("Online research"),
           followCitations: (request, asked) =>
@@ -778,7 +791,7 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
           toolCapabilities,
           generate,
           autoApprove: config.autoApproveEdits,
-          maxSteps: config.maxAgentSteps,
+          maxSteps,
           // On-device models need the reminder; cloud models apply changes.
           nudgeUnappliedChanges: runtimeIsLocal && !reading,
           signal: controller.signal,

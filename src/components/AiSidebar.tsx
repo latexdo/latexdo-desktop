@@ -45,6 +45,7 @@ import {
   detectTrigger,
   filterCommandSuggestions,
   filterFileSuggestions,
+  deepResearchPrompt,
   researchPrompt,
   type MentionTrigger,
 } from "../features/ai/aiMentions";
@@ -67,6 +68,10 @@ import {
 import { useVoiceSettings } from "../features/voice/useVoiceSettings";
 import { chatPrivacyText, type ChatModelOption } from "../features/ai/chatModelOptions";
 import { AiSources, AiThinking } from "./AiThinking";
+import { doneSoFar } from "../features/ai/agentSteps";
+import { resolveAiRuntime } from "../features/ai/product/aiRuntimeResolver";
+import { getEnvironment, setEnvironment } from "../features/environments/environment";
+import { startWaiting, type Waiting } from "../features/waiting/waiting";
 import { ModelPicker } from "./ModelPicker";
 import { VoiceDictationButton } from "./VoiceDictationButton";
 import { VoiceRecordingBar, isVoiceBarStatus } from "./VoiceRecordingBar";
@@ -156,6 +161,8 @@ interface AiSidebarProps {
   onSelectModel?: (id: string) => void;
   /** Puts a TikZ figure from an answer into the document and previews it. */
   onInsertFigure?: (code: string) => void;
+  /** Brings this chat in front. */
+  onShow?: () => void;
   /** Last build, so the empty chat can offer to fix what just broke. */
   compileResult?: CompileResult | null;
   compiling?: boolean;
@@ -253,6 +260,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
   onToggleExpanded,
   onOpenSettings,
   onOpenExternal,
+  onShow,
   storageKey,
   apiRef,
   onInsertFigure,
@@ -335,9 +343,14 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
   // Set when the person tries to send before an AI is set up; the message
   // stays in the composer and a gentle note explains what is missing.
   const [sendBlocked, setSendBlocked] = React.useState(false);
+  /** They stopped it themselves, or began a new chat. */
+  const stoppedRef = React.useRef(false);
   /** The next question is researched online first. */
-  const [researchChoice, setResearching] = React.useState<boolean | null>(null);
-  const researching = researchChoice ?? research;
+  const [researchChoice, setResearchChoice] = React.useState<
+    "off" | "quick" | "deep" | null
+  >(null);
+  const depth = researchChoice ?? (research ? "quick" : "off");
+  const researching = depth !== "off";
   const canResearch = config.access.onlineResearch && !topic;
   const [suggest, setSuggest] = React.useState<SuggestState | null>(null);
   const [highlight, setHighlight] = React.useState(0);
@@ -617,6 +630,38 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
   // read through ctx, which doesn't re-render us, so refresh on a light
   // timer and whenever the pointer or focus comes into the chat.
   const showStarters = configured && messages.length === 0;
+
+  const stop = () => {
+    stoppedRef.current = true;
+    abort();
+  };
+  const clearChat = () => {
+    stoppedRef.current = true;
+    reset();
+  };
+  // Deep research takes minutes: the time left is shown beside the bell.
+  const waitingRef = React.useRef<Waiting | null>(null);
+  const deepBegun = React.useRef(false);
+  const last = messages.at(-1);
+  React.useEffect(() => {
+    const waiting = waitingRef.current;
+    if (!waiting) return;
+    if (isRunning) {
+      deepBegun.current = true;
+      if (last?.steps) waiting.note(doneSoFar(last.steps));
+      return;
+    }
+    if (!deepBegun.current) return;
+    waitingRef.current = null;
+    waiting.end(
+      stoppedRef.current
+        ? "stopped"
+        : !last?.text || last.text.includes("\u26A0\uFE0E")
+          ? "failed"
+          : "ready",
+    );
+  }, [isRunning, last]);
+  React.useEffect(() => () => waitingRef.current?.end("stopped"), []);
   const [suggestionUsage, setSuggestionUsage] = React.useState(loadAiSuggestionUsage);
   const [starterTick, setStarterTick] = React.useState(0);
   const refreshStarters = React.useCallback(() => setStarterTick((t) => t + 1), []);
@@ -694,7 +739,30 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
         displayText: fullMessage,
         ...(topic === "needs" ? { only: topic } : {}),
       });
-    else if (researching && canResearch && text)
+    else if (depth === "deep" && canResearch && text) {
+      const { provider } = resolveAiRuntime(config);
+      const onThisComputer = provider !== "cloud";
+      const place = getEnvironment();
+      stoppedRef.current = false;
+      deepBegun.current = false;
+      waitingRef.current = startWaiting({
+        kind: "research",
+        model: modelOptions.find(({ active }) => active)?.id ?? provider,
+        onThisComputer,
+        about: text,
+        show: () => {
+          setEnvironment(place);
+          onShow?.();
+        },
+      });
+      void send(
+        `${deepResearchPrompt(onThisComputer)}\n\nMy question: ${fullMessage}`,
+        {
+          displayText: fullMessage,
+          deep: true,
+        },
+      );
+    } else if (researching && canResearch && text)
       void send(`${researchPrompt}\n\nMy question: ${fullMessage}`, {
         displayText: fullMessage,
       });
@@ -844,7 +912,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
             className="small-icon ai-clear-chat-button"
             title="Clear chat"
             aria-label="Clear chat"
-            onClick={reset}
+            onClick={clearChat}
             disabled={!canClearChat}
           >
             <Trash2 size={14} aria-hidden="true" />
@@ -1175,16 +1243,28 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
             </div>
           ) : null}
           {canResearch && !voiceBarVisible ? (
-            <button
-              type="button"
-              className="ai-research-toggle"
-              aria-pressed={researching}
-              onClick={() => setResearching(!researching)}
-              title="Search papers and open sources online before answering"
-            >
-              <Telescope size={14} aria-hidden="true" />
-              Research
-            </button>
+            <div className="ai-research-toggles" role="group" aria-label="Research">
+              <button
+                type="button"
+                className="ai-research-toggle"
+                aria-pressed={depth === "quick"}
+                onClick={() => setResearchChoice(depth === "quick" ? "off" : "quick")}
+                title="Search papers and open sources online before answering"
+              >
+                <Search size={14} aria-hidden="true" />
+                Research
+              </button>
+              <button
+                type="button"
+                className="ai-research-toggle"
+                aria-pressed={depth === "deep"}
+                onClick={() => setResearchChoice(depth === "deep" ? null : "deep")}
+                title="Many searches and papers, and a report. It takes minutes; you are told when it is ready."
+              >
+                <Telescope size={14} aria-hidden="true" />
+                Deep research
+              </button>
+            </div>
           ) : null}
           <div className={`ai-composer-box${voiceBarVisible ? " is-voice" : ""}`}>
             <textarea
@@ -1196,7 +1276,9 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                   : topic
                     ? topics[topic].example
                     : researching && canResearch
-                      ? "Ask a research question…"
+                      ? depth === "deep"
+                        ? "What should the report answer?"
+                        : "Ask a research question…"
                       : "Ask the AI anything"
               }
               rows={1}
@@ -1276,7 +1358,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                   />
                 </div>
                 {isRunning ? (
-                  <button className="ai-send-button stop" onClick={abort} title="Stop">
+                  <button className="ai-send-button stop" onClick={stop} title="Stop">
                     <Square size={15} />
                   </button>
                 ) : (

@@ -1,11 +1,11 @@
 import {
   FileText,
   FileUp,
-  Globe,
   LayoutGrid,
   LoaderCircle,
   PanelLeftOpen,
   Plus,
+  ScanSearch,
 } from "lucide-react";
 import { EnvironmentPicture } from "../environments/EnvironmentPicture";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -253,6 +253,7 @@ export function ReviewEnvironment(props: ReviewEnvironmentProps) {
                   paper={paper}
                   toolsInto={paper === open ? toolsPlace : null}
                   {...props}
+                  onShow={() => show(paper.id)}
                 />
               </div>
             ))}
@@ -284,7 +285,7 @@ export function ReviewEnvironment(props: ReviewEnvironmentProps) {
                 },
               ]}
             >
-              <PrivateNote text="Kept on this computer. Only the title is searched on the web, and the links to its code are opened." />
+              <PrivateNote text="Kept on this computer. The title is searched on the web and the links to its code are opened. The AI reads the paper only when you ask." />
             </StartScreen>
           )}
         </div>
@@ -304,7 +305,13 @@ function OpenPaper({
   onPdfThemeChange,
   onOpenLink,
   onRunExperiment,
-}: ReviewEnvironmentProps & { paper: ReviewedPaper; toolsInto: HTMLElement | null }) {
+  onShow,
+}: ReviewEnvironmentProps & {
+  paper: ReviewedPaper;
+  toolsInto: HTMLElement | null;
+  /** Brings this paper in front. */
+  onShow: () => void;
+}) {
   const [data, setData] = useState<Uint8Array<ArrayBuffer> | null>(null);
   const [problem, setProblem] = useState("");
   useEffect(() => {
@@ -353,11 +360,11 @@ function OpenPaper({
         onPdfReadingThemeChange={onPdfThemeChange}
         toolsInto={toolsInto}
         extraPane={{
-          label: "Online",
-          icon: Globe,
+          label: "Checker",
+          icon: ScanSearch,
           mark: onWeb,
           startsOpen: check.first,
-          title: onWeb ? "Already on the web" : "Search the web",
+          title: onWeb ? "Checker: already on the web" : "Checker",
           content: (
             <PaperCheckPane
               paper={paper}
@@ -365,6 +372,9 @@ function OpenPaper({
               state={check}
               onOpenLink={onOpenLink}
               onRunExperiment={onRunExperiment}
+              config={config}
+              onOpenSettings={onOpenSettings}
+              onShow={onShow}
             />
           ),
         }}
