@@ -138,10 +138,7 @@ export function LibraryGraph({
         empty: (
           <>
             <strong>No papers here yet</strong>
-            <span>
-              Add papers to this library and the graph draws itself. Your name is enough
-              to bring in everything you published.
-            </span>
+            <span>Add some, and the graph draws itself.</span>
             <button type="button" className="kg-btn" onClick={onFindPapers}>
               Find my papers
             </button>

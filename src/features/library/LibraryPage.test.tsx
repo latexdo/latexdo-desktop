@@ -306,8 +306,8 @@ describe("adding references", () => {
   it("invites to add the first one", async () => {
     snapshot = { ...snapshot, items: [], collections: [] };
     await open();
-    expect(screen.getByText("Your library is empty")).toBeVisible();
-    await click("Paste a DOI or link");
+    expect(screen.getByText("Add your first one.")).toBeVisible();
+    await click(/^Paste a link/);
     expect(screen.getByLabelText(/Paste DOIs/)).toBeVisible();
     await click("Unfiled");
     expect(screen.getByText("Every item is in a collection.")).toBeVisible();
@@ -575,8 +575,8 @@ describe("collections", () => {
   it("fills an empty one with papers the library has", async () => {
     await open();
     await click("Chapter");
-    expect(screen.getByText("No papers in “Chapter” yet")).toBeVisible();
-    await click("Choose from your library");
+    expect(screen.getByText("Add your first one.")).toBeVisible();
+    await click(/^From my library/);
     const dialog = screen.getByRole("dialog", { name: "Add papers to “Chapter”" });
     expect(screen.getAllByRole("checkbox")).toHaveLength(3);
     fireEvent.click(screen.getByRole("checkbox", { name: /BB/ }));

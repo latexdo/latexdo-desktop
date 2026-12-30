@@ -28,6 +28,7 @@ import {
   Sparkles,
   SquarePen,
   Trash2,
+  UserRound,
   Waypoints,
 } from "lucide-react";
 import type {
@@ -1165,7 +1166,6 @@ export function LibraryPage({
               <EmptyState
                 view={view}
                 filtered={filtered}
-                name={viewTitle(snapshot, view)}
                 onFill={
                   collectionId &&
                   items.some((item) => item.libraryId === libraryId && !item.deleted)
@@ -1392,7 +1392,6 @@ export function LibraryPage({
 function EmptyState({
   view,
   filtered,
-  name,
   onAdd,
   onFill,
   onFindAuthor,
@@ -1400,7 +1399,6 @@ function EmptyState({
 }: {
   view: View;
   filtered: boolean;
-  name: string;
   onAdd: () => void;
   /** Absent when the library has no papers to choose from. */
   onFill?: () => void;
@@ -1419,38 +1417,37 @@ function EmptyState({
       <p className="reflib-empty-list reflib-muted">Every item is in a collection.</p>
     );
   const collection = view.kind === "collection";
+  const Picture = collection ? Folder : BookOpen;
+  const ways = [
+    onFill
+      ? {
+          icon: BookOpen,
+          title: "From my library",
+          hint: "Papers you have",
+          go: onFill,
+        }
+      : {
+          icon: UserRound,
+          title: "My papers",
+          hint: "From your name",
+          go: onFindAuthor,
+        },
+    { icon: Link2, title: "Paste a link", hint: "DOI, arXiv, ISBN", go: onAdd },
+    { icon: FileUp, title: "Add PDFs", hint: "Or drop them here", go: onImportPdfs },
+  ];
   return (
-    <div className="reflib-empty-list">
-      <h2>{collection ? `No papers in “${name}” yet` : "Your library is empty"}</h2>
-      <p className="reflib-muted">
-        {onFill
-          ? "Choose some you already have, or add new ones. You can also drag papers onto the collection."
-          : "Your name is enough to bring in everything you published. Or paste a DOI, an arXiv ID, an ISBN, a PubMed ID or a link to an article anywhere on this page, or drop PDFs on it. Its details are fetched, with a free PDF when there is one, and you can cite it in any project."}
-      </p>
-      <div className="reflib-empty-actions">
-        {onFill ? (
-          <button
-            type="button"
-            className="reflib-button reflib-primary"
-            onClick={onFill}
-          >
-            Choose from your library
+    <div className="reflib-empty-list reflib-start">
+      <Picture size={56} strokeWidth={1.25} aria-hidden="true" />
+      <h2>No papers yet</h2>
+      <p className="reflib-muted">Add your first one.</p>
+      <div className="reflib-start-tiles">
+        {ways.map(({ icon: Icon, title, hint, go }) => (
+          <button key={title} type="button" className="reflib-start-tile" onClick={go}>
+            <Icon size={28} strokeWidth={1.5} aria-hidden="true" />
+            <strong>{title}</strong>
+            <small>{hint}</small>
           </button>
-        ) : (
-          <button
-            type="button"
-            className="reflib-button reflib-primary"
-            onClick={onFindAuthor}
-          >
-            Find my papers
-          </button>
-        )}
-        <button type="button" className="reflib-button" onClick={onAdd}>
-          Paste a DOI or link
-        </button>
-        <button type="button" className="reflib-button" onClick={onImportPdfs}>
-          Choose PDFs
-        </button>
+        ))}
       </div>
     </div>
   );
