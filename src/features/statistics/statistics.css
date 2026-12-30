@@ -1,4 +1,30 @@
 /* The Statistics panel. */
+.statistics .review-overview > header {
+  display: flex;
+  align-items: center;
+  margin-bottom: 20px;
+  gap: 10px;
+}
+
+.statistics .review-overview > header h1 {
+  flex: 1;
+  margin: 0;
+  font-size: 26px;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+}
+
+/* Numbers and bars are read without what is behind them. */
+.app-shell[data-wallpaper]
+  .statistics
+  :is(.review-tile, .statistics-card, .statistics-start:not(:hover)) {
+  background: color-mix(
+    in srgb,
+    color-mix(in srgb, var(--text-primary) 7%, var(--editor-bg)) 97%,
+    transparent
+  );
+}
+
 .statistics-card {
   padding: 16px 18px 14px;
   border-radius: 14px;

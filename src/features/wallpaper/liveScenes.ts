@@ -10,7 +10,7 @@ import earthByNight from "./earth/night.webp";
 import marsSurface from "./mars/surface.webp";
 import { mars, neptune, noonOn, orbits, planetAt } from "./planets";
 import { marsProgram, neptuneProgram, planetsProgram } from "./spaceScenes";
-import { isDeepNight, moonAt, sunAt, sunOverhead, type Place } from "./sky";
+import { moonAt, sunAt, sunOverhead, type Place } from "./sky";
 
 const common = `
 precision highp float;
@@ -405,11 +405,9 @@ export const liveScenes: Partial<Record<string, LiveScene>> = {
   night: { program: common + night },
 };
 
-/** The scene of a wallpaper. "Today" is the sky, and the Earth late at night. */
-export function sceneOf(id: string, time: number, place: Place): LiveScene | undefined {
-  if (id !== "today") return liveScenes[id];
-  return isDeepNight(time, place) ? earthScene : skyScene;
-}
+/** The scene of a wallpaper. "Today" is the sky, by day and by night. */
+export const sceneOf = (id: string): LiveScene | undefined =>
+  id === "today" ? skyScene : liveScenes[id];
 
 export const moves = (id: string) => id === "today" || id in liveScenes;
 /** Those that show where someone is. */

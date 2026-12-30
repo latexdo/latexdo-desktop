@@ -263,28 +263,13 @@ export function Scene({
   return failed ? null : <canvas ref={canvas} />;
 }
 
-/** The time, looked at often enough for a sky. */
-function useMinute(): number {
-  const [time, setTime] = useState(Date.now);
-  useEffect(() => {
-    const look = () => setTime(Date.now());
-    const timer = window.setInterval(look, 60_000);
-    document.addEventListener("visibilitychange", look);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", look);
-    };
-  }, []);
-  return time;
-}
-
 /** The moving picture behind the app; its still one where that cannot be drawn. */
 export function LiveWallpaper({ dark }: { dark: boolean }) {
   const chosen = wallpaper.use();
   const picture = useWallpaper();
   const zone = chosenZone.use();
   const place = useMemo(() => placeOf(zone), [zone]);
-  const scene = sceneOf(chosen, useMinute(), place);
+  const scene = sceneOf(chosen);
   const previous = useFading(scene);
   if (!scene || !picture) return null;
   return createPortal(

@@ -28,7 +28,7 @@ export function SetupSky({ dark }: { dark: boolean }) {
     const timer = window.setInterval(() => setTime(latest.current()), 100);
     return () => window.clearInterval(timer);
   }, [place]);
-  const scene = sceneOf("today", time, place);
+  const scene = sceneOf("today");
   return (
     <div className="ai-wizard-section setup-personalize setup-sky">
       <h2 id="ai-wizard-title">Your sky</h2>

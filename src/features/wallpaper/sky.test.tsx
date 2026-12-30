@@ -59,11 +59,11 @@ it("lets the sun cross the picture, the other way round in the south", () => {
   expect(early.x).toBeGreaterThan(late.x);
 });
 
-it("goes up into space when it is night for good", () => {
-  const scene = (time: string) => sceneOf("today", at(time), paris);
-  expect(scene("2026-12-26T22:00Z")).toBe(liveScenes.earth);
-  expect(scene("2026-12-26T12:00Z")).not.toBe(liveScenes.earth);
-  expect(sceneOf("ridge", 0, paris)).toBeUndefined();
+it("stays the sky under Today, which is not the Earth", () => {
+  expect(sceneOf("today")).toBeDefined();
+  expect(sceneOf("today")).not.toBe(liveScenes.earth);
+  expect(sceneOf("earth")).toBe(liveScenes.earth);
+  expect(sceneOf("ridge")).toBeUndefined();
 });
 
 it("finds the city from the clock of the computer, also by an old name", () => {

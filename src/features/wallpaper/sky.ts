@@ -166,8 +166,3 @@ export const clockAt = (time: number, { zone }: Place) =>
     minute: "2-digit",
     timeZone: zone,
   }).format(time);
-
-/** From here on it is night for good, and the view goes up into space. */
-const deepNight = -12;
-export const isDeepNight = (time: number, place: Place) =>
-  sunHeight(time, place) < deepNight;
