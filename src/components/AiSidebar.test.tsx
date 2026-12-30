@@ -233,7 +233,10 @@ describe("AiSidebar", () => {
     fireEvent.keyDown(input, { key: "Enter" });
     expect(agentMock.state.send).toHaveBeenCalledWith(
       expect.stringMatching(/search_research[\s\S]*Does sleep help memory\?$/),
-      { displayText: "Does sleep help memory?" },
+      {
+        displayText: "Does sleep help memory?",
+        question: "Does sleep help memory?",
+      },
     );
   });
 
@@ -267,7 +270,11 @@ describe("AiSidebar", () => {
     ask();
     expect(agentMock.state.send).toHaveBeenCalledWith(
       expect.stringMatching(/deep research[\s\S]*Does sleep help\?$/),
-      { displayText: "Does sleep help?", deep: true },
+      {
+        displayText: "Does sleep help?",
+        question: "Does sleep help?",
+        deep: true,
+      },
     );
     expect(getWaiting()[0]).toMatchObject({ state: "running", kind: "research" });
     const answer = (text: string): UiMessage[] => [

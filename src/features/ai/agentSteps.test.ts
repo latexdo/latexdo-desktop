@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  beginThinking,
   citedIn,
   endSteps,
   keptSteps,
@@ -19,6 +20,28 @@ const search: AgentStep = {
 };
 
 describe("the steps of an answer", () => {
+  it("shows that it thinks, also when the model does not say what", () => {
+    let steps = endSteps(beginThinking([], 0), 400);
+    expect(steps).toMatchObject([{ kind: "think", ms: 400 }]);
+    steps = endSteps(beginThinking([...steps, { ...search, ms: 5 }], 20), 30);
+    expect(steps.map(({ kind }) => kind)).toEqual(["think", "search", "think"]);
+    // A pause as short as that is not worth a line of its own.
+    steps = beginThinking([...steps, { ...search, id: "b", ms: 5 }], 40);
+    expect(steps.map(({ kind }) => kind)).toEqual([
+      "think",
+      "search",
+      "search",
+      "think",
+    ]);
+  });
+
+  it("finds a paper that is named by its title only", () => {
+    const title = "Sleep and the consolidation of memory";
+    const steps = [{ ...search, found: [{ ...search.found![0], title }] }];
+    expect(citedIn(`See "${title}" (2024).`, steps)).toHaveLength(1);
+    expect(citedIn("See nothing.", steps)).toHaveLength(0);
+  });
+
   it("joins thoughts until something else happens", () => {
     let steps = thinkMore([], "First ", 1);
     steps = thinkMore(steps, "second", 2);

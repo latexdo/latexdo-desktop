@@ -1,240 +1,129 @@
-/* Small pictures of the environments. Their colours are their own: a picture
-   looks the same in the light and in the dark. */
+/* Small line drawings of the environments, in the one colour of the text. */
 .environment-picture {
+  --ep-paper: color-mix(in srgb, var(--text-primary) 4%, var(--bg-root));
+  --ep-strong: color-mix(in srgb, var(--text-primary) 82%, var(--bg-root));
+  --ep-line: color-mix(in srgb, var(--text-primary) 46%, var(--bg-root));
+  --ep-soft: color-mix(in srgb, var(--text-primary) 20%, var(--bg-root));
+
   display: block;
   width: 100%;
-  background: radial-gradient(circle at 30% 0%, var(--near), var(--far) 85%);
 }
 
-.ep-library {
-  --near: #5b5fe0;
-  --far: #1d1b5e;
-}
-
-.ep-review {
-  --near: #f0a04b;
-  --far: #8a3a1c;
-}
-
-.ep-write {
-  --near: #4a8df6;
-  --far: #15306f;
-}
-
-.ep-tools {
-  --near: #25b3a4;
-  --far: #0b4a55;
-}
-
-.ep-statistics {
-  --near: #b266e6;
-  --far: #441a70;
-}
-
-.ep-ai {
-  --near: #f2668f;
-  --far: #5c1445;
-}
-
-.ep-asked {
-  fill: rgb(255 255 255 / 24%);
-}
-
-.ep-asked-text {
-  fill: none;
-  stroke: #fff;
-  stroke-linecap: round;
-  stroke-width: 5;
-}
-
-.ep-star {
-  fill: #fff;
-  filter: drop-shadow(0 0 10px rgb(255 214 236 / 70%));
-}
-
+/* Sheets, cards and bubbles. */
+.ep-page,
+.ep-editor,
+.ep-note,
+.ep-chip,
+.ep-asked,
 .ep-answer {
-  fill: #fff;
-  filter: drop-shadow(0 5px 10px rgb(0 0 0 / 28%));
+  fill: var(--ep-paper);
+  stroke: var(--ep-line);
+  stroke-width: 1.5;
 }
 
-.ep-page {
-  fill: #fff;
-  filter: drop-shadow(0 5px 9px rgb(0 0 0 / 28%));
-}
-
-.ep-line {
-  fill: #c9ced8;
-}
-
-.ep-ink {
-  fill: #1c2130;
-}
-
-.ep-link {
-  fill: none;
-  stroke: rgb(255 255 255 / 55%);
-  stroke-width: 1.8;
-}
-
-.ep-spark {
-  fill: #fff;
-}
-
-.ep-tiny {
-  fill: none;
-  stroke: #c3c8d4;
-  stroke-width: 2.4;
-}
-
-.ep-cover-0 {
-  fill: #5b5fe0;
-}
-
-.ep-cover-1 {
-  fill: #f0a04b;
-}
-
-.ep-cover-2 {
-  fill: #25b3a4;
-}
-
-.ep-cover-3 {
-  fill: #e2607f;
-}
-
-.ep-cover-4 {
-  fill: #4a8df6;
-}
-
-.ep-cover-5 {
-  fill: #b266e6;
-}
-
-.ep-mark {
-  fill: #ffe08a;
-}
-
-.ep-note {
-  fill: #fff4d6;
-  filter: drop-shadow(0 4px 8px rgb(0 0 0 / 25%));
-}
-
-.ep-note-text {
-  fill: none;
-  stroke: #b98a3c;
-  stroke-linecap: round;
-  stroke-width: 4;
-}
-
-.ep-yes {
-  fill: #2fae66;
-  filter: drop-shadow(0 4px 8px rgb(0 0 0 / 28%));
-}
-
-.ep-tick,
-.ep-flag {
-  fill: none;
-  stroke: #fff;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 5;
-}
-
-.ep-editor {
-  fill: #0d1730;
+/* What is written on them. */
+.ep-line,
+.ep-code,
+.ep-mark,
+.ep-bar,
+.ep-cover {
+  fill: var(--ep-soft);
 }
 
 .ep-command {
-  fill: #7fb0ff;
+  fill: var(--ep-line);
 }
 
-.ep-code {
-  fill: #64718f;
+.ep-ink,
+.ep-spark,
+.ep-star,
+.ep-bar.is-today {
+  fill: var(--ep-strong);
 }
 
-.ep-formula {
-  fill: #1c2130;
-  font-family: "Latin Modern Math", "STIX Two Text", Georgia, serif;
-  font-size: 17px;
-  font-style: italic;
-}
-
-.ep-grid {
+.ep-tiny,
+.ep-note-text,
+.ep-asked-text {
   fill: none;
-  stroke: rgb(255 255 255 / 13%);
-}
-
-.ep-axis {
-  fill: none;
-  stroke: rgb(255 255 255 / 60%);
+  stroke: var(--ep-soft);
   stroke-linecap: round;
-  stroke-width: 2.5;
-}
-
-.ep-curve {
-  fill: none;
-  stroke: #ffe08a;
-  stroke-linecap: round;
-  stroke-width: 5;
-}
-
-.ep-dot {
-  fill: #fff;
-  stroke: #0b4a55;
   stroke-width: 3;
 }
 
-.ep-chip {
-  fill: #fff;
-  filter: drop-shadow(0 4px 8px rgb(0 0 0 / 25%));
+.ep-link,
+.ep-grid,
+.ep-axis,
+.ep-ring-back {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text-primary) 38%, transparent);
+  stroke-width: 1.5;
 }
 
+.ep-axis {
+  stroke: var(--ep-line);
+  stroke-linecap: round;
+}
+
+.ep-grid {
+  opacity: 0.5;
+}
+
+.ep-curve,
+.ep-trend,
+.ep-ring,
+.ep-flag {
+  fill: none;
+  stroke: var(--ep-strong);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+}
+
+.ep-ring,
+.ep-ring-back {
+  stroke-width: 5;
+}
+
+.ep-yes {
+  fill: var(--ep-strong);
+}
+
+.ep-tick {
+  fill: none;
+  stroke: var(--bg-root);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+
+.ep-dot {
+  fill: var(--ep-paper);
+  stroke: var(--ep-strong);
+  stroke-width: 2.5;
+}
+
+.ep-formula,
 .ep-chip-text {
-  fill: #0b4a55;
-  font-family: "STIX Two Text", Georgia, serif;
-  font-size: 18px;
+  fill: var(--ep-strong);
+  font-family: "Latin Modern Math", "STIX Two Text", Georgia, serif;
+  font-size: 17px;
   font-style: italic;
 }
 
 /* It follows the line it draws. */
 .ep-pencil {
   animation: ep-follow 1.5s 0.3s ease-in-out both;
-  fill: #fff;
+  fill: var(--ep-paper);
   offset-path: path("M50 142C80 142 84 50 116 50S146 128 174 128 206 74 262 40");
   offset-distance: 100%;
   offset-rotate: 0deg;
+  stroke: var(--ep-strong);
+  stroke-linejoin: round;
+  stroke-width: 1.5;
 }
 
 .ep-pencil path + path {
-  fill: #ffb84d;
-}
-
-.ep-bar {
-  fill: rgb(255 255 255 / 34%);
-}
-
-.ep-bar.is-today {
-  fill: #fff;
-}
-
-.ep-trend {
-  fill: none;
-  stroke: #ffd36b;
-  stroke-linecap: round;
-  stroke-linejoin: round;
-  stroke-width: 4;
-}
-
-.ep-ring-back,
-.ep-ring {
-  fill: none;
-  stroke: rgb(255 255 255 / 20%);
-  stroke-width: 11;
-}
-
-.ep-ring {
-  stroke: #ffd36b;
-  stroke-linecap: round;
+  fill: var(--ep-strong);
 }
 
 /* How the parts come in. */

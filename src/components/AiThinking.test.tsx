@@ -72,3 +72,16 @@ it("lists only the papers the answer rests on", () => {
   expect(screen.getAllByRole("listitem")).toHaveLength(1);
   expect(screen.getByText("Paper 3")).toBeVisible();
 });
+
+it("says so when a model keeps its thoughts to itself", () => {
+  render(
+    <AiThinking
+      message={message({
+        text: "Yes.",
+        steps: [{ id: "t", kind: "think", startedAt: 0, ms: 4000 }],
+      })}
+    />,
+  );
+  fireEvent.click(screen.getByRole("button", { name: "Thought for 4 s" }));
+  expect(screen.getByText("This model does not tell its thoughts.")).toBeVisible();
+});

@@ -1,5 +1,12 @@
 import { describe, expect, it, vi } from "vitest";
-import { asksForChange, runAgent, type AgentEvent } from "./aiAgent";
+import {
+  asksForChange,
+  isSmallTalk,
+  runAgent,
+  searchesFor,
+  type AgentEvent,
+} from "./aiAgent";
+import { researchPrompt } from "./aiMentions";
 import { agentToolSchemas, executeTool, type AgentContext } from "./aiTools";
 import type { ChatMessage, GenerationStep } from "./aiTypes";
 import { claudeModelTraits } from "./claudeModels";
@@ -189,6 +196,71 @@ describe("agent loop", () => {
     expect(question.generate).toHaveBeenCalledTimes(1);
     const off = await run([{ type: "text", content: "Do X." }], ctx(), "Fix it");
     expect(off.generate).toHaveBeenCalledTimes(1);
+  });
+
+  const answers = (events: AgentEvent[]) =>
+    events.flatMap((event) => (event.type === "assistant-message" ? [event.text] : []));
+
+  it("takes our own research instructions for no wish to change something", async () => {
+    const question = "What is a dark factory?";
+    const { events, generate } = await run(
+      [{ type: "text", content: "A factory without people." }],
+      ctx(),
+      `${researchPrompt}\n\nMy question: ${question}`,
+      { nudgeUnappliedChanges: true, asked: question },
+    );
+    expect(generate).toHaveBeenCalledTimes(1);
+    expect(answers(events)).toEqual(["A factory without people."]);
+  });
+
+  it("keeps the answer when the reminder shows that nothing had to change", async () => {
+    const { events, messages } = await run(
+      [
+        { type: "text", content: "You can sort it by year or by topic." },
+        { type: "text", content: "No change is needed." },
+      ],
+      ctx(),
+      "How would you sort my library?",
+      { nudgeUnappliedChanges: true },
+    );
+    expect(answers(events)).toEqual(["You can sort it by year or by topic."]);
+    expect(messages.map(({ role }) => role)).toEqual(["user", "assistant"]);
+  });
+
+  it("searches itself when a small model answers a research question from memory", async () => {
+    const searchResearch = vi.fn(async ({ kind }: { kind?: string }) => {
+      if (kind === "background") throw new Error("HTTP 429");
+      return "Sleep and memory. https://doi.org/10.1/1";
+    });
+    const question = "Does sleep help memory?";
+    const { events, seen } = await run(
+      [
+        { type: "text", content: "I think so." },
+        { type: "text", content: "Yes [1](https://doi.org/10.1/1)." },
+      ],
+      ctx({ searchResearch: searchResearch as AgentContext["searchResearch"] }),
+      `${researchPrompt}\n\nMy question: ${question}`,
+      { asked: question, mustSearch: "once" },
+    );
+    expect(searchResearch.mock.calls.map(([request]) => request)).toMatchObject([
+      { query: "sleep help memory" },
+      { query: "sleep help memory", kind: "background" },
+    ]);
+    // The place that did not answer is not what it gets to read.
+    expect(seen[1].filter(({ role }) => role === "tool")).toHaveLength(1);
+    expect(seen[1].at(-1)?.content).toContain(question);
+    expect(answers(events)).toEqual(["Yes [1](https://doi.org/10.1/1)."]);
+  });
+
+  it("knows a question to look up from small talk and from long text", () => {
+    expect(searchesFor("what is Program Comprehension ?")[0].args).toMatchObject({
+      query: "Program Comprehension",
+    });
+    expect(searchesFor("Rewrite this")).toEqual([]);
+    expect(searchesFor("why did you do that?")).toEqual([]);
+    expect(searchesFor(`Is this true: ${"my secret result ".repeat(12)}?`)).toEqual([]);
+    expect(isSmallTalk("thank you!")).toBe(true);
+    expect(isSmallTalk("hi, what is RAG?")).toBe(false);
   });
 
   it("reads change requests from the user's words, not the editor context", () => {

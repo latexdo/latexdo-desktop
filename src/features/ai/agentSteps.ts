@@ -145,6 +145,18 @@ export const endSteps = (
       )
     : steps;
 
+/** A pause between two steps too short to tell of. */
+const isPause = ({ kind, text, ms }: AgentStep) =>
+  kind === "think" && !text?.trim() && ms !== undefined && ms < 1000;
+
+/** The model is at it again: it thinks, whether it says what or not. */
+export const beginThinking = (steps: AgentStep[], now: number): AgentStep[] =>
+  thinkMore(
+    steps.filter((step, index) => !index || !isPause(step)),
+    "",
+    now,
+  );
+
 /** Every source of these steps, each once, with the fullest record of it. */
 export function sourcesOf(steps: readonly AgentStep[]): FoundSource[] {
   const sources = new Map<string, FoundSource>();
@@ -165,8 +177,15 @@ export function citedIn(answer: string, steps: readonly AgentStep[]): CitedSourc
     // "…/1" is not cited by a link to "…/12".
     return from >= 0 && !/[\w/]/.test(answer[from + url.length] ?? "") ? from : -1;
   };
+  // Small models name a paper by its whole title and forget the link.
+  const named = ({ title, url }: FoundSource) => {
+    const linked = at(url);
+    return linked >= 0 || title.length < 20
+      ? linked
+      : answer.toLowerCase().indexOf(title.toLowerCase());
+  };
   const cited = sourcesOf(steps)
-    .map((source) => ({ source, from: at(source.url) }))
+    .map((source) => ({ source, from: named(source) }))
     .filter(({ from }) => from >= 0)
     .sort((a, b) => a.from - b.from);
   const used = new Set<number>();

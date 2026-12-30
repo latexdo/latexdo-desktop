@@ -423,6 +423,7 @@
 }
 
 .ai-save-research {
+  width: fit-content;
   display: inline-flex;
   height: 28px;
   align-items: center;

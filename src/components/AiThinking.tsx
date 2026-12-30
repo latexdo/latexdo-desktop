@@ -137,7 +137,16 @@ function Found({
   );
 }
 
-function Step({ step, onOpen }: { step: AgentStep; onOpen: (url: string) => void }) {
+function Step({
+  step,
+  silent,
+  onOpen,
+}: {
+  step: AgentStep;
+  /** The model has said nothing of its thoughts: worth telling once. */
+  silent: boolean;
+  onOpen: (url: string) => void;
+}) {
   const running = step.ms === undefined;
   return (
     <li
@@ -184,7 +193,11 @@ function Step({ step, onOpen }: { step: AgentStep; onOpen: (url: string) => void
             ))}
           </ul>
         ) : null}
-        {step.text ? <p className="ai-step-text">{step.text}</p> : null}
+        {step.text ? (
+          <p className="ai-step-text">{step.text}</p>
+        ) : step.kind === "think" && !running && silent ? (
+          <p className="ai-step-text">This model does not tell its thoughts.</p>
+        ) : null}
         {step.found?.length ? (
           <Found found={step.found} total={step.total} onOpen={onOpen} />
         ) : null}
@@ -212,6 +225,7 @@ export function AiThinking({
   }, [pending]);
   if (!pending && !steps.length) return null;
 
+  const told = steps.some(({ kind, text: thought }) => kind === "think" && thought);
   const running = steps.filter((step) => step.ms === undefined);
   const current = running.at(-1);
   const doing: Doing = current?.kind ?? (text ? "write" : "think");
@@ -242,8 +256,13 @@ export function AiThinking({
       </button>
       {open && steps.length ? (
         <ol className="ai-steps" aria-label="What the assistant did">
-          {steps.map((step) => (
-            <Step key={step.id} step={step} onOpen={(url) => onOpenExternal?.(url)} />
+          {steps.map((step, index) => (
+            <Step
+              key={step.id}
+              step={step}
+              silent={index === 0 && !told && !pending}
+              onOpen={(url) => onOpenExternal?.(url)}
+            />
           ))}
         </ol>
       ) : null}

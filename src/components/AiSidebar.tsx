@@ -68,6 +68,7 @@ import {
 import { useVoiceSettings } from "../features/voice/useVoiceSettings";
 import { chatPrivacyText, type ChatModelOption } from "../features/ai/chatModelOptions";
 import { AiSources, AiThinking } from "./AiThinking";
+import { isSmallTalk } from "../features/ai/aiAgent";
 import { doneSoFar } from "../features/ai/agentSteps";
 import { resolveAiRuntime } from "../features/ai/product/aiRuntimeResolver";
 import { getEnvironment, setEnvironment } from "../features/environments/environment";
@@ -739,7 +740,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
         displayText: fullMessage,
         ...(topic === "needs" ? { only: topic } : {}),
       });
-    else if (depth === "deep" && canResearch && text) {
+    else if (depth === "deep" && canResearch && text && !isSmallTalk(text)) {
       const { provider } = resolveAiRuntime(config);
       const onThisComputer = provider !== "cloud";
       const place = getEnvironment();
@@ -759,12 +760,14 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
         `${deepResearchPrompt(onThisComputer)}\n\nMy question: ${fullMessage}`,
         {
           displayText: fullMessage,
+          question: text,
           deep: true,
         },
       );
-    } else if (researching && canResearch && text)
+    } else if (researching && canResearch && text && !isSmallTalk(text))
       void send(`${researchPrompt}\n\nMy question: ${fullMessage}`, {
         displayText: fullMessage,
+        question: text,
       });
     else void send(fullMessage);
   }

@@ -16,7 +16,14 @@ import {
   buildSystemPrompt,
   buildTurnContext,
 } from "./aiSystemPrompt";
-import { endSteps, keptSteps, stepOf, thinkMore, type AgentStep } from "./agentSteps";
+import {
+  beginThinking,
+  endSteps,
+  keptSteps,
+  stepOf,
+  thinkMore,
+  type AgentStep,
+} from "./agentSteps";
 import { followCitations, readPaper } from "./researchPapers";
 import { buildResearchContext } from "./researcherProfile";
 import { fitToolResults } from "./aiCloud";
@@ -24,7 +31,14 @@ import { searchResearch } from "./researchSearch";
 import { librarySummaryFor } from "../library/libraryTools";
 import { getCustomDictionaryWords } from "../proofreading/customDictionary";
 import { generateStep, abortGeneration } from "./aiClient";
-import { runAgent, parseJsonToolCall, type AgentEvent, noAnswer } from "./aiAgent";
+import {
+  asksForChange,
+  isSmallTalk,
+  runAgent,
+  parseJsonToolCall,
+  type AgentEvent,
+  noAnswer,
+} from "./aiAgent";
 import { resolveAiRuntime } from "./product/aiRuntimeResolver";
 import {
   attachMentionedFiles,
@@ -276,6 +290,11 @@ function buildRequest(
 }
 
 const deepSteps = 45;
+const researchToolNames = new Set([
+  "search_research",
+  "read_paper",
+  "follow_citations",
+]);
 
 interface SendOptions {
   /** Leaves the paper and the library out of this turn. */
@@ -288,6 +307,8 @@ interface SendOptions {
   displayText?: string;
   /** Many searches and papers: it may take more steps, each paper a bit shorter. */
   deep?: boolean;
+  /** What they asked, when the text also tells how to research it. */
+  question?: string;
   onComplete?: (text: string) => void;
 }
 
@@ -440,9 +461,17 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
           hasSelection: sel.hasSelection,
           access,
         };
-        const availableTools = reading
-          ? []
-          : availableAgentToolSchemas(toolCapabilities);
+        // With many tools a small model picks a wrong one for a plain question.
+        const onlyResearch =
+          runtimeIsLocal &&
+          options?.question !== undefined &&
+          !asksForChange(options.question);
+        const availableTools =
+          reading || (runtimeIsLocal && isSmallTalk(text))
+            ? []
+            : availableAgentToolSchemas(toolCapabilities).filter(
+                ({ name }) => !onlyResearch || researchToolNames.has(name),
+              );
         const forResearch = ctx.purpose === "research" && !onlyNeeds;
         // The name is part of the profile: with either switch off it stays here.
         const userName =
@@ -459,7 +488,9 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
                 userName,
                 access,
                 researchContext,
-                tools: availableTools.map(({ name }) => name),
+                tools: availableAgentToolSchemas(toolCapabilities)
+                  .map(({ name }) => name)
+                  .filter((name) => !onlyResearch || researchToolNames.has(name)),
               })
             : null) ??
           buildSystemPrompt({
@@ -602,6 +633,10 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
                 text: m.text + event.text,
                 steps: endSteps(m.steps ?? [], Date.now(), "think"),
               }));
+              break;
+            case "step":
+              // Not every model tells its thoughts; that it thinks is shown anyway.
+              changeSteps(beginThinking);
               break;
             case "thinking":
               setStatus("Thinking…");
@@ -796,6 +831,13 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
           maxSteps,
           // On-device models need the reminder; cloud models apply changes.
           nudgeUnappliedChanges: runtimeIsLocal && !reading,
+          asked: options?.question,
+          mustSearch:
+            runtimeIsLocal && options?.question !== undefined
+              ? options.deep
+                ? "more"
+                : "once"
+              : undefined,
           signal: controller.signal,
           onEvent,
         });

@@ -78,14 +78,7 @@ function LibraryPicture() {
         <g key={index} transform={`translate(${x} ${y}) scale(${size})`}>
           <g className="ep-pop" style={after(index * 0.16)}>
             <Page x={-17} y={-22} w={34} h={44} />
-            <rect
-              className={`ep-cover-${index}`}
-              x="-12"
-              y="-17"
-              width="24"
-              height="13"
-              rx="2"
-            />
+            <rect className="ep-cover" x="-12" y="-17" width="24" height="13" rx="2" />
             <path className="ep-tiny" d="M-12 2h24M-12 8h24M-12 14h14" />
           </g>
         </g>

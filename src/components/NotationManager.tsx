@@ -10,6 +10,7 @@ import { AlertTriangle, Check, Copy, Plus, Search, Trash2, X } from "lucide-reac
 import type { NotedSymbol } from "../types";
 import { analyzeNotation } from "../checks/notationManager";
 import { SYMBOL_PALETTE } from "./mathSymbolPalette";
+import "./NotationManager.css";
 
 interface NotationManagerProps {
   content: string;
@@ -104,7 +105,7 @@ function operatorPreview(
   symbol: string,
   upper: string,
   lower: string,
-  body: string,
+  body: ReactNode,
 ): ReactNode {
   return (
     <span className="notation-preview-operator">
@@ -117,6 +118,8 @@ function operatorPreview(
     </span>
   );
 }
+
+const glyphs = new Map(SYMBOL_PALETTE.map(({ latex, display }) => [latex, display]));
 
 type NotationTab = "templates" | "symbols" | "custom";
 
@@ -188,7 +191,14 @@ const EQUATION_TEMPLATES: EquationTemplate[] = [
     label: "Sum",
     code: "\\sum_{i=1}^{n} x_i",
     desc: "Summation",
-    preview: operatorPreview("Σ", "n", "i=1", "x_i"),
+    preview: operatorPreview(
+      "\u2211",
+      "n",
+      "i=1",
+      <>
+        x<sub>i</sub>
+      </>,
+    ),
     previewKind: "equation",
   },
   {
@@ -204,7 +214,7 @@ const EQUATION_TEMPLATES: EquationTemplate[] = [
     desc: "Vector norm",
     preview: (
       <span className="notation-preview-expression">
-        ||x||<sub>2</sub>
+        ‖x‖<sub>2</sub>
       </span>
     ),
     previewKind: "equation",
@@ -213,7 +223,7 @@ const EQUATION_TEMPLATES: EquationTemplate[] = [
     label: "Expectation",
     code: "\\mathbb{E}\\left[X\\right]",
     desc: "Expected value",
-    preview: <span className="notation-preview-expression">E[X]</span>,
+    preview: <span className="notation-preview-expression">𝔼[X]</span>,
     previewKind: "equation",
   },
   {
@@ -321,140 +331,20 @@ export function NotationManager({ content, onInsertCode }: NotationManagerProps)
     setNewDescription("");
   }, [newSymbol, newDescription]);
 
-  const filters: Array<{ id: DetectedFilter; label: string }> = [
+  const allFilters: Array<{ id: DetectedFilter; label: string }> = [
     { id: "all", label: "All" },
     { id: "undefined", label: "Undefined" },
     { id: "conflicts", label: "Conflicts" },
     { id: "defined", label: "Defined" },
   ];
+  // One that holds nothing, or everything, helps nobody choose.
+  const filters = allFilters.filter(
+    ({ id }) => id === "all" || id === detectedFilter || counts[id] > 0,
+  );
+  const use = onInsertCode ? "insert" : "copy";
 
   return (
     <div className="notation-manager-root">
-      <section
-        className="notation-manager-detected-area"
-        aria-label="Detected notation"
-      >
-        <header className="notation-manager-pane-header">
-          <div className="notation-manager-pane-title">
-            <h2>Detected Notation</h2>
-          </div>
-          <div className="notation-manager-filter-row">
-            <div
-              className="notation-manager-filters"
-              role="tablist"
-              aria-label="Filter symbols"
-            >
-              {filters.map((filter) => (
-                <button
-                  key={filter.id}
-                  role="tab"
-                  aria-selected={detectedFilter === filter.id}
-                  className={`notation-manager-filter ${filter.id} ${
-                    detectedFilter === filter.id ? "active" : ""
-                  }`}
-                  onClick={() => setDetectedFilter(filter.id)}
-                  disabled={filter.id !== "all" && counts[filter.id] === 0}
-                >
-                  {filter.label}
-                  <span className="notation-manager-filter-count">
-                    {counts[filter.id]}
-                  </span>
-                </button>
-              ))}
-            </div>
-            <div className="notation-manager-search compact">
-              <Search size={13} />
-              <input
-                type="text"
-                placeholder="Filter by symbol or section"
-                value={detectedQuery}
-                onChange={(e) => setDetectedQuery(e.target.value)}
-              />
-              {detectedQuery && (
-                <button onClick={() => setDetectedQuery("")} title="Clear filter">
-                  <X size={12} />
-                </button>
-              )}
-            </div>
-          </div>
-        </header>
-
-        {analysis.length === 0 ? (
-          <div className="notation-manager-empty">
-            <strong>No notation detected</strong>
-            <span>Math symbols used in the active document will appear here.</span>
-          </div>
-        ) : visibleSymbols.length === 0 ? (
-          <div className="notation-manager-empty">
-            <span>No symbols match this filter.</span>
-          </div>
-        ) : (
-          <ul className="notation-manager-detected">
-            {visibleSymbols.map((sym: NotedSymbol) => (
-              <li
-                key={sym.symbol}
-                className={`notation-manager-detected-item ${sym.defined ? "defined" : "undefined"}`}
-              >
-                <code className="notation-manager-detected-symbol" title={sym.symbol}>
-                  {sym.symbol}
-                </code>
-                <div className="notation-manager-detected-info">
-                  <div className="notation-manager-detected-location">
-                    <span>Line {sym.firstUseLine}</span>
-                    <span className="notation-manager-detected-section">
-                      {sym.firstUseSection}
-                    </span>
-                  </div>
-                  {sym.similarSymbols.length > 0 && (
-                    <div className="notation-manager-detected-conflict">
-                      <AlertTriangle size={11} />
-                      Similar to{" "}
-                      {sym.similarSymbols.map((other) => (
-                        <code key={other}>{other}</code>
-                      ))}
-                    </div>
-                  )}
-                </div>
-                <span
-                  className="notation-manager-detected-count"
-                  title="Uses in document"
-                >
-                  {sym.usageCount}×
-                </span>
-                <span
-                  className={`notation-manager-detected-badge ${
-                    sym.defined ? "defined" : "undefined"
-                  }`}
-                >
-                  {sym.defined ? "Defined" : "Undefined"}
-                </span>
-                <div className="notation-manager-detected-actions">
-                  <button
-                    className="notation-manager-icon-btn"
-                    onClick={() => void handleCopy(sym.symbol)}
-                    title={`Copy ${sym.symbol}`}
-                    aria-label={`Copy ${sym.symbol}`}
-                  >
-                    <Copy size={13} />
-                  </button>
-                  {!sym.defined && (
-                    <button
-                      className="notation-manager-def-btn"
-                      onClick={() =>
-                        handleInsert(definitionFor(sym.symbol), sym.symbol)
-                      }
-                      title={`Insert ${definitionFor(sym.symbol)}`}
-                    >
-                      Define
-                    </button>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
-
       <section className="notation-manager-tools-area" aria-label="Notation tools">
         <div className="notation-manager-tabs" role="tablist">
           {NOTATION_TABS.map((tab) => (
@@ -462,7 +352,6 @@ export function NotationManager({ content, onInsertCode }: NotationManagerProps)
               key={tab.id}
               role="tab"
               aria-selected={activeTab === tab.id}
-              className={activeTab === tab.id ? "active" : ""}
               onClick={() => setActiveTab(tab.id)}
             >
               {tab.label}
@@ -472,11 +361,6 @@ export function NotationManager({ content, onInsertCode }: NotationManagerProps)
 
         {activeTab === "templates" ? (
           <div className="notation-manager-body">
-            <p className="notation-manager-hint">
-              {onInsertCode
-                ? "Click a block to insert it at the cursor."
-                : "Click a block to copy its LaTeX."}
-            </p>
             <div className="notation-manager-templates">
               {EQUATION_TEMPLATES.map((tpl) => (
                 <button
@@ -491,10 +375,7 @@ export function NotationManager({ content, onInsertCode }: NotationManagerProps)
                   >
                     {tpl.preview}
                   </span>
-                  <span className="notation-manager-template-text">
-                    <span className="notation-manager-template-label">{tpl.label}</span>
-                    <span className="notation-manager-template-desc">{tpl.desc}</span>
-                  </span>
+                  <span className="notation-manager-template-label">{tpl.label}</span>
                 </button>
               ))}
             </div>
@@ -507,7 +388,8 @@ export function NotationManager({ content, onInsertCode }: NotationManagerProps)
               <Search size={13} />
               <input
                 type="text"
-                placeholder="Search symbols (e.g. arrow, alpha, subset)"
+                placeholder="Search symbols"
+                aria-label="Search symbols"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
                 autoFocus
@@ -522,8 +404,8 @@ export function NotationManager({ content, onInsertCode }: NotationManagerProps)
                   <button
                     key={sym.latex}
                     className="notation-manager-symbol-btn"
-                    onClick={() => void handleCopy(sym.latex)}
-                    title={`${sym.latex} — Click to copy`}
+                    onClick={() => handleInsert(sym.latex, sym.latex)}
+                    title={`${sym.latex} — Click to ${use}`}
                   >
                     <span className="notation-manager-symbol-display">
                       {sym.display}
@@ -559,7 +441,7 @@ export function NotationManager({ content, onInsertCode }: NotationManagerProps)
               />
               <input
                 type="text"
-                placeholder="Description (e.g., regularization weight)"
+                placeholder="Description"
                 value={newDescription}
                 onChange={(e) => setNewDescription(e.target.value)}
                 className="notation-manager-custom-input"
@@ -602,9 +484,6 @@ export function NotationManager({ content, onInsertCode }: NotationManagerProps)
             ) : (
               <div className="notation-manager-empty">
                 <strong>No custom notation yet</strong>
-                <span>
-                  Keep track of the symbols your paper uses and copy their definitions.
-                </span>
               </div>
             )}
           </div>
@@ -616,6 +495,111 @@ export function NotationManager({ content, onInsertCode }: NotationManagerProps)
           </div>
         )}
       </section>
+      {analysis.length > 0 ? (
+        <section
+          className="notation-manager-detected-area"
+          aria-label="Detected notation"
+        >
+          <header>
+            <h2>In this paper</h2>
+            <label className="notation-manager-search">
+              <Search size={14} aria-hidden="true" />
+              <input
+                type="text"
+                placeholder="Filter by symbol or section"
+                value={detectedQuery}
+                onChange={(e) => setDetectedQuery(e.target.value)}
+              />
+              {detectedQuery ? (
+                <button
+                  type="button"
+                  onClick={() => setDetectedQuery("")}
+                  title="Clear filter"
+                  aria-label="Clear filter"
+                >
+                  <X size={12} aria-hidden="true" />
+                </button>
+              ) : null}
+            </label>
+            <div
+              className="notation-manager-tabs"
+              role="tablist"
+              aria-label="Filter symbols"
+            >
+              {filters.map(({ id, label }) => (
+                <button
+                  key={id}
+                  type="button"
+                  role="tab"
+                  aria-selected={detectedFilter === id}
+                  onClick={() => setDetectedFilter(id)}
+                >
+                  {label} <small>{counts[id]}</small>
+                </button>
+              ))}
+            </div>
+          </header>
+          {visibleSymbols.length === 0 ? (
+            <p className="notation-manager-empty">No symbols match this filter.</p>
+          ) : (
+            <ul className="notation-manager-detected">
+              {visibleSymbols.map((sym: NotedSymbol) => (
+                <li key={sym.symbol}>
+                  <span className="notation-manager-glyph" aria-hidden="true">
+                    {glyphs.get(sym.symbol) ?? sym.symbol.replace(/^\\/, "")}
+                  </span>
+                  <div className="notation-manager-detected-info">
+                    <code className="notation-manager-detected-symbol">
+                      {sym.symbol}
+                    </code>
+                    <small>
+                      Line {sym.firstUseLine}
+                      {sym.firstUseSection ? ` · ${sym.firstUseSection}` : ""} ·{" "}
+                      {sym.usageCount}×
+                    </small>
+                    {sym.similarSymbols.length > 0 ? (
+                      <small className="notation-manager-similar">
+                        <AlertTriangle size={11} aria-hidden="true" /> Looks like{" "}
+                        {sym.similarSymbols.join(", ")}
+                      </small>
+                    ) : null}
+                  </div>
+                  <button
+                    type="button"
+                    className="notation-manager-icon-btn"
+                    onClick={() => void handleCopy(sym.symbol)}
+                    title={`Copy ${sym.symbol}`}
+                    aria-label={`Copy ${sym.symbol}`}
+                  >
+                    <Copy size={14} aria-hidden="true" />
+                  </button>
+                  {sym.defined ? (
+                    <span
+                      className="notation-manager-defined"
+                      role="img"
+                      aria-label="Defined"
+                      title="Defined"
+                    >
+                      <Check size={14} aria-hidden="true" />
+                    </span>
+                  ) : (
+                    <button
+                      type="button"
+                      className="notation-manager-def-btn"
+                      onClick={() =>
+                        handleInsert(definitionFor(sym.symbol), sym.symbol)
+                      }
+                      title={`Insert ${definitionFor(sym.symbol)}`}
+                    >
+                      Define
+                    </button>
+                  )}
+                </li>
+              ))}
+            </ul>
+          )}
+        </section>
+      ) : null}
     </div>
   );
 }

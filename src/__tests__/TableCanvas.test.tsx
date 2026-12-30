@@ -49,7 +49,7 @@ describe("TableCanvas", () => {
 
     expect(generated()).toContain("\\multirow{2}{*}{}");
     expect(generated()).toContain("\\cline{2-3}");
-    const note = screen.getByText(/Add to your preamble/);
+    const note = screen.getByText(/^Needs/);
     expect(note).toHaveTextContent("\\usepackage{multirow}");
     expect(note).toHaveTextContent("\\usepackage[table]{xcolor}");
     // Sorting is blocked while merged cells sit below the header.

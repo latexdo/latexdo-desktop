@@ -12,20 +12,16 @@
   text-align: center;
 }
 
-/* The same picture of the place as on its name in the title bar. */
+/* The same drawing of the place as on its name in the title bar. */
 .start-screen-picture > .environment-picture {
-  width: min(320px, 70vw);
-  border-radius: 18px;
-  box-shadow:
-    0 0 0 0.5px color-mix(in srgb, var(--text-primary) 16%, transparent),
-    0 18px 44px rgb(0 0 0 / 24%);
+  width: min(260px, 60vw);
 }
 
 .start-screen-picture {
   display: grid;
   min-width: 72px;
   min-height: 72px;
-  color: var(--accent);
+  color: var(--text-primary);
   place-items: center;
 }
 
@@ -73,7 +69,7 @@
 
 .start-screen-way > svg {
   margin-bottom: 12px;
-  color: var(--accent);
+  color: var(--text-secondary);
 }
 
 .start-screen-way strong {
@@ -88,7 +84,7 @@
 }
 
 .start-screen .start-screen-way:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
 }
 
 .start-screen .start-screen-way:focus-visible {

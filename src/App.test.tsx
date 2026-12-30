@@ -3989,8 +3989,7 @@ describe("App critical UI controls", () => {
     await openTool("Notation");
 
     expect(screen.queryByText("Notation Manager")).toBeNull();
-    expect(screen.getByText("Detected Notation")).toBeVisible();
-    expect(screen.getByRole("region", { name: "Detected notation" })).toBeVisible();
+    expect(screen.getByRole("region", { name: "Notation tools" })).toBeVisible();
   });
 
   it("project workflow saves dirty content before sharing and rotates the token", async () => {
