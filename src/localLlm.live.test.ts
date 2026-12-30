@@ -120,7 +120,7 @@ async function ask(
         onToken,
         undefined,
         toolList,
-        () => onThinking?.(),
+        (_activity, text) => onThinking?.(text),
       ),
     autoApprove: true,
     maxSteps: 12,

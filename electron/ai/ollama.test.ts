@@ -60,7 +60,10 @@ describe("Ollama transport", () => {
       ),
     ).toEqual({ type: "text", content: "Hello world", truncated: true });
     expect(token.mock.calls).toEqual([["Hello"], [" world"]]);
-    expect(activity).toHaveBeenCalledExactlyOnceWith("thinking");
+    expect(activity.mock.calls).toEqual([
+      ["thinking", "hmm"],
+      ["thinking", "again"],
+    ]);
     expect(JSON.parse(fetchMock.mock.calls[0][1].body)).toMatchObject({
       model: "qwen",
       stream: true,

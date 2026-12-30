@@ -292,7 +292,7 @@ export async function generateOllamaStep(
   options: {
     maxTokens?: number;
     quick?: boolean;
-    onActivity?: (activity: "thinking") => void;
+    onActivity?: (activity: "thinking", text: string) => void;
   } = {},
 ): Promise<GenerationStep> {
   let text = "";
@@ -339,13 +339,10 @@ export async function generateOllamaStep(
     const calls: { function: { name: string; arguments: Record<string, unknown> } }[] =
       [];
     let doneReason = "";
-    let announcedThinking = false;
     const absorb = (chunk: OllamaChunk) => {
       if (chunk.error) throw new Error(chunk.error);
-      if (chunk.message?.thinking && !announcedThinking) {
-        announcedThinking = true;
-        options.onActivity?.("thinking");
-      }
+      if (chunk.message?.thinking)
+        options.onActivity?.("thinking", chunk.message.thinking);
       if (chunk.message?.content) {
         text += chunk.message.content;
         onToken(chunk.message.content);

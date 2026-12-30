@@ -8,7 +8,6 @@ import {
   environmentIcons,
   environmentNames,
 } from "../../features/environments/environmentLooks";
-import { EnvironmentPicture } from "../../features/environments/EnvironmentPicture";
 import { texLetters } from "./texLetters";
 import "./HelloScreen.css";
 
@@ -48,12 +47,6 @@ function typeset(word: string) {
   return { letters, width };
 }
 
-/** How far a card stands from the front one, the shortest way around. */
-const away = (index: number, front: number, count: number) => {
-  const half = Math.floor(count / 2);
-  return ((index - front + count + half) % count) - half;
-};
-
 /** The very first thing LatexDo shows: a greeting, and what can be done here. */
 export function HelloScreen({
   productName,
@@ -64,24 +57,15 @@ export function HelloScreen({
 }) {
   const [words] = useState(() => greetingsFor(navigator.language || "en"));
   const [still] = useState(wantsStillness);
-  // The greeting changes with the card, so both begin and end together.
-  const [{ turn, front }, setShown] = useState({ turn: 0, front: 0 });
-  const show = (next: number) =>
-    setShown((now) => ({ turn: now.turn + 1, front: next }));
-  const [environments] = useState(() => environmentIds.filter(hasEnvironment));
+  const [turn, setTurn] = useState(0);
   const { language, word } = words[turn % words.length]!;
   const { letters, width } = typeset(word);
-  const count = environments.length;
 
-  // Someone who picks a card gets the whole time to look at it.
   useEffect(() => {
     if (still) return;
-    const timer = window.setTimeout(
-      () => setShown((now) => ({ turn: now.turn + 1, front: (now.front + 1) % count })),
-      timePerWord,
-    );
-    return () => window.clearTimeout(timer);
-  }, [still, turn, count]);
+    const timer = window.setInterval(() => setTurn((now) => now + 1), timePerWord);
+    return () => window.clearInterval(timer);
+  }, [still]);
 
   return (
     <div
@@ -89,10 +73,6 @@ export function HelloScreen({
       role="dialog"
       aria-modal="true"
       aria-label={`Welcome to ${productName}`}
-      onKeyDown={(event) => {
-        const step = { ArrowRight: 1, ArrowLeft: count - 1 }[event.key];
-        if (step) show((front + step) % count);
-      }}
     >
       <svg
         key={turn}
@@ -112,38 +92,17 @@ export function HelloScreen({
           </g>
         ))}
       </svg>
-      <div className="hello-cards" role="group" aria-label="What you can do here">
-        {environments.map((id, index) => {
-          const distance = away(index, front, count);
+      <ul className="hello-places" aria-label="What you can do here">
+        {environmentIds.filter(hasEnvironment).map((id) => {
           const Icon = environmentIcons[id];
           return (
-            <button
-              key={id}
-              type="button"
-              className="hello-card"
-              aria-pressed={!distance}
-              aria-label={`${environmentNames[id]}: ${environmentHints[id]}`}
-              style={
-                { "--away": distance, "--far": Math.abs(distance) } as CSSProperties
-              }
-              onClick={() => {
-                if (distance) show(index);
-              }}
-            >
-              <EnvironmentPicture
-                key={distance ? "waiting" : "playing"}
-                of={id}
-                still={still || Boolean(distance)}
-              />
-              <span>
-                <Icon size={20} aria-hidden="true" />
-                <strong>{environmentNames[id]}</strong>
-                <small>{environmentHints[id]}</small>
-              </span>
-            </button>
+            <li key={id} title={environmentHints[id]}>
+              <Icon size={22} strokeWidth={1.5} aria-hidden="true" />
+              {environmentNames[id]}
+            </li>
           );
         })}
-      </div>
+      </ul>
       <button type="button" className="hello-start" autoFocus onClick={onStart}>
         Get Started
       </button>

@@ -1,164 +1,71 @@
-/* The first launch: the Earth, a greeting, and what can be done here. */
+/* The first launch: a greeting, and what there is. Nothing else. */
 .ai-wizard-overlay.first-time {
-  background: #02040a;
+  background: var(--bg-root);
   backdrop-filter: none;
 }
 
-.hello-sky,
-.hello-sky canvas {
-  position: absolute;
-  width: 100%;
-  height: 100%;
-  inset: 0;
-}
-
-.hello-sky {
-  background: center / cover no-repeat;
-}
-
-/* Darker behind the words. */
-.hello-sky::after {
-  position: absolute;
-  background: linear-gradient(
-    rgb(2 4 10 / 62%),
-    rgb(2 4 10 / 20%) 45%,
-    rgb(2 4 10 / 66%)
-  );
-  content: "";
-  inset: 0;
-}
-
-.ai-wizard-overlay.first-time .ai-wizard {
-  position: relative;
-}
-
 .hello {
-  position: absolute;
   display: flex;
-  overflow: hidden;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  color: #fff;
-  gap: clamp(14px, 4vh, 44px);
-  inset: 0;
+  color: var(--text-primary);
+  gap: clamp(28px, 6vh, 56px);
 }
 
 /* Written like a hand would, then filled with ink. */
 .hello-word {
   width: auto;
-  max-width: 84vw;
-  height: clamp(90px, 21vh, 210px);
+  max-width: 80vw;
+  height: clamp(80px, 17vh, 160px);
   animation: hello-leave 4.6s ease-in both;
-  fill: #fff;
-  filter: drop-shadow(0 4px 24px rgb(0 0 0 / 45%));
+  fill: currentcolor;
 }
 
 .hello-word path {
   animation: hello-write 3.4s var(--after) ease-out both;
-  stroke: #fff;
+  stroke: currentcolor;
   stroke-dasharray: 1 2;
   stroke-width: 9;
 }
 
-/* One in front, the others around it. */
-.hello-cards {
-  --card: clamp(250px, min(30vw, 44vh), 460px);
-
-  position: relative;
-  width: 100%;
-  height: calc(var(--card) * 0.625 + 62px);
-  flex: none;
-  animation: hello-appear 0.9s 0.5s ease-out both;
-  perspective: 1400px;
-}
-
-.hello-card {
-  position: absolute;
-  z-index: calc(5 - var(--far));
-  top: 0;
-  left: 50%;
-  overflow: hidden;
-  width: var(--card);
-  padding: 0;
-  border: 0;
-  border-radius: 20px;
-  margin-left: calc(var(--card) / -2);
-  background: #10131c;
-  box-shadow:
-    0 0 0 1px rgb(255 255 255 / 14%),
-    0 26px 60px rgb(0 0 0 / 50%);
-  color: #fff;
-  cursor: pointer;
-  filter: brightness(calc(1 - var(--far) * 0.26));
-  font: inherit;
-  text-align: left;
-  transform: translateX(calc(var(--away) * 66%)) translateZ(calc(var(--far) * -210px))
-    rotateY(calc(var(--away) * -20deg));
-  /* Two on each side; the others wait behind. */
-  opacity: calc(3 - var(--far));
-  transition:
-    transform 0.8s cubic-bezier(0.25, 0.9, 0.3, 1),
-    opacity 0.5s,
-    filter 0.8s;
-}
-
-.hello-card > span {
+.hello-places {
   display: flex;
-  height: 62px;
-  align-items: center;
-  padding: 0 18px;
-  gap: 10px;
-  white-space: nowrap;
+  flex-wrap: wrap;
+  justify-content: center;
+  padding: 0;
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  gap: 14px 34px;
+  list-style: none;
 }
 
-.hello-card > span > svg {
-  flex: none;
-}
-
-.hello-card strong {
-  font-size: 17px;
-  font-weight: 650;
-}
-
-.hello-card small {
-  overflow: hidden;
-  margin-left: auto;
-  color: rgb(255 255 255 / 68%);
-  font-size: 13px;
-  text-overflow: ellipsis;
+.hello-places li {
+  display: grid;
+  gap: 7px;
+  justify-items: center;
 }
 
 .hello-start {
-  padding: 13px 38px;
+  padding: 11px 32px;
   border: 0;
   border-radius: 999px;
-  animation: hello-appear 0.9s 0.9s ease-out both;
-  background: #fff;
-  box-shadow: 0 10px 34px rgb(0 0 0 / 40%);
-  color: #10131c;
+  background: var(--text-primary);
+  color: var(--bg-root);
   cursor: pointer;
   font: inherit;
-  font-size: 16px;
-  font-weight: 650;
+  font-size: 15px;
+  font-weight: 600;
 }
 
 .hello-start:hover {
-  background: #e8ecf5;
+  opacity: 0.86;
 }
 
-.hello :is(.hello-start, .hello-card):focus-visible {
-  outline: 3px solid #8fb4ff;
+.hello-start:focus-visible {
+  outline: 3px solid var(--accent);
   outline-offset: 3px;
-}
-
-/* After the greeting the window comes forward, and each page follows softly. */
-.ai-wizard-overlay.first-time .ai-wizard {
-  animation: hello-window 0.55s cubic-bezier(0.2, 0.8, 0.2, 1) both;
-}
-
-.ai-wizard .ai-wizard-section {
-  animation: hello-page 0.35s ease-out both;
 }
 
 @keyframes hello-write {
@@ -192,40 +99,12 @@
   }
 }
 
-@keyframes hello-appear {
-  from {
-    opacity: 0;
-    transform: translateY(8px);
-  }
-}
-
-@keyframes hello-window {
-  from {
-    opacity: 0;
-    transform: scale(0.94);
-  }
-}
-
-@keyframes hello-page {
-  from {
-    opacity: 0;
-    transform: translateX(14px);
-  }
-}
-
-.hello.is-still .hello-card {
-  transition: none;
-}
-
-.hello.is-still *,
-:root[data-reduce-motion] :is(.ai-wizard, .ai-wizard-section) {
+.hello.is-still * {
   animation: none !important;
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .hello *,
-  .ai-wizard-overlay .ai-wizard,
-  .ai-wizard .ai-wizard-section {
+  .hello * {
     animation: none !important;
   }
 }

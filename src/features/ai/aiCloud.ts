@@ -180,7 +180,7 @@ function anthropicErrorMessage(error: unknown): string {
 async function generateAnthropic(
   req: GenerateRequest,
   onToken: (text: string) => void,
-  onActivity: (activity: GenerationActivity) => void,
+  onActivity: (activity: GenerationActivity, text: string) => void,
   signal: AbortSignal,
 ): Promise<GenerationStep> {
   const { cloudApiKey, cloudModel, cloudBaseUrl } = req.options;
@@ -229,9 +229,14 @@ async function generateAnthropic(
     body.temperature = req.options.temperature;
   }
   if (traits.adaptiveThinking) {
-    body.thinking = traits.thinkingBinding
-      ? { type: "adaptive", block_binding: { prefix_mismatch_behavior: "drop_block" } }
-      : { type: "adaptive" };
+    body.thinking = {
+      type: "adaptive",
+      ...(traits.thinkingBinding
+        ? { block_binding: { prefix_mismatch_behavior: "drop_block" as const } }
+        : {}),
+      // Left out by default; without it the answer starts a little sooner.
+      ...(req.options.showThinking ? { display: "summarized" as const } : {}),
+    };
     body.output_config = { effort: req.options.effort ?? "medium" };
     if (traits.thinkingBinding) betas.push("thinking-binding-controls-2026-08-01");
   }
@@ -255,9 +260,10 @@ async function generateAnthropic(
         (event.content_block.type === "thinking" ||
           event.content_block.type === "redacted_thinking")
       ) {
-        onActivity("thinking");
+        onActivity("thinking", "");
       }
     });
+    stream.on("thinking", (delta) => onActivity("thinking", delta));
     stream.on("text", (delta) => onToken(delta));
     const message = await stream.finalMessage();
     return anthropicStep(message.content, message.stop_reason, message.stop_details);
@@ -403,6 +409,9 @@ function throwReportedError({ error }: OpenAiAnswer): void {
 interface OpenAiChoice {
   delta?: {
     content?: string | null;
+    /** What some providers show of the thinking. */
+    reasoning_content?: string | null;
+    reasoning?: string | null;
     tool_calls?: Array<{
       index?: number;
       id?: string;
@@ -419,6 +428,7 @@ interface OpenAiChoice {
 async function generateOpenAi(
   req: GenerateRequest,
   onToken: (text: string) => void,
+  onActivity: (activity: GenerationActivity, text: string) => void,
   signal: AbortSignal,
 ): Promise<GenerationStep> {
   const { cloudApiKey, cloudModel, cloudBaseUrl } = req.options;
@@ -473,6 +483,8 @@ async function generateOpenAi(
   const absorb = (choice: OpenAiChoice | undefined) => {
     if (!choice) return;
     finishReason = choice.finish_reason ?? finishReason;
+    const thought = choice.delta?.reasoning_content ?? choice.delta?.reasoning;
+    if (typeof thought === "string" && thought) onActivity("thinking", thought);
     const content = choice.delta?.content ?? choice.message?.content;
     if (content) {
       text += content;
@@ -608,7 +620,7 @@ export async function listCloudModels(options: {
 export async function generateStepCloud(
   req: GenerateRequest,
   onToken: (text: string) => void,
-  onActivity: (activity: GenerationActivity) => void = () => {},
+  onActivity: (activity: GenerationActivity, text: string) => void = () => {},
 ): Promise<GenerationStep> {
   const controller = new AbortController();
   inFlight.set(req.requestId, controller);
@@ -617,7 +629,7 @@ export async function generateStepCloud(
     if (vendor === "anthropic") {
       return await generateAnthropic(req, onToken, onActivity, controller.signal);
     }
-    return await generateOpenAi(req, onToken, controller.signal);
+    return await generateOpenAi(req, onToken, onActivity, controller.signal);
   } finally {
     if (inFlight.get(req.requestId) === controller) inFlight.delete(req.requestId);
   }

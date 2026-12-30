@@ -1,9 +1,14 @@
-import { ExtensionIcon, ExtensionPreview } from "./ExtensionPreview";
+import {
+  ExtensionIcon,
+  ExtensionPreview,
+  snippetPreviewText,
+} from "./ExtensionPreview";
 import {
   AlertCircle,
   Check,
   ChevronDown,
   ChevronRight,
+  Copy,
   ExternalLink,
   Search,
   Settings,
@@ -261,6 +266,7 @@ export function ExtensionDetailPanel({
   onUninstallExtension,
   onOpenExternal,
 }: ExtensionDetailPanelProps) {
+  const [copied, setCopied] = useState("");
   const featureFlags = Object.keys(extension.contributes.featureFlags ?? {});
   const snippets = extension.contributes.snippets ?? [];
   const templates = extension.contributes.templates ?? [];
@@ -334,11 +340,29 @@ export function ExtensionDetailPanel({
           {snippets.length ? (
             <>
               <h3>Snippets</h3>
+              <p>Type one in your paper, or copy it.</p>
               <ul>
                 {snippets.map((snippet) => (
                   <li key={snippet.label}>
                     <code>{`\\${snippet.label}`}</code>
                     {snippet.detail ? <span> — {snippet.detail}</span> : null}
+                    <button
+                      type="button"
+                      className="small-icon"
+                      title={`Copy ${snippet.detail ?? snippet.label}`}
+                      aria-label={`Copy ${snippet.detail ?? snippet.label}`}
+                      onClick={() => {
+                        void navigator.clipboard
+                          .writeText(snippetPreviewText(snippet.insertText))
+                          .then(() => setCopied(snippet.label));
+                      }}
+                    >
+                      {copied === snippet.label ? (
+                        <Check size={13} aria-hidden="true" />
+                      ) : (
+                        <Copy size={13} aria-hidden="true" />
+                      )}
+                    </button>
                   </li>
                 ))}
               </ul>

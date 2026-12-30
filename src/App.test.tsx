@@ -3203,8 +3203,16 @@ describe("App critical UI controls", () => {
       );
     go("AI");
     const place = await screen.findByRole("region", { name: "AI" });
-    const composer = await within(place).findByPlaceholderText("Ask the AI anything");
+    const composer = await within(place).findByPlaceholderText(
+      "Ask a research question…",
+    );
     expect(composer).toHaveFocus();
+    // Research is on here, and it is about no tab.
+    expect(within(place).queryByLabelText("AI target tab")).toBeNull();
+    expect(within(place).getByRole("button", { name: "Research" })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
     fireEvent.change(composer, { target: { value: "Half a question" } });
 
     // Beside the paper it is the very same one.

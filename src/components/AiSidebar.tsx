@@ -25,9 +25,12 @@ import {
   BookMarked,
   ScanSearch,
   History,
+  Columns3,
+  Lightbulb,
+  Scale,
+  Search,
 } from "lucide-react";
 import type { CompileResult } from "../types";
-import { EnvironmentPicture } from "../features/environments/EnvironmentPicture";
 import "../features/ai/aiEnvironment.css";
 import type { AiConfig } from "../features/ai/aiConfig";
 import type { AgentContext, EditProposal } from "../features/ai/aiTools";
@@ -63,6 +66,7 @@ import {
 } from "../features/voice/voiceSettings";
 import { useVoiceSettings } from "../features/voice/useVoiceSettings";
 import { chatPrivacyText, type ChatModelOption } from "../features/ai/chatModelOptions";
+import { AiSources, AiThinking } from "./AiThinking";
 import { ModelPicker } from "./ModelPicker";
 import { VoiceDictationButton } from "./VoiceDictationButton";
 import { VoiceRecordingBar, isVoiceBarStatus } from "./VoiceRecordingBar";
@@ -135,6 +139,8 @@ interface AiSidebarProps {
     activeLabel: string;
     onChange: (id: string) => void;
   };
+  /** For research, not for a tab: questions are looked up online by default. */
+  research?: boolean;
   config: AiConfig;
   ctx: AgentContext;
   isDesktop: boolean;
@@ -155,12 +161,17 @@ interface AiSidebarProps {
   compiling?: boolean;
 }
 
-/** Shown where the chat has the whole window. */
-const picture = (
-  <div className="ai-chat-picture">
-    <EnvironmentPicture of="ai" />
-  </div>
-);
+/** Ways to begin where the chat is for research; each waits for the topic. */
+const researchStarts = [
+  { icon: Search, label: "Find papers", start: "Find the best papers on " },
+  {
+    icon: Scale,
+    label: "Weigh the evidence",
+    start: "What does the evidence say about ",
+  },
+  { icon: Lightbulb, label: "Is it new?", start: "Has anyone already studied " },
+  { icon: Columns3, label: "Compare", start: "Compare the methods used for " },
+];
 
 const suggestionIcons: Record<AiSuggestionKind, React.ReactNode> = {
   error: <CircleX size={15} />,
@@ -234,6 +245,7 @@ function openAiSpeechCredentialId(config: AiConfig): string {
 
 export const AiSidebar: React.FC<AiSidebarProps> = ({
   config,
+  research = false,
   workspaceTarget,
   ctx,
   isDesktop,
@@ -261,8 +273,14 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
     proposeEdit,
   } = useAiAgent(config, ctx, storageKey);
   const proposed = pendingApproval && proposedChange(pendingApproval);
+  const privacy = `${chatPrivacyText(config)}${
+    research && config.access.onlineResearch
+      ? " Research sends only search words and paper numbers to the paper databases."
+      : ""
+  }`;
   const [input, setInput] = React.useState("");
   const scrollRef = React.useRef<HTMLDivElement>(null);
+  const followsRef = React.useRef(true);
   const inputRef = React.useRef<HTMLTextAreaElement>(null);
   const configured = isAiConfigured(config, isDesktop);
   const canClearChat =
@@ -318,7 +336,8 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
   // stays in the composer and a gentle note explains what is missing.
   const [sendBlocked, setSendBlocked] = React.useState(false);
   /** The next question is researched online first. */
-  const [researching, setResearching] = React.useState(false);
+  const [researchChoice, setResearching] = React.useState<boolean | null>(null);
+  const researching = researchChoice ?? research;
   const canResearch = config.access.onlineResearch && !topic;
   const [suggest, setSuggest] = React.useState<SuggestState | null>(null);
   const [highlight, setHighlight] = React.useState(0);
@@ -589,7 +608,9 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
   }, [proposeEdit, appendSelectionContext, startFileMention, sendPrompt, startAbout]);
 
   React.useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
+    const place = scrollRef.current;
+    // Someone who scrolled up reads the details; the newest can wait.
+    if (place && followsRef.current) place.scrollTo({ top: place.scrollHeight });
   }, [messages]);
 
   // Smart starters for the empty chat. The editor's selection and text are
@@ -663,6 +684,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
     const block = composerSelection ? buildSelectionMessageText(composerSelection) : "";
     const fullMessage = block ? (text ? `${block}\n\n${text}` : block) : text;
     if (!fullMessage) return;
+    followsRef.current = true;
     setInput("");
     setSuggest(null);
     const typed = classifyTypedRequest(text);
@@ -751,7 +773,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
       {/* One row: target tab, model and approval state beside the actions. */}
       <div className="ai-sidebar-header">
         <div className="ai-sidebar-context">
-          {workspaceTarget ? (
+          {workspaceTarget && !research ? (
             <select
               className="ai-workspace-target"
               aria-label="AI target tab"
@@ -797,8 +819,8 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
             className="ai-approval-badge ai-privacy-badge"
             role="img"
             tabIndex={0}
-            aria-label={chatPrivacyText(config)}
-            data-tip={chatPrivacyText(config)}
+            aria-label={privacy}
+            data-tip={privacy}
           >
             <ShieldCheck size={13} />
           </span>
@@ -835,10 +857,16 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
       </div>
 
       <>
-        <div className="ai-sidebar-messages" ref={scrollRef}>
+        <div
+          className="ai-sidebar-messages"
+          ref={scrollRef}
+          onScroll={({ currentTarget: place }) => {
+            followsRef.current =
+              place.scrollHeight - place.scrollTop - place.clientHeight < 60;
+          }}
+        >
           {!configured && messages.length === 0 ? (
             <div className="ai-sidebar-empty">
-              {picture}
               <AiIcon size={30} />
               <h2>{setup.title}</h2>
               <p className="sub-text">{setup.text}</p>
@@ -853,13 +881,41 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
           ) : null}
           {configured && messages.length === 0 && (
             <div className="ai-empty-greeting">
-              {picture}
-              <h2>{greeting(config.userName)}</h2>
-              <p className="ai-sidebar-hints-tip">
+              <h2>
+                {research ? "What do you want to find out?" : greeting(config.userName)}
+              </h2>
+              {research ? (
+                <div
+                  className="ai-research-starts"
+                  role="group"
+                  aria-label="Start with"
+                >
+                  {researchStarts.map(({ icon: Icon, label, start }) => (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => {
+                        setInput(start);
+                        requestAnimationFrame(() => {
+                          inputRef.current?.focus();
+                          inputRef.current?.setSelectionRange(
+                            start.length,
+                            start.length,
+                          );
+                        });
+                      }}
+                    >
+                      <Icon size={15} strokeWidth={1.7} aria-hidden="true" />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <p className="ai-sidebar-hints-tip" hidden={research}>
                 Type <code>@</code> to attach a project file, or <code>\</code> for
                 quick commands.
               </p>
-              {starters.length > 0 && (
+              {!research && starters.length > 0 && (
                 <div
                   className="ai-starters"
                   role="list"
@@ -900,7 +956,11 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
           )}
           {messages.map((m) => (
             <div key={m.id} className={`ai-msg ai-msg-${m.role}`}>
-              {m.role === "assistant" && m.activity.length > 0 && (
+              {m.role === "assistant" ? (
+                <AiThinking message={m} onOpenExternal={onOpenExternal} />
+              ) : null}
+              {/* Chats from before the steps were kept. */}
+              {m.role === "assistant" && !m.steps?.length && m.activity.length > 0 && (
                 <div className="ai-msg-activity">
                   {m.activity.map((a, i) => (
                     <div
@@ -915,16 +975,16 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                   ))}
                 </div>
               )}
-              <div className="ai-msg-text">
-                {m.role === "assistant" ? (
-                  <AiMessageMarkdown
-                    text={m.text || (m.pending ? "…" : "")}
-                    onOpenExternal={onOpenExternal}
-                  />
-                ) : (
-                  m.text
-                )}
-              </div>
+              {m.role === "user" ? (
+                <div className="ai-msg-text">{m.text}</div>
+              ) : m.text ? (
+                <div className="ai-msg-text">
+                  <AiMessageMarkdown text={m.text} onOpenExternal={onOpenExternal} />
+                </div>
+              ) : null}
+              {m.role === "assistant" && !m.pending ? (
+                <AiSources message={m} onOpenExternal={onOpenExternal} />
+              ) : null}
               {m.role === "assistant" && !m.pending && onInsertFigure
                 ? tikzBlocksIn(m.text).map((code, index, blocks) => (
                     <button
@@ -943,7 +1003,9 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                 : null}
             </div>
           ))}
-          {isRunning && status && <div className="ai-sidebar-status">{status}</div>}
+          {isRunning && status && (pendingApproval || !messages.at(-1)?.pending) ? (
+            <div className="ai-sidebar-status">{status}</div>
+          ) : null}
         </div>
 
         {pendingApproval && (
@@ -1112,7 +1174,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
               type="button"
               className="ai-research-toggle"
               aria-pressed={researching}
-              onClick={() => setResearching((on) => !on)}
+              onClick={() => setResearching(!researching)}
               title="Search papers and open sources online before answering"
             >
               <Telescope size={14} aria-hidden="true" />

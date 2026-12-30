@@ -18,6 +18,7 @@ export function AiMessageMarkdown({
             href && /^https?:\/\//i.test(href) ? (
               <a
                 href={href}
+                className={/^\d{1,3}$/.test(String(children)) ? "ai-cite" : undefined}
                 target="_blank"
                 rel="noopener noreferrer"
                 onClick={(event) => {

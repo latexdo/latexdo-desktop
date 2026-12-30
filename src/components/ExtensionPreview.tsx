@@ -106,10 +106,12 @@ export function templateLayout(mainTex: string): TemplateLayout {
 
 /** A snippet's text as it appears once inserted: placeholders filled in. */
 export function snippetPreviewText(insertText: string): string {
-  return insertText
-    .replace(/\$\{\d+:((?:\\.|[^}\\])*)\}/g, "$1")
-    .replace(/\$\{\d+\}|\$\d+/g, "")
-    .replace(/\\([}$\\])/g, "$1");
+  // In one go: a "$" that was escaped is LaTeX, not the start of a placeholder.
+  return insertText.replace(
+    /\\([}$\\])|\$\{\d+:((?:\\.|[^}\\])*)\}|\$\{\d+\}|\$\d+/g,
+    (_, escaped?: string, filled?: string) =>
+      escaped ?? filled?.replace(/\\([}$\\])/g, "$1") ?? "",
+  );
 }
 
 function Lines({ count, delay = 0 }: { count: number; delay?: number }) {

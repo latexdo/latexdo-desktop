@@ -240,7 +240,7 @@ describe("Claude requests", () => {
       () => {},
       thinking,
     );
-    expect(thinking).toHaveBeenCalledWith("thinking");
+    expect(thinking).toHaveBeenCalledWith("thinking", "");
     expect(step).toMatchObject({
       type: "tool_calls",
       truncated: true,

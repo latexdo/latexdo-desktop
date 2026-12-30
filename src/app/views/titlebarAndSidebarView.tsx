@@ -348,6 +348,17 @@ export function renderActivityBar(ctx: AppCtx) {
   );
 }
 
+/** The AI environment is for research: it neither reads nor changes the paper. */
+const withoutPaper = {
+  purpose: "research" as const,
+  workspaceTab: () => null,
+  hasProject: () => false,
+  projectName: () => "",
+  activeFilePath: () => null,
+  documentText: () => "",
+  selection: () => ({ text: "", hasSelection: false }),
+};
+
 /** The chats, wherever they are shown: see MovableChat. */
 export function renderAiChat(ctx: AppCtx) {
   const {
@@ -488,6 +499,7 @@ export function renderAiChat(ctx: AppCtx) {
                 config={aiConfig}
                 ctx={{
                   ...contextForWorkspaceTab(resolvedTarget),
+                  ...(ctx.environment === "ai" ? withoutPaper : {}),
                   library: aiIsDesktop
                     ? {
                         api: window.latexdo.library,
@@ -497,6 +509,7 @@ export function renderAiChat(ctx: AppCtx) {
                       }
                     : undefined,
                 }}
+                research={ctx.environment === "ai"}
                 workspaceTarget={{
                   value: targetId,
                   tabs: workspaceTabs.map((tab) => ({

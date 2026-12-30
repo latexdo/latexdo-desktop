@@ -80,6 +80,8 @@ interface ResearchPdfReaderProps {
   toolsInto?: HTMLElement | null;
   /** One more tab beside the paper, with a button of its own above it. */
   extraPane?: {
+    /** In sight from the start: something happens there. */
+    startsOpen?: boolean;
     label: string;
     icon: LucideIcon;
     /** Something there is worth a look. */
@@ -194,9 +196,11 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
   }, [data]);
   const readerRef = React.useRef<HTMLDivElement | null>(null);
   const scrollRef = React.useRef<HTMLDivElement | null>(null);
-  const [pane, setPane] = React.useState<ReaderPane>("notes");
+  const [pane, setPane] = React.useState<ReaderPane>(
+    extraPane?.startsOpen ? "extra" : "notes",
+  );
   // The paper alone, until something else is asked for.
-  const [sideOpen, setSideOpen] = React.useState(false);
+  const [sideOpen, setSideOpen] = React.useState(Boolean(extraPane?.startsOpen));
   const [outlineOpen, setOutlineOpen] = React.useState(false);
   const [places, setPlaces] = React.useState<Record<string, NotePlace>>({});
   React.useEffect(() => {

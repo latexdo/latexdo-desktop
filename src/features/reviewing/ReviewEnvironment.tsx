@@ -356,6 +356,7 @@ function OpenPaper({
           label: "Online",
           icon: Globe,
           mark: onWeb,
+          startsOpen: check.first,
           title: onWeb ? "Already on the web" : "Search the web",
           content: (
             <PaperCheckPane

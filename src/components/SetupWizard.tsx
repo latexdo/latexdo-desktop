@@ -78,7 +78,6 @@ import type {
 } from "../features/ai/aiTypes";
 import { CloudProviderForm } from "./CloudProviderForm";
 import { HelloScreen } from "./hello/HelloScreen";
-import { HelloSky } from "./hello/HelloSky";
 import { AppIcon } from "../app/appShared";
 import { ProfilePicturePicker } from "./ProfilePicturePicker";
 import "./ProfileDialog.css";
@@ -1253,7 +1252,6 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
 
   return (
     <div className={`ai-wizard-overlay ${firstTime ? "first-time" : ""}`}>
-      {firstTime ? <HelloSky /> : null}
       {greeting ? (
         <HelloScreen productName={productName} onStart={() => setGreeting(false)} />
       ) : (

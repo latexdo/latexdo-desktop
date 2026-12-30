@@ -80,8 +80,8 @@ describe("local LLM generation", () => {
   it("loads the model once, streams text and records thinking", async () => {
     llama.state.generate.mockImplementation(async (_history, options) => {
       options.onTextChunk("Hel");
-      options.onResponseChunk({ type: "segment", segmentType: "thought" });
-      options.onResponseChunk({ type: "segment", segmentType: "thought" });
+      options.onResponseChunk({ type: "segment", segmentType: "thought", text: "hm" });
+      options.onResponseChunk({ type: "segment", segmentType: "thought", text: "hm" });
       options.onResponseChunk({ type: "text" });
       return {
         response: "  Hello  ",
@@ -110,7 +110,7 @@ describe("local LLM generation", () => {
       },
     });
     expect(tokens).toEqual(["Hel"]);
-    expect(activity).toHaveBeenCalledTimes(1);
+    expect(activity).toHaveBeenCalledWith("thinking", "hm");
     expect(llama.state.loadModel).toHaveBeenCalledWith({ modelPath: "/models/m.gguf" });
     const options = llama.state.generate.mock.calls[0][1];
     // Agent lane, medium effort, qwen thinking sampling.
@@ -334,7 +334,7 @@ describe("local LLM unload races", () => {
     expect(llama.state.modelDispose).not.toHaveBeenCalled();
 
     llama.state.generate.mockImplementation(async (_h, options) => {
-      options.onResponseChunk({ type: "segment", segmentType: "thought" });
+      options.onResponseChunk({ type: "segment", segmentType: "thought", text: "hm" });
       return { response: "ok" };
     });
     expect(

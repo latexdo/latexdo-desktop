@@ -226,11 +226,11 @@ export function registerAiIpc(): void {
           event.sender.send("ai:token", { requestId: req.requestId, text });
         }
       };
-      const onActivity = (activity: "thinking") => {
+      const onActivity = (activity: "thinking", text: string) => {
         if (!event.sender.isDestroyed()) {
           event.sender.send("ai:token", {
             requestId: req.requestId,
-            text: "",
+            text,
             activity,
           });
         }

@@ -5,6 +5,7 @@ import {
   type ExtensionCategory,
   type LatexDoExtensionManifest,
 } from "../../extensions";
+import { retiredExtensionIds } from "../../researchExtensions";
 import {
   extensionTemplateToWelcomeTemplate,
   defaultSettings,
@@ -89,9 +90,17 @@ export function useSettings(onStatusMessage: (message: string) => void) {
         (extension) =>
           (extensionCategoryFilter === "all" ||
             extension.category === extensionCategoryFilter) &&
-          matchesExtensionQuery(extension, extensionQuery),
+          matchesExtensionQuery(extension, extensionQuery) &&
+          // Who uses one that left the store keeps it.
+          (!retiredExtensionIds.has(extension.id) ||
+            installedExtensionIdSet.has(extension.id)),
       ),
-    [extensionCatalog.extensions, extensionCategoryFilter, extensionQuery],
+    [
+      extensionCatalog.extensions,
+      extensionCategoryFilter,
+      extensionQuery,
+      installedExtensionIdSet,
+    ],
   );
 
   const refreshExtensionCatalog = useCallback(async () => {

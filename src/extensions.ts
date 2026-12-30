@@ -1,3 +1,5 @@
+import { researchExtensions } from "./researchExtensions";
+
 export type ExtensionCategory =
   | "bibliography"
   | "checking"
@@ -824,6 +826,7 @@ export const fallbackExtensionCatalog: LatexDoExtensionCatalog = {
         ],
       },
     },
+    ...researchExtensions,
   ],
 };
 

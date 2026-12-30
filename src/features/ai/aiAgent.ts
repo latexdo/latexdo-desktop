@@ -4,6 +4,7 @@
 // the step budget.
 
 import type { ChatMessage, GenerationStep, ToolCall, ToolSchema } from "./aiTypes";
+import type { StepProgress } from "./agentSteps";
 import {
   agentToolSchemas,
   executeTool,
@@ -15,9 +16,10 @@ import {
 
 export type AgentEvent =
   | { type: "assistant-token"; text: string }
-  | { type: "thinking" }
+  | { type: "thinking"; text: string }
   | { type: "assistant-message"; text: string }
   | { type: "tool-start"; call: ToolCall }
+  | { type: "tool-progress"; callId: string; progress: StepProgress }
   | {
       type: "tool-result";
       callId: string;
@@ -33,7 +35,8 @@ export type GenerateStepFn = (
   messages: ChatMessage[],
   tools: ToolSchema[],
   onToken: (text: string) => void,
-  onThinking?: () => void,
+  /** Hears that the model thinks, and what, where it says so. */
+  onThinking?: (text: string) => void,
 ) => Promise<GenerationStep>;
 
 export interface RunAgentArgs {
@@ -187,7 +190,7 @@ export async function runAgent(args: RunAgentArgs): Promise<ChatMessage[]> {
         messages,
         tools,
         (token) => onEvent({ type: "assistant-token", text: token }),
-        () => onEvent({ type: "thinking" }),
+        (text) => onEvent({ type: "thinking", text }),
       );
     } catch (error) {
       onEvent({
@@ -310,7 +313,11 @@ export async function runAgent(args: RunAgentArgs): Promise<ChatMessage[]> {
         };
       }
       onEvent({ type: "tool-start", call });
-      return executeTool(call.name, call.args, ctx, { autoApprove });
+      return executeTool(call.name, call.args, ctx, {
+        autoApprove,
+        onProgress: (progress) =>
+          onEvent({ type: "tool-progress", callId: call.id, progress }),
+      });
     };
 
     // Reads run together; anything that edits or needs approval runs in order.

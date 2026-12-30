@@ -15,7 +15,19 @@ import {
   type LibraryAccess,
 } from "../library/libraryTools";
 import { isNeedsTool, needsTools } from "../needs/needs";
-import { researchKinds, searchResearch, type ResearchRequest } from "./researchSearch";
+import {
+  researchKinds,
+  searchResearch,
+  type ResearchOptions,
+  type ResearchRequest,
+} from "./researchSearch";
+import {
+  followCitations,
+  readPaper,
+  type FollowRequest,
+  type ReadRequest,
+} from "./researchPapers";
+import type { StepProgress } from "./agentSteps";
 import type { GraphFilterRequest } from "../graph/graphWorkspace";
 import {
   containsTikz,
@@ -69,7 +81,19 @@ export interface AgentContext {
     ) => { done: string | null; held: string[] };
   };
   /** Searches open research databases online. */
-  searchResearch?: (request: ResearchRequest) => Promise<string>;
+  searchResearch?: (
+    request: ResearchRequest,
+    options?: ResearchOptions,
+  ) => Promise<string>;
+  /** Reads the free full text of one paper, or its abstract. */
+  readPaper?: (request: ReadRequest, options?: ResearchOptions) => Promise<string>;
+  /** Goes from a paper to the ones that cite it, or that it cites. */
+  followCitations?: (
+    request: FollowRequest,
+    options?: ResearchOptions,
+  ) => Promise<string>;
+  /** Set where the assistant is there for research, not for the paper. */
+  purpose?: "research";
   /** What the person wrote in this chat, and what they were answering to. */
   conversation?: () => string;
   /** True only when a real LatexDo project/workspace is open. */
@@ -114,7 +138,7 @@ export const agentToolSchemas: ToolSchema[] = [
   {
     name: "search_research",
     description:
-      "Search online for research, with or without a project. papers asks OpenAlex, Crossref, arXiv, Europe PMC and HAL together and returns one ranked list with abstracts, citation counts and links, without retracted papers. background searches Wikipedia, code searches GitHub, data searches Zenodo datasets. Several short searches with different words find more than one long one.",
+      "Search online for research, with or without a project. papers asks OpenAlex, Crossref, arXiv, Europe PMC, HAL, DOAJ, OpenAIRE and INSPIRE together and returns one ranked list with abstracts, citation counts and links, without retracted papers. background searches Wikipedia, code searches GitHub and Hugging Face models, data searches Zenodo and Hugging Face datasets. Several short searches with different words find more than one long one.",
     params: {
       query: {
         type: "string",
@@ -136,8 +160,60 @@ export const agentToolSchemas: ToolSchema[] = [
         description: "best (default) weighs topic match, sources and citations.",
       },
       limit: { type: "integer", description: "How many to return, 3 to 15." },
+      why: {
+        type: "string",
+        description:
+          "One short sentence for the user, in their language: why you do this now.",
+      },
     },
     required: ["query"],
+  },
+  {
+    name: "read_paper",
+    description:
+      "Read one paper found by search_research further than its abstract: its free full text when there is one (arXiv, open access), otherwise its whole abstract. Use it for the two to four papers that matter most, before you rely on them.",
+    params: {
+      link: {
+        type: "string",
+        description: "The paper's DOI or arXiv link, exactly as in the results.",
+      },
+      title: { type: "string", description: "The paper's title, shown to the user." },
+      about: {
+        type: "string",
+        description:
+          "The words of what you look for, for example 'sample size effect size limitations'. The passages about it are returned.",
+      },
+      why: {
+        type: "string",
+        description:
+          "One short sentence for the user, in their language: why you do this now.",
+      },
+    },
+    required: ["link"],
+  },
+  {
+    name: "follow_citations",
+    description:
+      "From one paper to others, most cited first: cited_by gives the later papers that cite it, references the earlier ones it builds on. Finds what words do not, such as newer work, replications and criticism.",
+    params: {
+      link: {
+        type: "string",
+        description: "The paper's DOI or arXiv link, exactly as in the results.",
+      },
+      title: { type: "string", description: "The paper's title, shown to the user." },
+      direction: {
+        type: "string",
+        enum: ["cited_by", "references"],
+        description: "cited_by for later work, references for earlier work.",
+      },
+      limit: { type: "integer", description: "How many to return, 3 to 20." },
+      why: {
+        type: "string",
+        description:
+          "One short sentence for the user, in their language: why you do this now.",
+      },
+    },
+    required: ["link", "direction"],
   },
   {
     name: "get_knowledge_graph",
@@ -357,6 +433,12 @@ const mutatingToolNames = new Set([
   "write_file",
 ]);
 
+const researchToolNames = new Set([
+  "search_research",
+  "read_paper",
+  "follow_citations",
+]);
+
 export function isMutatingAgentTool(name: string): boolean {
   return (
     mutatingToolNames.has(name) || (isLibraryTool(name) && !isReadingLibraryTool(name))
@@ -376,7 +458,7 @@ export function availableAgentToolSchemas(caps: AgentToolCapabilities): ToolSche
     // So does what LatexDo shows them. It tells who they are, like the profile.
     if (isNeedsTool(tool.name))
       return Boolean(caps.hasNeeds && caps.access.researcherProfile);
-    if (tool.name === "search_research")
+    if (researchToolNames.has(tool.name))
       return Boolean(caps.hasOnlineResearch && caps.access.onlineResearch);
     if (!caps.hasProject) return false;
     switch (tool.name) {
@@ -426,7 +508,7 @@ export function unavailableToolMessage(
   }
   if (isNeedsTool(toolName))
     return "Your researcher profile is off in AI settings. Turn it on to talk about what you need, or choose it yourself in Settings, Well-being.";
-  if (toolName === "search_research")
+  if (researchToolNames.has(toolName))
     return "Online research is off in AI settings. Turn on Online research there so I can search for papers.";
   if (!caps.hasProject) {
     return "No LatexDo project is open, so I do not have project tools for that action. Open or create a project first, then I can inspect files or propose edits.";
@@ -549,7 +631,7 @@ export async function executeTool(
   name: string,
   args: Record<string, unknown>,
   ctx: AgentContext,
-  opts: { autoApprove: boolean },
+  opts: { autoApprove: boolean; onProgress?: (progress: StepProgress) => void },
 ): Promise<ToolResult> {
   // Edits ask first unless the user turned approval off in AI settings.
   const approve = (proposal: EditProposal) =>
@@ -582,15 +664,37 @@ export async function executeTool(
         const query = argStr(args, "query");
         if (!query.trim()) return fail("Missing 'query'.");
         return ok(
-          await (ctx.searchResearch ?? searchResearch)({
-            query,
-            kind: argStr(args, "kind") as ResearchRequest["kind"],
-            fromYear: Number(args.from_year) || undefined,
-            sort: argStr(args, "sort") === "newest" ? "newest" : "best",
-            limit: Number(args.limit) || undefined,
-          }),
+          await (ctx.searchResearch ?? searchResearch)(
+            {
+              query,
+              kind: argStr(args, "kind") as ResearchRequest["kind"],
+              fromYear: Number(args.from_year) || undefined,
+              sort: argStr(args, "sort") === "newest" ? "newest" : "best",
+              limit: Number(args.limit) || undefined,
+            },
+            { onProgress: opts.onProgress },
+          ),
         );
       }
+      case "read_paper":
+        return ok(
+          await (ctx.readPaper ?? readPaper)(
+            { link: argStr(args, "link"), about: argStr(args, "about") },
+            { onProgress: opts.onProgress },
+          ),
+        );
+      case "follow_citations":
+        return ok(
+          await (ctx.followCitations ?? followCitations)(
+            {
+              link: argStr(args, "link"),
+              direction:
+                argStr(args, "direction") === "references" ? "references" : "cited_by",
+              limit: Number(args.limit) || undefined,
+            },
+            { onProgress: opts.onProgress },
+          ),
+        );
       case "get_knowledge_graph": {
         if (!ctx.getKnowledgeGraph)
           return fail("Choose the Knowledge Graph tab as the AI target first.");

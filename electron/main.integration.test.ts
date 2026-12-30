@@ -836,6 +836,8 @@ describe("network and external navigation policy", () => {
     "https://api.datacite.org/clients",
     "https://api.github.com/user/repos",
     "https://en.wikipedia.org/w/index.php",
+    "https://doaj.org/api/search/articles/latex/extra",
+    "https://huggingface.co/api/whoami",
     "https://export.arxiv.org.evil.example/api/query",
     "https://doi.org/10.1000/xyz",
     "https://doi.org:8443/api/handles/10.1000%2Fxyz",
@@ -857,6 +859,10 @@ describe("network and external navigation policy", () => {
     "https://en.wikipedia.org/w/api.php?action=query",
     "https://api.github.com/search/repositories?q=latex",
     "https://zenodo.org/api/records?q=latex",
+    "https://doaj.org/api/search/articles/latex%20tables?pageSize=20",
+    "https://api.openaire.eu/graph/v2/researchProducts?search=latex",
+    "https://inspirehep.net/api/literature?q=latex",
+    "https://huggingface.co/api/datasets?search=latex",
   ])("reads a paper's record from %s", async (url) => {
     fetchMock.mockResolvedValueOnce(new Response("{}", { status: 200 }));
     expect(await call("scholarly:fetch-json", url)).toEqual({ ok: true, json: {} });

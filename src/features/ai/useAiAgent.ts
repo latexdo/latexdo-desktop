@@ -11,14 +11,20 @@ import type {
   GenerationStep,
   ToolSchema,
 } from "./aiTypes";
-import { buildSystemPrompt, buildTurnContext } from "./aiSystemPrompt";
+import {
+  buildResearchSystemPrompt,
+  buildSystemPrompt,
+  buildTurnContext,
+} from "./aiSystemPrompt";
+import { endSteps, keptSteps, stepOf, thinkMore, type AgentStep } from "./agentSteps";
+import { followCitations, readPaper } from "./researchPapers";
 import { buildResearchContext } from "./researcherProfile";
 import { fitToolResults } from "./aiCloud";
 import { searchResearch } from "./researchSearch";
 import { librarySummaryFor } from "../library/libraryTools";
 import { getCustomDictionaryWords } from "../proofreading/customDictionary";
 import { generateStep, abortGeneration } from "./aiClient";
-import { runAgent, type AgentEvent, noAnswer } from "./aiAgent";
+import { runAgent, parseJsonToolCall, type AgentEvent, noAnswer } from "./aiAgent";
 import { resolveAiRuntime } from "./product/aiRuntimeResolver";
 import {
   attachMentionedFiles,
@@ -32,6 +38,8 @@ export interface UiMessage {
   text: string;
   /** Interleaved tool activity for display. */
   activity: { name: string; ok: boolean; summary: string }[];
+  /** What it thought, searched and read, in order. */
+  steps?: AgentStep[];
   pending?: boolean;
 }
 
@@ -108,11 +116,13 @@ function normalizeUiMessage(raw: unknown): UiMessage | null {
         })
         .filter((item): item is UiMessage["activity"][number] => item !== null)
     : [];
+  const steps = keptSteps(value.steps);
   return {
     id: value.id,
     role: value.role,
     text: trimText(value.text),
     activity,
+    ...(steps.length ? { steps } : {}),
     pending: false,
   };
 }
@@ -354,7 +364,13 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
     // A turn stopped just before the next one begins no longer reports its end.
     setMessages((current) =>
       current.map((message) =>
-        message.pending ? { ...message, pending: false } : message,
+        message.pending
+          ? {
+              ...message,
+              pending: false,
+              steps: endSteps(message.steps ?? [], Date.now()),
+            }
+          : message,
       ),
     );
     setIsRunning(false);
@@ -418,15 +434,28 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
         const availableTools = reading
           ? []
           : availableAgentToolSchemas(toolCapabilities);
+        const forResearch = ctx.purpose === "research" && !onlyNeeds;
+        // The name is part of the profile: with either switch off it stays here.
+        const userName =
+          access.researcherProfile && config.profile.includeInContext
+            ? config.userName || config.profile.displayName
+            : "";
+        const researchContext = access.researcherProfile
+          ? buildResearchContext(config.profile)
+          : null;
         const system =
           reading ??
+          (forResearch
+            ? buildResearchSystemPrompt({
+                userName,
+                access,
+                researchContext,
+                tools: availableTools.map(({ name }) => name),
+              })
+            : null) ??
           buildSystemPrompt({
             perTurnContext: true,
-            // The name is part of the profile: with either switch off it stays here.
-            userName:
-              access.researcherProfile && config.profile.includeInContext
-                ? config.userName || config.profile.displayName
-                : "",
+            userName,
             projectName: ctx.projectName(),
             hasProject,
             activeFilePath: activePath,
@@ -434,9 +463,7 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
             providerSupportsNativeTools: nativeTools,
             availableTools,
             access,
-            researchContext: access.researcherProfile
-              ? buildResearchContext(config.profile)
-              : null,
+            researchContext,
             projectFiles: access.projectFiles ? projectFiles : null,
             activeDocument,
             workspaceTab: access.currentEditor ? ctx.workspaceTab?.() : null,
@@ -468,18 +495,19 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
         } else if (historyRef.current[0].content !== system) {
           historyRef.current[0] = { role: "system", content: system };
         }
-        const turnContext = reading
-          ? ""
-          : buildTurnContext(
-              {
-                hasProject,
-                activeFilePath: activePath,
-                hasSelection: sel.hasSelection,
-                projectFiles: access.projectFiles ? projectFiles : null,
-                activeDocument,
-              },
-              lastSentFilesRef.current,
-            );
+        const turnContext =
+          reading || forResearch
+            ? ""
+            : buildTurnContext(
+                {
+                  hasProject,
+                  activeFilePath: activePath,
+                  hasSelection: sel.hasSelection,
+                  projectFiles: access.projectFiles ? projectFiles : null,
+                  activeDocument,
+                },
+                lastSentFilesRef.current,
+              );
         const librarySummary =
           runtimeIsLocal && !onlyNeeds && ctx.library && access.bibliography
             ? await librarySummaryFor(text, hasProject, ctx.library).catch(() => null)
@@ -534,41 +562,81 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
           msgs: ChatMessage[],
           tools: ToolSchema[],
           onToken: (t: string) => void,
-          onThinking?: () => void,
+          onThinking?: (text: string) => void,
         ): Promise<GenerationStep> => {
           const requestId = newId();
           activeRequestId.current = requestId;
           const req = buildRequest(config, requestId, msgs, tools);
           // A few settings to fill in: nothing to think long about.
           if (onlyNeeds) req.options.quick = true;
-          return generateStep(req, onToken, () => onThinking?.());
+          else req.options.showThinking = true;
+          return generateStep(req, onToken, (_activity, thought) =>
+            onThinking?.(thought),
+          );
         };
 
         let completedText = "";
         let noted = "";
         let completed = false;
         let failed = false;
+        const changeSteps = (
+          change: (steps: AgentStep[], now: number) => AgentStep[],
+        ) =>
+          patchAssistant((m) => ({ ...m, steps: change(m.steps ?? [], Date.now()) }));
         const onEvent = (event: AgentEvent) => {
           if (!isCurrent()) return;
           switch (event.type) {
             case "assistant-token":
               setStatus("");
-              patchAssistant((m) => ({ ...m, text: m.text + event.text }));
+              patchAssistant((m) => ({
+                ...m,
+                text: m.text + event.text,
+                steps: endSteps(m.steps ?? [], Date.now(), "think"),
+              }));
               break;
             case "thinking":
               setStatus("Thinking…");
+              changeSteps((steps, now) => thinkMore(steps, event.text, now));
               break;
             case "assistant-message":
               // Small models do what they were asked and then say nothing.
               completedText =
                 event.text === noAnswer && noted ? `Done: ${noted}.` : event.text;
-              patchAssistant((m) => ({ ...m, text: completedText, pending: false }));
+              patchAssistant((m) => ({
+                ...m,
+                text: completedText,
+                pending: false,
+                steps: endSteps(m.steps ?? [], Date.now()),
+              }));
               break;
             case "tool-start":
               setStatus(
                 event.call.name === "search_research"
                   ? "Searching research databases…"
                   : `Running ${event.call.name}…`,
+              );
+              patchAssistant((m) => {
+                const now = Date.now();
+                // What it said on the way to this is a thought, not the answer.
+                const said = m.text.trim();
+                const before = endSteps(m.steps ?? [], now, "think");
+                return {
+                  ...m,
+                  text: "",
+                  steps: [
+                    ...(said && !parseJsonToolCall(said)
+                      ? endSteps(thinkMore(before, said, now), now, "think")
+                      : before),
+                    stepOf(event.call, now),
+                  ],
+                };
+              });
+              break;
+            case "tool-progress":
+              changeSteps((steps) =>
+                steps.map((step) =>
+                  step.id === event.callId ? { ...step, ...event.progress } : step,
+                ),
               );
               break;
             case "tool-result":
@@ -582,6 +650,19 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
                     summary: event.content.slice(0, 200),
                   },
                 ],
+                steps: m.steps?.map((step) =>
+                  step.id === event.callId && step.ms === undefined
+                    ? {
+                        ...step,
+                        ok: event.ok,
+                        ms: Date.now() - step.startedAt,
+                        // A search tells by itself what it found.
+                        ...(event.ok && step.kind !== "tool"
+                          ? {}
+                          : { text: event.content.slice(0, 300) }),
+                      }
+                    : step,
+                ),
               }));
               break;
             case "error":
@@ -590,6 +671,7 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
                 ...m,
                 text: (m.text ? m.text + "\n\n" : "") + `\u26A0\uFE0E ${event.message}`,
                 pending: false,
+                steps: endSteps(m.steps ?? [], Date.now()),
               }));
               break;
             case "done":
@@ -601,6 +683,7 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
                     ? `${m.text ? `${m.text}\n\n` : ""}_I paused after ${config.maxAgentSteps} steps. Say "continue" to let me keep going._`
                     : m.text,
                 pending: false,
+                steps: endSteps(m.steps ?? [], Date.now()),
               }));
               break;
           }
@@ -619,10 +702,29 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
               return result;
             },
           },
-          searchResearch: (request) =>
+          searchResearch: (request, asked) =>
             access.onlineResearch
-              ? (ctx.searchResearch?.(request) ??
-                searchResearch(request, { signal: controller.signal }))
+              ? (ctx.searchResearch ?? searchResearch)(request, {
+                  ...asked,
+                  signal: controller.signal,
+                })
+              : accessDenied("Online research"),
+          readPaper: (request, asked) =>
+            access.onlineResearch
+              ? (ctx.readPaper?.(request, asked) ??
+                readPaper(
+                  request,
+                  { ...asked, signal: controller.signal },
+                  // A model on this computer remembers less.
+                  runtimeIsLocal ? 9_000 : 40_000,
+                ))
+              : accessDenied("Online research"),
+          followCitations: (request, asked) =>
+            access.onlineResearch
+              ? (ctx.followCitations ?? followCitations)(request, {
+                  ...asked,
+                  signal: controller.signal,
+                })
               : accessDenied("Online research"),
           hasProject: () => hasProject,
           activeFilePath: () => (access.currentEditor ? ctx.activeFilePath() : null),

@@ -24,12 +24,13 @@ export interface SlashCommand {
 }
 
 /** Sent with a question when the person asks for research. */
-export const researchPrompt = `Research this online with search_research before you answer.
+export const researchPrompt = `Research this online before you answer. If the message needs no facts from research (a greeting, a thank you, a question about your last answer), just answer it.
 
-1. Split the question into two to four short searches with different words (synonyms, the method, the problem). Use topic words only, never sentences from my paper. For background, code or data, search with that kind too when it helps.
+1. Split the question into two to four searches with search_research, each with different words (synonyms, the method, the problem). Use topic words only, never sentences from my paper. For background, code or data, search with that kind too when it helps. In why, say in one short sentence what each search is for.
 2. Read the abstracts. Search again when results are off topic or one side of the question is missing.
-3. Answer the question first, in a few sentences. Then list the strongest sources, best first: title, authors, year, venue, link, and what it shows about the question. Say when a source is a preprint.
-4. Say where sources disagree, what you did not find, and that you read abstracts, not full papers.
+3. Open the two to four papers that matter most with read_paper, and check there what they really did and found. Use follow_citations on the most important one for newer work and criticism.
+4. Answer the question first, in a few sentences, then give the evidence, strongest first: what was done, on how much data, what it showed. Put the source right after each claim as a numbered link, like [1](https://doi.org/10.1000/xyz), with the link exactly as in the results and the same number for the same paper.
+5. Say where sources disagree, which are preprints, what you did not find, and which papers you read only as an abstract.
 
 Every claim needs a source from the results. Never add a paper, number or link that is not in them.`;
 

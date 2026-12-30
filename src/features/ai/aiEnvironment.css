@@ -42,6 +42,8 @@
   min-height: 0;
   flex: 1;
   flex-direction: column;
+  /* A wallpaper stays far behind what is read here. */
+  background: color-mix(in srgb, light-dark(#f7f8fa, #14171d) 88%, transparent);
 }
 
 .ai-environment .ai-sidebar {
@@ -56,39 +58,53 @@
   display: none;
 }
 
-/* The picture of the place, where there is room for it. */
-.ai-chat-picture {
-  display: none;
-}
-
-.ai-environment .ai-chat-picture {
-  display: block;
-  width: min(320px, 70vw);
-  border-radius: 18px;
-  margin: 0 auto 14px;
-  box-shadow:
-    0 0 0 0.5px color-mix(in srgb, var(--text-primary) 16%, transparent),
-    0 18px 44px rgb(0 0 0 / 24%);
-  overflow: hidden;
-}
-
-@media (max-height: 780px) {
-  .ai-environment .ai-chat-picture {
-    width: 200px;
-  }
+.ai-environment .ai-empty-greeting {
+  gap: 20px;
 }
 
 .ai-environment :is(.ai-empty-greeting, .ai-sidebar-empty) h2 {
-  font-size: 28px;
-  font-weight: 700;
-  letter-spacing: -0.022em;
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
 }
 
-.ai-environment .ai-chat-picture + :not(h2) {
-  display: none;
+.ai-environment .ai-msg-assistant .ai-msg-text {
+  color: var(--text-primary);
+  font-size: 14px;
 }
 
-.ai-environment .ai-starters {
-  gap: 10px;
-  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+.ai-environment .ai-sidebar-messages {
+  gap: 20px;
+}
+
+/* The badge stands at the edge of the chat: its text opens to the right. */
+.ai-environment .ai-privacy-badge:is(*, :hover, :focus-visible)::after {
+  left: -8px;
+  transform: none;
+}
+
+.ai-research-starts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.ai-research-starts button {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  gap: 7px;
+}
+
+.ai-research-starts button:hover {
+  background: color-mix(in srgb, var(--text-primary) 12%, transparent);
+  color: var(--text-primary);
 }

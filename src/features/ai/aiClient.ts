@@ -96,7 +96,7 @@ const waitingForKey = new Map<string, { stopped: boolean }>();
 export async function generateStep(
   req: GenerateRequest,
   onToken: (text: string) => void,
-  onActivity: (activity: GenerationActivity) => void = () => {},
+  onActivity: (activity: GenerationActivity, text: string) => void = () => {},
 ): Promise<GenerationStep> {
   if (req.provider === "cloud") {
     // The renderer never carries the secret in persisted state. Desktop builds
@@ -135,7 +135,7 @@ export async function generateStep(
   }
   const unsub = ai.subscribeTokens((payload) => {
     if (payload.requestId !== req.requestId) return;
-    if (payload.activity) onActivity(payload.activity);
+    if (payload.activity) onActivity(payload.activity, payload.text);
     else onToken(payload.text);
   });
   try {

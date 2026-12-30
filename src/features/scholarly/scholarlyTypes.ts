@@ -4,7 +4,10 @@ export type ScholarlyProvider =
   | "DataCite"
   | "arXiv"
   | "Europe PMC"
-  | "HAL";
+  | "HAL"
+  | "DOAJ"
+  | "OpenAIRE"
+  | "INSPIRE";
 
 export interface ScholarlyPaper {
   provider: ScholarlyProvider;

@@ -7,6 +7,7 @@ import {
   topicMatch,
   topicWords,
 } from "./researchSearch";
+import type { StepProgress } from "./agentSteps";
 import type { ScholarlyPaper } from "../scholarly/scholarlyTypes";
 import { availableAgentToolSchemas, executeTool, type AgentContext } from "./aiTools";
 import { defaultAiConfig } from "./aiConfig";
@@ -194,8 +195,54 @@ describe("searching", () => {
       },
     });
     const answer = await searchResearch({ ...request, kind: "code" }, options);
-    expect(asked).toHaveLength(1);
+    expect(asked.map(({ hostname }) => hostname)).toEqual([
+      "api.github.com",
+      "huggingface.co",
+    ]);
+    expect(answer).toContain("No answer from: Hugging Face.");
     expect(answer).toContain("7 stars | last change 2026-12-02 | license: none stated");
+  });
+  it("does not wait for the slowest once most have answered, and tells of each", async () => {
+    const hal = {
+      response: {
+        docs: [
+          {
+            title_s: ["Retrieval augmented generation hallucination"],
+            uri_s: "https://hal.science/1",
+          },
+        ],
+      },
+    };
+    const { options } = online({
+      "api.archives-ouvertes.fr": hal,
+      "api.openalex.org": { results: [] },
+      "doaj.org": { results: [] },
+      "api.openaire.eu": { results: [] },
+    });
+    const fetcher = ((input: string, init: RequestInit) =>
+      new URL(input).hostname === "inspirehep.net"
+        ? new Promise(() => undefined)
+        : options.fetcher(input, init)) as typeof fetch;
+    const steps: StepProgress[] = [];
+    const answer = await searchResearch(request, {
+      ...options,
+      fetcher,
+      patienceMs: 20,
+      onProgress: (step) => steps.push(step),
+    });
+    expect(answer).toMatch(/No answer from:.*INSPIRE/);
+    const last = steps.filter(({ sources }) => sources).at(-1)!.sources!;
+    expect(last.find(({ name }) => name === "HAL")).toMatchObject({
+      state: "answered",
+      count: 1,
+    });
+    expect(last.find(({ name }) => name === "INSPIRE")).toMatchObject({
+      state: "failed",
+    });
+    expect(steps.at(-1)).toMatchObject({
+      total: 1,
+      found: [{ url: "https://hal.science/1" }],
+    });
   });
 });
 

@@ -21,6 +21,7 @@ import {
   searchWeb,
   titlesOf,
   webSources,
+  type CheckStep,
   type PaperCheck,
 } from "./paperCheck";
 import { getReviewedPapers, type ReviewedPaper } from "./reviewedPapers";
@@ -44,6 +45,7 @@ export function usePaperCheck(
   const check = paperChecks.use()[paper.id] ?? {};
   const [busy, setBusy] = useState(false);
   const [problems, setProblems] = useState<{ web?: string; code?: string }>({});
+  const [steps, setSteps] = useState<CheckStep[]>([]);
   const running = useRef(false);
 
   const update = useCallback(
@@ -52,28 +54,40 @@ export function usePaperCheck(
       running.current = true;
       setBusy(true);
       setProblems({});
+      setSteps([]);
+      const onStep = (step: CheckStep) =>
+        setSteps((all) =>
+          all.some(({ name }) => name === step.name)
+            ? all.map((other) => (other.name === step.name ? step : other))
+            : [...all, step],
+        );
       const { id } = paper;
       /** A paper that was deleted meanwhile leaves nothing behind. */
       const keep = (part: PaperCheck) => {
         if (getReviewedPapers().some((other) => other.id === id))
           changePaperCheck(id, part);
       };
-      const web = titlesOf(paper, data)
-        .then(searchWeb)
-        .then(
-          (found) => {
-            keep({ web: found });
-            const same = found.found.find((entry) => entry.same);
-            if (same && !asked)
-              notify(
-                `This paper is already on the web: ${[same.place, same.year].filter(Boolean).join(", ") || same.url}.`,
-                { source: "Review", popup: true },
+      // The name of a file is not sent, unless someone asks for the search.
+      const web =
+        !asked && !hasOwnTitle(paper)
+          ? null
+          : titlesOf(paper, data)
+              .then((titles) => searchWeb(titles, onStep))
+              .then(
+                (found) => {
+                  keep({ web: found });
+                  const same = found.found.find((entry) => entry.same);
+                  if (same && !asked)
+                    notify(
+                      `This paper is already on the web: ${[same.place, same.year].filter(Boolean).join(", ") || same.url}.`,
+                      { source: "Review", popup: true },
+                    );
+                },
+                (error: unknown) =>
+                  setProblems((all) => ({ ...all, web: errorText(error) })),
               );
-          },
-          (error: unknown) => setProblems((all) => ({ ...all, web: errorText(error) })),
-        );
       const code = isDesktop()
-        ? checkCode(data).then(
+        ? checkCode(data, onStep).then(
             (found) => keep({ code: found }),
             (error: unknown) =>
               setProblems((all) => ({ ...all, code: errorText(error) })),
@@ -86,7 +100,8 @@ export function usePaperCheck(
     [data, paper],
   );
 
-  const first = !check.web && hasOwnTitle(paper);
+  // Never looked at: it begins by itself, in sight.
+  const [first] = useState(() => !check.web && !check.code);
   const begun = useRef(false);
   useEffect(() => {
     if (!data || !first || begun.current) return;
@@ -94,7 +109,7 @@ export function usePaperCheck(
     void update(false);
   }, [data, first, update]);
 
-  return { check, busy, problems, update: () => void update(true) };
+  return { check, busy, problems, steps, first, update: () => void update(true) };
 }
 
 const day = (at: number) =>
@@ -109,7 +124,7 @@ const day = (at: number) =>
 export function PaperCheckPane({
   paper,
   data,
-  state: { check, busy, problems, update },
+  state: { check, busy, problems, steps, update },
   onOpenLink,
   onRunExperiment,
 }: {
@@ -122,6 +137,26 @@ export function PaperCheckPane({
   const { web, code, replication } = check;
   return (
     <div className="paper-check">
+      {busy ? (
+        <section aria-label="Looking it up">
+          <h3>Looking it up</h3>
+          <ol className="paper-check-steps" role="status">
+            {steps.map(({ name, state, note }) => (
+              <li key={name} data-state={state}>
+                {state === "asking" ? (
+                  <LoaderCircle className="spin" size={14} aria-hidden="true" />
+                ) : state === "failed" ? (
+                  <CircleAlert size={14} aria-hidden="true" />
+                ) : (
+                  <CircleCheck size={14} aria-hidden="true" />
+                )}
+                {name}
+                <small>{note}</small>
+              </li>
+            ))}
+          </ol>
+        </section>
+      ) : null}
       <section aria-label="On the web">
         <header>
           <h3>On the web</h3>

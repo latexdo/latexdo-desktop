@@ -336,6 +336,10 @@ const externalUrlHosts = new Set([
   "hal.science",
   "theses.hal.science",
   "zenodo.org",
+  "doaj.org",
+  "explore.openaire.eu",
+  "inspirehep.net",
+  "huggingface.co",
 ]);
 for (const configuredExternalUrl of [downloadsPageUrl, privacyInfoUrl, statusPageUrl]) {
   const host = safeUrlHost(configuredExternalUrl);
@@ -4146,6 +4150,10 @@ const scholarlyMetadataPaths: Record<string, RegExp | undefined> = {
   "en.wikipedia.org": /^\/w\/api\.php$/,
   "api.github.com": /^\/search\/repositories$/,
   "zenodo.org": /^\/api\/records$/,
+  "doaj.org": /^\/api\/search\/articles\/[^/]+$/,
+  "api.openaire.eu": /^\/graph\/v2\/researchProducts$/,
+  "inspirehep.net": /^\/api\/literature$/,
+  "huggingface.co": /^\/api\/(?:models|datasets)$/,
 };
 
 function safeScholarlyMetadataUrl(value: unknown): string | null {

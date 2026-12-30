@@ -45,6 +45,14 @@ export interface PaperCheck {
   replication?: Replication;
 }
 
+/** What is being looked at, as it happens. */
+export interface CheckStep {
+  name: string;
+  state: "asking" | "done" | "failed";
+  note?: string;
+}
+type OnStep = (step: CheckStep) => void;
+
 export const webSources = ["OpenAlex", "Crossref", "arXiv"];
 
 const isRecord = (value: unknown): value is Record<string, unknown> =>
@@ -159,17 +167,31 @@ export async function titlesOf(
 
 export async function searchWeb(
   titles: string[],
+  onStep: OnStep = () => undefined,
 ): Promise<NonNullable<PaperCheck["web"]>> {
   const options = { perProviderLimit: 8, includeRetracted: true, timeoutMs: 20_000 };
   const all = async (search: (title: string) => Promise<ScholarlyPaper[]>) =>
     (await Promise.all(titles.map(search))).flat();
+  const told = (name: string, asked: Promise<ScholarlyPaper[]>) => {
+    onStep({ name, state: "asking" });
+    asked.then(
+      (papers) => {
+        const count = findingsFor(titles, papers).length;
+        onStep({ name, state: "done", note: count ? `${count} found` : "Nothing" });
+      },
+      () => onStep({ name, state: "failed", note: "No answer" }),
+    );
+    return asked;
+  };
   const sources = [
     ["OpenAlex", all((title) => searchOpenAlexByTitle(title, options))],
     ["Crossref", all((title) => searchCrossrefByTitle(title, [], options))],
     // arXiv and Zenodo.
     ["arXiv", all((title) => searchDataCiteByTitle(title, [], options))],
   ] as const;
-  const answers = await Promise.allSettled(sources.map(([, search]) => search));
+  const answers = await Promise.allSettled(
+    sources.map(([name, search]) => told(name, search)),
+  );
   const unanswered = sources
     .filter((_, index) => answers[index]!.status === "rejected")
     .map(([name]) => name);
@@ -191,18 +213,32 @@ const maxRepositories = 5;
 /** The code the paper names, and whether it can be opened. */
 export async function checkCode(
   data: Uint8Array,
+  onStep: OnStep = () => undefined,
 ): Promise<NonNullable<PaperCheck["code"]>> {
+  const reading = "The whole PDF";
+  onStep({ name: reading, state: "asking" });
   const { readPdfText } = await import("../paperAgents/pdfText");
   const { pages, links = [] } = await readPdfText(data);
   const repositories = findRepositories(pages.join("\n\n"), links).slice(
     0,
     maxRepositories,
   );
-  return {
-    at: Date.now(),
-    repositories,
-    reports: repositories.length
-      ? await window.latexdo.checkArtifactLinks(repositories)
-      : [],
-  };
+  onStep({
+    name: reading,
+    state: "done",
+    note: `${pages.length} ${pages.length === 1 ? "page" : "pages"}`,
+  });
+  const code = "Its code";
+  if (repositories.length) onStep({ name: code, state: "asking" });
+  const reports = repositories.length
+    ? await window.latexdo.checkArtifactLinks(repositories)
+    : [];
+  onStep({
+    name: code,
+    state: "done",
+    note: repositories.length
+      ? `${repositories.length} ${repositories.length === 1 ? "link" : "links"} opened`
+      : "None named",
+  });
+  return { at: Date.now(), repositories, reports };
 }

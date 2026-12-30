@@ -1,3 +1,28 @@
+/* What is being looked at, one line for each. */
+.paper-check .paper-check-steps {
+  display: grid;
+  padding: 4px 12px;
+  border-radius: 12px;
+  margin: 0;
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  list-style: none;
+}
+
+.paper-check-steps li {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  gap: 9px;
+}
+
+.paper-check-steps li + li {
+  border-top: 0.5px solid color-mix(in srgb, var(--text-primary) 12%, transparent);
+}
+
+.paper-check-steps small {
+  margin-left: auto;
+}
+
 /* What the web knows of a paper someone reviews, and whether its code runs. */
 .paper-check {
   display: flex;

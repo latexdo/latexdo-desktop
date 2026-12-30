@@ -118,7 +118,7 @@ describe("generateStep (desktop)", () => {
     expect(result).toEqual({ type: "final", content: "done" });
     expect(onToken).toHaveBeenCalledTimes(1);
     expect(onToken).toHaveBeenCalledWith("hi");
-    expect(onActivity).toHaveBeenCalledWith({ kind: "tool" });
+    expect(onActivity.mock.calls[0]![0]).toEqual({ kind: "tool" });
     expect(unsubscribe).toHaveBeenCalledTimes(1);
   });
 

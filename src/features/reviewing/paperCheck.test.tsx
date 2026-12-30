@@ -195,3 +195,22 @@ it("has no code to run in a browser", async () => {
   expect(await screen.findByText("Same title · Preprint · arXiv · 2025")).toBeVisible();
   expect(screen.queryByRole("button", { name: "Run the code" })).toBeNull();
 });
+
+it("shows each thing it looks at, and never sends the name of a file by itself", async () => {
+  let answer = (_: unknown[]) => {};
+  search.openAlex.mockReturnValue(new Promise((resolve) => (answer = resolve)));
+  const { unmount } = render(<Pane />);
+  const steps = await screen.findByRole("status");
+  await waitFor(() => expect(steps).toHaveTextContent("Crossref"));
+  await waitFor(() => expect(steps).toHaveTextContent("1 link opened"));
+  await act(async () => answer([]));
+  await waitFor(() => expect(screen.queryByText("Looking it up")).toBeNull());
+  unmount();
+
+  vi.clearAllMocks();
+  paperChecks.forget();
+  localStorage.removeItem("latexdo.review-checks.v1");
+  render(<Pane of={{ ...paper, title: "submission-12" }} />);
+  expect(await screen.findByText("github.com/a/b")).toBeVisible();
+  expect(search.openAlex).not.toHaveBeenCalled();
+});

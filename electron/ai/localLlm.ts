@@ -402,7 +402,7 @@ export async function generateLocalStep(
   onToken: (text: string) => void,
   signal?: AbortSignal,
   tools: ToolSchema[] = [],
-  onActivity: (activity: "thinking") => void = () => {},
+  onActivity: (activity: "thinking", text: string) => void = () => {},
 ): Promise<GenerationStep> {
   try {
     const engine = await getEngine(options.fileName);
@@ -419,7 +419,6 @@ export async function generateLocalStep(
     }
 
     const run = lane.queue.then(async () => {
-      let announcedThinking = false;
       const response = await lane.chat.generateResponse(history, {
         ...sampling,
         ...(typeof options.temperature === "number"
@@ -433,15 +432,13 @@ export async function generateLocalStep(
           ? { functions: toLlamaFunctions(tools), documentFunctionParams: true }
           : {}),
         onTextChunk: (chunk: string) => onToken(chunk),
-        onResponseChunk: (chunk: { type?: string; segmentType?: string }) => {
-          if (
-            !announcedThinking &&
-            chunk.type === "segment" &&
-            chunk.segmentType === "thought"
-          ) {
-            announcedThinking = true;
-            onActivity("thinking");
-          }
+        onResponseChunk: (chunk: {
+          type?: string;
+          segmentType?: string;
+          text?: string;
+        }) => {
+          if (chunk.type === "segment" && chunk.segmentType === "thought")
+            onActivity("thinking", chunk.text ?? "");
         },
       });
       return response;
