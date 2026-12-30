@@ -28,9 +28,6 @@ import {
 } from "lucide-react";
 import React, { Suspense } from "react";
 import { DEFAULT_SPLIT_PERCENT } from "../../features/layout/paneLayout";
-import TikzCanvas from "../../TikzCanvas";
-import TableCanvas from "../../TableCanvas";
-import { FigureToTikzConverter } from "../../components/FigureToTikzConverter";
 import { GitDiffWorkbench } from "../../components/GitDiffWorkbench";
 import { GitPdfDiffPane } from "../../components/GitPdfDiffPane";
 import { openPdfDiff } from "../../features/pdfDiff/pdfDiffStore";
@@ -45,7 +42,6 @@ import { CitationManager } from "../../components/CitationManager";
 import { ProjectVisualEditor } from "../../components/visualEditor/ProjectVisualEditor";
 import { ResearchPdfReader } from "../../features/pdfResearch/reader/ResearchPdfReader";
 import { WelcomePage } from "../../components/WelcomePage";
-import { NotationManager } from "../../components/NotationManager";
 import { ExtensionDetailPanel } from "../../components/ExtensionsSidebar";
 import { pathForDisplay } from "../../pathDisplay";
 import { verifyCitationCached } from "../../features/citations/citationVerification";
@@ -645,87 +641,25 @@ export function renderCitationManager(
   );
 }
 
+/** The one tool that is a tab beside the text, in a browser. */
 export function renderToolTabs(ctx: AppCtx) {
-  const {
-    activePath,
-    addLibraryItemsToProject,
-    citationAnalysis,
-    citationLibraryError,
-    citationLibraryLoading,
-    citationProjectFiles,
-    closeToolTab,
-    documents,
-    extensionCatalog,
-    extensionDetailsId,
-    handleAppendBibEntry,
-    installExtension,
-    installedExtensionIdSet,
-    openExternalLink,
-    projectId,
-    uninstallExtension,
-    handleInsertCitationCode,
-    handleInsertNotationCode,
-    insertFigure,
-    insertTextFromTool,
-    mergeBibliographyFiles,
-    runInReturnDocument,
-    toolReturnPath,
-    toolTabOpen,
-  } = ctx;
-  const returnDocument = documents.find(
-    (document) => document.path === toolReturnPath(),
+  const id = toolTabIds.citationManager;
+  if (!ctx.toolTabOpen.citationManager) return null;
+  const returnDocument = ctx.documents.find(
+    (document) => document.path === ctx.toolReturnPath(),
   );
-  const tab = (key: ToolTabKey, label: string, content: React.ReactNode) =>
-    toolTabOpen[key] ? (
-      <div
-        key={key}
-        className="tool-tab"
-        hidden={activePath !== toolTabIds[key]}
-        role="region"
-        aria-label={label}
-      >
-        <PanelErrorBoundary name={`${label}`}>{content}</PanelErrorBoundary>
-      </div>
-    ) : null;
   return (
-    <>
-      {tab(
-        "tikzCanvas",
-        "TikZ drawing",
-        <TikzCanvas
-          active={activePath === toolTabIds.tikzCanvas}
-          onInsertCode={insertFigure}
-        />,
-      )}
-      {tab(
-        "tikzConverter",
-        "Figure to TikZ converter",
-        <FigureToTikzConverter onInsertCode={insertFigure} />,
-      )}
-      {tab(
-        "tableGenerator",
-        "Table generator",
-        <TableCanvas onInsertCode={insertTextFromTool} />,
-      )}
-      {tab(
-        "notationManager",
-        "Notation manager",
-        <NotationManager
-          content={
-            returnDocument && "content" in returnDocument ? returnDocument.content : ""
-          }
-          onInsertCode={(code) =>
-            runInReturnDocument(() => handleInsertNotationCode(code))
-          }
-        />,
-      )}
-      {tab(
-        "citationManager",
-        "Citation manager",
-        renderCitationManager(ctx, returnDocument?.relativePath, () =>
-          closeToolTab(toolTabIds.citationManager),
-        ),
-      )}
-    </>
+    <div
+      className="tool-tab"
+      hidden={ctx.activePath !== id}
+      role="region"
+      aria-label="Citation manager"
+    >
+      <PanelErrorBoundary name="Citation manager">
+        {renderCitationManager(ctx, returnDocument?.relativePath, () =>
+          ctx.closeToolTab(id),
+        )}
+      </PanelErrorBoundary>
+    </div>
   );
 }

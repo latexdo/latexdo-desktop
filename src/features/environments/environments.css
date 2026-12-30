@@ -1,4 +1,4 @@
-/* One place in the window for each environment. The two that are not shown keep
+/* One place in the window for each environment. Those that are not shown keep
    their size, so coming back is instant: nothing is laid out again. */
 .app-shell > .environment {
   min-width: 0;

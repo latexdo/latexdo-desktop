@@ -11,6 +11,7 @@ vi.mock("pdfjs-dist/build/pdf.worker.min.mjs?url", () => ({ default: "worker.mjs
 const destroy = vi.fn(async () => undefined);
 const getPage = vi.fn(async (number: number) => ({
   getViewport: () => ({ width: 612, height: 792 }),
+  getAnnotations: async () => [{ url: "https://github.com/a/b" }, {}],
   getTextContent: async () => ({
     items: [
       { str: `Page ${number}`, hasEOL: true },
@@ -43,6 +44,7 @@ it("reads each page, the paper size and what the file says about itself", async 
   const data = new Uint8Array([1, 2]);
   expect(await readPdfText(data)).toEqual({
     pages: ["Page 1\ntext", "Page 2\ntext"],
+    links: ["https://github.com/a/b", "https://github.com/a/b"],
     info: { Author: "Ada" },
     size: { width: 216, height: 279 },
   });

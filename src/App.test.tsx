@@ -614,6 +614,17 @@ function openFromPicture(name: string | RegExp) {
   fireEvent.click(screen.getByRole("menuitem", { name }));
 }
 
+/** A tool of the Tools environment, once that is open. */
+const toolButton = (name: string) =>
+  within(screen.getByRole("navigation", { name: "Tools" })).queryByRole("button", {
+    name,
+  });
+async function openTool(name: string) {
+  fireEvent.click(screen.getByRole("button", { name: "Tools" }));
+  await screen.findByRole("navigation", { name: "Tools" });
+  fireEvent.click(toolButton(name)!);
+}
+
 /** A page of the paper being written, in the library. */
 async function openPaperPage(name: "Citations" | "Graph") {
   fireEvent.click(screen.getByRole("button", { name: "Library" }));
@@ -2339,14 +2350,23 @@ describe("App critical UI controls", () => {
     render(<App />);
 
     // What belongs elsewhere is not in this bar.
-    for (const title of ["Citation Manager", "Knowledge graph", "Extensions"])
+    for (const title of [
+      "Citation Manager",
+      "Knowledge graph",
+      "Extensions",
+      "TikZ drawing",
+      "Table Generator",
+      "Notation Manager",
+    ])
       expect(screen.queryByTitle(title)).toBeNull();
-    expect(screen.getByTitle("Table Generator")).toBeVisible();
-    expect(screen.getByTitle("Notation Manager")).toBeVisible();
-    // Figure → TikZ is a store extension, not part of the app.
-    expect(screen.queryByTitle("Figure → TikZ Converter")).not.toBeInTheDocument();
+    await openTool("Tables");
+    expect(screen.getByRole("region", { name: "Tables" })).toBeVisible();
+    expect(toolButton("Tables")).toHaveAttribute("aria-current", "page");
+    expect(toolButton("Notation")).toBeVisible();
+    // Figure to TikZ is a store extension, not part of the app.
+    expect(toolButton("Figure to TikZ")).toBeNull();
 
-    await openSettingsPage("Extensions");
+    fireEvent.click(toolButton("Extensions")!);
     expect(await screen.findByText("Plots and Figures")).toBeVisible();
     expect(screen.queryByText("Citation Workbench")).not.toBeInTheDocument();
     expect(screen.queryByText("Table Generator", { selector: "article *" })).toBeNull();
@@ -2355,7 +2375,8 @@ describe("App critical UI controls", () => {
     fireEvent.click(
       within(converter as HTMLElement).getByRole("button", { name: "Install" }),
     );
-    expect(await screen.findByTitle("Figure → TikZ Converter")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
+    expect(toolButton("Figure to TikZ")).toBeVisible();
   });
 
   it("opens the TikZ converter's store page from the menu until it is installed", async () => {
@@ -3299,17 +3320,6 @@ describe("App critical UI controls", () => {
     fireEvent.click(screen.getByTitle("AI assistant"));
     expect(tab).toHaveAttribute("aria-selected", "true");
 
-    // A tool behind the chat comes forward instead of closing.
-    const tool = screen.getByTitle("TikZ drawing");
-    fireEvent.click(tool);
-    expect(tool).toHaveClass("active");
-    fireEvent.click(screen.getByTitle("AI assistant"));
-    expect(tool).not.toHaveClass("active");
-    fireEvent.click(tool);
-    expect(tool).toHaveClass("active");
-    expect(tab).toHaveAttribute("aria-selected", "false");
-    fireEvent.click(screen.getByTitle("AI assistant"));
-
     fireEvent.click(screen.getByTitle("Move the chat back to the side"));
     expect(screen.queryByRole("tab", { name: /AI chat/ })).toBeNull();
     expect(document.querySelector('.sidebar[data-view="ai"]')).toContainElement(draft);
@@ -3906,9 +3916,9 @@ describe("App critical UI controls", () => {
     render(<App />);
     await openProjectFromWelcome();
 
-    fireEvent.click(screen.getByTitle("Notation Manager"));
+    await openTool("Notation");
 
-    expect(screen.getAllByText("Notation Manager")).toHaveLength(1);
+    expect(screen.queryByText("Notation Manager")).toBeNull();
     expect(screen.getByText("Detected Notation")).toBeVisible();
     expect(screen.getByRole("region", { name: "Detected notation" })).toBeVisible();
   });
@@ -4980,7 +4990,8 @@ describe("App critical UI controls", () => {
     );
     render(<App />);
     await openProjectFromWelcome();
-    const button = () => screen.queryByTitle(/^Figure → TikZ Converter/);
+    fireEvent.click(screen.getByRole("button", { name: "Tools" }));
+    const button = () => toolButton("Figure to TikZ");
     expect(button()).toBeInTheDocument();
     await flipSetting("TikZ Converter", "Enable TikZ converter");
     expect(button()).toBeNull();
@@ -4992,7 +5003,8 @@ describe("App critical UI controls", () => {
     installLatexDoMock();
     render(<App />);
     await openProjectFromWelcome();
-    const button = () => screen.queryByTitle(/^Notation Manager/);
+    fireEvent.click(screen.getByRole("button", { name: "Tools" }));
+    const button = () => toolButton("Notation");
     expect(button()).toBeInTheDocument();
     await flipSetting("Notation", "Enable notation manager");
     expect(button()).toBeNull();
@@ -5007,9 +5019,8 @@ describe("App critical UI controls", () => {
       storeAcceptedSettings({ tableGeneratorEnabled });
       render(<App />);
       await openProjectFromWelcome();
-      expect(screen.queryAllByTitle(/^Table Generator/)).toHaveLength(
-        tableGeneratorEnabled ? 1 : 0,
-      );
+      fireEvent.click(screen.getByRole("button", { name: "Tools" }));
+      expect(Boolean(toolButton("Tables"))).toBe(tableGeneratorEnabled);
     },
   );
 

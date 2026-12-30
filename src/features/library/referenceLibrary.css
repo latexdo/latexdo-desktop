@@ -12,6 +12,8 @@
 
 .reflib-sidebar {
   display: flex;
+  width: var(--sidebar-width);
+  box-sizing: border-box;
   flex-direction: column;
   gap: 4px;
   min-height: 0;
@@ -1549,7 +1551,7 @@
 /* --- Several libraries ---------------------------------------------------- */
 
 .reflib-shell {
-  grid-template-columns: 240px minmax(0, 1fr);
+  grid-template-columns: auto 0 minmax(0, 1fr);
 }
 
 .reflib-libraries {

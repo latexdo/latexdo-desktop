@@ -177,6 +177,7 @@ describe("browser capabilities are explicit", () => {
     "fetchWebText",
     "checkArtifactLinks",
     "openExperimentPaper",
+    "openGivenExperimentPaper",
     "fetchExperimentCode",
     "readExperimentFiles",
     "runExperiment",

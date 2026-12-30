@@ -403,10 +403,11 @@ describe("workspace tabs", () => {
         },
         { path: "/p/fig.png", name: "fig.png", kind: "asset" },
       ],
-      activePath: toolTabIds.tikzCanvas,
+      activePath: toolTabIds.citationManager,
       toolTabActive: true,
       knowledgeGraphOpen: true,
-      toolTabOpen: { tikzCanvas: true },
+      // Drawing is an environment of its own, and no tab.
+      toolTabOpen: { tikzCanvas: true, citationManager: true },
     });
     expect(state.workspaceTabs.map((tab) => tab.label)).toEqual([
       "Welcome",
@@ -416,7 +417,7 @@ describe("workspace tabs", () => {
       "Knowledge Graph",
       expect.any(String),
     ]);
-    expect(state.activeWorkspaceTab).toBe(toolTabIds.tikzCanvas);
+    expect(state.activeWorkspaceTab).toBe(toolTabIds.citationManager);
     const [, diff, doc, asset, , tool] = state.workspaceTabs;
     expect(doc.dirty).toBe(true);
     expect(asset.dirty).toBe(false);
@@ -429,9 +430,9 @@ describe("workspace tabs", () => {
     doc.onClose?.();
     expect(ctx.closeDocument).toHaveBeenCalledWith("/p/main.tex");
     tool.onSelect();
-    expect(ctx.openToolTab).toHaveBeenCalledWith(toolTabIds.tikzCanvas);
+    expect(ctx.openToolTab).toHaveBeenCalledWith(toolTabIds.citationManager);
     tool.onClose?.();
-    expect(ctx.closeToolTab).toHaveBeenCalledWith(toolTabIds.tikzCanvas);
+    expect(ctx.closeToolTab).toHaveBeenCalledWith(toolTabIds.citationManager);
   });
 
   it("leaves the graph to the library, where the chat still works on it", () => {

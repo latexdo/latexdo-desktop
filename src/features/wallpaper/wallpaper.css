@@ -232,7 +232,8 @@ body:has(> .live-wallpaper) #root {
   .welcome-page,
   .library-environment-main,
   .reviewing-main,
-  .review-sidebar,
+  .reviews-sidebar,
+  .tools-list,
   .statistics {
     background: var(--glass);
   }
@@ -257,6 +258,7 @@ body:has(> .live-wallpaper) #root {
   .reflib-paper-page .citation-manager-root,
   .reflib-paper-page .citation-manager-root .citation-manager-header,
   .reflib-paper-page .citation-manager-root .citation-manager-toolbar,
+  .tools-environment,
   .reviewing-place,
   .reviewing-place > .reviewing:not(.statistics),
   .reviewing-paper {

@@ -1,7 +1,7 @@
 /*
  * The papers someone reviews, and what became of them. Reviews are anonymous:
- * everything here stays on this computer, where a paper was submitted is never
- * asked, and nothing is looked up.
+ * everything here stays on this computer, and where a paper was submitted is
+ * never asked. What is looked up, and what is sent for it, is in paperCheck.ts.
  */
 import { useSyncExternalStore } from "react";
 import { pdfAnnotationStorageKey } from "../pdfResearch/annotations/AnnotationStore";
@@ -10,6 +10,7 @@ import {
   researchDocumentId,
 } from "../pdfResearch/domain/ResearchDocument";
 import { pdfFacts } from "../library/pdfFacts";
+import { forgetPaperCheck } from "./paperCheck";
 import { dropPdf, keepPdf } from "./pdfStore";
 
 export type Outcome = "waiting" | "accepted" | "absent";
@@ -128,6 +129,7 @@ export async function addReviewedPaper(file: File): Promise<ReviewedPaper> {
 /** The PDF, the notes and the reviews: nothing of the submission is left. */
 export async function deleteReviewedPaper(id: string): Promise<void> {
   await dropPdf(id);
+  forgetPaperCheck(id);
   const documentId = researchDocumentId(undefined, id);
   localStorage.removeItem(`latexdo.pdf-review.v1.${documentId}`);
   localStorage.removeItem(`latexdo.review-form.v1.${documentId}`);

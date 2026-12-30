@@ -133,6 +133,7 @@ import {
   renderAiSidebar,
   renderTitlebar,
 } from "./app/views/titlebarAndSidebarView";
+import { ToolsEnvironment } from "./app/views/toolsView";
 import { renderSidebarPanel } from "./app/views/sourceControlAndToolbarView";
 import {
   renderAiCustomizePanel,
@@ -733,6 +734,7 @@ export default function App() {
 
       <LibraryEnvironment ctx={ctx} chat={chat} />
       <ReviewingEnvironment ctx={ctx} />
+      <ToolsEnvironment ctx={ctx} />
       <StatisticsEnvironment ctx={ctx} />
       <StampOffer
         ready={!aiWizardOpen && !showLegalAcceptanceGate && !whatsNewOpen}
@@ -1248,7 +1250,8 @@ export default function App() {
         <PaperExperimentPanel
           aiConfig={ctx.aiConfig}
           onOpenAiSettings={ctx.openAiSettings}
-          onClose={() => ctx.setExperimentOpen(false)}
+          given={ctx.experimentRequest}
+          onClose={ctx.closeExperimentPanel}
         />
       ) : null}
       {ctx.paperAgentTab && ctx.paperAgentsHost ? (

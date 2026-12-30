@@ -356,20 +356,19 @@ export function useAppDerivedState(ctx: AppCtx15) {
           },
         ]
       : []),
-    ...(Object.keys(toolTabIds) as ToolTabKey[])
-      .filter((key) => toolTabOpen[key])
-      .map((key) => {
-        const id = toolTabIds[key];
-        const Icon = toolTabIcons[key];
-        return {
-          id,
-          label: toolTabLabels[key],
-          icon: <Icon size={14} />,
-          active: activePath === id,
-          onSelect: () => openToolTab(id),
-          onClose: () => closeToolTab(id),
-        };
-      }),
+    // Only in a browser; the other tools are an environment of their own.
+    ...(toolTabOpen.citationManager
+      ? [
+          {
+            id: toolTabIds.citationManager,
+            label: toolTabLabels.citationManager,
+            icon: <BookOpenText size={14} />,
+            active: activePath === toolTabIds.citationManager,
+            onSelect: () => openToolTab(toolTabIds.citationManager),
+            onClose: () => closeToolTab(toolTabIds.citationManager),
+          },
+        ]
+      : []),
   ];
   // In the library the graph is no tab of the editor, but the chat can work on it.
   const graphElsewhere = knowledgeGraphOpen && paperIsInLibrary();

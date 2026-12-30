@@ -15,11 +15,11 @@ import { afterEach, beforeEach, expect, it } from "vitest";
 import {
   checkExperimentCommand,
   experimentRepository,
-  findRepositories,
   PaperExperiment,
   removeOldExperiments,
   type ExperimentProgress,
 } from "./paperExperiment.js";
+import { findRepositories } from "./repositories.js";
 
 let root: string;
 let repository: string;

@@ -155,27 +155,43 @@ export function registerPaperExperimentIpc({
     };
   };
 
+  const open = async (
+    event: IpcMainInvokeEvent,
+    pdf: { fileName: string; data: Uint8Array },
+  ): Promise<ExperimentPaper> => {
+    const paper = await readPaper(pdf.data);
+    await removeOldExperiments(workspaceRoot());
+    forget(event.sender);
+    const paperId = randomUUID();
+    experiments.set(event.sender, {
+      paperId,
+      experiment: new PaperExperiment({ workspaceRoot: workspaceRoot() }),
+    });
+    if (!watched.has(event.sender)) {
+      watched.add(event.sender);
+      // A closed or reloaded window must not leave containers running unseen.
+      event.sender.once("destroyed", () => forget(event.sender));
+      event.sender.on("did-navigate", () => forget(event.sender));
+      event.sender.on("render-process-gone", () => forget(event.sender));
+    }
+    return { paperId, fileName: pdf.fileName, ...paper };
+  };
+
   ipcMain.handle(
     "experiment:open-paper",
     async (event, arxivLink: unknown): Promise<ExperimentPaper | null> => {
       const pdf = await loadPdf(event, arxivLink);
-      if (!pdf) return null;
-      const paper = await readPaper(pdf.data);
-      await removeOldExperiments(workspaceRoot());
-      forget(event.sender);
-      const paperId = randomUUID();
-      experiments.set(event.sender, {
-        paperId,
-        experiment: new PaperExperiment({ workspaceRoot: workspaceRoot() }),
-      });
-      if (!watched.has(event.sender)) {
-        watched.add(event.sender);
-        // A closed or reloaded window must not leave containers running unseen.
-        event.sender.once("destroyed", () => forget(event.sender));
-        event.sender.on("did-navigate", () => forget(event.sender));
-        event.sender.on("render-process-gone", () => forget(event.sender));
-      }
-      return { paperId, fileName: pdf.fileName, ...paper };
+      return pdf ? await open(event, pdf) : null;
+    },
+  );
+
+  /** A PDF that is open in the window already. */
+  ipcMain.handle(
+    "experiment:use-paper",
+    async (event, fileName: unknown, data: unknown): Promise<ExperimentPaper> => {
+      if (!(data instanceof Uint8Array) || !data.length || data.length > maxPdfBytes)
+        throw new Error("Choose a PDF smaller than 128 MB.");
+      return await open(event, { fileName: text(fileName, 500), data });
     },
   );
 

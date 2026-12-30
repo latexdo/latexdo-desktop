@@ -24,23 +24,25 @@ export const closedGroups = saved<Outcome[]>("latexdo.review-groups.v1", (stored
 export function ReviewSidebar({
   papers,
   openId,
+  style,
   onShowAll,
   onOpen,
 }: {
   papers: readonly ReviewedPaper[];
   /** None while all of them are shown. */
   openId: string | null;
+  style?: React.CSSProperties;
   onShowAll: () => void;
   onOpen: (paper: ReviewedPaper) => void;
 }) {
   const closed = closedGroups.use();
   return (
-    <nav className="review-sidebar" aria-label="Reviews">
-      <div className="review-sidebar-head">
+    <nav className="reviews-sidebar" aria-label="Reviews" style={style}>
+      <div className="reviews-sidebar-head">
         Reviews
         <button
           type="button"
-          className="review-sidebar-tool"
+          className="reviews-sidebar-tool"
           aria-label="Hide sidebar"
           title="Hide sidebar"
           onClick={() => reviewSidebar.set(false)}
@@ -50,7 +52,7 @@ export function ReviewSidebar({
       </div>
       <button
         type="button"
-        className="review-sidebar-item is-all"
+        className="reviews-sidebar-item is-all"
         aria-current={openId ? undefined : "page"}
         onClick={onShowAll}
       >
@@ -66,7 +68,7 @@ export function ReviewSidebar({
           <section key={group} aria-label={outcomeNames[group]}>
             <button
               type="button"
-              className="review-sidebar-item is-group"
+              className="reviews-sidebar-item is-group"
               aria-expanded={inside.length ? !shut : undefined}
               disabled={!inside.length}
               onClick={() =>
@@ -86,7 +88,7 @@ export function ReviewSidebar({
                   <button
                     key={paper.id}
                     type="button"
-                    className="review-sidebar-item is-paper"
+                    className="reviews-sidebar-item is-paper"
                     title={paper.title}
                     aria-current={paper.id === openId ? "page" : undefined}
                     onClick={() => onOpen(paper)}

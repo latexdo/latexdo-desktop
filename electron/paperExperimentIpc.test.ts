@@ -78,6 +78,16 @@ it("gets a paper from arXiv, or a file, and nothing else", async () => {
   expect(await invoke("open-paper", null)).toBeNull();
 });
 
+it("takes a PDF that is open in the window already", async () => {
+  expect(await invoke("use-paper", "mine.pdf", new Uint8Array([1, 2]))).toMatchObject({
+    fileName: "mine.pdf",
+    text: "paper",
+  });
+  expect(downloadPdf).not.toHaveBeenCalled();
+  for (const data of [new Uint8Array(), "/etc/passwd", null])
+    await expect(invoke("use-paper", "mine.pdf", data)).rejects.toThrow("PDF");
+});
+
 it("asks before running, and again once the corrections are used up", async () => {
   const run = vi
     .spyOn(PaperExperiment.prototype, "run")

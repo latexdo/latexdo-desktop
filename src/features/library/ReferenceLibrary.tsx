@@ -115,6 +115,8 @@ export function ReferenceLibrary({
   onGraphParamsChange = () => undefined,
   onOpenPaperGraph,
   paper,
+  sidebarStyle,
+  splitter,
   pdfTheme = "original",
   onPdfThemeChange,
 }: {
@@ -137,6 +139,9 @@ export function ReferenceLibrary({
   onGraphParamsChange?: (params: KnowledgeGraphParams) => void;
   /** Shows the graph of the paper being written; absent without a project. */
   onOpenPaperGraph?: () => void;
+  /** The width every environment's sidebar has, and what changes it. */
+  sidebarStyle?: React.CSSProperties;
+  splitter?: React.ReactNode;
   /** What there is of the paper being written; absent without a project. */
   paper?: {
     pages: PaperPage[];
@@ -586,7 +591,11 @@ export function ReferenceLibrary({
 
   return (
     <div className="reflib-shell">
-      <nav className="reflib-sidebar" aria-label="Reference library">
+      <nav
+        className="reflib-sidebar"
+        aria-label="Reference library"
+        style={sidebarStyle}
+      >
         {paper ? (
           <section className="reflib-paper" aria-label="This paper">
             <div className="reflib-nav-section">This paper</div>
@@ -841,6 +850,7 @@ export function ReferenceLibrary({
           })}
         </div>
       </nav>
+      {splitter ?? <span />}
       {paperPage ? <div className="reflib-paper-page">{paperPage.content}</div> : null}
       <div className="reflib-main reflib-list-main" hidden={Boolean(paperPage)}>
         {openItem ? (

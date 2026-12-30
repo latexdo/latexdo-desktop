@@ -1,0 +1,82 @@
+/* The Tools environment: what makes something for the paper. */
+.tools-environment {
+  display: flex;
+  background: var(--bg-root);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.tools-list {
+  display: flex;
+  width: var(--sidebar-width);
+  box-sizing: border-box;
+  flex: none;
+  flex-direction: column;
+  padding: 12px;
+  border-right: 1px solid var(--border-subtle);
+  background: var(--bg-sidebar);
+  gap: 4px;
+  overflow-y: auto;
+}
+
+.tools-list h2 {
+  margin: 0;
+  padding: 4px 8px 6px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+  text-transform: uppercase;
+}
+
+.tools-list button {
+  display: flex;
+  width: 100%;
+  height: 28px;
+  flex: none;
+  align-items: center;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 7px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  gap: 8px;
+  text-align: start;
+}
+
+.tools-list button:hover {
+  background: var(--surface-raised-hover);
+  color: var(--text-primary);
+}
+
+.tools-list button[aria-current] {
+  background: var(--surface-elevated);
+  box-shadow: 0 0 0 1px var(--border-subtle);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.tools-list button:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -1px;
+}
+
+.tools-list hr {
+  width: 100%;
+  border: 0;
+  border-top: 1px solid var(--border-subtle);
+  margin: 8px 0;
+}
+
+.tools-main > .tool-tab {
+  flex: 1;
+}
+
+.tools-main {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+}

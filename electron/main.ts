@@ -3774,7 +3774,8 @@ function buildApplicationMenu(): void {
         menuCommand("Library", "view.environment.library", "CmdOrCtrl+Alt+1"),
         menuCommand("Review", "view.environment.review", "CmdOrCtrl+Alt+2"),
         menuCommand("Write", "view.environment.write", "CmdOrCtrl+Alt+3"),
-        menuCommand("Statistics", "view.environment.statistics", "CmdOrCtrl+Alt+4"),
+        menuCommand("Tools", "view.environment.tools", "CmdOrCtrl+Alt+4"),
+        menuCommand("Statistics", "view.environment.statistics", "CmdOrCtrl+Alt+5"),
         { type: "separator" },
         menuCommand("Explorer", "view.explorer", "CmdOrCtrl+Shift+E"),
         menuCommand("Source Control", "view.sourceControl", "Ctrl+Shift+G"),
@@ -4177,7 +4178,9 @@ async function fetchScholarlyMetadataJson(
 
   const maxResponseBytes = 2 * 1024 * 1024;
   const controller = new AbortController();
-  const timeout = setTimeout(() => controller.abort(), 9000);
+  // A search in DataCite, which knows arXiv, takes up to eight seconds.
+  const patience = new URL(url).hostname === "api.datacite.org" ? 20_000 : 9000;
+  const timeout = setTimeout(() => controller.abort(), patience);
   try {
     const response = await fetch(url, {
       redirect: "error",

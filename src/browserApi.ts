@@ -1266,6 +1266,10 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
       throw new Error("Running an experiment needs the desktop app.");
     },
 
+    async openGivenExperimentPaper() {
+      throw new Error("Running an experiment needs the desktop app.");
+    },
+
     async fetchExperimentCode() {
       throw new Error("Running an experiment needs the desktop app.");
     },

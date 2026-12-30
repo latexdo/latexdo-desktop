@@ -18,6 +18,7 @@ import { toolTabIds, type ToolTabKey } from "../features/workspace/toolTabs";
 import type { LayoutPreset } from "../features/ai/aiConfig";
 import type { LatexToolbarCommand, PanelKind, SidebarView } from "./appShared";
 import { isTextDocument } from "./appShared";
+import type { ExperimentRequest } from "../features/paperExperiment/PaperExperimentPanel";
 import type { AppCtx20 } from "./appContext";
 import type { PaperAgentTab } from "../features/paperAgents/PaperAgentsPanel";
 import type { ViewLayoutMode } from "./useAppViewLayout";
@@ -108,6 +109,22 @@ export function useAppMenuCommands(ctx: AppCtx20) {
     (PdfResultsReport & { fileName: string; inspectionId: string }) | null
   >(null);
   const [experimentOpen, setExperimentOpen] = useState(false);
+  const [experimentRequest, setExperimentRequest] = useState<ExperimentRequest | null>(
+    null,
+  );
+  /** Runs the experiment of a paper that is open; one at a time. */
+  const runExperimentOf = (request: ExperimentRequest) => {
+    if (experimentOpen) {
+      notify("Close the experiment that is open first.", { source: "Review" });
+      return;
+    }
+    setExperimentRequest(request);
+    setExperimentOpen(true);
+  };
+  const closeExperimentPanel = () => {
+    setExperimentOpen(false);
+    setExperimentRequest(null);
+  };
   const [paperAgentTab, setPaperAgentTab] = useState<PaperAgentTab | null>(null);
   const runMenuCommandRef = useRef<(command: string) => void>(() => undefined);
   // The listener is registered once; commands always see the latest state.
@@ -751,6 +768,9 @@ export function useAppMenuCommands(ctx: AppCtx20) {
     savePdfBaselines,
     openedPaperFromPdf,
     experimentOpen,
+    experimentRequest,
+    runExperimentOf,
+    closeExperimentPanel,
     setExperimentOpen,
     paperAgentTab,
     setPaperAgentTab,

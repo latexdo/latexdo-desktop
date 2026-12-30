@@ -2,6 +2,7 @@ import {
   BookOpenCheck,
   FileText,
   FileUp,
+  Globe,
   LayoutGrid,
   LoaderCircle,
   PanelLeftOpen,
@@ -20,6 +21,8 @@ import {
 } from "../pdfResearch/domain/ResearchDocument";
 import { notify } from "../notifications/notifications";
 import { saved } from "../wellbeing/saved";
+import type { ExperimentRequest } from "../paperExperiment/PaperExperimentPanel";
+import { PaperCheckPane, usePaperCheck } from "./PaperCheckPane";
 import { readKeptPdf } from "./pdfStore";
 import {
   addReviewedPaper,
@@ -49,6 +52,11 @@ interface ReviewEnvironmentProps {
   onOpenSettings: () => void;
   pdfTheme: PdfReadingTheme;
   onPdfThemeChange: (theme: PdfReadingTheme) => void;
+  /** The width every environment's sidebar has, and what changes it. */
+  sidebarStyle?: React.CSSProperties;
+  splitter?: React.ReactNode;
+  onOpenLink: (url: string) => void;
+  onRunExperiment: (request: ExperimentRequest) => void;
 }
 
 /** The papers that have a tab, also after a restart. */
@@ -159,12 +167,16 @@ export function ReviewEnvironment(props: ReviewEnvironmentProps) {
         }}
       />
       {beside ? (
-        <ReviewSidebar
-          papers={papers}
-          openId={open?.id ?? null}
-          onShowAll={() => setOpenId(null)}
-          onOpen={(paper) => show(paper.id)}
-        />
+        <>
+          <ReviewSidebar
+            papers={papers}
+            openId={open?.id ?? null}
+            style={props.sidebarStyle}
+            onShowAll={() => setOpenId(null)}
+            onOpen={(paper) => show(paper.id)}
+          />
+          {props.splitter}
+        </>
       ) : null}
       <div className="reviewing-main">
         <header className="reviewing-bar">
@@ -272,7 +284,7 @@ export function ReviewEnvironment(props: ReviewEnvironmentProps) {
                 },
               ]}
             >
-              <PrivateNote />
+              <PrivateNote text="Kept on this computer. Only the title is searched on the web, and the links to its code are opened." />
             </StartScreen>
           )}
         </div>
@@ -290,6 +302,8 @@ function OpenPaper({
   onOpenSettings,
   pdfTheme,
   onPdfThemeChange,
+  onOpenLink,
+  onRunExperiment,
 }: ReviewEnvironmentProps & { paper: ReviewedPaper; toolsInto: HTMLElement | null }) {
   const [data, setData] = useState<Uint8Array<ArrayBuffer> | null>(null);
   const [problem, setProblem] = useState("");
@@ -307,6 +321,8 @@ function OpenPaper({
       current = false;
     };
   }, [paper.id]);
+  const check = usePaperCheck(paper, data);
+  const onWeb = check.check.web?.found.some(({ same }) => same);
   // The reader keeps its place as long as its document is the same object.
   const [document] = useState<ResearchDocument>(() => ({
     id: researchDocumentId(undefined, paper.id),
@@ -336,6 +352,21 @@ function OpenPaper({
         pdfReadingTheme={pdfTheme}
         onPdfReadingThemeChange={onPdfThemeChange}
         toolsInto={toolsInto}
+        extraPane={{
+          label: "Online",
+          icon: Globe,
+          mark: onWeb,
+          title: onWeb ? "Already on the web" : "Search the web",
+          content: (
+            <PaperCheckPane
+              paper={paper}
+              data={data}
+              state={check}
+              onOpenLink={onOpenLink}
+              onRunExperiment={onRunExperiment}
+            />
+          ),
+        }}
       />
     </Suspense>
   );

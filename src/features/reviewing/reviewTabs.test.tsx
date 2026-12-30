@@ -10,6 +10,11 @@ vi.mock("./pdfStore", () => ({
   keepPdf: vi.fn(),
   dropPdf: vi.fn(),
 }));
+vi.mock("./paperCheck", async (original) => ({
+  ...(await original<typeof import("./paperCheck")>()),
+  searchWeb: async () => ({ at: 1, found: [], unanswered: [] }),
+  checkCode: async () => ({ at: 1, repositories: [], reports: [] }),
+}));
 vi.mock("../pdfResearch/reader/ResearchPdfReader", () => ({
   ResearchPdfReader: ({ document }: { document: { name: string } }) => (
     <input aria-label={`Reader of ${document.name}`} />
@@ -46,6 +51,8 @@ const show = () =>
       onOpenSettings={vi.fn()}
       pdfTheme="original"
       onPdfThemeChange={vi.fn()}
+      onOpenLink={vi.fn()}
+      onRunExperiment={vi.fn()}
     />,
   );
 const click = (role: string, name: string) =>

@@ -1,0 +1,126 @@
+/* What the web knows of a paper someone reviews, and whether its code runs. */
+.paper-check {
+  display: flex;
+  flex-direction: column;
+  padding: 14px;
+  gap: 18px;
+  overflow-y: auto;
+}
+
+.paper-check section {
+  display: grid;
+  gap: 8px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.paper-check header {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  gap: 8px;
+}
+
+.paper-check h3 {
+  margin: 0;
+  flex: 1;
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.paper-check p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.paper-check small {
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.paper-check ul {
+  display: grid;
+  padding: 0;
+  margin: 0;
+  gap: 6px;
+  grid-template-columns: minmax(0, 1fr);
+  list-style: none;
+}
+
+.paper-check .paper-check-row {
+  display: grid;
+  width: 100%;
+  align-items: start;
+  padding: 9px 10px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  gap: 9px;
+  grid-template-columns: 16px minmax(0, 1fr) auto;
+  text-align: start;
+}
+
+.paper-check button.paper-check-row:hover {
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+.paper-check-row > span {
+  display: grid;
+  gap: 2px;
+}
+
+.paper-check-row strong {
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.paper-check-row > svg {
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+
+.paper-check-row[data-state="good"] > svg:first-child {
+  color: light-dark(#1f8a4c, #4cc38a);
+}
+
+.paper-check-row[data-state="warn"] > svg:first-child {
+  color: light-dark(#a86200, #e2a64a);
+}
+
+.paper-check .paper-check-button {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  gap: 6px;
+  justify-self: start;
+}
+
+.paper-check .paper-check-button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+}
+
+.paper-check .paper-check-button:disabled {
+  color: var(--text-muted);
+  cursor: default;
+}
+
+.paper-check .paper-check-button.is-main {
+  background: var(--accent-bg);
+  color: #fff;
+}
+
+.reviewing .review-paper-web {
+  display: inline-flex;
+  height: 22px;
+  flex: none;
+  align-items: center;
+  padding: 0 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, light-dark(#a86200, #e2a64a) 16%, transparent);
+  color: light-dark(#8a5000, #e2a64a);
+  font-size: 11px;
+  font-weight: 600;
+  gap: 5px;
+}

@@ -3,7 +3,7 @@ import { useId } from "react";
 import "./PrivateNote.css";
 
 /** A small lock; what it means pops out when it is pointed at or pressed. */
-export function PrivateNote() {
+export function PrivateNote({ text = "Kept on this computer" }: { text?: string }) {
   const id = useId();
   return (
     <span className="private-note">
@@ -18,7 +18,7 @@ export function PrivateNote() {
         <Lock size={14} aria-hidden="true" />
       </button>
       <span className="private-note-bubble" role="tooltip" id={id}>
-        Kept on this computer
+        {text}
       </span>
     </span>
   );

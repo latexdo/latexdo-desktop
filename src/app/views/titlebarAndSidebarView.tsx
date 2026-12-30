@@ -333,46 +333,6 @@ export function renderActivityBar(ctx: AppCtx) {
         >
           <AiIcon size={21} />
         </button>
-        <button
-          className={`activity-button ${activePath === toolTabIds.tikzCanvas ? "active" : ""}`}
-          onClick={() => toggleToolTab(toolTabIds.tikzCanvas)}
-          title="TikZ drawing"
-        >
-          <Pencil size={21} />
-        </button>
-        {extensionToolAvailability.tableGenerator ? (
-          <button
-            className={`activity-button ${
-              activePath === toolTabIds.tableGenerator ? "active" : ""
-            }`}
-            onClick={() => toggleToolTab(toolTabIds.tableGenerator)}
-            title="Table Generator"
-          >
-            <Box size={21} />
-          </button>
-        ) : null}
-        {extensionToolAvailability.tikzConverter ? (
-          <button
-            className={`activity-button ${
-              activePath === toolTabIds.tikzConverter ? "active" : ""
-            }`}
-            onClick={() => toggleToolTab(toolTabIds.tikzConverter)}
-            title="Figure → TikZ Converter"
-          >
-            <ImageUp size={21} />
-          </button>
-        ) : null}
-        {extensionToolAvailability.notationManager ? (
-          <button
-            className={`activity-button ${
-              activePath === toolTabIds.notationManager ? "active" : ""
-            }`}
-            onClick={() => toggleToolTab(toolTabIds.notationManager)}
-            title="Notation Manager"
-          >
-            <Variable size={21} />
-          </button>
-        ) : null}
         {extensionToolAvailability.projectBibliography && !paperInLibrary ? (
           <button
             className={`activity-button ${

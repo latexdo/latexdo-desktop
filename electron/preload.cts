@@ -2694,6 +2694,12 @@ const api = {
   /** From an arXiv link, or a PDF the person picks; null when they cancel. */
   openExperimentPaper: (arxivLink: string | null): Promise<ExperimentPaper | null> =>
     ipcRenderer.invoke("experiment:open-paper", arxivLink),
+  /** A PDF that is open here already. */
+  openGivenExperimentPaper: (
+    fileName: string,
+    data: Uint8Array,
+  ): Promise<ExperimentPaper> =>
+    ipcRenderer.invoke("experiment:use-paper", fileName, data),
   fetchExperimentCode: (paperId: string, repository: string): Promise<ExperimentCode> =>
     ipcRenderer.invoke("experiment:fetch-code", paperId, repository),
   readExperimentFiles: (paperId: string, paths: string[]): Promise<ExperimentFile[]> =>

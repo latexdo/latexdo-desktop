@@ -19,6 +19,7 @@ let progress: (event: ExperimentProgress) => void;
 let finishRun: (run: unknown) => void;
 const api = {
   openExperimentPaper: vi.fn(),
+  openGivenExperimentPaper: vi.fn(),
   fetchExperimentCode: vi.fn(),
   readExperimentFiles: vi.fn(),
   runExperiment: vi.fn(),
@@ -152,4 +153,39 @@ it("asks for AI to be set up", async () => {
 it("formats times", () => {
   expect(formatElapsed(65_000)).toBe("1:05");
   expect(formatElapsed(3_725_000)).toBe("1:02:05");
+});
+
+it("runs a paper that is open already, and tells what came of it", async () => {
+  api.openGivenExperimentPaper.mockResolvedValue({
+    paperId: "g",
+    fileName: "mine.pdf",
+    text: "Accuracy is 94.2%.",
+    repositories: ["https://github.com/a/b"],
+  });
+  const given = {
+    fileName: "mine.pdf",
+    data: new Uint8Array([1]),
+    onOutcome: vi.fn(),
+  };
+  render(
+    <PaperExperimentPanel
+      aiConfig={config}
+      given={given}
+      onOpenAiSettings={vi.fn()}
+      onClose={vi.fn()}
+    />,
+  );
+  expect((await screen.findAllByText("mine.pdf")).length).toBeGreaterThan(0);
+  expect(api.openGivenExperimentPaper).toHaveBeenCalledWith("mine.pdf", given.data);
+  // Nothing runs before the person starts it.
+  expect(api.fetchExperimentCode).not.toHaveBeenCalled();
+  await click("Start");
+  vi.mocked(askAssistant).mockResolvedValueOnce(
+    JSON.stringify({
+      values: [{ name: "accuracy", measured: "94.2%", evidence: "accuracy 94.2%" }],
+    }),
+  );
+  await act(async () => finishRun({ status: "done", output: "accuracy 94.2%" }));
+  expect(given.onOutcome).toHaveBeenCalledTimes(1);
+  expect(given.onOutcome.mock.calls[0]![0].plan.scope).toBe("reduced");
 });

@@ -517,7 +517,7 @@ export function renderSettingsSectionHeading9(ctx: AppCtx) {
       <label className="settings-row settings-toggle">
         <span>
           <strong>Enable TikZ converter</strong>
-          <small>Show the Figure → TikZ converter button in the activity bar.</small>
+          <small>Show the Figure → TikZ converter in Tools.</small>
         </span>
         <input
           type="checkbox"
@@ -545,7 +545,7 @@ export function renderSettingsSectionHeading10(ctx: AppCtx) {
       <label className="settings-row settings-toggle">
         <span>
           <strong>Enable notation manager</strong>
-          <small>Show the Notation Manager button in the activity bar.</small>
+          <small>Show the Notation Manager in Tools.</small>
         </span>
         <input
           type="checkbox"

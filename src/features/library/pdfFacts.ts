@@ -48,7 +48,8 @@ export function factsFromPieces(pieces: Piece[], fileTitle = ""): PdfFacts {
   };
 }
 
-export async function pdfFacts(data: Uint8Array): Promise<PdfFacts> {
+/** `ownTitle` off: only the titles printed on the page, the largest first. */
+export async function pdfFacts(data: Uint8Array, ownTitle = true): Promise<PdfFacts> {
   const [{ GlobalWorkerOptions, getDocument }, worker] = await Promise.all([
     import("pdfjs-dist"),
     import("pdfjs-dist/build/pdf.worker.min.mjs?url"),
@@ -71,7 +72,7 @@ export async function pdfFacts(data: Uint8Array): Promise<PdfFacts> {
     const title = (metadata?.info as { Title?: unknown } | undefined)?.Title;
     return factsFromPieces(
       content.items.flatMap((item) => ("str" in item ? [item as Piece] : [])),
-      typeof title === "string" ? title : "",
+      ownTitle && typeof title === "string" ? title : "",
     );
   } finally {
     void document.destroy();

@@ -1,3 +1,4 @@
+import { getToolPage } from "../features/tools/toolPage";
 import {
   forgetEnvironment,
   getEnvironment,
@@ -211,7 +212,7 @@ describe("tool tabs", () => {
     });
   });
 
-  it("opens a tool tab, remembering the live document's cursor, and goes back", () => {
+  it("opens a tool tab, remembering the document, and goes back with what it made", () => {
     const main = doc("/p/main.tex", "main.tex", tex());
     const editor = makeEditor(makeModel("/p/main.tex", main.content));
     editor.setCursor({ lineNumber: 4, column: 1 });
@@ -223,21 +224,21 @@ describe("tool tabs", () => {
 
     act(() => result.current.openToolTab(toolTabIds.tikzCanvas));
     expect(ctx.setTikzCanvasOpen).toHaveBeenCalledWith(true);
-    expect(ctx.setActivePath).toHaveBeenLastCalledWith(toolTabIds.tikzCanvas);
-    expect(ctx.activePathRef.current).toBe(toolTabIds.tikzCanvas);
+    // It has an environment of its own; the paper stays open behind it.
+    expect(getEnvironment()).toBe("tools");
+    expect(getToolPage()).toBe("tikzCanvas");
+    expect(ctx.setActivePath).not.toHaveBeenCalled();
     expect(result.current.toolReturnPath()).toBe(main.path);
 
-    // Toggling the active tab goes back to the document.
-    act(() => result.current.toggleToolTab(toolTabIds.tikzCanvas));
-    expect(ctx.setActivePath).toHaveBeenLastCalledWith(main.path);
-
-    // The editor mounts again: the view state comes back.
-    act(() => result.current.applyPendingFigure(editor as never));
-    expect(editor.restoreViewState).toHaveBeenCalledWith({ saved: true });
-
-    // Toggling another tab opens it.
-    act(() => result.current.toggleToolTab(toolTabIds.tableGenerator));
+    act(() => result.current.openToolTab(toolTabIds.tableGenerator));
     expect(ctx.setTableCanvasOpen).toHaveBeenCalledWith(true);
+    expect(getToolPage()).toBe("tableGenerator");
+
+    // What it makes is written at once, and the text is shown again.
+    const run = vi.fn();
+    act(() => void result.current.runInReturnDocument(run));
+    expect(run).toHaveBeenCalledWith(editor);
+    expect(getEnvironment()).toBe("write");
   });
 
   it("restores only the position when there was no view state", () => {

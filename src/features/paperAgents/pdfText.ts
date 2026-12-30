@@ -2,6 +2,8 @@
 
 export interface PdfText {
   pages: string[];
+  /** The web addresses that can be clicked. */
+  links?: string[];
   /** What the file says about itself: author, title, creator. */
   info: Record<string, string>;
   /** Of the first page, in millimetres. */
@@ -20,6 +22,7 @@ export async function readPdfText(data: Uint8Array): Promise<PdfText> {
   const document = await getDocument({ data: data.slice() }).promise;
   try {
     const pages: string[] = [];
+    const links: string[] = [];
     let size = { width: 0, height: 0 };
     for (let number = 1; number <= document.numPages; number += 1) {
       if (number > maxPages) {
@@ -32,6 +35,8 @@ export async function readPdfText(data: Uint8Array): Promise<PdfText> {
         const mm = (points: number) => Math.round((points / 72) * 25.4);
         size = { width: mm(width), height: mm(height) };
       }
+      for (const { url } of await page.getAnnotations())
+        if (typeof url === "string") links.push(url);
       const { items } = await page.getTextContent();
       pages.push(
         items
@@ -43,7 +48,7 @@ export async function readPdfText(data: Uint8Array): Promise<PdfText> {
     const info: Record<string, string> = {};
     for (const [name, value] of Object.entries(metadata?.info ?? {}))
       if (typeof value === "string" && value.trim()) info[name] = value.trim();
-    return { pages, info, size };
+    return { pages, links, info, size };
   } finally {
     void document.destroy();
   }

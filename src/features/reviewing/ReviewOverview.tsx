@@ -1,5 +1,7 @@
-import { CircleCheck, CircleMinus, Clock3, Pencil, Trash2 } from "lucide-react";
+import { CircleCheck, CircleMinus, Clock3, Globe, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
+import { paperChecks } from "./paperCheck";
+import "./PaperCheckPane.css";
 import {
   changeReviewedPaper,
   type Outcome,
@@ -32,6 +34,7 @@ export function ReviewOverview({
 }) {
   const [chosen, setChosen] = useState<Outcome | null>(null);
   const [renaming, setRenaming] = useState<string | null>(null);
+  const checks = paperChecks.use();
   const shown = papers.filter((paper) => !chosen || paper.outcome === chosen);
   return (
     <div className="review-overview">
@@ -67,6 +70,12 @@ export function ReviewOverview({
                 {paper.title}
               </button>
             )}
+            {checks[paper.id]?.web?.found.some(({ same }) => same) ? (
+              <span className="review-paper-web">
+                <Globe size={12} aria-hidden="true" />
+                On the web
+              </span>
+            ) : null}
             <button
               type="button"
               className="review-paper-tool"

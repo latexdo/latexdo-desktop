@@ -78,9 +78,18 @@ interface ResearchPdfReaderProps {
   onPdfReadingThemeChange?: (theme: PdfReadingTheme) => void;
   /** A bar that is there already and takes the tools; null while it is not. */
   toolsInto?: HTMLElement | null;
+  /** One more tab beside the paper, with a button of its own above it. */
+  extraPane?: {
+    label: string;
+    icon: LucideIcon;
+    /** Something there is worth a look. */
+    mark?: boolean;
+    title: string;
+    content: React.ReactNode;
+  };
 }
 
-type ReaderPane = "notes" | "ask" | "review";
+type ReaderPane = "notes" | "ask" | "review" | "extra";
 const panes: { id: ReaderPane; label: string; icon: LucideIcon }[] = [
   { id: "notes", label: "Notes", icon: StickyNote },
   { id: "ask", label: "Ask AI", icon: MessageSquareText },
@@ -155,6 +164,7 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
   pdfReadingTheme = "original",
   onPdfReadingThemeChange,
   toolsInto,
+  extraPane,
 }) => {
   const [annotations, setAnnotations] = React.useState<PdfAnnotation[]>(() =>
     loadPdfAnnotations(document.id),
@@ -475,6 +485,22 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
           <TableOfContents size={16} />
         </button>
       ) : null}
+      {extraPane ? (
+        <button
+          type="button"
+          className="reader-extra-button"
+          data-mark={extraPane.mark || undefined}
+          aria-pressed={sideOpen && pane === "extra"}
+          title={extraPane.title}
+          aria-label={extraPane.title}
+          onClick={() => {
+            setSideOpen(!(sideOpen && pane === "extra"));
+            setPane("extra");
+          }}
+        >
+          <extraPane.icon size={16} />
+        </button>
+      ) : null}
       <button
         type="button"
         className="reader-side-button"
@@ -558,7 +584,10 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
         hidden={!sideOpen}
       >
         <div className="reader-tabs" role="tablist" aria-label="Notes and review">
-          {panes.map(({ id, label, icon: Icon }) => (
+          {[
+            ...panes,
+            ...(extraPane ? [{ id: "extra" as const, ...extraPane }] : []),
+          ].map(({ id, label, icon: Icon }) => (
             <button
               key={id}
               type="button"
@@ -577,6 +606,17 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
           ))}
         </div>
 
+        {extraPane ? (
+          <div
+            id="reader-pane-extra"
+            className="reader-pane"
+            role="tabpanel"
+            aria-labelledby="reader-tab-extra"
+            hidden={pane !== "extra"}
+          >
+            {extraPane.content}
+          </div>
+        ) : null}
         <div
           id="reader-pane-notes"
           className="reader-pane"

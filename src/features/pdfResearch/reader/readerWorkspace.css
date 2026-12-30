@@ -498,3 +498,19 @@
   background: var(--accent);
   color: var(--text-on-accent);
 }
+
+/* A dot: there is something to see. */
+.reader-extra-button {
+  position: relative;
+}
+
+.reader-extra-button[data-mark]::after {
+  position: absolute;
+  top: 4px;
+  right: 4px;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: light-dark(#a86200, #e2a64a);
+  content: "";
+}

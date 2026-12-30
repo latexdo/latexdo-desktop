@@ -167,6 +167,11 @@ describe("isolated desktop bridge", () => {
     ["listPaperVersions", "git:versions", ["project"]],
     ["exportPaperVersion", "git:export-version", ["project", "abcdef1", "v1"]],
     ["openExperimentPaper", "experiment:open-paper", [null]],
+    [
+      "openGivenExperimentPaper",
+      "experiment:use-paper",
+      ["a.pdf", new Uint8Array([1])],
+    ],
     ["fetchExperimentCode", "experiment:fetch-code", ["paper", "https://a.org/b"]],
     ["readExperimentFiles", "experiment:read-files", ["paper", ["a.py"]]],
     [

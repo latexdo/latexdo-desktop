@@ -20,7 +20,9 @@ import {
 } from "../features/workspace/toolTabs";
 import { normalizeRelativePath } from "../features/project/projectUtils";
 import { editorModelMatchesPath, isTextDocument, monaco } from "./appShared";
+import { getEnvironment, setEnvironment } from "../features/environments/environment";
 import { paperIsInLibrary, showPaperPage } from "../features/library/paperPage";
+import { setToolPage } from "../features/tools/toolPage";
 import type { AppCtx10 } from "./appContext";
 
 type CodeEditor = Monaco.editor.IStandaloneCodeEditor;
@@ -134,7 +136,12 @@ export function useAppTikzFigures(ctx: AppCtx10) {
         return;
       }
       setToolOpen(key, true);
-      goTo(id);
+      if (key === "citationManager") {
+        goTo(id);
+        return;
+      }
+      setToolPage(key);
+      setEnvironment("tools");
     },
     [goTo, rememberReturnTarget, setToolOpen],
   );
@@ -196,7 +203,12 @@ export function useAppTikzFigures(ctx: AppCtx10) {
         currentDocument.name.endsWith(".tex") &&
         editorModelMatchesPath(editor, current)
       ) {
+        const fromTools = getEnvironment() === "tools";
+        // To see where it went.
+        if (fromTools) setEnvironment("write");
         run(editor);
+        // Not before the editor is on screen again.
+        if (fromTools) window.setTimeout(() => editor.focus());
         return true;
       }
       const texDocuments = documentsRef.current.filter(
@@ -223,6 +235,7 @@ export function useAppTikzFigures(ctx: AppCtx10) {
           viewState: null,
         };
       }
+      if (getEnvironment() === "tools") setEnvironment("write");
       pendingRunRef.current = { path: target.path, run };
       goTo(target.path);
       return true;

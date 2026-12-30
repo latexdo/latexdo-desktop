@@ -14,6 +14,7 @@ import { renderCitationManager } from "./editorPaneView";
 import { renderKnowledgeGraphTab } from "./sourceControlAndToolbarView";
 import { ReviewEnvironment } from "../../features/reviewing/ReviewEnvironment";
 import { StatisticsPanel } from "../../features/statistics/StatisticsPanel";
+import { renderSidebarSplitter } from "./sidebarSplitter";
 import { PanelErrorBoundary } from "../../PanelErrorBoundary";
 
 /** Whether the assistant is open, in whatever form. */
@@ -89,6 +90,8 @@ export function LibraryEnvironment({ ctx, chat }: { ctx: AppCtx; chat: HTMLEleme
               ctx.setSettings((current) => ({ ...current, pdfReadingTheme }))
             }
             onOpenPaperGraph={projectId ? ctx.openKnowledgeGraph : undefined}
+            sidebarStyle={ctx.sidebarWidthStyle}
+            splitter={renderSidebarSplitter(ctx)}
             paper={
               projectId
                 ? {
@@ -176,6 +179,10 @@ export function ReviewingEnvironment({ ctx }: { ctx: AppCtx }) {
           agentContext={ctx.agentContext}
           isDesktop={ctx.aiIsDesktop}
           onOpenSettings={ctx.openAiSettings}
+          sidebarStyle={ctx.sidebarWidthStyle}
+          splitter={renderSidebarSplitter(ctx)}
+          onOpenLink={ctx.openExternalLink}
+          onRunExperiment={ctx.runExperimentOf}
           pdfTheme={ctx.settings.pdfReadingTheme}
           onPdfThemeChange={(pdfReadingTheme) =>
             ctx.setSettings((current) => ({ ...current, pdfReadingTheme }))

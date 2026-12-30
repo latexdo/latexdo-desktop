@@ -33,6 +33,12 @@ const verdictLabels: Record<ExperimentValue["verdict"], string> = {
   missing: "Not in the output",
 };
 
+export interface ExperimentRequest {
+  fileName: string;
+  data: Uint8Array;
+  onOutcome: (outcome: ExperimentOutcome) => void;
+}
+
 type Stage =
   | { name: "setup"; error?: string }
   | { name: "running"; step: ExperimentStepId; note: string }
@@ -182,10 +188,13 @@ function Results({ outcome }: { outcome: ExperimentOutcome }) {
  */
 export function PaperExperimentPanel({
   aiConfig,
+  given,
   onOpenAiSettings,
   onClose,
 }: {
   aiConfig: AiConfig;
+  /** The paper to run, when it is known already. */
+  given?: ExperimentRequest | null;
   onOpenAiSettings: () => void;
   onClose: () => void;
 }) {
@@ -226,13 +235,23 @@ export function PaperExperimentPanel({
     [],
   );
 
-  const openPaper = async (arxivLink: string | null) => {
+  /** The given paper, as the runner calls it. */
+  const givenId = useRef("");
+  const openPaper = async (arxivLink: string | ExperimentRequest | null) => {
     setLoading(true);
     setStage({ name: "setup" });
     try {
-      const opened = await window.latexdo.openExperimentPaper(arxivLink);
+      const opened =
+        arxivLink && typeof arxivLink === "object"
+          ? await window.latexdo.openGivenExperimentPaper(
+              arxivLink.fileName,
+              arxivLink.data,
+            )
+          : await window.latexdo.openExperimentPaper(arxivLink);
       if (opened) {
         setPaper(opened);
+        givenId.current =
+          typeof arxivLink === "object" && arxivLink ? opened.paperId : "";
         setRepository(opened.repositories[0] ?? "");
       }
     } catch (error) {
@@ -241,6 +260,12 @@ export function PaperExperimentPanel({
       setLoading(false);
     }
   };
+
+  const openGiven = useRef(openPaper);
+  openGiven.current = openPaper;
+  useEffect(() => {
+    if (given) void openGiven.current(given);
+  }, [given]);
 
   const start = async () => {
     if (!paper || run.current) return;
@@ -289,6 +314,8 @@ export function PaperExperimentPanel({
         { onStep: show, onPlan: setPlan, isCancelled: () => current.cancelled },
       );
       setStage({ name: "done", outcome });
+      // Another paper may have been chosen here since.
+      if (paper.paperId === givenId.current) given?.onOutcome(outcome);
       setCollapsed(false);
     } catch (error) {
       if (current.cancelled || error instanceof ExperimentCancelled) {
@@ -350,33 +377,37 @@ export function PaperExperimentPanel({
           <div className="paper-experiment-body">
             {stage.name === "setup" ? (
               <>
-                <form
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (link.trim()) void openPaper(link.trim());
-                  }}
-                >
-                  <label htmlFor="paper-experiment-link">arXiv link</label>
-                  <div className="paper-experiment-row">
-                    <input
-                      id="paper-experiment-link"
-                      value={link}
-                      placeholder="arxiv.org/abs/..."
+                {given ? null : (
+                  <>
+                    <form
+                      onSubmit={(event) => {
+                        event.preventDefault();
+                        if (link.trim()) void openPaper(link.trim());
+                      }}
+                    >
+                      <label htmlFor="paper-experiment-link">arXiv link</label>
+                      <div className="paper-experiment-row">
+                        <input
+                          id="paper-experiment-link"
+                          value={link}
+                          placeholder="arxiv.org/abs/..."
+                          disabled={loading}
+                          onChange={(event) => setLink(event.target.value)}
+                        />
+                        <button type="submit" disabled={loading || !link.trim()}>
+                          Get Paper
+                        </button>
+                      </div>
+                    </form>
+                    <button
+                      type="button"
                       disabled={loading}
-                      onChange={(event) => setLink(event.target.value)}
-                    />
-                    <button type="submit" disabled={loading || !link.trim()}>
-                      Get Paper
+                      onClick={() => void openPaper(null)}
+                    >
+                      Choose a PDF…
                     </button>
-                  </div>
-                </form>
-                <button
-                  type="button"
-                  disabled={loading}
-                  onClick={() => void openPaper(null)}
-                >
-                  Choose a PDF…
-                </button>
+                  </>
+                )}
                 {loading ? <p>Getting the paper…</p> : null}
                 {paper && !loading ? (
                   <>
@@ -448,7 +479,7 @@ export function PaperExperimentPanel({
             {stage.name === "failed" || stage.name === "done" ? (
               <>
                 <button type="button" onClick={() => setStage({ name: "setup" })}>
-                  Change Paper or Code
+                  {given ? "Change Code" : "Change Paper or Code"}
                 </button>
                 <button
                   type="button"

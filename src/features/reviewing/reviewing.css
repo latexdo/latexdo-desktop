@@ -72,9 +72,9 @@
 }
 
 /* The papers beside the one that is read, as in the library. */
-.review-sidebar {
+.reviews-sidebar {
   display: flex;
-  width: 240px;
+  width: var(--sidebar-width);
   box-sizing: border-box;
   flex: none;
   flex-direction: column;
@@ -85,7 +85,7 @@
   overflow-y: auto;
 }
 
-.review-sidebar-head {
+.reviews-sidebar-head {
   display: flex;
   min-height: 24px;
   align-items: center;
@@ -98,11 +98,11 @@
   text-transform: uppercase;
 }
 
-.review-sidebar-head > button:first-of-type {
+.reviews-sidebar-head > button:first-of-type {
   margin-left: auto;
 }
 
-.reviewing .review-sidebar-tool {
+.reviewing .reviews-sidebar-tool {
   display: grid;
   width: 24px;
   height: 24px;
@@ -112,12 +112,12 @@
   place-items: center;
 }
 
-.reviewing .review-sidebar-tool:hover:not(:disabled) {
+.reviewing .reviews-sidebar-tool:hover:not(:disabled) {
   background: var(--surface-raised-hover);
   color: var(--text-primary);
 }
 
-.reviewing .review-sidebar-item {
+.reviewing .reviews-sidebar-item {
   display: flex;
   width: 100%;
   height: 28px;
@@ -130,38 +130,38 @@
   text-align: start;
 }
 
-.reviewing .review-sidebar-item.is-all {
+.reviewing .reviews-sidebar-item.is-all {
   color: var(--text-primary);
   font-weight: 600;
 }
 
-.review-sidebar section {
+.reviews-sidebar section {
   display: grid;
   flex: none;
   gap: 2px;
   grid-template-columns: minmax(0, 1fr);
 }
 
-.reviewing .review-sidebar-item.is-group {
+.reviewing .reviews-sidebar-item.is-group {
   padding-left: 4px;
   gap: 6px;
 }
 
-.reviewing .review-sidebar-item.is-paper {
+.reviewing .reviews-sidebar-item.is-paper {
   padding-left: 24px;
 }
 
-.review-sidebar-item > svg {
+.reviews-sidebar-item > svg {
   flex: none;
   margin: 0;
 }
 
 /* Nothing to unfold. */
-.review-sidebar-item.is-group:disabled > svg:first-child {
+.reviews-sidebar-item.is-group:disabled > svg:first-child {
   visibility: hidden;
 }
 
-.review-sidebar-item > span {
+.reviews-sidebar-item > span {
   overflow: hidden;
   min-width: 0;
   flex: 1;
@@ -169,7 +169,7 @@
   white-space: nowrap;
 }
 
-.review-sidebar-item > small {
+.reviews-sidebar-item > small {
   padding: 0 7px;
   border-radius: 999px;
   background: var(--surface-raised-hover);
@@ -178,24 +178,24 @@
   font-variant-numeric: tabular-nums;
 }
 
-.reviewing .review-sidebar-item:hover:not(:disabled) {
+.reviewing .reviews-sidebar-item:hover:not(:disabled) {
   background: var(--surface-raised-hover);
   color: var(--text-primary);
 }
 
-.reviewing .review-sidebar-item:disabled {
+.reviewing .reviews-sidebar-item:disabled {
   color: var(--text-muted);
   cursor: default;
 }
 
-.reviewing .review-sidebar-item[aria-current] {
+.reviewing .reviews-sidebar-item[aria-current] {
   background: var(--bg-card);
   box-shadow: inset 0 0 0 1px var(--border-subtle);
   color: var(--text-primary);
   font-weight: 600;
 }
 
-.review-sidebar-item[aria-current] > small {
+.reviews-sidebar-item[aria-current] > small {
   background: var(--accent-soft);
 }
 

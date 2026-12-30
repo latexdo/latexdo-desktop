@@ -409,8 +409,7 @@ export function ExtensionDetailPanel({
 }
 
 const featureFlagNames: Record<string, string> = {
-  tikzConverterEnabled:
-    "The Figure → TikZ Converter tool, in the activity bar and Tools menu",
+  tikzConverterEnabled: "The Figure → TikZ Converter tool, in Tools",
   tableGeneratorEnabled: "The Table Generator tool",
   notationManagerEnabled: "The Notation Manager tool",
 };
