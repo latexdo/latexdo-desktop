@@ -633,12 +633,6 @@ export function LibraryPage({
                     onClick={() => onFill(collectionId)}
                   />
                 ) : null}
-                <IconButton
-                  icon={FolderPlus}
-                  label="New collection"
-                  hint="A folder for papers that belong together"
-                  onClick={() => onNewFolder([])}
-                />
                 {duplicates.length && view.kind !== "duplicates" ? (
                   <IconButton
                     icon={CopyCheck}

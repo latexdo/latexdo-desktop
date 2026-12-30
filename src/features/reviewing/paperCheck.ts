@@ -236,6 +236,10 @@ export async function searchWeb(
 const maxRepositories = 5;
 
 /** The code the paper names, and whether it can be opened. */
+/** A gist is a note, and no repository: read as one, its address is wrong. */
+const withoutGists = (text: string) =>
+  text.replace(/(?:https?:\/\/)?gist\.github\.com\/\S*/gi, " ");
+
 export async function checkCode(
   data: Uint8Array,
   onStep: OnStep = () => undefined,
@@ -244,10 +248,10 @@ export async function checkCode(
   onStep({ name: reading, state: "asking" });
   const { readPdfText } = await import("../paperAgents/pdfText");
   const { pages, links = [] } = await readPdfText(data);
-  const repositories = findRepositories(pages.join("\n\n"), links).slice(
-    0,
-    maxRepositories,
-  );
+  const repositories = findRepositories(
+    withoutGists(pages.join("\n\n")),
+    links.map(withoutGists),
+  ).slice(0, maxRepositories);
   onStep({
     name: reading,
     state: "done",

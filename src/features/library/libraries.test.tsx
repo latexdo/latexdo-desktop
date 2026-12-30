@@ -192,7 +192,10 @@ describe("several libraries", () => {
     fireEvent.keyDown(screen.getByLabelText("Library name"), { key: "Escape" });
     await click("New library");
     const field = screen.getByLabelText("New library name");
+    const preview = document.querySelector(".reflib-preview")!;
+    expect(preview.querySelector("[data-new]")).toHaveTextContent("New library");
     fireEvent.change(field, { target: { value: "Work" } });
+    expect(preview.querySelector("[data-new]")).toHaveTextContent("Work");
     await act(async () => void fireEvent.submit(field));
     expect(library.createLibrary).toHaveBeenCalledWith("Work");
     expect(screen.getByRole("heading", { name: "Work" })).toBeVisible();

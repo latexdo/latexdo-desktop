@@ -58,7 +58,11 @@ import {
   type KnowledgeGraphParams,
 } from "../graph/knowledgeGraph";
 import { LibraryMenu, menuAt, type OpenMenu, type ShowMenu } from "./LibraryMenu";
-import { AddPapersDialog, NewCollectionDialog } from "./CollectionDialogs";
+import {
+  AddPapersDialog,
+  NewCollectionDialog,
+  NewLibraryDialog,
+} from "./CollectionDialogs";
 import "./referenceLibrary.css";
 
 const closedFoldersKey = "latexdo.library.closed-folders";
@@ -626,35 +630,10 @@ export function ReferenceLibrary({
             ) : null}
           </section>
         ) : null}
-        <div className="reflib-nav-section reflib-nav-section-row">
-          Libraries
-          <button
-            type="button"
-            className="reflib-icon-button reflib-small"
-            aria-label="New library"
-            title="New library"
-            onClick={() => setNewLibrary(true)}
-          >
-            <Plus size={14} aria-hidden="true" />
-          </button>
+        <div className="reflib-nav-section">
+          {libraries.length > 1 ? "Libraries" : "Library"}
         </div>
         <div className="reflib-libraries" ref={libraryListRef}>
-          {newLibrary ? (
-            <NameField
-              depth={0}
-              initial=""
-              label="New library name"
-              onDone={(name) => {
-                setNewLibrary(false);
-                if (name)
-                  run(
-                    window.latexdo.library
-                      .createLibrary(name)
-                      .then(({ id }) => open({ kind: "all", library: id })),
-                  );
-              }}
-            />
-          ) : null}
           {libraries.map((entry) => {
             const own = totals.get(entry.id);
             const target: View = { kind: "all", library: entry.id };
@@ -846,6 +825,14 @@ export function ReferenceLibrary({
             );
           })}
         </div>
+        <button
+          type="button"
+          className="reflib-nav-item reflib-new-library"
+          onClick={() => setNewLibrary(true)}
+        >
+          <Plus size={16} aria-hidden="true" />
+          <span className="reflib-collection-name">New library</span>
+        </button>
       </nav>
       {splitter ?? <span />}
       {paperPage ? <div className="reflib-paper-page">{paperPage.content}</div> : null}
@@ -931,6 +918,20 @@ export function ReferenceLibrary({
           />
         )}
       </div>
+      {newLibrary ? (
+        <NewLibraryDialog
+          libraries={libraries}
+          onCreate={(name) => {
+            setNewLibrary(false);
+            run(
+              window.latexdo.library
+                .createLibrary(name)
+                .then(({ id }) => open({ kind: "all", library: id })),
+            );
+          }}
+          onClose={() => setNewLibrary(false)}
+        />
+      ) : null}
       {newCollection ? (
         <NewCollectionDialog
           collections={collections}

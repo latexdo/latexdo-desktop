@@ -1,7 +1,12 @@
 import { uiLocale } from "../../uiLocale";
 import { useEffect, useId, useMemo, useRef, useState, type ReactNode } from "react";
-import { Search } from "lucide-react";
-import type { Collection, Item } from "../../../electron/library/types";
+import { BookOpen, ChevronDown, Folder, LibraryBig, Search } from "lucide-react";
+import {
+  mainLibraryId,
+  type Collection,
+  type Item,
+  type LibraryInfo,
+} from "../../../electron/library/types";
 import { collectionTree, creatorSummary, visibleItems, year } from "./view";
 
 /** Papers drawn at once; the search narrows down the rest. */
@@ -101,6 +106,20 @@ export function NewCollectionDialog({
         if (name.trim()) onCreate(name.trim(), parent || null);
       }}
     >
+      <SidebarPreview
+        libraries={[
+          {
+            id: libraryId,
+            name: libraryName,
+            rows: rowsAround(collections, {
+              id: newId,
+              name: name.trim() || "New collection",
+              parentId: parent || null,
+              libraryId,
+            }),
+          },
+        ]}
+      />
       <input
         className="reflib-input"
         aria-label="New collection name"
@@ -127,6 +146,117 @@ export function NewCollectionDialog({
           </select>
         </label>
       ) : null}
+      <div className="reflib-dialog-actions">
+        <button type="button" className="reflib-button" onClick={onClose}>
+          Cancel
+        </button>
+        <button
+          type="submit"
+          className="reflib-button reflib-primary"
+          disabled={!name.trim()}
+        >
+          Create
+        </button>
+      </div>
+    </Dialog>
+  );
+}
+
+interface PreviewLibrary extends LibraryInfo {
+  fresh?: boolean;
+  rows?: { id: string; name: string; depth: number; fresh?: boolean }[];
+}
+
+/** The sidebar as it will be: what is new stands out, in its own place. */
+function SidebarPreview({ libraries }: { libraries: PreviewLibrary[] }) {
+  return (
+    <div className="reflib-preview" aria-hidden="true">
+      {libraries.map(({ id, name, fresh, rows = [] }) => {
+        const Icon = id === mainLibraryId ? BookOpen : LibraryBig;
+        return (
+          <div key={id} className="reflib-preview-library">
+            <span className="reflib-preview-row" data-new={fresh || undefined}>
+              <ChevronDown size={12} />
+              <Icon size={15} />
+              <strong>{name}</strong>
+            </span>
+            {rows.map((row) => (
+              <span
+                key={row.id}
+                className="reflib-preview-row"
+                data-new={row.fresh || undefined}
+                style={{ marginLeft: 18 + Math.min(row.depth, 6) * 14 }}
+              >
+                <Folder size={15} />
+                <span>{row.name}</span>
+              </span>
+            ))}
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
+const newId = "new";
+
+/** The new collection with what stands around it. */
+function rowsAround(collections: Collection[], fresh: Collection) {
+  const rows = collectionTree([...collections, fresh]).filter(
+    ({ collection }) => collection.libraryId === fresh.libraryId,
+  );
+  const at = rows.findIndex(({ collection }) => collection === fresh);
+  const above = new Set<string>();
+  for (let parent = fresh.parentId; parent && !above.has(parent); ) {
+    above.add(parent);
+    parent = collections.find(({ id }) => id === parent)?.parentId ?? null;
+  }
+  return rows
+    .filter(
+      ({ collection }, index) => Math.abs(index - at) <= 2 || above.has(collection.id),
+    )
+    .map(({ collection, depth }) => ({
+      id: collection.id,
+      name: collection.name,
+      depth,
+      fresh: collection === fresh,
+    }));
+}
+
+export function NewLibraryDialog({
+  libraries,
+  onCreate,
+  onClose,
+}: {
+  libraries: LibraryInfo[];
+  onCreate: (name: string) => void;
+  onClose: () => void;
+}) {
+  const [name, setName] = useState("");
+  return (
+    <Dialog
+      title="New library"
+      onClose={onClose}
+      onSubmit={() => {
+        if (name.trim()) onCreate(name.trim());
+      }}
+    >
+      <SidebarPreview
+        libraries={[
+          ...libraries.slice(-2),
+          { id: newId, name: name.trim() || "New library", fresh: true },
+        ]}
+      />
+      <p className="reflib-dialog-lead">With its own papers, collections and trash.</p>
+      <input
+        className="reflib-input"
+        aria-label="New library name"
+        placeholder="Name, such as Teaching"
+        autoFocus
+        maxLength={200}
+        value={name}
+        onChange={(event) => setName(event.target.value)}
+      />
       <div className="reflib-dialog-actions">
         <button type="button" className="reflib-button" onClick={onClose}>
           Cancel

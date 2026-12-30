@@ -326,13 +326,15 @@ describe("AiSidebar", () => {
       screen.getByRole("heading", { name: "What are we writing today?" }),
     ).toBeVisible();
     expect(
-      screen.getByRole("img", {
-        name: /Private and secure.*never leave this computer.*asks before it changes any file/,
+      screen.getByRole("button", {
+        name: "AI settings",
+        description:
+          /Private and secure.*never leave this computer.*asks before it changes any file/,
       }),
     ).toBeVisible();
     expect(screen.queryByText("Ask me to…")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTitle("AI settings"));
+    fireEvent.click(screen.getByRole("button", { name: "AI settings" }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
 
     fireEvent.click(screen.getByTitle("Open the chat in a tab"));
@@ -703,7 +705,9 @@ describe("AiSidebar", () => {
       />,
     );
 
-    expect(screen.getByRole("img", { name: /sent only to/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "AI settings", description: /sent only to/ }),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: /Change model/ })[0]!);
     const menu = screen.getByRole("menu", { name: "Choose a model" });
     expect(

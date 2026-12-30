@@ -1,9 +1,12 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
+  ChevronRight,
+  Folder,
   IdCard,
   Link2,
   LoaderCircle,
+  Search,
   Tags,
   UserRound,
   UserRoundPen,
@@ -22,14 +25,16 @@ import {
 import { collectionTree } from "./view";
 import { errorText, Notice } from "./ui";
 
-const sources: Array<{
+interface Source {
   kind: SourceKind;
   label: string;
   field: string;
   placeholder: string;
   hint: string;
   icon: LucideIcon;
-}> = [
+}
+
+const sources: Source[] = [
   {
     kind: "author",
     icon: UserRound,
@@ -92,17 +97,7 @@ export function sourceOf(text: string): SourceKind | null {
 const inLibrary = "library";
 const newFolder = "new";
 
-/** Lists the papers of a person, topic or file, and adds the ticked ones. */
-export function SourcePanel({
-  collections,
-  collectionId,
-  libraryId,
-  ownOrcid,
-  ownName,
-  initial,
-  onAdded,
-  onClose,
-}: {
+interface SourcePanelProps {
   collections: Collection[];
   /** The folder being looked at. */
   collectionId: string | null;
@@ -116,9 +111,69 @@ export function SourcePanel({
   initial?: { text: string; kind: SourceKind; search?: boolean };
   onAdded: (result: ImportResult, folder: string | null, kind: SourceKind) => void;
   onClose: () => void;
-}) {
+}
+
+/** The places to look in. Each keeps what was typed and found there. */
+export function SourcePanel({ initial, ...props }: SourcePanelProps) {
   const [kind, setKind] = useState<SourceKind>(initial?.kind ?? "orcid");
+  const [visited, setVisited] = useState<readonly SourceKind[]>([kind]);
+  return (
+    <section
+      className="reflib-add-panel reflib-card"
+      aria-label="Get papers from a source"
+    >
+      <div className="reflib-source-kinds" role="group" aria-label="Source">
+        {sources.map((entry) => (
+          <button
+            key={entry.kind}
+            type="button"
+            aria-pressed={entry.kind === kind}
+            onClick={() => {
+              setKind(entry.kind);
+              setVisited((all) =>
+                all.includes(entry.kind) ? all : [...all, entry.kind],
+              );
+            }}
+          >
+            <entry.icon size={14} aria-hidden />
+            {entry.label}
+          </button>
+        ))}
+      </div>
+      {sources
+        .filter((entry) => visited.includes(entry.kind))
+        .map((entry) => (
+          <SourceSearch
+            key={entry.kind}
+            {...props}
+            source={entry}
+            shown={entry.kind === kind}
+            initial={initial?.kind === entry.kind ? initial : undefined}
+          />
+        ))}
+    </section>
+  );
+}
+
+/** Lists the papers of a person, topic or file, and adds the ticked ones. */
+function SourceSearch({
+  source,
+  shown: inSight,
+  collections,
+  collectionId,
+  libraryId,
+  ownOrcid,
+  ownName,
+  initial,
+  onAdded,
+  onClose,
+}: SourcePanelProps & { source: Source; shown: boolean }) {
+  const { kind } = source;
   const [text, setText] = useState(initial?.text ?? "");
+  const field = useRef<HTMLInputElement>(null);
+  useEffect(() => {
+    if (inSight) field.current?.focus();
+  }, [inSight]);
   const [listing, setListing] = useState<SourceListing | null>(null);
   const [people, setPeople] = useState<AuthorSearch | null>(null);
   const [picked, setPicked] = useState<ReadonlySet<number>>(new Set());
@@ -126,7 +181,6 @@ export function SourcePanel({
   const [target, setTarget] = useState(collectionId ?? newFolder);
   const [busy, setBusy] = useState("");
   const [problem, setProblem] = useState("");
-  const source = sources.find((entry) => entry.kind === kind)!;
   const own = kind === "author" ? ownName : kind === "orcid" ? ownOrcid : undefined;
   // A click elsewhere closes the rest; what was looked up needs a button.
   const close = (
@@ -238,30 +292,11 @@ export function SourcePanel({
     });
 
   return (
-    <section
-      className="reflib-add-panel reflib-card"
-      aria-label="Get papers from a source"
+    <div
+      className="reflib-source"
+      hidden={!inSight}
       data-keep-open={busy || listing || people ? "" : undefined}
     >
-      <div className="reflib-source-kinds" role="group" aria-label="Source">
-        {sources.map((entry) => (
-          <button
-            key={entry.kind}
-            type="button"
-            aria-pressed={entry.kind === kind}
-            disabled={Boolean(busy)}
-            onClick={() => {
-              setKind(entry.kind);
-              setListing(null);
-              setPeople(null);
-              setProblem("");
-            }}
-          >
-            <entry.icon size={14} aria-hidden />
-            {entry.label}
-          </button>
-        ))}
-      </div>
       <form
         className="reflib-source-form"
         onSubmit={(event) => {
@@ -272,7 +307,7 @@ export function SourcePanel({
         <div className="reflib-source-field">
           <source.icon size={16} aria-hidden />
           <input
-            autoFocus
+            ref={field}
             aria-label={source.field}
             spellCheck={false}
             placeholder={source.placeholder}
@@ -335,7 +370,9 @@ export function SourcePanel({
                   disabled={Boolean(busy)}
                   onClick={() => void lookFor(person)}
                 >
+                  <UserRound size={16} aria-hidden />
                   <span className="reflib-source-title">{person.name}</span>
+                  <ChevronRight size={14} aria-hidden />
                   <span className="reflib-muted">
                     {[
                       person.institution,
@@ -375,20 +412,27 @@ export function SourcePanel({
               Someone else with this name
             </button>
           ) : null}
-          <p className="reflib-source-summary">
-            <strong>{listing.name}</strong> · {listing.service} ·{" "}
-            {listing.entries.length}
-            {listing.total > listing.entries.length ? ` of ${listing.total}` : ""}{" "}
-            {listing.entries.length === 1 ? "paper" : "papers"}
-            {known ? ` · ${known} already in your library` : ""}
+          <header className="reflib-source-head">
+            <div>
+              <h2>{listing.name}</h2>
+              <p>
+                {listing.entries.length}
+                {listing.total > listing.entries.length
+                  ? ` of ${listing.total}`
+                  : ""}{" "}
+                {listing.entries.length === 1 ? "paper" : "papers"}
+                {known ? ` · ${known} already in your library` : ""}
+                {` · ${listing.service}`}
+              </p>
+            </div>
             {close}
-          </p>
+          </header>
           {kind === "author" && listing.total > listing.entries.length ? (
             <p className="reflib-muted">
               The list is not complete. Add these, then look again later for the rest.
             </p>
           ) : null}
-          <div className="reflib-add-actions">
+          <div className="reflib-source-bar">
             <label className="reflib-source-all">
               <input
                 type="checkbox"
@@ -403,18 +447,20 @@ export function SourcePanel({
               />
               {filter.trim() ? "All that match" : "All new papers"}
             </label>
-            <input
-              className="reflib-input reflib-source-filter"
-              aria-label="Filter these papers"
-              placeholder="Filter by title, author, year…"
-              value={filter}
-              onChange={(event) => setFilter(event.target.value)}
-            />
+            <label className="reflib-source-filter">
+              <Search size={14} aria-hidden />
+              <input
+                aria-label="Filter these papers"
+                placeholder="Title, author, year"
+                value={filter}
+                onChange={(event) => setFilter(event.target.value)}
+              />
+            </label>
           </div>
           <ul className="reflib-source-list" aria-label={`Papers from ${listing.name}`}>
             {shown.map(({ entry, index }) => (
               <li key={index}>
-                <label>
+                <label data-known={entry.itemId ? "" : undefined}>
                   <input
                     type="checkbox"
                     checked={!entry.itemId && picked.has(index)}
@@ -424,37 +470,46 @@ export function SourcePanel({
                   <span>
                     <span className="reflib-source-title">{entry.title}</span>
                     <span className="reflib-muted">
-                      {[entry.authors, entry.year, entry.venue]
+                      {[
+                        entry.itemId ? "Already in your library" : "",
+                        entry.authors,
+                        // Said once above, when it is the same for all.
+                        entry.venue === listing.service ? "" : entry.venue,
+                      ]
                         .filter(Boolean)
                         .join(" · ")}
-                      {entry.itemId ? " · Already in your library" : ""}
                     </span>
                   </span>
+                  <time>{entry.year}</time>
                 </label>
               </li>
             ))}
+            {shown.length ? null : (
+              <li className="reflib-source-none">Nothing matches.</li>
+            )}
           </ul>
-          <div className="reflib-add-actions reflib-source-end">
-            <label htmlFor="reflib-source-folder">Put them in</label>
-            <select
-              id="reflib-source-folder"
-              className="reflib-input"
-              value={target}
-              onChange={(event) => setTarget(event.target.value)}
-            >
-              <option value={newFolder}>A collection named “{listing.name}”</option>
-              <option value={inLibrary}>This library, no collection</option>
-              {collectionTree(collections)
-                .filter(
-                  ({ collection }) =>
-                    collection.libraryId === (libraryId ?? mainLibraryId),
-                )
-                .map(({ collection, depth }) => (
-                  <option key={collection.id} value={collection.id}>
-                    {`${"\u00A0\u00A0".repeat(depth)}${collection.name}`}
-                  </option>
-                ))}
-            </select>
+          <div className="reflib-source-end">
+            <label className="reflib-source-folder">
+              <Folder size={15} aria-hidden />
+              <select
+                aria-label="Put them in"
+                value={target}
+                onChange={(event) => setTarget(event.target.value)}
+              >
+                <option value={newFolder}>New collection “{listing.name}”</option>
+                <option value={inLibrary}>No collection</option>
+                {collectionTree(collections)
+                  .filter(
+                    ({ collection }) =>
+                      collection.libraryId === (libraryId ?? mainLibraryId),
+                  )
+                  .map(({ collection, depth }) => (
+                    <option key={collection.id} value={collection.id}>
+                      {`${"\u00A0\u00A0".repeat(depth)}${collection.name}`}
+                    </option>
+                  ))}
+              </select>
+            </label>
             <button
               type="button"
               className="reflib-button reflib-primary"
@@ -473,6 +528,6 @@ export function SourcePanel({
           </div>
         </>
       ) : null}
-    </section>
+    </div>
   );
 }

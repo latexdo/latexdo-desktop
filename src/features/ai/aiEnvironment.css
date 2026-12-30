@@ -77,10 +77,9 @@
   gap: 20px;
 }
 
-/* The badge stands at the edge of the chat: its text opens to the right. */
-.ai-environment .ai-privacy-badge:is(*, :hover, :focus-visible)::after {
-  left: -8px;
-  transform: none;
+/* Only two buttons are left there: no line under them. */
+.ai-environment .ai-sidebar-header {
+  border-bottom: 0;
 }
 
 .ai-research-starts {

@@ -72,20 +72,53 @@
   list-style: none;
 }
 
+/* What belongs together is one card; thin lines part its rows. */
+.paper-check .paper-check-group {
+  display: block;
+  overflow: hidden;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.paper-check-group ul {
+  display: block;
+}
+
+.paper-check .paper-check-group > * + *,
+.paper-check .paper-check-group li + li {
+  border-top: 0.5px solid color-mix(in srgb, var(--text-primary) 13%, transparent);
+}
+
 .paper-check .paper-check-row {
   display: grid;
   width: 100%;
+  min-height: 38px;
+  box-sizing: border-box;
   align-items: start;
-  padding: 9px 10px;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
-  gap: 9px;
+  padding: 10px 12px;
+  border-radius: 0;
+  background: none;
+  gap: 10px;
   grid-template-columns: 16px minmax(0, 1fr) auto;
   text-align: start;
 }
 
-.paper-check button.paper-check-row:hover {
-  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+.paper-check :is(button, summary).paper-check-row:hover {
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
+.paper-check .paper-check-again {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  color: var(--text-secondary);
+  place-items: center;
+}
+
+.paper-check .paper-check-again:hover:enabled {
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  color: var(--text-primary);
 }
 
 .paper-check-row > span {
@@ -150,31 +183,30 @@
   gap: 5px;
 }
 
-/* The link to the code, and one button. */
+/* The link to the code, whether it is run, and one button. */
 .paper-check-form {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 8px;
+  display: grid;
+  gap: 10px;
+  grid-template-columns: minmax(0, 1fr);
 }
 
-.paper-check-form > .paper-check-link {
+.paper-check .paper-check-form label {
   display: flex;
-  min-width: 0;
-  height: 32px;
+  height: 40px;
   box-sizing: border-box;
-  flex: 1 0 100%;
   align-items: center;
-  padding: 0 10px;
-  border-radius: 9px;
-  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
-  color: var(--text-muted);
-  gap: 7px;
+  padding: 0 12px;
+  margin: 0;
+  gap: 10px;
 }
 
-.paper-check-form > .paper-check-link:focus-within {
-  outline: 2px solid var(--accent);
+.paper-check-form label > svg {
+  flex: none;
+  color: var(--text-muted);
+}
+
+.paper-check-form .paper-check-link:focus-within {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
 }
 
 .paper-check-link input {
@@ -186,19 +218,66 @@
   color: var(--text-primary);
   font: inherit;
   outline: none;
+  text-overflow: ellipsis;
+}
+
+.paper-check-option input {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  flex: none;
+  border-radius: 10px;
+  margin: 0 0 0 auto;
+  appearance: none;
+  background: color-mix(in srgb, var(--text-primary) 20%, transparent);
+  cursor: pointer;
+  transition: background 0.16s ease;
+}
+
+.paper-check-option input::after {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgb(0 0 0 / 30%);
+  content: "";
+  transition: translate 0.16s ease;
+}
+
+.paper-check-option input:checked {
+  background: var(--accent-bg);
+}
+
+.paper-check-option input:checked::after {
+  translate: 14px 0;
+}
+
+.paper-check-option input:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.paper-check-option input:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 .paper-check .paper-check-form .paper-check-button {
-  height: 32px;
-  flex: none;
+  height: 36px;
+  justify-content: center;
+  border-radius: 10px;
+  font-weight: 600;
+  justify-self: stretch;
 }
 
-.paper-check .paper-check-option {
-  display: flex;
-  margin: 0;
-  align-items: center;
-  color: var(--text-secondary);
-  gap: 7px;
+@media (prefers-reduced-motion: reduce) {
+  .paper-check-option input,
+  .paper-check-option input::after {
+    transition: none;
+  }
 }
 
 .paper-check-finding > summary {

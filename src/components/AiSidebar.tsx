@@ -866,9 +866,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                 </option>
               ) : null}
             </select>
-          ) : (
-            <AiIcon size={15} />
-          )}
+          ) : null}
           {onSelectModel ? (
             <ModelPicker
               className="ai-sidebar-model-picker"
@@ -883,15 +881,6 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
               {providerLabel(config)}
             </span>
           )}
-          <span
-            className="ai-approval-badge ai-privacy-badge"
-            role="img"
-            tabIndex={0}
-            aria-label={privacy}
-            data-tip={privacy}
-          >
-            <ShieldCheck size={13} />
-          </span>
         </div>
         <div className="ai-sidebar-actions">
           <button
@@ -918,7 +907,13 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
             <Trash2 size={14} aria-hidden="true" />
             <span>Clear</span>
           </button>
-          <button className="small-icon" title="AI settings" onClick={onOpenSettings}>
+          <button
+            className="small-icon"
+            title={`AI settings\n\n${privacy}`}
+            aria-label="AI settings"
+            aria-description={privacy}
+            onClick={onOpenSettings}
+          >
             <Settings2 size={15} />
           </button>
         </div>

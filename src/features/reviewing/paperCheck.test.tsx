@@ -173,7 +173,7 @@ it("searches by itself once, with the title alone, and again when asked", async 
   expect(await screen.findByText("Same title · Preprint · arXiv · 2025")).toBeVisible();
   expect(search.openAlex.mock.calls[0]![0]).toBe(title);
   expect(search.crossref.mock.calls[0]!.slice(0, 2)).toEqual([title, []]);
-  expect(await screen.findByText("github.com/a/b")).toBeVisible();
+  expect(await screen.findByTitle("https://github.com/a/b")).toBeVisible();
   expect(checkArtifactLinks).toHaveBeenCalledWith(["https://github.com/a/b"]);
   fireEvent.click(screen.getByText("Reading code aloud - a study"));
   expect(onOpenLink).toHaveBeenCalledWith(onArxiv.url);
@@ -227,7 +227,7 @@ it("does not send the name of a file by itself", async () => {
 
 it("runs the code and keeps what came of it, unless the paper is gone", async () => {
   render(<Pane />);
-  await screen.findByText("github.com/a/b");
+  await screen.findByTitle("https://github.com/a/b");
   fireEvent.click(screen.getByRole("button", { name: "Run the code" }));
   const { onOutcome, fileName } = onRunExperiment.mock.calls[0]![0];
   expect(fileName).toBe("submission-12.pdf");
@@ -272,19 +272,19 @@ it("shows each thing it looks at, and never sends the name of a file by itself",
   paperChecks.forget();
   localStorage.removeItem("latexdo.review-checks.v1");
   render(<Pane of={{ ...paper, title: "submission-12" }} />);
-  expect(await screen.findByText("github.com/a/b")).toBeVisible();
+  expect(await screen.findByTitle("https://github.com/a/b")).toBeVisible();
   expect(search.openAlex).not.toHaveBeenCalled();
 });
 
 it("checks the paper against the code someone names, then runs it", async () => {
   render(<Pane />);
-  await screen.findByText("github.com/a/b");
+  await screen.findByTitle("https://github.com/a/b");
   const link = screen.getByRole("textbox", { name: "Link to the code" });
   expect(link).toHaveValue("https://github.com/a/b");
   // Nothing of the paper goes to an AI before it is asked for.
   expect(search.ask).not.toHaveBeenCalled();
   fireEvent.change(link, { target: { value: " https://github.com/c/d " } });
-  fireEvent.click(screen.getByRole("button", { name: "Check" }));
+  fireEvent.click(screen.getByRole("button", { name: "Check the paper" }));
   const compared = await screen.findByRole("region", { name: "Paper and code" });
   expect(compared).toHaveTextContent("1 different");
   expect(compared).toHaveTextContent("lr = 0.01");
@@ -318,8 +318,8 @@ it("says what went wrong with the code, and keeps the rest", async () => {
     new Error("Error invoking remote method 'x': Error: It is private."),
   );
   render(<Pane />);
-  await screen.findByText("github.com/a/b");
-  fireEvent.click(screen.getByRole("button", { name: "Check" }));
+  await screen.findByTitle("https://github.com/a/b");
+  fireEvent.click(screen.getByRole("button", { name: "Check the paper" }));
   expect(await screen.findByText("It is private.")).toBeVisible();
   expect(await screen.findByRole("region", { name: "Close work" })).toBeVisible();
   await waitFor(() => expect(getWaiting()[0]!.state).toBe("failed"));
@@ -330,12 +330,12 @@ it("says what went wrong with the code, and keeps the rest", async () => {
 it("stops when asked, waits for an open experiment, and needs an AI", async () => {
   experiment.fetchExperimentCode.mockReturnValue(new Promise(() => {}));
   const { unmount } = render(<Pane />);
-  await screen.findByText("github.com/a/b");
+  await screen.findByTitle("https://github.com/a/b");
   const giveBack = takeCode("experiment")!;
-  fireEvent.click(screen.getByRole("button", { name: "Check" }));
+  fireEvent.click(screen.getByRole("button", { name: "Check the paper" }));
   expect(screen.getByRole("alert")).toHaveTextContent("Close the experiment");
   giveBack();
-  fireEvent.click(screen.getByRole("button", { name: "Check" }));
+  fireEvent.click(screen.getByRole("button", { name: "Check the paper" }));
   await waitFor(() => expect(experiment.fetchExperimentCode).toHaveBeenCalled());
   fireEvent.click(screen.getByRole("button", { name: "Stop" }));
   expect(codeUser()).toBeNull();
@@ -346,4 +346,14 @@ it("stops when asked, waits for an open experiment, and needs an AI", async () =
   render(<Pane />);
   fireEvent.click(screen.getByRole("button", { name: "Set up AI" }));
   expect(onOpenSettings).toHaveBeenCalled();
+});
+
+it("does not take a gist for a repository", async () => {
+  search.text.mockResolvedValue({
+    pages: ["See gist.github.com/ada/0e22b06f and github.com/a/b."],
+    links: ["https://gist.github.com/ada/0e22b06f"],
+  });
+  render(<Pane />);
+  expect(await screen.findByTitle("https://github.com/a/b")).toBeVisible();
+  expect(checkArtifactLinks).toHaveBeenCalledWith(["https://github.com/a/b"]);
 });

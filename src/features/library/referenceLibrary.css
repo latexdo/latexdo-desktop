@@ -1645,12 +1645,6 @@
   background: color-mix(in srgb, var(--text-primary) 14%, transparent);
 }
 
-.reflib-source-end select {
-  width: auto;
-  min-width: 0;
-  flex: 1 1 200px;
-}
-
 @container reflib (max-width: 560px) {
   .reflib-source-kinds svg {
     display: none;
@@ -1661,75 +1655,251 @@
   }
 }
 
+.reflib-source {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.reflib-source[hidden] {
+  display: none;
+}
+
 .reflib-source-summary {
   margin: 0;
 }
 
-.reflib-source-all {
+/* Whose papers, how many, and from where. */
+.reflib-source-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  padding: 12px 2px 0 4px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.reflib-source-head h2 {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.reflib-source-head p {
+  margin: 1px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.reflib-source-bar,
+.reflib-source-end {
   display: flex;
   align-items: center;
-  gap: 8px;
+  gap: 12px;
+}
+
+.reflib-source-bar {
+  justify-content: space-between;
+  padding: 0 2px 0 11px;
+}
+
+.reflib-source-all {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 11px;
+  font-weight: 600;
+}
+
+.reflib-source-filter,
+.reflib-source-folder {
+  display: flex;
+  min-width: 0;
+  height: 32px;
+  box-sizing: border-box;
+  align-items: center;
+  padding: 0 10px;
+  border-radius: 9px;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  color: var(--text-muted);
+  gap: 7px;
 }
 
 .reflib-source-filter {
-  flex: 1 1 200px;
+  flex: 0 1 240px;
+}
+
+.reflib-source-folder {
+  flex: 1;
+}
+
+.reflib-source-filter:focus-within,
+.reflib-source-folder:focus-within {
+  box-shadow: 0 0 0 2px var(--border-focus);
+}
+
+.reflib-source-filter > svg,
+.reflib-source-folder > svg {
+  flex: none;
+}
+
+.reflib-source-filter input,
+.reflib-source-folder select {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: none;
+  background-color: transparent;
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.reflib-source-end > .reflib-button {
+  height: 32px;
+  flex: none;
+  border-radius: 9px;
 }
 
 .reflib-source-list {
   /* Leaves room for the Add button on a laptop screen. */
-  max-height: clamp(150px, calc(100vh - 560px), 420px);
+  max-height: clamp(150px, calc(100vh - 560px), 460px);
+  padding: 4px;
   margin: 0;
-  padding: 0;
-  overflow-y: auto;
-  border: 1px solid var(--border-subtle);
-  border-radius: 8px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
   list-style: none;
+  overflow-y: auto;
 }
 
 .reflib-source-list label {
-  display: flex;
-  gap: 10px;
-  align-items: flex-start;
-  padding: 7px 12px;
+  display: grid;
+  align-items: start;
+  padding: 9px 10px 10px 8px;
+  border-radius: 9px;
+  cursor: pointer;
+  gap: 11px;
+  grid-template-columns: 18px minmax(0, 1fr) auto;
+}
+
+.reflib-source-list label:hover,
+.reflib-source-person:hover:not(:disabled),
+.reflib-source-person:focus-visible {
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.reflib-source-list label[data-known] {
+  cursor: default;
+  opacity: 0.55;
 }
 
 .reflib-source-list label > span {
   display: grid;
   min-width: 0;
+  gap: 2px;
+}
+
+.reflib-source-list .reflib-muted {
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reflib-source-list time {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  line-height: 19px;
+}
+
+.reflib-source-title {
+  font-weight: 550;
+  line-height: 1.4;
+  overflow-wrap: anywhere;
+}
+
+/* A round tick, as in a list of photos. */
+.reflib-source input[type="checkbox"] {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  flex: none;
+  border: 1.5px solid color-mix(in srgb, var(--text-primary) 32%, transparent);
+  border-radius: 50%;
+  margin: 0;
+  appearance: none;
+  cursor: inherit;
+  place-items: center;
+}
+
+.reflib-source input[type="checkbox"]:checked {
+  border-color: var(--accent-bg);
+  background: var(--accent-bg);
+}
+
+.reflib-source input[type="checkbox"]:checked::after {
+  width: 4px;
+  height: 8px;
+  border: solid #fff;
+  border-width: 0 1.8px 1.8px 0;
+  content: "";
+  rotate: 45deg;
+  translate: 0 -1px;
+}
+
+.reflib-source input[type="checkbox"]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.reflib-source-none {
+  padding: 22px;
+  color: var(--text-muted);
+  text-align: center;
 }
 
 .reflib-source-person {
   display: grid;
   width: 100%;
-  gap: 2px;
-  padding: 9px 12px;
+  align-items: center;
+  padding: 9px 10px;
   border: 0;
+  border-radius: 9px;
   background: none;
   color: inherit;
-  font: inherit;
-  text-align: left;
+  column-gap: 11px;
   cursor: pointer;
+  font: inherit;
+  grid-template-columns: 18px minmax(0, 1fr) 14px;
+  row-gap: 2px;
+  text-align: start;
 }
 
-.reflib-source-person:hover:not(:disabled),
-.reflib-source-person:focus-visible {
-  background: var(--bg-hover);
+.reflib-source-person > svg {
+  color: var(--text-muted);
+}
+
+.reflib-source-person > .reflib-muted {
+  grid-column: 2;
 }
 
 .reflib-source-back {
   justify-self: start;
 }
 
-.reflib-source-list li + li {
-  border-top: 1px solid var(--border-subtle);
-}
+@container reflib (max-width: 560px) {
+  .reflib-source-bar,
+  .reflib-source-end {
+    align-items: stretch;
+    flex-direction: column;
+  }
 
-.reflib-source-list input {
-  margin-top: 3px;
-}
-
-.reflib-source-title {
-  overflow-wrap: anywhere;
+  .reflib-source-filter,
+  .reflib-source-folder {
+    flex: none;
+  }
 }
 
 /* --- Several libraries ---------------------------------------------------- */
@@ -1740,12 +1910,90 @@
 
 .reflib-libraries {
   display: flex;
-  flex: 1;
+  flex: 0 1 auto;
   flex-direction: column;
-  gap: 6px;
+  gap: 10px;
   min-height: 0;
   overflow-x: hidden;
   overflow-y: auto;
+}
+
+/* Each library stands apart from the next. */
+.reflib-libraries > section {
+  flex: none;
+  padding: 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+}
+
+.reflib-nav-item.reflib-new-library {
+  height: 38px;
+  flex: none;
+  justify-content: center;
+  border: 1px dashed color-mix(in srgb, var(--text-primary) 24%, transparent);
+  border-radius: 12px;
+  margin-top: 6px;
+  color: var(--text-muted);
+}
+
+.reflib-nav-item.reflib-new-library:hover {
+  color: var(--text-primary);
+}
+
+/* In the window that makes one: where it will be. */
+.reflib-preview {
+  display: grid;
+  overflow: hidden;
+  padding: 14px;
+  border-radius: 12px;
+  background: var(--bg-sidebar);
+  gap: 8px;
+}
+
+.reflib-preview-library {
+  display: grid;
+  padding: 5px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+  gap: 1px;
+  grid-template-columns: minmax(0, 1fr);
+}
+
+.reflib-preview-row {
+  display: flex;
+  height: 26px;
+  align-items: center;
+  padding: 0 8px;
+  border-radius: 7px;
+  color: var(--text-muted);
+  gap: 7px;
+}
+
+.reflib-preview-row > svg {
+  flex: none;
+}
+
+.reflib-preview-row > :last-child {
+  overflow: hidden;
+  font-weight: 500;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.reflib-preview-row[data-new] {
+  background: var(--accent-soft);
+  color: var(--text-primary);
+}
+
+.reflib-preview-row[data-new] > svg {
+  color: var(--accent);
+}
+
+.reflib-dialog-lead {
+  margin: 0;
+  color: var(--text-secondary);
 }
 
 .reflib-library-row .reflib-nav-item {

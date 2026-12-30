@@ -2677,7 +2677,7 @@ describe("App critical UI controls", () => {
     });
 
     fireEvent.click(screen.getByTitle("AI assistant"));
-    fireEvent.click(await screen.findByTitle("AI settings"));
+    fireEvent.click(await screen.findByRole("button", { name: "AI settings" }));
 
     const dialog = await screen.findByRole("dialog", { name: /settings/i });
     expect(within(dialog).getByRole("radio", { name: "Another AI" })).toBeChecked();

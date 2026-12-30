@@ -1,4 +1,5 @@
 import {
+  ChevronRight,
   CircleAlert,
   CircleCheck,
   CircleHelp,
@@ -188,28 +189,32 @@ export function PaperCheckPane({
                 });
             }}
           >
-            <label className="paper-check-link">
-              <Code2 size={14} aria-hidden="true" />
-              <input
-                type="text"
-                inputMode="url"
-                spellCheck={false}
-                aria-label="Link to the code"
-                placeholder="Link to the code"
-                value={link}
-                disabled={checker.running}
-                onChange={(event) => setTyped(event.target.value)}
-              />
-            </label>
-            <label className="paper-check-option">
-              <input
-                type="checkbox"
-                checked={runToo}
-                disabled={checker.running || !link.trim()}
-                onChange={(event) => setRunToo(event.target.checked)}
-              />
-              Run it too, in Docker
-            </label>
+            <div className="paper-check-group">
+              <label className="paper-check-link">
+                <Code2 size={14} aria-hidden="true" />
+                <input
+                  type="text"
+                  inputMode="url"
+                  spellCheck={false}
+                  aria-label="Link to the code"
+                  placeholder="Link to the code"
+                  value={link}
+                  disabled={checker.running}
+                  onChange={(event) => setTyped(event.target.value)}
+                />
+              </label>
+              <label className="paper-check-option">
+                <FlaskConical size={15} aria-hidden="true" />
+                Run it too, in Docker
+                <input
+                  type="checkbox"
+                  role="switch"
+                  checked={runToo && Boolean(link.trim())}
+                  disabled={checker.running || !link.trim()}
+                  onChange={(event) => setRunToo(event.target.checked)}
+                />
+              </label>
+            </div>
             {checker.running ? (
               <button
                 type="button"
@@ -222,7 +227,7 @@ export function PaperCheckPane({
             ) : (
               <button type="submit" className="paper-check-button is-main">
                 <ScanSearch size={14} aria-hidden="true" />
-                {checker.ready ? "Check" : "Set up AI"}
+                {checker.ready ? "Check the paper" : "Set up AI"}
               </button>
             )}
           </form>
@@ -252,7 +257,7 @@ export function PaperCheckPane({
             <small>{day(related.at)}</small>
           </header>
           {related.found.length ? (
-            <ul>
+            <ul className="paper-check-group">
               {related.found.map(({ title, url, about, cited }) => (
                 <li key={url}>
                   <button
@@ -289,144 +294,156 @@ export function PaperCheckPane({
       <section aria-label="On the web">
         <header>
           <h3>On the web</h3>
-          {web ? <small>{day(web.at)}</small> : null}
           <button
             type="button"
-            className="paper-check-button"
+            className="paper-check-again"
+            aria-label={web ? "Update" : "Search"}
+            title={web ? `Update · ${day(web.at)}` : "Search"}
             disabled={busy}
             onClick={update}
           >
-            {busy ? (
-              <LoaderCircle className="spin" size={14} aria-hidden="true" />
-            ) : (
-              <RefreshCw size={14} aria-hidden="true" />
-            )}
-            {busy ? "Searching" : web ? "Update" : "Search"}
+            <RefreshCw className={busy ? "spin" : ""} size={14} aria-hidden="true" />
           </button>
         </header>
         {problems.web ? <p role="alert">{problems.web}</p> : null}
-        {web && !web.found.length ? (
-          <div
+        <div className="paper-check-group">
+          {web && !web.found.length ? (
+            <div
+              className="paper-check-row"
+              data-state={web.unanswered.length ? undefined : "good"}
+            >
+              {web.unanswered.length ? (
+                <CircleHelp size={16} aria-hidden="true" />
+              ) : (
+                <CircleCheck size={16} aria-hidden="true" />
+              )}
+              <span>
+                <strong>Not found</strong>
+                <small>
+                  In{" "}
+                  {webSources
+                    .filter((name) => !web.unanswered.includes(name))
+                    .join(", ")}
+                </small>
+              </span>
+            </div>
+          ) : null}
+          {web?.found.length ? (
+            <ul>
+              {web.found.map((entry) => (
+                <li key={entry.url}>
+                  <button
+                    type="button"
+                    className="paper-check-row"
+                    data-state={entry.same ? "warn" : undefined}
+                    title={entry.url}
+                    onClick={() => onOpenLink(entry.url)}
+                  >
+                    <Globe size={16} aria-hidden="true" />
+                    <span>
+                      <strong>{entry.title}</strong>
+                      <small>
+                        {[
+                          entry.retracted ? "Retracted" : "",
+                          entry.same ? "Same title" : "Similar title",
+                          entry.preprint ? "Preprint" : "Published",
+                          entry.place,
+                          entry.year,
+                        ]
+                          .filter(Boolean)
+                          .join(" · ")}
+                      </small>
+                    </span>
+                    <ExternalLink size={13} aria-hidden="true" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+          <button
+            type="button"
             className="paper-check-row"
-            data-state={web.unanswered.length ? undefined : "good"}
+            onClick={() =>
+              onOpenLink(
+                `https://scholar.google.com/scholar?q=${encodeURIComponent(`"${paper.title}"`)}`,
+              )
+            }
           >
-            {web.unanswered.length ? (
-              <CircleHelp size={16} aria-hidden="true" />
-            ) : (
-              <CircleCheck size={16} aria-hidden="true" />
-            )}
-            <span>
-              <strong>Not found</strong>
-              <small>
-                In{" "}
-                {webSources.filter((name) => !web.unanswered.includes(name)).join(", ")}
-              </small>
-            </span>
-          </div>
-        ) : null}
-        {web?.found.length ? (
-          <ul>
-            {web.found.map((entry) => (
-              <li key={entry.url}>
-                <button
-                  type="button"
-                  className="paper-check-row"
-                  data-state={entry.same ? "warn" : undefined}
-                  title={entry.url}
-                  onClick={() => onOpenLink(entry.url)}
-                >
-                  <Globe size={16} aria-hidden="true" />
-                  <span>
-                    <strong>{entry.title}</strong>
-                    <small>
-                      {[
-                        entry.retracted ? "Retracted" : "",
-                        entry.same ? "Same title" : "Similar title",
-                        entry.preprint ? "Preprint" : "Published",
-                        entry.place,
-                        entry.year,
-                      ]
-                        .filter(Boolean)
-                        .join(" · ")}
-                    </small>
-                  </span>
-                  <ExternalLink size={13} aria-hidden="true" />
-                </button>
-              </li>
-            ))}
-          </ul>
-        ) : null}
+            <Search size={16} aria-hidden="true" />
+            <span>Look in Google Scholar</span>
+            <ExternalLink size={13} aria-hidden="true" />
+          </button>
+        </div>
         {web?.unanswered.length ? (
           <small>No answer from {web.unanswered.join(" and ")}.</small>
         ) : null}
-        <button
-          type="button"
-          className="paper-check-button"
-          onClick={() =>
-            onOpenLink(
-              `https://scholar.google.com/scholar?q=${encodeURIComponent(`"${paper.title}"`)}`,
-            )
-          }
-        >
-          <Search size={14} aria-hidden="true" />
-          Google Scholar
-        </button>
       </section>
 
       {isDesktop() ? (
-        <section aria-label="Replication">
+        <section aria-label="Its code">
           <header>
-            <h3>Replication</h3>
-            {replication ? <small>{day(replication.at)}</small> : null}
+            <h3>Its code</h3>
+            {code?.repositories.length ? (
+              <small>
+                {code.reports.filter(({ state }) => state === "ok").length} of{" "}
+                {code.repositories.length} open
+              </small>
+            ) : null}
           </header>
           {problems.code ? <p role="alert">{problems.code}</p> : null}
           {code && !code.repositories.length ? <p>The paper names no code.</p> : null}
-          {code?.repositories.length ? (
-            <ul>
-              {code.repositories.map((url) => {
-                const report = code.reports.find((entry) => entry.url === url);
-                const State =
-                  report?.state === "ok"
-                    ? CircleCheck
-                    : report && report.state !== "unknown"
-                      ? CircleAlert
-                      : CircleHelp;
-                return (
-                  <li key={url}>
-                    <button
-                      type="button"
-                      className="paper-check-row"
-                      data-state={
-                        State === CircleCheck
-                          ? "good"
-                          : State === CircleAlert
-                            ? "warn"
-                            : undefined
-                      }
-                      title={url}
-                      onClick={() => onOpenLink(url)}
-                    >
-                      <State size={16} aria-hidden="true" />
-                      <span>
-                        <strong>{url.replace(/^https?:\/\//, "")}</strong>
-                        <small>{report?.summary ?? "Not checked"}</small>
-                      </span>
-                      <Code2 size={13} aria-hidden="true" />
-                    </button>
-                  </li>
-                );
-              })}
-            </ul>
-          ) : null}
-          {replication ? <ReplicationResult {...replication} /> : null}
-          <button
-            type="button"
-            className="paper-check-button"
-            onClick={() => runCode(false)}
-          >
-            <FlaskConical size={14} aria-hidden="true" />
-            {replication ? "Run again" : "Run the code"}
-          </button>
+          <div className="paper-check-group">
+            {code?.repositories.length ? (
+              <ul>
+                {code.repositories.map((url) => {
+                  const report = code.reports.find((entry) => entry.url === url);
+                  const State =
+                    report?.state === "ok"
+                      ? CircleCheck
+                      : report && report.state !== "unknown"
+                        ? CircleAlert
+                        : CircleHelp;
+                  return (
+                    <li key={url}>
+                      <button
+                        type="button"
+                        className="paper-check-row"
+                        data-state={
+                          State === CircleCheck
+                            ? "good"
+                            : State === CircleAlert
+                              ? "warn"
+                              : undefined
+                        }
+                        title={url}
+                        onClick={() => onOpenLink(url)}
+                      >
+                        <State size={16} aria-hidden="true" />
+                        <span>
+                          <strong>{url.split("/").at(-1)}</strong>
+                          <small title={report?.summary}>
+                            {url.split("/").at(-2)} ·{" "}
+                            {report?.summary.split(/\.\s|\.$/)[0] ?? "Not checked"}
+                          </small>
+                        </span>
+                        <ExternalLink size={13} aria-hidden="true" />
+                      </button>
+                    </li>
+                  );
+                })}
+              </ul>
+            ) : null}
+            {replication ? <ReplicationResult {...replication} /> : null}
+            <button
+              type="button"
+              className="paper-check-row"
+              onClick={() => runCode(false)}
+            >
+              <FlaskConical size={16} aria-hidden="true" />
+              <span>{replication ? "Run again" : "Run the code"}</span>
+              <ChevronRight size={14} aria-hidden="true" />
+            </button>
+          </div>
         </section>
       ) : null}
     </div>
@@ -471,7 +488,7 @@ function Comparison({ at, repository, commit, read, findings }: CodeCheck) {
         <small>{day(at)}</small>
       </header>
       <small>{summaryOf(findings)}</small>
-      <ul>
+      <ul className="paper-check-group">
         {findings.map(({ claim, quote, verdict, note, file, code }, index) => {
           const { icon: Icon, label, state } = verdicts[verdict] ?? verdicts.unclear;
           return (
@@ -509,6 +526,7 @@ function Comparison({ at, repository, commit, read, findings }: CodeCheck) {
 }
 
 function ReplicationResult({
+  at,
   matching,
   compared,
   reduced,
@@ -528,7 +546,7 @@ function ReplicationResult({
           {compared
             ? `${matching} of ${compared} ${compared === 1 ? "result" : "results"} as in the paper`
             : "No result to compare"}
-          {reduced ? " · smaller run" : ""}
+          {reduced ? " · smaller run" : ""} · {day(at)}
         </small>
       </span>
     </div>

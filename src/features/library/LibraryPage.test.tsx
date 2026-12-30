@@ -538,7 +538,7 @@ describe("collections", () => {
     expect(
       await screen.findByRole("button", { name: "Chapter" }, { timeout: 2000 }),
     ).toBeVisible();
-    await click("New collection");
+    await click("New collection in My library");
     expect(screen.getByLabelText("New collection name")).toBeVisible();
   });
 

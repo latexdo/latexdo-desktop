@@ -135,6 +135,24 @@ describe("getting papers from a source", () => {
     );
   });
 
+  it("keeps what is typed and found in each place to itself", async () => {
+    open();
+    await look(/ORCID iD/, "0000-0002-1825-0097");
+    await click("arXiv topic");
+    const topic = screen.getByLabelText(/Words, or a category/);
+    expect(topic).toHaveValue("");
+    expect(topic).toHaveFocus();
+    expect(screen.queryByRole("button", { name: /^Add/ })).toBeNull();
+    fireEvent.change(topic, { target: { value: "graphs" } });
+    await click("ORCID");
+    // Back as it was left, without looking it up again.
+    expect(screen.getByLabelText(/ORCID iD/)).toHaveValue("0000-0002-1825-0097");
+    expect(screen.getByRole("button", { name: "Add 2 papers" })).toBeVisible();
+    expect(library.listSource).toHaveBeenCalledOnce();
+    await click("arXiv topic");
+    expect(topic).toHaveValue("graphs");
+  });
+
   it("fetches the person's own papers in one click, and shows what went wrong", async () => {
     library.listSource.mockRejectedValue(
       new Error("pub.orcid.org could not be reached."),
