@@ -79,7 +79,6 @@ export function ProjectGraph({
   return (
     <KnowledgeGraphView
       {...graph}
-      onSwitchScope={connected ? () => go({ show: "graph" }) : undefined}
       savedPapers={
         connected
           ? {

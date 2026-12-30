@@ -46,11 +46,11 @@ export function LibraryGraph({
   onParamsChange,
   onCite,
   selected,
-  onShowAll,
+  trail,
+  discover,
   onShowList,
   onShowItem,
   onRead,
-  onOpenPaperGraph,
   onFindPapers,
   onProblem,
   onToast,
@@ -62,15 +62,15 @@ export function LibraryGraph({
   params: KnowledgeGraphParams;
   onParamsChange: (params: KnowledgeGraphParams) => void;
   onCite?: (items: Item[]) => Promise<void>;
-  /** From a collection's graph to the whole library's. */
-  onShowAll?: () => void;
+  /** What a collection is in, the library first. */
+  trail?: { name: string; onOpen: () => void }[];
+  /** Opens on the search for related papers. */
+  discover?: boolean;
   /** The paper it opens on. */
   selected?: string;
   onShowList: () => void;
   onShowItem: (item: Item) => void;
   onRead: (item: Item) => void;
-  /** To the graph of the paper being written; absent without one. */
-  onOpenPaperGraph?: () => void;
   onFindPapers: () => void;
   onProblem: (message: string) => void;
   onToast: (message: string) => void;
@@ -104,7 +104,6 @@ export function LibraryGraph({
       graph={graph}
       viewState={viewState}
       onViewStateChange={setViewState}
-      onSwitchScope={onOpenPaperGraph}
       savedPapers={{
         find: (key) => {
           const item = itemOf(key);
@@ -133,7 +132,8 @@ export function LibraryGraph({
       onOpenExternal={(url) => void window.latexdo.openExternalUrl(url)}
       library={{
         title: name,
-        onShowAll,
+        trail,
+        discover,
         onShowList,
         empty: (
           <>

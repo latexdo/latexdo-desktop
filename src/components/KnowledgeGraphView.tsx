@@ -41,6 +41,7 @@ import {
   type GraphViewState,
   type GraphViewFilter,
 } from "../features/graph/graphWorkspace";
+import { PaperLooks } from "./PaperLooks";
 import { GraphPaperCard, RelationIcon, type GraphLibrary } from "./GraphPaperCard";
 import "./knowledgeGraph.css";
 
@@ -50,15 +51,15 @@ interface KnowledgeGraphViewProps {
     title: string;
     /** Shown in place of the graph when there are no papers. */
     empty: React.ReactNode;
-    /** Leaves a collection's graph for the whole library's. */
-    onShowAll?: () => void;
+    /** What the collection is in, the library first. */
+    trail?: { name: string; onOpen: () => void }[];
+    /** Opens on the search for related papers. */
+    discover?: boolean;
     /** Back to the same papers as a list. */
     onShowList?: () => void;
   };
   /** The person's own library: to read, show or save the papers of this graph. */
   savedPapers?: GraphLibrary;
-  /** The graph of the paper, and that of the library: one click apart. */
-  onSwitchScope?: () => void;
   filter?: GraphViewFilter;
   viewState?: GraphViewState;
   onViewStateChange?: (state: GraphViewState) => void;
@@ -199,7 +200,6 @@ const searchable = (text: string) =>
 export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   library,
   savedPapers,
-  onSwitchScope,
   graph,
   filter,
   viewState,
@@ -242,7 +242,7 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
     });
   const [hideUnlinked, setHideUnlinked] = useState(false);
   const [showControls, setShowControls] = useState(false);
-  const [onlineDiscovery, setOnlineDiscovery] = useState(false);
+  const [onlineDiscovery, setOnlineDiscovery] = useState(Boolean(library?.discover));
   const [discoveryQuery, setDiscoveryQuery] = useState("");
   const [addingId, setAddingId] = useState<string | null>(null);
   const addingRef = useRef(false);
@@ -641,29 +641,40 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
   return (
     <div className="kg-view">
       <header className="kg-header">
-        <h2 title={library?.title}>{library?.title ?? "Knowledge graph"}</h2>
+        <div className="kg-title">
+          {library?.trail?.length ? (
+            <nav className="reflib-trail" aria-label="Collection path">
+              {library.trail.map(({ name, onOpen }, index) => (
+                <span key={index}>
+                  {index ? "/ " : null}
+                  <button
+                    type="button"
+                    className="reflib-link-button"
+                    aria-label={`Go to ${name}`}
+                    onClick={onOpen}
+                  >
+                    {name}
+                  </button>
+                </span>
+              ))}
+              <span>/</span>
+            </nav>
+          ) : null}
+          <h2 title={library?.title}>{library?.title ?? "Knowledge graph"}</h2>
+          <span>
+            {graph.nodes.length} {graph.nodes.length === 1 ? "item" : "items"}
+          </span>
+        </div>
+        <PaperLooks
+          shown={onlineDiscovery ? "discover" : "graph"}
+          withList={Boolean(library?.onShowList)}
+          onShow={(look) => {
+            if (look === "list") library?.onShowList?.();
+            else setOnlineDiscovery(look === "discover");
+          }}
+        />
         {!onlineDiscovery ? (
           <div className="kg-toolbar">
-            <div className="kg-search">
-              <Search size={13} />
-              <input
-                type="text"
-                value={query}
-                aria-label="Find paper or author"
-                placeholder="Find paper, author…"
-                onChange={(event) => setQuery(event.target.value)}
-              />
-              {query ? (
-                <button
-                  type="button"
-                  className="kg-icon"
-                  aria-label="Clear graph search"
-                  onClick={() => setQuery("")}
-                >
-                  <X size={13} />
-                </button>
-              ) : null}
-            </div>
             {library ? null : (
               <button
                 type="button"
@@ -690,17 +701,6 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                 {citedOnly ? "Cited" : uncitedOnly ? "Not cited" : "All papers"}
               </button>
             )}
-            {library?.onShowAll ? (
-              <button
-                type="button"
-                className="kg-icon-btn"
-                onClick={library.onShowAll}
-                title="Show the whole library"
-                aria-label="Show whole library"
-              >
-                <Library size={15} />
-              </button>
-            ) : null}
             <button
               type="button"
               className={`kg-icon-btn ${showControls ? "active" : ""}`}
@@ -726,65 +726,28 @@ export const KnowledgeGraphView: React.FC<KnowledgeGraphViewProps> = ({
                 <AiIcon size={14} />
               </button>
             ) : null}
+            <div className="kg-search">
+              <Search size={13} />
+              <input
+                type="text"
+                value={query}
+                aria-label="Find paper or author"
+                placeholder="Search"
+                onChange={(event) => setQuery(event.target.value)}
+              />
+              {query ? (
+                <button
+                  type="button"
+                  className="kg-icon"
+                  aria-label="Clear graph search"
+                  onClick={() => setQuery("")}
+                >
+                  <X size={13} />
+                </button>
+              ) : null}
+            </div>
           </div>
         ) : null}
-        {onSwitchScope ? (
-          <div className="kg-scope" role="group" aria-label="Papers of">
-            {[false, true].map((ofLibrary) => (
-              <button
-                key={String(ofLibrary)}
-                type="button"
-                aria-pressed={Boolean(library) === ofLibrary}
-                title={
-                  ofLibrary
-                    ? "Every paper you saved, for all your projects"
-                    : "The references of the paper you are writing"
-                }
-                onClick={() => {
-                  if (Boolean(library) !== ofLibrary) onSwitchScope();
-                }}
-              >
-                {ofLibrary ? (
-                  <Library size={14} aria-hidden="true" />
-                ) : (
-                  <FileText size={14} aria-hidden="true" />
-                )}
-                {ofLibrary ? "My library" : "This paper"}
-              </button>
-            ))}
-          </div>
-        ) : null}
-        <div className="kg-view-switch" role="group" aria-label="Library view">
-          {library?.onShowList ? (
-            <button
-              type="button"
-              aria-pressed={false}
-              aria-label="List"
-              title="List: the same papers in a table"
-              onClick={library.onShowList}
-            >
-              <List size={15} />
-            </button>
-          ) : null}
-          <button
-            type="button"
-            aria-pressed={!onlineDiscovery}
-            aria-label="Graph"
-            title="Graph: how these papers are connected"
-            onClick={() => setOnlineDiscovery(false)}
-          >
-            <Waypoints size={15} />
-          </button>
-          <button
-            type="button"
-            aria-pressed={onlineDiscovery}
-            aria-label="Discover"
-            title="Discover: find related papers online"
-            onClick={() => setOnlineDiscovery(true)}
-          >
-            <Compass size={15} />
-          </button>
-        </div>
       </header>
 
       {!onlineDiscovery && filter?.keys !== null && filter?.keys !== undefined ? (

@@ -27,7 +27,7 @@ export type View =
   | { kind: "all" | "unfiled" | "duplicates" | "trash"; library?: string }
   | { kind: "collection"; id: string }
   /** How the papers of a library, or of one collection in it, relate. */
-  | { kind: "graph"; library?: string; collection?: string };
+  | { kind: "graph"; library?: string; collection?: string; discover?: boolean };
 
 export function viewLibrary(view: View, collections: Collection[]): string {
   return (
@@ -72,7 +72,9 @@ export function loadLastView(): View {
 }
 
 export function saveLastView(view: View): void {
-  localStorage.setItem(lastViewKey, JSON.stringify(view));
+  // A search online starts when it is asked for, not with the app.
+  const kept = view.kind === "graph" ? { ...view, discover: undefined } : view;
+  localStorage.setItem(lastViewKey, JSON.stringify(kept));
 }
 
 export type ReadingStatus = "new" | "reading" | "finished";

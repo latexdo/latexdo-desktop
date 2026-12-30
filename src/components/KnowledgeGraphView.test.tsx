@@ -169,7 +169,7 @@ describe("KnowledgeGraphView", () => {
     fireEvent.click(screen.getByRole("button", { name: /recommend citations/i }));
     expect(onRecommendForSelection).toHaveBeenCalledTimes(1);
 
-    fireEvent.change(screen.getByPlaceholderText(/find paper/i), {
+    fireEvent.change(screen.getByLabelText("Find paper or author"), {
       target: { value: "lee" },
     });
     expect(container.querySelectorAll(".kg-node.match")).toHaveLength(1);

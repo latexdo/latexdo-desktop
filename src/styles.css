@@ -25146,11 +25146,6 @@ button {
   border-bottom: 0;
 }
 
-.kg-header .kg-view-switch {
-  margin-left: auto;
-  flex-shrink: 0;
-}
-
 .kg-header > .kg-btn {
   flex-shrink: 0;
 }
@@ -25164,27 +25159,6 @@ button {
   white-space: nowrap;
   font-size: 17px;
   font-weight: 600;
-}
-.kg-view-switch {
-  display: flex;
-  gap: 3px;
-  padding: 3px;
-  border-radius: 8px;
-  background: var(--bg-hover);
-}
-.kg-view-switch button {
-  border: 0;
-  border-radius: 6px;
-  background: transparent;
-  color: var(--text-secondary);
-  padding: 7px 18px;
-  font-size: 12px;
-  cursor: pointer;
-}
-.kg-view-switch button[aria-pressed="true"] {
-  background: var(--bg-card);
-  color: var(--text-primary);
-  box-shadow: 0 1px 4px rgb(0 0 0 / 12%);
 }
 .kg-view button:focus-visible,
 .kg-view summary:focus-visible,

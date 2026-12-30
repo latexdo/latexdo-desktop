@@ -113,7 +113,6 @@ export function ReferenceLibrary({
   ownName,
   graphParams = defaultKnowledgeGraphParams,
   onGraphParamsChange = () => undefined,
-  onOpenPaperGraph,
   paper,
   sidebarStyle,
   splitter,
@@ -137,8 +136,6 @@ export function ReferenceLibrary({
   /** What links papers in the graph, shared with the project's graph. */
   graphParams?: KnowledgeGraphParams;
   onGraphParamsChange?: (params: KnowledgeGraphParams) => void;
-  /** Shows the graph of the paper being written; absent without a project. */
-  onOpenPaperGraph?: () => void;
   /** The width every environment's sidebar has, and what changes it. */
   sidebarStyle?: React.CSSProperties;
   splitter?: React.ReactNode;
@@ -871,7 +868,6 @@ export function ReferenceLibrary({
             onShowList={() => open(listOf(view))}
             onShowItem={(item) => open(listOf(view), item.id)}
             onRead={read}
-            onOpenPaperGraph={onOpenPaperGraph}
             items={graphItems}
             name={
               graphCollection?.name ??
@@ -882,8 +878,24 @@ export function ReferenceLibrary({
             params={graphParams}
             onParamsChange={onGraphParamsChange}
             onCite={onCite}
-            onShowAll={
-              graphCollection ? () => open({ kind: "graph", library }) : undefined
+            discover={view.discover}
+            trail={
+              graphCollection
+                ? [
+                    {
+                      name:
+                        libraries.find((entry) => entry.id === library)?.name ??
+                        "My library",
+                      onOpen: () => open({ kind: "graph", library }),
+                    },
+                    ...folderTrail(collections, graphCollection.id)
+                      .slice(0, -1)
+                      .map(({ id, name }) => ({
+                        name,
+                        onOpen: () => open({ kind: "graph", library, collection: id }),
+                      })),
+                  ]
+                : undefined
             }
             onFindPapers={() => searchAuthor(ownName ?? "")}
             onProblem={setProblem}

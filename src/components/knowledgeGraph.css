@@ -1,18 +1,32 @@
 /* The knowledge graph, on top of its older rules in styles.css. */
 
 /* One calm row: the name, room for the search, then the icons. */
+/* The same bar as the list's, so nothing moves from one to the other. */
 .kg-view .kg-header {
-  min-height: 48px;
+  min-height: 47px;
   box-sizing: border-box;
   flex-wrap: nowrap;
-  padding: 7px 18px;
-  gap: 20px;
+  justify-content: flex-start;
+  padding: 7px 14px;
+  gap: 14px;
 }
 
-.kg-view .kg-header h2 {
-  max-width: 45%;
-  flex: 0 1 auto;
-  font-size: 15px;
+.kg-title {
+  display: flex;
+  overflow: hidden;
+  min-width: 70px;
+  flex: 0 100 auto;
+  align-items: baseline;
+  color: var(--text-muted);
+  font-size: 13px;
+  gap: 8px;
+  white-space: nowrap;
+}
+
+.kg-view .kg-title h2 {
+  min-width: 0;
+  color: var(--text-primary);
+  font-size: 14px;
 }
 
 .kg-view .kg-header .kg-toolbar {
@@ -23,18 +37,23 @@
 }
 
 .kg-view .kg-toolbar .kg-search {
-  max-width: 420px;
+  max-width: 260px;
   min-width: 90px;
   box-sizing: border-box;
-  height: 32px;
+  height: 30px;
   flex: 1 1 0;
   padding: 0 10px;
-  margin-right: auto;
+  margin-left: auto;
+}
+
+/* The page leaves room above the list's bar; this one has its own. */
+.reflib-list-main > .kg-view {
+  margin-top: -8px;
 }
 
 .kg-view .kg-header .kg-icon-btn {
-  width: 32px;
-  height: 32px;
+  width: 30px;
+  height: 30px;
   border-color: transparent;
   background: transparent;
 }
@@ -48,16 +67,8 @@
   color: var(--accent);
 }
 
-.kg-view .kg-view-switch button {
-  display: grid;
-  width: 34px;
-  height: 26px;
-  padding: 0;
-  place-items: center;
-}
-
 .kg-view .kg-cited-filter {
-  height: 32px;
+  height: 30px;
   background: transparent;
   font: inherit;
   font-size: 12px;
@@ -527,8 +538,7 @@ svg[data-relation="title-similarity"] {
   --tone: #8b5cf6;
 }
 
-.kg-view
-  :is(.kg-tile, .kg-neighbor, .kg-kinds > button, .kg-scope > button):focus-visible {
+.kg-view :is(.kg-tile, .kg-neighbor, .kg-kinds > button):focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 1px;
 }
@@ -551,8 +561,7 @@ svg[data-relation="title-similarity"] {
   white-space: nowrap;
 }
 
-/* This paper or my library; list or graph. */
-.kg-scope,
+/* List, graph or discover. */
 .reflib-looks {
   display: inline-flex;
   flex: none;
@@ -561,7 +570,6 @@ svg[data-relation="title-similarity"] {
   background: color-mix(in srgb, var(--text-primary) 7%, transparent);
 }
 
-.kg-scope > button,
 .reflib-looks > button {
   display: inline-flex;
   height: 26px;
@@ -579,11 +587,14 @@ svg[data-relation="title-similarity"] {
   white-space: nowrap;
 }
 
-.kg-scope > button[aria-pressed="true"],
 .reflib-looks > button[aria-pressed="true"] {
   background: var(--bg-surface, var(--bg-input));
   box-shadow: 0 1px 3px rgb(0 0 0 / 16%);
   color: var(--text-primary);
+}
+
+.reflib-looks > button[aria-pressed="true"] svg {
+  color: var(--accent);
 }
 
 .kg-text-btn {
@@ -604,10 +615,6 @@ svg[data-relation="title-similarity"] {
   .kg-view .kg-header {
     flex-wrap: wrap;
     gap: 8px;
-  }
-
-  .kg-view .kg-header h2 {
-    max-width: 70%;
   }
 
   .kg-view .kg-header .kg-toolbar {

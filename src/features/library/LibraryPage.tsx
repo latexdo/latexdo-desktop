@@ -39,6 +39,7 @@ import type {
   LibrarySnapshot,
   SourceKind,
 } from "../../../electron/library/types";
+import { PaperLooks } from "../../components/PaperLooks";
 import { StartScreen } from "../../components/StartScreen";
 import { errorText, IconButton, LoadingLine, Notice } from "./ui";
 import {
@@ -534,25 +535,17 @@ export function LibraryPage({
           )}
         </div>
         {view.kind === "all" || view.kind === "collection" ? (
-          <div className="reflib-looks" role="group" aria-label="Show as">
-            <button type="button" aria-pressed="true" title="The papers in a table">
-              <List size={14} aria-hidden="true" /> List
-            </button>
-            <button
-              type="button"
-              aria-pressed="false"
-              title="Knowledge graph: how these papers are connected"
-              onClick={() =>
-                onOpen({
-                  kind: "graph",
-                  library: libraryId,
-                  collection: collectionId ?? undefined,
-                })
-              }
-            >
-              <Waypoints size={14} aria-hidden="true" /> Graph
-            </button>
-          </div>
+          <PaperLooks
+            shown="list"
+            onShow={(look) =>
+              onOpen({
+                kind: "graph",
+                library: libraryId,
+                collection: collectionId ?? undefined,
+                ...(look === "discover" ? { discover: true } : {}),
+              })
+            }
+          />
         ) : null}
         <div className="reflib-toolbar" role="toolbar" aria-label="Library actions">
           {!trash ? (

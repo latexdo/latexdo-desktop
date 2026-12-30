@@ -1,4 +1,11 @@
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { sanitizeItem } from "../../../electron/library/store";
 import type { Item, LibrarySnapshot } from "../../../electron/library/types";
@@ -198,7 +205,7 @@ describe("from a name to a knowledge graph", () => {
     expect(nodes()).toEqual(expect.arrayContaining(["Gamma", "Delta"]));
     expect(document.querySelectorAll(".kg-edge")).toHaveLength(1);
 
-    await click("Show whole library");
+    await click("Go to My library");
     await waitFor(() => expect(nodes()).toHaveLength(4));
 
     // The graph follows the library by itself.
@@ -251,6 +258,32 @@ describe("the library, its graph and the graph of the paper", () => {
     await click("Show in list");
     await waitFor(() => expect(chosen()).toHaveLength(1));
     expect(chosen()[0]).toContain("Alpha");
+  });
+
+  it("keeps the same bar from the list to the graph and back", async () => {
+    render(<ReferenceLibrary active />);
+    await screen.findByText("Beta");
+    const bar = () => {
+      const looks = screen.getByRole("group", { name: "Show as" });
+      return {
+        names: within(looks)
+          .getAllByRole("button")
+          .map((button) => button.textContent!.trim()),
+        shown: within(looks).getByRole("button", { pressed: true }).textContent!.trim(),
+        title: screen.getByRole("heading", { name: "My library" }).parentElement!
+          .textContent,
+      };
+    };
+    const names = ["List", "Graph", "Discover"];
+    expect(bar()).toEqual({ names, shown: "List", title: "My library2 items" });
+    await click("Graph");
+    expect(bar()).toEqual({ names, shown: "Graph", title: "My library2 items" });
+    await click("List");
+    expect(bar().shown).toBe("List");
+    await click("Discover");
+    expect(bar()).toEqual({ names, shown: "Discover", title: "My library2 items" });
+    // The next start must not search online by itself.
+    expect(localStorage.getItem("latexdo.library.last-view")).not.toContain("discover");
   });
 
   const entry = (key: string, title: string, more = {}): CitationEntry => ({
@@ -306,8 +339,6 @@ describe("the library, its graph and the graph of the paper", () => {
     expect(takeLibraryRequest()).toEqual({ show: "pdf", id: "AAAA2222" });
     await click("Show in library");
     expect(takeLibraryRequest()).toEqual({ show: "item", id: "AAAA2222" });
-    await click("My library");
-    expect(takeLibraryRequest()).toEqual({ show: "graph" });
   });
 
   it("opens a paper on the web and saves it, by identifier or as it is", async () => {

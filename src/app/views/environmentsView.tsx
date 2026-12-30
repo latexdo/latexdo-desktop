@@ -89,7 +89,6 @@ export function LibraryEnvironment({ ctx, chat }: { ctx: AppCtx; chat: HTMLEleme
             onPdfThemeChange={(pdfReadingTheme) =>
               ctx.setSettings((current) => ({ ...current, pdfReadingTheme }))
             }
-            onOpenPaperGraph={projectId ? ctx.openKnowledgeGraph : undefined}
             sidebarStyle={ctx.sidebarWidthStyle}
             splitter={renderSidebarSplitter(ctx)}
             paper={
