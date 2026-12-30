@@ -180,33 +180,43 @@
   font-weight: 500;
 }
 
+/* The page stands on a desk, whole, as in a gallery of documents. */
 .template-thumbnail {
-  display: block;
+  display: grid;
   width: 100%;
   box-sizing: border-box;
   border: 2px solid transparent;
   border-radius: 12px;
   margin-bottom: 7px;
-  aspect-ratio: 2 / 1;
+  aspect-ratio: 1 / 1.08;
+  grid-template-rows: 100%;
   background: var(--accent-panel);
-  fill: light-dark(#c3cad6, #a9afba);
+  place-items: center;
 }
 
-.template-thumbnail .page {
-  fill: light-dark(#ffffff, #e4e6ea);
-  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 18%));
+.template-thumbnail img {
+  height: 84%;
+  border-radius: 2px;
+  background: #fff;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 14%),
+    0 6px 16px rgb(0 0 0 / 20%);
+  transition: transform 0.2s ease;
 }
 
-.template-thumbnail .ink {
-  fill: #4a5262;
+.template-thumbnail img[data-slide] {
+  width: 86%;
+  height: auto;
 }
 
-.template-thumbnail .accent {
-  fill: var(--accent-fill);
+.welcome-template:hover:not(:disabled) .template-thumbnail img {
+  transform: scale(1.03);
 }
 
-.template-thumbnail .tint {
-  fill: color-mix(in srgb, var(--accent-fill) 14%, white);
+@media (prefers-reduced-motion: reduce) {
+  .template-thumbnail img {
+    transition: none;
+  }
 }
 
 .welcome-template:hover:not(:disabled) .template-thumbnail {

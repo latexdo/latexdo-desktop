@@ -335,17 +335,6 @@
 }
 
 /* In LatexDo's Settings. */
-.reflib-settings-place {
-  display: grid;
-  justify-items: start;
-  gap: 8px;
-}
-
-.reflib-settings-place code {
-  font-size: 11px;
-  overflow-wrap: anywhere;
-}
-
 .reflib-settings-status {
   min-height: 18px;
   margin: 0;

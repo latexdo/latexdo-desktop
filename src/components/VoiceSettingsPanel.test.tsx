@@ -140,7 +140,7 @@ describe("VoiceSettingsPanel", () => {
 
     fireEvent.click(screen.getByRole("button", { name: /Find/i }));
 
-    await screen.findByText(/No speech server is running/i);
+    await screen.findByText(/None is running/);
   });
 
   it("installs local speech from its own row", async () => {

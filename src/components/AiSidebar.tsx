@@ -954,7 +954,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
               )}
             </div>
           )}
-          {messages.map((m) => (
+          {messages.map((m, at) => (
             <div key={m.id} className={`ai-msg ai-msg-${m.role}`}>
               {m.role === "assistant" ? (
                 <AiThinking message={m} onOpenExternal={onOpenExternal} />
@@ -983,7 +983,12 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                 </div>
               ) : null}
               {m.role === "assistant" && !m.pending ? (
-                <AiSources message={m} onOpenExternal={onOpenExternal} />
+                <AiSources
+                  message={m}
+                  question={messages[at - 1]?.text}
+                  model={modelOptions?.find(({ active }) => active)?.label}
+                  onOpenExternal={onOpenExternal}
+                />
               ) : null}
               {m.role === "assistant" && !m.pending && onInsertFigure
                 ? tikzBlocksIn(m.text).map((code, index, blocks) => (

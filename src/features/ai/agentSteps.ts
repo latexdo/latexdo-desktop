@@ -16,7 +16,26 @@ export interface FoundSource {
   url: string;
   /** Who, when and where, in one line. */
   about: string;
+  /** What a database knows of it, when it is a paper. */
+  paper?: PaperFacts;
 }
+
+/** Enough for a reference; some papers have thousands. */
+export const maxAuthors = 12;
+
+export interface PaperFacts {
+  authors: string[];
+  moreAuthors?: boolean;
+  year?: number;
+  venue?: string;
+  doi?: string;
+  pdf?: string;
+  cited?: number;
+  preprint?: boolean;
+}
+
+/** How much of a paper could be read. */
+export type ReadDepth = "full" | "passages" | "abstract" | "nothing";
 
 export type StepKind = "think" | "search" | "read" | "follow" | "tool";
 
@@ -34,6 +53,11 @@ export interface AgentStep {
   found?: FoundSource[];
   /** How many were found in all. */
   total?: number;
+  /** Retracted papers that were found and left out. */
+  retracted?: number;
+  read?: ReadDepth;
+  /** How the search was narrowed, as "from 2020, newest first". */
+  limits?: string;
   startedAt: number;
   /** Missing while the step still runs. */
   ms?: number;
@@ -41,7 +65,10 @@ export interface AgentStep {
 }
 
 export type StepProgress = Partial<
-  Pick<AgentStep, "subject" | "text" | "sources" | "found" | "total">
+  Pick<
+    AgentStep,
+    "subject" | "text" | "sources" | "found" | "total" | "retracted" | "read"
+  >
 >;
 
 const kinds: Record<string, StepKind> = {
@@ -53,6 +80,23 @@ const kinds: Record<string, StepKind> = {
 const words = (value: unknown, length: number) =>
   typeof value === "string" ? value.trim().slice(0, length) : "";
 
+/** What someone needs, with the words, to do the same search again. */
+function limitsOf(name: string, args: Record<string, unknown>): string {
+  if (name === "follow_citations")
+    return args.direction === "references"
+      ? "earlier papers it builds on"
+      : "later papers that cite it";
+  if (name !== "search_research") return "";
+  const from = Math.floor(Number(args.from_year));
+  return [
+    ["background", "code", "data"].includes(String(args.kind)) ? String(args.kind) : "",
+    from >= 1500 && from <= new Date().getFullYear() ? `from ${from}` : "",
+    args.sort === "newest" ? "newest first" : "",
+  ]
+    .filter(Boolean)
+    .join(", ");
+}
+
 export function stepOf(
   call: { id: string; name: string; args: Record<string, unknown> },
   startedAt: number,
@@ -62,12 +106,14 @@ export function stepOf(
     .map((key) => words(args[key], 200))
     .find(Boolean);
   const why = words(args.why, 300);
+  const limits = limitsOf(call.name, args);
   return {
     id: call.id,
     kind: kinds[call.name] ?? "tool",
     name: call.name,
     ...(subject ? { subject } : {}),
     ...(why ? { why } : {}),
+    ...(limits ? { limits } : {}),
     startedAt,
   };
 }
@@ -99,12 +145,14 @@ export const endSteps = (
       )
     : steps;
 
-/** Every source of these steps, each once. */
-export const sourcesOf = (steps: readonly AgentStep[]): FoundSource[] => [
-  ...new Map(
-    steps.flatMap(({ found = [] }) => found.map((source) => [source.url, source])),
-  ).values(),
-];
+/** Every source of these steps, each once, with the fullest record of it. */
+export function sourcesOf(steps: readonly AgentStep[]): FoundSource[] {
+  const sources = new Map<string, FoundSource>();
+  for (const source of steps.flatMap(({ found = [] }) => found))
+    // A search joins several databases; opening one paper asks fewer.
+    if (!sources.get(source.url)?.paper) sources.set(source.url, source);
+  return [...sources.values()];
+}
 
 export interface CitedSource extends FoundSource {
   number: number;
@@ -137,6 +185,25 @@ const list = (value: unknown): Record<string, unknown>[] =>
 const amount = (value: unknown) =>
   typeof value === "number" && Number.isFinite(value) && value >= 0 ? value : undefined;
 
+function keptFacts(value: unknown): PaperFacts | undefined {
+  if (typeof value !== "object" || value === null) return undefined;
+  const facts = value as Record<string, unknown>;
+  const pdf = words(facts.pdf, 300);
+  return {
+    authors: (Array.isArray(facts.authors) ? facts.authors : [])
+      .map((name) => words(name, 80))
+      .filter(Boolean)
+      .slice(0, maxAuthors),
+    ...(facts.moreAuthors === true ? { moreAuthors: true } : {}),
+    year: amount(facts.year),
+    venue: words(facts.venue, 200) || undefined,
+    doi: words(facts.doi, 200) || undefined,
+    pdf: /^https:\/\//.test(pdf) ? pdf : undefined,
+    cited: amount(facts.cited),
+    ...(facts.preprint === true ? { preprint: true } : {}),
+  };
+}
+
 /** Steps as they are kept: short, finished, and only what is known. */
 export function keptSteps(value: unknown): AgentStep[] {
   return list(value)
@@ -160,11 +227,15 @@ export function keptSteps(value: unknown): AgentStep[] {
         }));
       const found = list(step.found)
         .slice(0, 15)
-        .map((source) => ({
-          title: words(source.title, 200),
-          url: words(source.url, 300),
-          about: words(source.about, 160),
-        }))
+        .map((source) => {
+          const paper = keptFacts(source.paper);
+          return {
+            title: words(source.title, 200),
+            url: words(source.url, 300),
+            about: words(source.about, 160),
+            ...(paper ? { paper } : {}),
+          };
+        })
         .filter(({ url }) => /^https:\/\//.test(url));
       return [
         {
@@ -177,6 +248,11 @@ export function keptSteps(value: unknown): AgentStep[] {
           ...(sources.length ? { sources } : {}),
           ...(found.length ? { found } : {}),
           total: amount(step.total),
+          retracted: amount(step.retracted) || undefined,
+          read: (["full", "passages", "abstract", "nothing"] as const).find(
+            (depth) => depth === step.read,
+          ),
+          limits: words(step.limits, 80) || undefined,
           startedAt: amount(step.startedAt) ?? 0,
           ms: amount(step.ms) ?? 0,
           ok: step.ok !== false,

@@ -64,10 +64,6 @@ export function LibrarySettings() {
 
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>PDFs and citations</strong>
-      </div>
-
       <label className="settings-row settings-toggle">
         <span>
           <strong>Look for a free PDF</strong>
@@ -117,7 +113,7 @@ export function LibrarySettings() {
 
       <label className="settings-row">
         <span>
-          <strong>Contact email (optional)</strong>
+          <strong>Contact email</strong>
           <small>
             Crossref and Unpaywall answer faster when they know whom to contact. It is
             sent only to them, and only if you fill it in.
@@ -125,8 +121,7 @@ export function LibrarySettings() {
         </span>
         <input
           type="email"
-          className="reflib-settings-email"
-          placeholder="Leave empty to send none"
+          placeholder="None"
           value={email}
           onChange={(event) => {
             setMessage("");
@@ -149,21 +144,21 @@ export function LibrarySettings() {
             On this computer only: one file for the references and a folder for the PDFs
             you keep. Back them up like any other file.
           </small>
+          <small className="settings-value settings-path" title={state.libraryPath}>
+            <bdi>{state.libraryPath}</bdi>
+          </small>
         </span>
-        <div className="reflib-settings-place">
-          <code>{state.libraryPath}</code>
-          <button
-            type="button"
-            className="sidebar-mini-action subtle"
-            onClick={() =>
-              void window.latexdo.library
-                .openFolder()
-                .catch((reason: unknown) => setMessage(errorText(reason)))
-            }
-          >
-            Open the folder
-          </button>
-        </div>
+        <button
+          type="button"
+          className="dialog-cancel"
+          onClick={() =>
+            void window.latexdo.library
+              .openFolder()
+              .catch((reason: unknown) => setMessage(errorText(reason)))
+          }
+        >
+          Open the folder
+        </button>
       </div>
       <p className="reflib-settings-status" role="status">
         {message}

@@ -15,10 +15,6 @@ export function renderSettingsSectionHeading11(ctx: AppCtx) {
   const { setSettings, settings } = ctx;
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>PDF Compliance Report</strong>
-      </div>
-
       <label className="settings-row settings-toggle">
         <span>
           <strong>Enable PDF compliance checks</strong>
@@ -36,7 +32,9 @@ export function renderSettingsSectionHeading11(ctx: AppCtx) {
         />
       </label>
 
-      <div className="settings-section-subheading">Page count</div>
+      <div className="settings-section-heading">
+        <strong>Page count</strong>
+      </div>
 
       <label className="settings-row settings-toggle">
         <span>
@@ -71,7 +69,9 @@ export function renderSettingsSectionHeading11(ctx: AppCtx) {
         />
       </label>
 
-      <div className="settings-section-subheading">Figures</div>
+      <div className="settings-section-heading">
+        <strong>Figures</strong>
+      </div>
 
       <label className="settings-row settings-toggle">
         <span>
@@ -92,7 +92,9 @@ export function renderSettingsSectionHeading11(ctx: AppCtx) {
         />
       </label>
 
-      <div className="settings-section-subheading">Citations</div>
+      <div className="settings-section-heading">
+        <strong>Citations</strong>
+      </div>
 
       <label className="settings-row settings-toggle">
         <span>
@@ -131,7 +133,9 @@ export function renderSettingsSectionHeading11(ctx: AppCtx) {
         />
       </label>
 
-      <div className="settings-section-subheading">Fonts</div>
+      <div className="settings-section-heading">
+        <strong>Fonts</strong>
+      </div>
 
       <label className="settings-row settings-toggle">
         <span>
@@ -150,7 +154,9 @@ export function renderSettingsSectionHeading11(ctx: AppCtx) {
         />
       </label>
 
-      <div className="settings-section-subheading">Abstract</div>
+      <div className="settings-section-heading">
+        <strong>Abstract</strong>
+      </div>
 
       <label className="settings-row settings-toggle">
         <span>
@@ -231,37 +237,34 @@ export function renderSettingsSectionHeading12(ctx: AppCtx) {
         </details>
       </section>
 
-      <section
-        className="settings-about-social"
-        aria-label="Follow the LatexDo Association"
+      <div className="settings-section-heading">
+        <strong>Follow the association</strong>
+      </div>
+      <nav
+        className="settings-about-card settings-about-social-links"
+        aria-label="Association social links"
       >
-        <h3>Follow the association</h3>
-        <nav
-          className="settings-about-social-links"
-          aria-label="Association social links"
-        >
-          {associationSocialLinks.map(({ name, url, path }) => (
-            <a
-              key={name}
-              href={url}
-              target="_blank"
-              rel="noopener noreferrer"
-              aria-label={`LatexDo on ${name}`}
-              title={`LatexDo on ${name}`}
-              onClick={(event) => {
-                event.preventDefault();
-                openExternalLink(url);
-                // Found it on their own: no need to invite them.
-                markFeatureDiscovery(followFeatureId, "tried");
-              }}
-            >
-              <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
-                <path d={path} fill="currentColor" fillRule="evenodd" />
-              </svg>
-            </a>
-          ))}
-        </nav>
-      </section>
+        {associationSocialLinks.map(({ name, url, path }) => (
+          <a
+            key={name}
+            href={url}
+            target="_blank"
+            rel="noopener noreferrer"
+            aria-label={`LatexDo on ${name}`}
+            title={`LatexDo on ${name}`}
+            onClick={(event) => {
+              event.preventDefault();
+              openExternalLink(url);
+              // Found it on their own: no need to invite them.
+              markFeatureDiscovery(followFeatureId, "tried");
+            }}
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true" focusable="false">
+              <path d={path} fill="currentColor" fillRule="evenodd" />
+            </svg>
+          </a>
+        ))}
+      </nav>
 
       <div className="settings-section-heading">
         <strong>Updates</strong>

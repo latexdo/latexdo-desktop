@@ -5,10 +5,6 @@ export function renderSettingsSectionHeading3(ctx: AppCtx) {
   const { setSettings, settings } = ctx;
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>Conference / Journal Submission Checker</strong>
-      </div>
-
       <label className="settings-row settings-toggle">
         <span>
           <strong>Enable conference checker</strong>
@@ -79,10 +75,7 @@ export function renderSettingsSectionHeading3(ctx: AppCtx) {
         </div>
       ) : null}
 
-      <div
-        className="settings-section-heading"
-        style={{ marginTop: 16, fontSize: 12, opacity: 0.7 }}
-      >
+      <div className="settings-section-heading">
         <strong>Checks to perform</strong>
       </div>
 
@@ -165,10 +158,6 @@ export function renderSettingsSectionHeading4(ctx: AppCtx) {
   const { setSettings, settings } = ctx;
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>Smart Citation Assistant</strong>
-      </div>
-
       <label className="settings-row settings-toggle">
         <span>
           <strong>Enable citation assistant</strong>
@@ -235,10 +224,6 @@ export function renderSettingsSectionHeading5(ctx: AppCtx) {
   const { setSettings, settings } = ctx;
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>Research Structure Assistant</strong>
-      </div>
-
       <label className="settings-row settings-toggle">
         <span>
           <strong>Enable structure assistant</strong>
@@ -305,10 +290,6 @@ export function renderSettingsSectionHeading6(ctx: AppCtx) {
   const { setSettings, settings } = ctx;
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>Reproducibility Checklist</strong>
-      </div>
-
       <label className="settings-row settings-toggle">
         <span>
           <strong>Enable reproducibility checks</strong>
@@ -387,10 +368,6 @@ export function renderSettingsSectionHeading7(ctx: AppCtx) {
   const { setSettings, settings } = ctx;
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>Acronym & Glossary Manager</strong>
-      </div>
-
       <label className="settings-row settings-toggle">
         <span>
           <strong>Enable acronym manager</strong>
@@ -452,10 +429,6 @@ export function renderSettingsSectionHeading8(ctx: AppCtx) {
   const { setSettings, settings } = ctx;
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>LaTeX Error Doctor</strong>
-      </div>
-
       <label className="settings-row settings-toggle">
         <span>
           <strong>Enable Error Doctor</strong>
@@ -510,10 +483,6 @@ export function renderSettingsSectionHeading9(ctx: AppCtx) {
   const { setSettings, settings } = ctx;
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>Figure → TikZ Converter</strong>
-      </div>
-
       <label className="settings-row settings-toggle">
         <span>
           <strong>Enable TikZ converter</strong>
@@ -538,10 +507,6 @@ export function renderSettingsSectionHeading10(ctx: AppCtx) {
   const { setSettings, settings } = ctx;
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>Notation Manager</strong>
-      </div>
-
       <label className="settings-row settings-toggle">
         <span>
           <strong>Enable notation manager</strong>

@@ -2,6 +2,7 @@ import {
   BookOpen,
   Check,
   ChevronDown,
+  Download,
   GitFork,
   PenLine,
   Search,
@@ -16,8 +17,16 @@ import {
   sourcesOf,
   type AgentStep,
   type FoundSource,
+  type ReadDepth,
   type StepKind,
 } from "../features/ai/agentSteps";
+import {
+  isResearch,
+  readingOf,
+  researchFileName,
+  researchText,
+} from "../features/ai/researchFile";
+import { downloadTextFile } from "../features/pdfResearch/reader/ResearchReviewExport";
 import "./AiThinking.css";
 
 type Doing = StepKind | "write";
@@ -242,29 +251,81 @@ export function AiThinking({
   );
 }
 
-/** The papers an answer rests on, numbered as in its text. */
+/** What someone should know of a source before they rely on it. */
+function trustOf({ paper }: FoundSource, read: ReadDepth | null): string {
+  if (!paper) return "";
+  return [
+    read === "full" || read === "passages"
+      ? "Read"
+      : read === "abstract"
+        ? "Abstract read"
+        : "Not opened",
+    paper.preprint ? "Preprint" : "",
+    paper.cited ? `Cited ${paper.cited.toLocaleString()}×` : "",
+  ]
+    .filter(Boolean)
+    .join(" · ");
+}
+
+/** The papers an answer rests on, numbered as in its text, and the way to keep it. */
 export function AiSources({
   message: { steps = [], text },
+  question = "",
+  model,
   onOpenExternal,
 }: {
   message: UiMessage;
+  /** What was asked: it names the saved file. */
+  question?: string;
+  model?: string;
   onOpenExternal?: (url: string) => void;
 }) {
+  if (!isResearch(steps)) return null;
   const cited = citedIn(text, steps);
-  if (!cited.length) return null;
+  const read = readingOf(steps);
   return (
-    <ol className="ai-sources" aria-label="Sources">
-      {cited.map(({ number, title, url, about }) => (
-        <li key={url}>
-          <button type="button" title={url} onClick={() => onOpenExternal?.(url)}>
-            <b>{number}</b>
-            <span>
-              <strong>{title}</strong>
-              <small>{about}</small>
-            </span>
-          </button>
-        </li>
-      ))}
-    </ol>
+    <>
+      {cited.length ? (
+        <ol className="ai-sources" aria-label="Sources">
+          {cited.map((source) => (
+            <li key={source.url}>
+              <button
+                type="button"
+                title={source.url}
+                onClick={() => onOpenExternal?.(source.url)}
+              >
+                <b>{source.number}</b>
+                <span>
+                  <strong>{source.title}</strong>
+                  <small>{source.about}</small>
+                  {source.paper ? (
+                    <small>{trustOf(source, read(source.url))}</small>
+                  ) : null}
+                </span>
+              </button>
+            </li>
+          ))}
+        </ol>
+      ) : null}
+      <button
+        type="button"
+        className="ai-save-research"
+        title="The answer, its sources and links, and how they were searched"
+        onClick={() =>
+          downloadTextFile(
+            researchFileName(question),
+            researchText({
+              question: question || "Research",
+              answer: text,
+              steps,
+              model,
+            }),
+          )
+        }
+      >
+        <Download size={13} aria-hidden="true" />
+        Save as text
+      </button>
+    </>
   );
 }

@@ -63,6 +63,7 @@ import { useAccessibility } from "./features/accessibility/useAccessibility";
 import "./features/accessibility/accessibility.css";
 import { BlameCard } from "./features/git/BlameCard";
 import { DeveloperMode } from "./features/developer/DeveloperMode";
+import { LiteOffer, useLiteOffer } from "./lite/LiteOffer";
 import { SharingStatusWatcher } from "./features/sharingStatus/SharingStatus";
 import { LegalAcceptanceGate } from "./components/LegalAcceptanceGate";
 import { ProfileDialog } from "./components/ProfileDialog";
@@ -224,6 +225,10 @@ export default function App() {
       );
     },
   });
+  const liteOffer = useLiteOffer(
+    ctx.aiSystemCapabilities,
+    !ctx.aiWizardOpen && !ctx.showLegalAcceptanceGate && !ctx.whatsNewOpen,
+  );
   const {
     openInstalledExtension,
     openExtensionDetails,
@@ -972,18 +977,13 @@ export default function App() {
                     </div>
                     {renderAiSelectionCard(ctx)}
 
-                    {activeAiSelectionValue === "customize"
-                      ? renderAiCustomizePanel(ctx)
-                      : null}
-
-                    {activeAiSelectionValue === "customize" &&
-                    aiConfig.provider === "cloud"
-                      ? renderCloudForm(ctx)
-                      : null}
-                    {activeAiSelectionValue === "customize" &&
-                    aiConfig.provider === "ollama"
-                      ? renderCloudForm2(ctx)
-                      : null}
+                    {activeAiSelectionValue === "customize" ? (
+                      <div className="ai-customize-panel">
+                        {renderAiCustomizePanel(ctx)}
+                        {aiConfig.provider === "cloud" ? renderCloudForm(ctx) : null}
+                        {aiConfig.provider === "ollama" ? renderCloudForm2(ctx) : null}
+                      </div>
+                    ) : null}
                     {activeAiSelectionValue === "customize" &&
                     aiConfig.provider === "local" &&
                     localAiProviderMode === "local-model" &&
@@ -1312,7 +1312,13 @@ export default function App() {
           onViewFullNotes={viewFullReleaseNotes}
         />
       ) : null}
-      {featureTips.tip?.id === followInvite.id ? (
+      {liteOffer.shown && aiSystemCapabilities ? (
+        <LiteOffer
+          computer={aiSystemCapabilities}
+          save={ctx.saveEverything}
+          onAnswer={liteOffer.answer}
+        />
+      ) : featureTips.tip?.id === followInvite.id ? (
         <FollowInviteCard
           onFollow={(url) => {
             featureTips.accept();

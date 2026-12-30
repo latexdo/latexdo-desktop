@@ -2,14 +2,7 @@ import { keepChosenAppearance } from "../../features/wellbeing/dayTime";
 import { NumberField } from "../../components/NumberField";
 import { IgnoredNamesInput } from "./IgnoredNamesInput";
 import { pdfReadingThemes } from "../../features/pdf/readingThemes";
-import {
-  AlertTriangle,
-  Check,
-  CircleAlert,
-  ExternalLink,
-  KeyRound,
-  LoaderCircle,
-} from "lucide-react";
+import { Check, CircleAlert, ExternalLink, LoaderCircle, Plus, X } from "lucide-react";
 import { LayoutOptions } from "../../components/LayoutOptions";
 import type { Engine } from "../../types";
 import {
@@ -22,7 +15,8 @@ import { PdfStampPicture } from "../../features/settings/PdfStampPicture";
 import { supportsProofreading } from "../../features/proofreading/proofreading";
 import { WallpaperChoice } from "../../features/wallpaper/WallpaperChoice";
 import { ThemePicker } from "../../components/ThemePicker";
-import { Fragment } from "react";
+import { Fragment, type KeyboardEvent } from "react";
+import { LiteSettingsRow } from "../../lite/LiteOffer";
 import { AccessibilityOptions } from "../../features/accessibility/AccessibilityOptions";
 import { accessibilityGroups } from "../../features/accessibility/accessibility";
 import type { AppCtx } from "../appContext";
@@ -46,23 +40,36 @@ export function renderCloudForm(ctx: AppCtx) {
   } = ctx;
   const selectedCloudProvider = ctx.selectedCloudProvider!;
   return (
-    <div className="cloud-form ai-provider-form ai-provider-settings">
-      <div className="cloud-form-field">
-        <span>API key</span>
-        {aiConfig.cloud.credentialConfigured && !settingsCloudKey ? (
-          <div className="cloud-form-saved">
-            <KeyRound size={13} />
-            <span>Stored in the OS credential store</span>
+    <>
+      <div className="settings-row">
+        <span>
+          <strong>API key</strong>
+          {settingsCloudKeyError ? (
+            <small className="settings-value settings-problem" role="alert">
+              {settingsCloudKeyError}
+            </small>
+          ) : aiConfig.cloud.credentialConfigured && !settingsCloudKey ? (
+            <small className="settings-value">Kept safe by your computer</small>
+          ) : selectedCloudProvider?.apiKeyUrl ? (
             <button
               type="button"
-              className="cloud-form-link"
-              onClick={() => void clearSettingsCloudKey()}
+              className="settings-link"
+              onClick={() => openExternalLink(selectedCloudProvider.apiKeyUrl)}
             >
-              Remove
+              Get API key <ExternalLink size={11} aria-hidden="true" />
             </button>
-          </div>
+          ) : null}
+        </span>
+        {aiConfig.cloud.credentialConfigured && !settingsCloudKey ? (
+          <button
+            type="button"
+            className="dialog-cancel"
+            onClick={() => void clearSettingsCloudKey()}
+          >
+            Remove
+          </button>
         ) : (
-          <div className="cloud-form-key-row">
+          <div className="settings-add">
             <input
               type="password"
               placeholder="Paste your API key"
@@ -74,57 +81,57 @@ export function renderCloudForm(ctx: AppCtx) {
                 setSettingsCloudKeyError("");
               }}
               onKeyDown={(event) => {
-                if (event.key === "Enter") {
-                  void saveSettingsCloudKey();
-                }
+                if (event.key === "Enter") void saveSettingsCloudKey();
               }}
             />
             {settingsCloudKey ? (
               <button
                 type="button"
-                className="ai-wizard-ghost"
+                aria-label="Save"
+                title="Save"
                 onClick={() => void saveSettingsCloudKey()}
                 disabled={settingsCloudKeySaving}
               >
                 {settingsCloudKeySaving ? (
-                  <LoaderCircle size={13} className="spin" />
+                  <LoaderCircle size={14} className="spin" aria-hidden="true" />
                 ) : (
-                  <Check size={13} />
+                  <Check size={14} aria-hidden="true" />
                 )}
-                Save
               </button>
             ) : null}
           </div>
         )}
       </div>
-      {settingsCloudKeyError ? (
-        <span className="cloud-form-error">
-          <AlertTriangle size={13} /> {settingsCloudKeyError}
-        </span>
-      ) : null}
-      {selectedCloudProvider?.apiKeyUrl ? (
-        <button
-          type="button"
-          className="cloud-form-link"
-          onClick={() => openExternalLink(selectedCloudProvider.apiKeyUrl)}
-        >
-          <ExternalLink size={12} /> Get API key
-        </button>
-      ) : null}
       {showCloudBaseUrl ? (
-        <label className="cloud-form-field">
-          <span>Base URL</span>
+        <label className="settings-row">
+          <span>
+            <strong>Address</strong>
+          </span>
           <input
             type="text"
+            aria-label="Base URL"
             value={aiConfig.cloud.baseUrl}
             onChange={(event) => patchCloudConfig({ baseUrl: event.target.value })}
           />
         </label>
       ) : null}
-      <div className="cloud-form-test">
+      <div className="settings-row">
+        <span>
+          <strong>Connection</strong>
+          {cloudConnectionMessage ? (
+            <small
+              className={`settings-value ${
+                cloudConnectionState === "error" ? "settings-problem" : ""
+              }`}
+              role="status"
+            >
+              {cloudConnectionMessage}
+            </small>
+          ) : null}
+        </span>
         <button
           type="button"
-          className="ai-wizard-ghost"
+          className="dialog-cancel"
           onClick={() => void testCloudConnection()}
           disabled={
             (!aiConfig.cloud.credentialConfigured && !settingsCloudKey.trim()) ||
@@ -132,67 +139,50 @@ export function renderCloudForm(ctx: AppCtx) {
             cloudConnectionState === "testing"
           }
         >
-          {cloudConnectionState === "testing" ? (
-            <>
-              <LoaderCircle size={13} className="spin" /> Testing
-            </>
-          ) : (
-            <>
-              <Check size={13} /> Test
-            </>
-          )}
+          {cloudConnectionState === "testing" ? "Testing…" : "Test"}
         </button>
-        {cloudConnectionMessage && (
-          <span
-            className={
-              cloudConnectionState === "error" ? "cloud-form-error" : "cloud-form-ok"
-            }
-          >
-            {cloudConnectionMessage}
-          </span>
-        )}
       </div>
-    </div>
+    </>
   );
 }
 
 export function renderCloudForm2(ctx: AppCtx) {
   const { aiConfig, ollamaModelFetchMessage, ollamaModelFetchState, setAiConfig } = ctx;
   return (
-    <div className="cloud-form ai-provider-form ai-provider-settings">
-      <label className="cloud-form-field">
-        <span>Base URL</span>
-        <input
-          type="url"
-          value={aiConfig.ollamaBaseUrl}
-          onChange={(event) =>
-            setAiConfig((c) => ({
-              ...c,
-              ollamaBaseUrl: event.target.value,
-              selection: {
-                mode: "custom",
-                custom: {
-                  kind: "ollama",
-                  baseUrl: event.target.value,
-                  model: c.ollamaModel,
-                },
+    <label className="settings-row">
+      <span>
+        <strong>Address</strong>
+        {ollamaModelFetchMessage ? (
+          <small
+            className={`settings-value ${
+              ollamaModelFetchState === "unavailable" ? "settings-problem" : ""
+            }`}
+            role="status"
+          >
+            {ollamaModelFetchMessage}
+          </small>
+        ) : null}
+      </span>
+      <input
+        type="url"
+        aria-label="Base URL"
+        value={aiConfig.ollamaBaseUrl}
+        onChange={(event) =>
+          setAiConfig((c) => ({
+            ...c,
+            ollamaBaseUrl: event.target.value,
+            selection: {
+              mode: "custom",
+              custom: {
+                kind: "ollama",
+                baseUrl: event.target.value,
+                model: c.ollamaModel,
               },
-            }))
-          }
-        />
-      </label>
-      {ollamaModelFetchMessage && (
-        <span
-          className={
-            ollamaModelFetchState === "unavailable"
-              ? "cloud-form-error"
-              : "cloud-form-ok"
-          }
-        >
-          {ollamaModelFetchMessage}
-        </span>
-      )}
-    </div>
+            },
+          }))
+        }
+      />
+    </label>
   );
 }
 
@@ -294,6 +284,8 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
           />
         </div>
       </div>
+
+      <LiteSettingsRow computer={ctx.aiSystemCapabilities} save={ctx.saveEverything} />
 
       <div className="settings-section-heading">
         <strong>Editor and compiler</strong>
@@ -528,39 +520,38 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
         />
       </div>
 
-      <div className="settings-row settings-row-stack">
+      <label className="settings-row">
         <span>
-          <strong>Tree limits</strong>
-          <small>Caps prevent huge folders from blocking project listing.</small>
+          <strong>Folders shown inside folders</strong>
+          <small>How deep the project tree goes.</small>
         </span>
-        <div className="project-tree-limit-grid">
-          <label>
-            <span>Max depth</span>
-            <NumberField
-              className="settings-number-input"
-              min={minProjectTreeDepth}
-              max={maxProjectTreeDepth}
-              value={settings.projectTreeMaxDepth}
-              onCommit={(projectTreeMaxDepth) =>
-                setSettings((current) => ({ ...current, projectTreeMaxDepth }))
-              }
-            />
-          </label>
-          <label>
-            <span>Max entries</span>
-            <NumberField
-              className="settings-number-input settings-wide-number-input"
-              min={minProjectTreeEntries}
-              max={maxProjectTreeEntries}
-              step={100}
-              value={settings.projectTreeMaxEntries}
-              onCommit={(projectTreeMaxEntries) =>
-                setSettings((current) => ({ ...current, projectTreeMaxEntries }))
-              }
-            />
-          </label>
-        </div>
-      </div>
+        <NumberField
+          className="settings-number-input"
+          min={minProjectTreeDepth}
+          max={maxProjectTreeDepth}
+          value={settings.projectTreeMaxDepth}
+          onCommit={(projectTreeMaxDepth) =>
+            setSettings((current) => ({ ...current, projectTreeMaxDepth }))
+          }
+        />
+      </label>
+
+      <label className="settings-row">
+        <span>
+          <strong>Files shown at most</strong>
+          <small>So a huge folder cannot slow the project down.</small>
+        </span>
+        <NumberField
+          className="settings-number-input settings-wide-number-input"
+          min={minProjectTreeEntries}
+          max={maxProjectTreeEntries}
+          step={100}
+          value={settings.projectTreeMaxEntries}
+          onCommit={(projectTreeMaxEntries) =>
+            setSettings((current) => ({ ...current, projectTreeMaxEntries }))
+          }
+        />
+      </label>
     </>
   );
 }
@@ -589,10 +580,22 @@ export function renderSettingsSectionHeading2(ctx: AppCtx) {
   const activeTextDocument = ctx.activeTextDocument!;
   const proofreadingResult = ctx.proofreadingResult!;
   const proofreadingSettings = ctx.proofreadingSettings!;
+  type Proofreading = typeof proofreadingSettings;
+  const editProofreading = (part: Partial<Proofreading>) =>
+    setProofreadingSettings((current) => (current ? { ...current, ...part } : current));
+  /** Like every other setting, a change is kept at once. */
+  const keepProofreading = (part: Partial<Proofreading>) => {
+    if (!proofreadingSettings) return;
+    editProofreading(part);
+    void saveProofreadingSettings({ ...proofreadingSettings, ...part });
+  };
+  const leaveOnEnter = (event: KeyboardEvent<HTMLInputElement>) => {
+    if (event.key === "Enter") event.currentTarget.blur();
+  };
   return (
     <>
       <div className="settings-section-heading">
-        <strong>Language assistance</strong>
+        <strong>Spelling</strong>
       </div>
 
       <label className="settings-row settings-toggle">
@@ -608,111 +611,113 @@ export function renderSettingsSectionHeading2(ctx: AppCtx) {
         />
       </label>
 
-      <div className="settings-row settings-row-stack">
-        <span>
-          <strong>Spell checker languages</strong>
-          <small>
-            {spellCheckerSettings?.usesSystemLanguage
-              ? "macOS uses the native spell checker and automatically detects language."
-              : "Choose one or more dictionaries for Windows and Linux spell checking."}
-          </small>
-        </span>
-        {spellCheckerSettings?.usesSystemLanguage ? (
-          <div className="spellchecker-note">
-            Language selection is controlled by the system spell checker on macOS.
+      {spellCheckerSettings?.usesSystemLanguage ? (
+        <div className="settings-row">
+          <span>
+            <strong>Spell checker languages</strong>
+            <small>macOS recognises the language you write in by itself.</small>
+          </span>
+          <span className="settings-row-value">Chosen by macOS</span>
+        </div>
+      ) : (
+        <div className="settings-row settings-row-stack">
+          <span>
+            <strong>Spell checker languages</strong>
+            <small>Choose one or more dictionaries.</small>
+          </span>
+          <input
+            type="text"
+            aria-label="Filter languages"
+            value={spellCheckerLanguageQuery}
+            onChange={(event) => setSpellCheckerLanguageQuery(event.target.value)}
+            placeholder="Filter languages"
+            spellCheck={false}
+            disabled={spellCheckerLoading || !spellCheckerSettings}
+          />
+          <div className="settings-chips settings-chips-scroll">
+            {filteredSpellCheckerLanguages.length ? (
+              filteredSpellCheckerLanguages.map((language) => (
+                <label key={language} className="settings-chip">
+                  <input
+                    type="checkbox"
+                    checked={
+                      spellCheckerSettings?.languages.includes(language) ?? false
+                    }
+                    onChange={() => toggleSpellCheckerLanguage(language)}
+                    disabled={spellCheckerLoading || !spellCheckerSettings}
+                  />
+                  <Check size={12} aria-hidden="true" />
+                  {language}
+                </label>
+              ))
+            ) : (
+              <span className="settings-row-value">No language matches.</span>
+            )}
           </div>
-        ) : (
-          <div className="spellchecker-language-panel">
-            <input
-              type="text"
-              value={spellCheckerLanguageQuery}
-              onChange={(event) => setSpellCheckerLanguageQuery(event.target.value)}
-              placeholder="Filter languages"
-              spellCheck={false}
-              disabled={spellCheckerLoading || !spellCheckerSettings}
-            />
-            <div className="spellchecker-language-list">
-              {filteredSpellCheckerLanguages.length ? (
-                filteredSpellCheckerLanguages.map((language) => (
-                  <label key={language} className="spellchecker-language-option">
-                    <input
-                      type="checkbox"
-                      checked={
-                        spellCheckerSettings?.languages.includes(language) ?? false
-                      }
-                      onChange={() => toggleSpellCheckerLanguage(language)}
-                      disabled={spellCheckerLoading || !spellCheckerSettings}
-                    />
-                    <span>{language}</span>
-                  </label>
-                ))
-              ) : (
-                <div className="spellchecker-note compact">
-                  No language matches that filter.
-                </div>
-              )}
-            </div>
-          </div>
-        )}
-      </div>
+        </div>
+      )}
 
-      <div className="settings-row settings-row-stack">
+      <div className="settings-row settings-words">
         <span>
           <strong>Custom words</strong>
           <small>
-            Add project-specific terms, package names, and citation keys so they stop
-            showing as misspellings. Proofreading and the AI treat them as correctly
-            spelled.
+            Names and terms that are not mistakes. Proofreading and the AI leave them
+            alone too.
           </small>
         </span>
-        <form className="spellchecker-word-form" onSubmit={addSpellCheckerWord}>
+        <form className="settings-add" onSubmit={addSpellCheckerWord}>
           <input
             type="text"
+            aria-label="Add a custom word"
             value={spellCheckerWordDraft}
             onChange={(event) => setSpellCheckerWordDraft(event.target.value)}
-            placeholder="Add a custom word"
+            placeholder="Add a word"
             spellCheck={false}
             disabled={spellCheckerLoading || !spellCheckerSettings}
           />
           <button
             type="submit"
-            className="dialog-submit"
-            disabled={spellCheckerLoading || !spellCheckerSettings}
+            aria-label="Add word"
+            title="Add word"
+            disabled={
+              spellCheckerLoading ||
+              !spellCheckerSettings ||
+              !spellCheckerWordDraft?.trim()
+            }
           >
-            Add word
+            <Plus size={14} aria-hidden="true" />
           </button>
         </form>
-        <div className="spellchecker-chip-list">
-          {(spellCheckerSettings?.customWords ?? []).length ? (
-            (spellCheckerSettings?.customWords ?? []).map((word) => (
-              <span key={word} className="spellchecker-chip">
+        {spellCheckerSettings?.customWords?.length ? (
+          <div className="settings-chips">
+            {spellCheckerSettings.customWords.map((word) => (
+              <span key={word} className="settings-chip">
                 {word}
                 <button
                   type="button"
-                  className="spellchecker-chip-remove"
                   onClick={() => removeSpellCheckerWord(word)}
                   disabled={spellCheckerLoading}
                   aria-label={`Remove "${word}" from the dictionary`}
                   title="Remove"
                 >
-                  ×
+                  <X size={12} aria-hidden="true" />
                 </button>
               </span>
-            ))
-          ) : (
-            <div className="spellchecker-note compact">No custom words added yet.</div>
-          )}
-        </div>
-        {(spellCheckerSettings?.customWords ?? []).length ? (
-          <button
-            type="button"
-            className="spellchecker-clear-words"
-            onClick={clearSpellCheckerWords}
-            disabled={spellCheckerLoading}
-          >
-            Remove all
-          </button>
+            ))}
+            <button
+              type="button"
+              className="dialog-cancel"
+              onClick={clearSpellCheckerWords}
+              disabled={spellCheckerLoading}
+            >
+              Remove all
+            </button>
+          </div>
         ) : null}
+      </div>
+
+      <div className="settings-section-heading">
+        <strong>Grammar and style</strong>
       </div>
 
       <label className="settings-row settings-toggle">
@@ -740,121 +745,99 @@ export function renderSettingsSectionHeading2(ctx: AppCtx) {
         />
       </label>
 
-      <div className="settings-row settings-row-stack">
+      <label className="settings-row">
+        <span>
+          <strong>Language</strong>
+        </span>
+        <select
+          value={proofreadingSettings?.language ?? "auto"}
+          onChange={(event) => keepProofreading({ language: event.target.value })}
+          disabled={!proofreadingSettings}
+        >
+          <option value="auto">Automatic</option>
+          <option value="en-US">English (US)</option>
+          <option value="en-GB">English (UK)</option>
+          <option value="fr">French</option>
+          <option value="de">German</option>
+          <option value="es">Spanish</option>
+          <option value="it">Italian</option>
+          <option value="pt">Portuguese</option>
+        </select>
+      </label>
+
+      <label className="settings-row">
+        <span>
+          <strong>Mother tongue</strong>
+          <small>Finds the mistakes speakers of that language often make.</small>
+        </span>
+        <input
+          type="text"
+          value={proofreadingSettings?.motherTongue ?? ""}
+          onChange={(event) => editProofreading({ motherTongue: event.target.value })}
+          onBlur={() => keepProofreading({})}
+          onKeyDown={leaveOnEnter}
+          placeholder="For example fr"
+          spellCheck={false}
+          disabled={!proofreadingSettings}
+        />
+      </label>
+
+      <label className="settings-row settings-toggle">
+        <span>
+          <strong>Stricter suggestions</strong>
+          <small>Also points out matters of style.</small>
+        </span>
+        <input
+          type="checkbox"
+          checked={proofreadingSettings?.picky ?? false}
+          onChange={(event) => keepProofreading({ picky: event.target.checked })}
+          disabled={!proofreadingSettings}
+        />
+      </label>
+
+      <label className="settings-row">
         <span>
           <strong>Proofreading service</strong>
           <small>
-            Use the public LanguageTool API by default, or point LatexDo to your own
-            compatible server.
+            The public LanguageTool, or the address of your own compatible server.
           </small>
         </span>
-        <div className="spellchecker-language-panel">
-          <input
-            type="text"
-            value={proofreadingSettings?.serverUrl ?? ""}
-            onChange={(event) => {
-              setProofreadingSettings((current) =>
-                current ? { ...current, serverUrl: event.target.value } : current,
-              );
-            }}
-            placeholder="https://api.languagetool.org/v2/check"
-            spellCheck={false}
-            disabled={!proofreadingSettings}
-          />
-          <div className="spellchecker-grid">
-            <label className="spellchecker-field">
-              <span>Language</span>
-              <select
-                value={proofreadingSettings?.language ?? "auto"}
-                onChange={(event) => {
-                  setProofreadingSettings((current) =>
-                    current ? { ...current, language: event.target.value } : current,
-                  );
-                }}
-                disabled={!proofreadingSettings}
-              >
-                <option value="auto">Automatic</option>
-                <option value="en-US">English (US)</option>
-                <option value="en-GB">English (UK)</option>
-                <option value="fr">French</option>
-                <option value="de">German</option>
-                <option value="es">Spanish</option>
-                <option value="it">Italian</option>
-                <option value="pt">Portuguese</option>
-              </select>
-            </label>
-            <label className="spellchecker-field">
-              <span>Mother tongue</span>
-              <input
-                type="text"
-                value={proofreadingSettings?.motherTongue ?? ""}
-                onChange={(event) => {
-                  setProofreadingSettings((current) =>
-                    current
-                      ? { ...current, motherTongue: event.target.value }
-                      : current,
-                  );
-                }}
-                placeholder="Optional, e.g. en"
-                spellCheck={false}
-                disabled={!proofreadingSettings}
-              />
-            </label>
-          </div>
-          <label className="spellchecker-inline-toggle">
-            <input
-              type="checkbox"
-              checked={proofreadingSettings?.picky ?? false}
-              onChange={(event) => {
-                setProofreadingSettings((current) =>
-                  current ? { ...current, picky: event.target.checked } : current,
-                );
-              }}
-              disabled={!proofreadingSettings}
-            />
-            <span>Enable picky mode for stricter style suggestions</span>
-          </label>
-          <div className="settings-update-actions">
-            <button
-              type="button"
-              className="dialog-cancel"
-              onClick={() => {
-                if (!proofreadingSettings) return;
-                void saveProofreadingSettings(
-                  proofreadingSettings,
-                  "Proofreading settings saved",
-                );
-              }}
-              disabled={!proofreadingSettings}
-            >
-              Save grammar settings
-            </button>
-            <button
-              type="button"
-              className="dialog-submit"
-              onClick={() => void runProofreading()}
-              disabled={
-                !proofreadingSettings ||
-                !proofreadingSettings.enabled ||
-                proofreadingLoading ||
-                !activeTextDocument ||
-                !supportsProofreading(activeTextDocument.name)
-              }
-            >
-              {proofreadingLoading ? "Checking..." : "Proofread now"}
-            </button>
-          </div>
-          <div className="spellchecker-note compact">
-            {!proofreadingSettings?.enabled
-              ? "Proofreading is disabled. Enable grammar and style checking to run suggestions."
-              : proofreadingResult?.error
-                ? proofreadingResult.error
-                : proofreadingResult?.output
-                  ? proofreadingResult.output
-                  : "Suggestions appear inline in the editor and in the Problems panel."}
-          </div>
+        <input
+          type="text"
+          value={proofreadingSettings?.serverUrl ?? ""}
+          onChange={(event) => editProofreading({ serverUrl: event.target.value })}
+          onBlur={() => keepProofreading({})}
+          onKeyDown={leaveOnEnter}
+          placeholder="https://api.languagetool.org/v2/check"
+          spellCheck={false}
+          disabled={!proofreadingSettings}
+        />
+      </label>
+
+      {proofreadingSettings?.enabled ? (
+        <div className="settings-row">
+          <span>
+            <strong>Check the open file</strong>
+            <small className="settings-value">
+              {proofreadingResult?.error ||
+                proofreadingResult?.output ||
+                "Suggestions appear in the text."}
+            </small>
+          </span>
+          <button
+            type="button"
+            className="dialog-cancel"
+            onClick={() => void runProofreading()}
+            disabled={
+              proofreadingLoading ||
+              !activeTextDocument ||
+              !supportsProofreading(activeTextDocument.name)
+            }
+          >
+            {proofreadingLoading ? "Checking…" : "Check now"}
+          </button>
         </div>
-      </div>
+      ) : null}
 
       {spellCheckerError ? (
         <div className="settings-row settings-row-stack settings-inline-error">

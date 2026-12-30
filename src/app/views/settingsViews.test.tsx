@@ -295,9 +295,11 @@ describe("editor and provider settings", () => {
       target: { value: "generated\ncache\ngenerated" },
     });
     expect(current.projectTreeIgnoredNames).toEqual(["generated", "cache"]);
-    fireEvent.change(screen.getByLabelText("Max depth"), { target: { value: "12" } });
+    fireEvent.change(screen.getByLabelText(/^Folders shown inside folders/), {
+      target: { value: "12" },
+    });
     expect(current.projectTreeMaxDepth).toBe(12);
-    fireEvent.change(screen.getByLabelText("Max entries"), {
+    fireEvent.change(screen.getByLabelText(/^Files shown at most/), {
       target: { value: "5000" },
     });
     expect(current.projectTreeMaxEntries).toBe(5000);
@@ -342,7 +344,7 @@ describe("editor and provider settings", () => {
     expect(ctx.setSettingsCloudKey).toHaveBeenCalledWith("new");
     expect(ctx.setSettingsCloudKeyError).toHaveBeenCalledWith("");
     fireEvent.keyDown(screen.getByLabelText("API key"), { key: "Enter" });
-    fireEvent.click(screen.getByText("Save"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(ctx.saveSettingsCloudKey).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByText("Test"));
     expect(ctx.testCloudConnection).toHaveBeenCalledOnce();

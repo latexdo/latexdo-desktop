@@ -666,10 +666,10 @@ export function renderAiCustomizePanel(ctx: AppCtx) {
     setLocalAiProviderMode,
   } = ctx;
   return (
-    <div className="ai-customize-panel">
-      <label className="settings-row ai-selection-row">
+    <>
+      <label className="settings-row">
         <span>
-          <strong>Customize</strong>
+          <strong>Provider</strong>
         </span>
         <select
           aria-label="Custom provider"
@@ -727,24 +727,24 @@ export function renderAiCustomizePanel(ctx: AppCtx) {
         >
           {cloudProviders.map((provider) => (
             <option key={provider.id} value={`cloud:${provider.id}`}>
-              API Provider: {provider.label}
+              {provider.label}
             </option>
           ))}
           <option value="ollama" disabled={!aiIsDesktop}>
             Ollama{aiIsDesktop ? "" : " (desktop only)"}
           </option>
           <option value="local-model" disabled={!aiIsDesktop}>
-            Local GGUF Model{aiIsDesktop ? "" : " (desktop only)"}
+            A model file (GGUF){aiIsDesktop ? "" : " (desktop only)"}
           </option>
           <option value="off">Off</option>
         </select>
       </label>
 
-      <label className="settings-row ai-selection-row">
+      <label className="settings-row">
         <span>
           <strong>Model</strong>
         </span>
-        <div className="ai-model-control">
+        <div className="settings-with-button">
           {aiConfig.provider === "cloud" && selectedCloudProvider?.custom ? (
             <input
               aria-label="Model"
@@ -855,19 +855,19 @@ export function renderAiCustomizePanel(ctx: AppCtx) {
           )}
           {aiConfig.provider === "cloud" ? (
             activeAiModelAvailable ? (
-              <span className="ai-model-status ready">
-                <Check size={13} /> OK
+              <span className="settings-row-value">
+                <Check size={13} aria-hidden="true" /> Ready
               </span>
             ) : null
           ) : aiConfig.provider === "ollama" ? (
             activeAiModelAvailable ? (
-              <span className="ai-model-status ready">
-                <Check size={13} /> OK
+              <span className="settings-row-value">
+                <Check size={13} aria-hidden="true" /> Ready
               </span>
             ) : (
               <button
                 type="button"
-                className="ai-model-action"
+                className="dialog-cancel"
                 onClick={() => void refreshOllamaModels()}
                 disabled={ollamaModelFetchState === "loading"}
               >
@@ -884,13 +884,13 @@ export function renderAiCustomizePanel(ctx: AppCtx) {
             )
           ) : aiConfig.provider === "local" && localAiProviderMode === "local-model" ? (
             selectedImportedLocalModelDownloaded && selectedImportedLocalModelCanRun ? (
-              <span className="ai-model-status ready">
-                <Check size={13} /> OK
+              <span className="settings-row-value">
+                <Check size={13} aria-hidden="true" /> Ready
               </span>
             ) : (
               <button
                 type="button"
-                className="ai-model-action"
+                className="dialog-cancel"
                 onClick={() => void importLatexDoAiModel()}
                 disabled={importingLatexDoAiModel}
               >
@@ -908,6 +908,6 @@ export function renderAiCustomizePanel(ctx: AppCtx) {
           ) : null}
         </div>
       </label>
-    </div>
+    </>
   );
 }

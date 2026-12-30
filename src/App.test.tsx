@@ -1060,10 +1060,9 @@ describe("App critical UI controls", () => {
     openFromPicture(/^Settings/);
     fireEvent.click(screen.getByRole("button", { name: "Language" }));
 
-    expect(await screen.findByText(/Proofreading is disabled/i)).toBeVisible();
-    expect(screen.getByRole("button", { name: /proofread now/i })).toBeDisabled();
-
-    const grammarToggle = screen.getByLabelText(/Grammar and style checking/i);
+    const grammarToggle = await screen.findByLabelText(/Grammar and style checking/i);
+    await waitFor(() => expect(grammarToggle).toBeEnabled());
+    expect(screen.queryByRole("button", { name: "Check now" })).toBeNull();
     expect(grammarToggle).not.toBeChecked();
 
     fireEvent.click(grammarToggle);
@@ -1084,7 +1083,7 @@ describe("App critical UI controls", () => {
 
     openFromPicture(/^Settings/);
     fireEvent.click(screen.getByRole("button", { name: "Language" }));
-    fireEvent.click(await screen.findByRole("button", { name: /proofread now/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Check now" }));
 
     await waitFor(() => {
       expect(api.proofreadDocument).toHaveBeenCalled();
@@ -4984,13 +4983,13 @@ describe("App critical UI controls", () => {
   it.each([
     [
       "setting projectTreeMaxDepth: limits the tree's depth",
-      "Max depth",
+      /^Folders shown inside folders/,
       "maxDepth",
       3,
     ],
     [
       "setting projectTreeMaxEntries: limits the tree's size",
-      "Max entries",
+      /^Files shown at most/,
       "maxEntries",
       700,
     ],
@@ -5235,7 +5234,7 @@ describe("App critical UI controls", () => {
     }
     await act(async () => void fireEvent.click(screen.getByLabelText("en-GB")));
     expect(spelling().languages).toEqual(["en-US", "en-GB"]);
-    const word = screen.getByPlaceholderText("Add a custom word");
+    const word = screen.getByLabelText("Add a custom word");
     fireEvent.change(word, { target: { value: "qubit" } });
     await act(async () => void fireEvent.submit(word.closest("form")!));
     expect(spelling().customWords).toEqual(["qubit"]);
@@ -5252,23 +5251,25 @@ describe("App critical UI controls", () => {
       await flipSetting("Language", "Grammar and style checking");
       expect(grammar().enabled).toBe(enabled);
     }
-    fireEvent.change(
+    // Each is kept at once: a menu and a switch when chosen, a field when left.
+    const leave = async (field: HTMLElement, value: string) => {
+      fireEvent.change(field, { target: { value } });
+      await act(async () => void fireEvent.blur(field));
+    };
+    await leave(
       screen.getByPlaceholderText("https://api.languagetool.org/v2/check"),
-      { target: { value: "http://127.0.0.1:8010/v2/check" } },
+      "http://127.0.0.1:8010/v2/check",
     );
-    fireEvent.change(settingControl("Proofreading service", "select"), {
-      target: { value: "de" },
-    });
-    fireEvent.change(screen.getByPlaceholderText("Optional, e.g. en"), {
-      target: { value: "fr" },
-    });
-    fireEvent.click(screen.getByLabelText(/Enable picky mode/));
+    expect(grammar().serverUrl).toBe("http://127.0.0.1:8010/v2/check");
     await act(
       async () =>
-        void fireEvent.click(
-          screen.getByRole("button", { name: "Save grammar settings" }),
-        ),
+        void fireEvent.change(settingControl("Language", "select"), {
+          target: { value: "de" },
+        }),
     );
+    expect(grammar().language).toBe("de");
+    await leave(screen.getByPlaceholderText("For example fr"), "fr");
+    await act(async () => void fireEvent.click(screen.getByLabelText(/Stricter/)));
     expect(grammar()).toEqual({
       enabled: true,
       serverUrl: "http://127.0.0.1:8010/v2/check",
@@ -5293,7 +5294,7 @@ describe("App critical UI controls", () => {
       answer({ diagnostics: [], output: "1 late suggestion", error: "" }),
     );
     expect(screen.queryByText("1 late suggestion")).toBeNull();
-    expect(screen.getByText(/Proofreading is disabled/)).toBeVisible();
+    expect(screen.queryByRole("button", { name: "Check now" })).toBeNull();
   });
 
   it("sends no text to the grammar service while it is off", async () => {
@@ -5356,6 +5357,9 @@ describe("App critical UI controls", () => {
           "Online research",
           "Intelligent completion",
           "Clean up what I say",
+          "Address",
+          "Model name",
+          "Find it for me",
           "Ask before the assistant edits files",
         ],
         "About": [
@@ -5419,6 +5423,7 @@ describe("App critical UI controls", () => {
           "Wallpaper",
           "PDF reading theme",
           "Workspace layout",
+          "LatexDo Lite",
           "Default compiler",
           "Live preview",
           "Stamp my PDF",
@@ -5431,14 +5436,19 @@ describe("App critical UI controls", () => {
           "Inline Git blame",
           "Show raw LaTeX source",
           "Ignored folders and files",
-          "Tree limits",
+          "Folders shown inside folders",
+          "Files shown at most",
         ],
         "Language": [
           "Check spelling while typing",
           "Spell checker languages",
           "Custom words",
           "Grammar and style checking",
+          "Language",
+          "Mother tongue",
+          "Stricter suggestions",
           "Proofreading service",
+          "Check the open file",
         ],
         "News": [
           "New papers for me",

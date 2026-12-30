@@ -22,7 +22,12 @@ import type {
   ScholarlyProvider,
 } from "../scholarly/scholarlyTypes";
 
-import type { FoundSource, SourceAnswer, StepProgress } from "./agentSteps";
+import {
+  maxAuthors,
+  type FoundSource,
+  type SourceAnswer,
+  type StepProgress,
+} from "./agentSteps";
 
 /** Hears of each database as it is asked and as it answers. */
 export type ResearchOptions = ScholarlyFetchOptions & {
@@ -738,6 +743,22 @@ export function foundPaper(
     ]
       .filter(Boolean)
       .join(" · "),
+    ...(paper.authors
+      ? {
+          paper: {
+            authors: paper.authors.slice(0, maxAuthors),
+            ...(paper.moreAuthors || paper.authors.length > maxAuthors
+              ? { moreAuthors: true }
+              : {}),
+            year: paper.year ?? undefined,
+            venue: paper.venue,
+            doi: paper.doi,
+            pdf: paper.pdfUrl,
+            cited: paper.citationCount,
+            ...(isPreprint(paper as ScholarlyPaper) ? { preprint: true } : {}),
+          },
+        }
+      : {}),
   };
 }
 
@@ -898,6 +919,12 @@ export async function searchResearch(
   options.onProgress?.({
     total: papers.length,
     found: papers.slice(0, request.limit).map(foundPaper),
+    retracted: new Set(
+      answers
+        .flat()
+        .filter(({ retracted }) => retracted)
+        .map(({ title }) => titleKey(title)),
+    ).size,
   });
   if (!papers.length)
     return `No papers found for "${request.query}" in ${answered.join(", ")}.${gaps} Try fewer or other words.`;

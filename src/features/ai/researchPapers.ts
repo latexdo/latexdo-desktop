@@ -167,6 +167,7 @@ export async function readPaper(
     const read = passagesAbout(text, `${about} ${title}`, maxLength);
     const part = read.length < text.trim().length;
     options.onProgress?.({
+      read: part ? "passages" : "full",
       text: `${part ? "Passages of the full text" : "The full text"}, from ${place(from)}`,
     });
     return `${head}\n${
@@ -179,6 +180,7 @@ export async function readPaper(
     .map((record) => record.abstract ?? "")
     .reduce((best, next) => (next.length > best.length ? next : best), "");
   options.onProgress?.({
+    read: abstract ? "abstract" : "nothing",
     text: abstract ? "Only its abstract is free to read" : "Nothing is free to read",
   });
   return abstract

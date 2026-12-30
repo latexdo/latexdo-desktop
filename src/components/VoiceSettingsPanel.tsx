@@ -12,15 +12,7 @@ import {
   formatDownloadSize,
   useLocalSpeechInstall,
 } from "../features/voice/useLocalSpeechInstall";
-import {
-  Check,
-  ChevronRight,
-  Cloud,
-  Laptop,
-  Radar,
-  RotateCcw,
-  Server,
-} from "lucide-react";
+import { Check, ChevronRight } from "lucide-react";
 import {
   detectLocalTranscriptionServers,
   type LocalTranscriptionServer,
@@ -110,12 +102,16 @@ export const VoiceSettingsPanel: React.FC<VoiceSettingsPanelProps> = ({
               aria-pressed={local}
               onClick={() => !local && save({ sttMode: "local" })}
             >
-              <Laptop size={20} strokeWidth={1.7} aria-hidden="true" />
+              <Check
+                size={16}
+                strokeWidth={2.4}
+                className="voice-engine-tick"
+                aria-hidden
+              />
               <span>
                 <strong>On This Computer</strong>
                 <small>Private, and works without internet.</small>
               </span>
-              <Check size={17} className="voice-engine-tick" aria-hidden="true" />
             </button>
             {customServer ? null : speech.phase === "installing" ? (
               <span
@@ -150,12 +146,16 @@ export const VoiceSettingsPanel: React.FC<VoiceSettingsPanelProps> = ({
               aria-pressed={!local}
               onClick={() => local && save({ sttMode: "openai" })}
             >
-              <Cloud size={20} strokeWidth={1.7} aria-hidden="true" />
+              <Check
+                size={16}
+                strokeWidth={2.4}
+                className="voice-engine-tick"
+                aria-hidden
+              />
               <span>
                 <strong>OpenAI</strong>
                 <small>Fast. Sends your recording to OpenAI with your API key.</small>
               </span>
-              <Check size={17} className="voice-engine-tick" aria-hidden="true" />
             </button>
           </li>
         </ul>
@@ -208,21 +208,20 @@ export const VoiceSettingsPanel: React.FC<VoiceSettingsPanelProps> = ({
       {local ? (
         <details className="voice-settings-advanced" open={customServer || undefined}>
           <summary>
-            <span className="voice-server-icon" aria-hidden="true">
-              <Server size={16} strokeWidth={1.8} />
-            </span>
-            <span>
-              <strong>Use your own speech server</strong>
-              <small>For whisper.cpp, faster-whisper and others on this computer</small>
-            </span>
+            <strong>Use your own speech server</strong>
             <ChevronRight size={16} className="voice-server-arrow" aria-hidden="true" />
           </summary>
-          <label className="voice-server-field">
-            <span>Address</span>
+          <label className="settings-row">
+            <span>
+              <strong>Address</strong>
+              <small>
+                whisper.cpp, faster-whisper or another server with an OpenAI-compatible
+                API, on this computer.
+              </small>
+            </span>
             <input
               type="text"
               aria-label="Speech server"
-              title="The server must offer an OpenAI-compatible API"
               value={endpoint}
               onChange={(e) => setEndpoint(e.target.value)}
               onBlur={() =>
@@ -232,8 +231,10 @@ export const VoiceSettingsPanel: React.FC<VoiceSettingsPanelProps> = ({
               spellCheck={false}
             />
           </label>
-          <label className="voice-server-field">
-            <span>Model name</span>
+          <label className="settings-row">
+            <span>
+              <strong>Model name</strong>
+            </span>
             <input
               type="text"
               aria-label="Speech model"
@@ -247,57 +248,63 @@ export const VoiceSettingsPanel: React.FC<VoiceSettingsPanelProps> = ({
               spellCheck={false}
             />
           </label>
-          {detected && detected.length > 0 ? (
-            <div className="voice-settings-detected">
-              {detected.map((server) => (
-                <button
-                  key={server.baseUrl}
-                  type="button"
-                  className="voice-settings-detected-row"
-                  onClick={() =>
-                    save({
-                      sttBaseUrl: server.baseUrl,
-                      transcriptionModel: server.speechModel ?? model,
-                    })
-                  }
-                  title={server.models.length ? server.models.join(", ") : undefined}
-                >
-                  <Check size={12} />
-                  <span>
-                    {server.label}
-                    {server.speechModel ? ` · ${server.speechModel}` : ""}
-                  </span>
-                  <span className="voice-settings-detected-use">Use</span>
-                </button>
-              ))}
-            </div>
-          ) : null}
-          {detected && detected.length === 0 && !detecting ? (
-            <p className="settings-hint compact">
-              No speech server is running. LatexDo starts its own when you dictate.
-            </p>
-          ) : null}
-
-          <div className="voice-server-actions">
-            <button
-              type="button"
-              onClick={() => void runDetection()}
-              disabled={detecting}
-              title="Look for a speech server running on this computer"
-            >
-              <Radar size={14} aria-hidden="true" />
-              {detecting ? "Looking…" : "Find it for me"}
-            </button>
-            {customServer ? (
+          {detected?.map((server) => (
+            <div key={server.baseUrl} className="settings-row">
+              <span>
+                <strong>{server.label}</strong>
+                <small className="settings-value">
+                  {server.speechModel ?? server.models.join(", ")}
+                </small>
+              </span>
               <button
                 type="button"
+                className="dialog-cancel"
+                aria-label={`Use ${server.label}`}
+                onClick={() =>
+                  save({
+                    sttBaseUrl: server.baseUrl,
+                    transcriptionModel: server.speechModel ?? model,
+                  })
+                }
+              >
+                Use
+              </button>
+            </div>
+          ))}
+          <div className="settings-row">
+            <span>
+              <strong>Find it for me</strong>
+              {detected && detected.length === 0 && !detecting ? (
+                <small className="settings-value" role="status">
+                  None is running. LatexDo starts its own when you dictate.
+                </small>
+              ) : null}
+            </span>
+            <button
+              type="button"
+              className="dialog-cancel"
+              aria-label="Find it for me"
+              onClick={() => void runDetection()}
+              disabled={detecting}
+            >
+              {detecting ? "Looking…" : "Look"}
+            </button>
+          </div>
+          {customServer ? (
+            <div className="settings-row">
+              <span>
+                <strong>LatexDo's own speech engine</strong>
+              </span>
+              <button
+                type="button"
+                className="dialog-cancel"
+                aria-label="Use LatexDo's built-in speech engine"
                 onClick={() => save({ sttBaseUrl: defaultLocalTranscriptionBaseUrl })}
               >
-                <RotateCcw size={14} aria-hidden="true" />
-                Use LatexDo's built-in speech engine
+                Use again
               </button>
-            ) : null}
-          </div>
+            </div>
+          ) : null}
         </details>
       ) : null}
     </div>
