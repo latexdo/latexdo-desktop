@@ -29,6 +29,7 @@ describe("HelloScreen", () => {
     expect(screen.getByRole("img", { name: "Hello" })).toBeVisible();
     act(() => vi.advanceTimersByTime(4600));
     expect(screen.getByRole("img", { name: "Bonjour" })).toBeVisible();
+    expect(onStart).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole("button", { name: "Get Started" }));
     expect(onStart).toHaveBeenCalledTimes(1);
   });
@@ -39,5 +40,18 @@ describe("HelloScreen", () => {
     render(<HelloScreen productName="LatexDo" onStart={vi.fn()} />);
     act(() => vi.advanceTimersByTime(20_000));
     expect(screen.getByRole("img", { name: "Hello" })).toBeVisible();
+  });
+
+  it("shows each environment, and brings the chosen one to the front", () => {
+    vi.useFakeTimers();
+    render(<HelloScreen productName="LatexDo" onStart={vi.fn()} />);
+    const front = () => screen.getByRole("button", { pressed: true });
+    expect(front()).toHaveAccessibleName(/^Library/);
+    act(() => vi.advanceTimersByTime(4600));
+    expect(front()).toHaveAccessibleName(/^Review/);
+    fireEvent.click(screen.getByRole("button", { name: /^Statistics/ }));
+    expect(front()).toHaveAccessibleName(/^Statistics/);
+    fireEvent.keyDown(front(), { key: "ArrowRight" });
+    expect(front()).toHaveAccessibleName(/^Library/);
   });
 });

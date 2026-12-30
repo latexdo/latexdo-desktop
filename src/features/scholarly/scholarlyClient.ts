@@ -75,7 +75,7 @@ const htmlEntities: Record<string, string> = {
   nbsp: " ",
 };
 
-function cleanText(value: string): string {
+export function cleanText(value: string): string {
   return (
     value
       .replace(/<[^>]+>/g, " ")

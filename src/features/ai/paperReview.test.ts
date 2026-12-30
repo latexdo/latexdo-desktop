@@ -13,6 +13,7 @@ const fullAccess = {
   projectFiles: true,
   bibliography: true,
   researcherProfile: true,
+  onlineResearch: true,
 };
 
 function context(overrides: Partial<PaperReviewContext> = {}): PaperReviewContext {

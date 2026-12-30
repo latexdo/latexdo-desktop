@@ -23,7 +23,22 @@ export interface SlashCommand {
   prompt: string;
 }
 
+/** Sent with a question when the person asks for research. */
+export const researchPrompt = `Research this online with search_research before you answer.
+
+1. Split the question into two to four short searches with different words (synonyms, the method, the problem). Use topic words only, never sentences from my paper. For background, code or data, search with that kind too when it helps.
+2. Read the abstracts. Search again when results are off topic or one side of the question is missing.
+3. Answer the question first, in a few sentences. Then list the strongest sources, best first: title, authors, year, venue, link, and what it shows about the question. Say when a source is a preprint.
+4. Say where sources disagree, what you did not find, and that you read abstracts, not full papers.
+
+Every claim needs a source from the results. Never add a paper, number or link that is not in them.`;
+
 export const slashCommands: SlashCommand[] = [
+  {
+    name: "research",
+    hint: "Search papers and open sources online",
+    prompt: researchPrompt,
+  },
   {
     name: "fix",
     hint: "Compile and fix every error",
@@ -72,6 +87,7 @@ export const slashCommands: SlashCommand[] = [
         projectFiles: true,
         bibliography: true,
         researcherProfile: true,
+        onlineResearch: true,
       },
     }),
   },

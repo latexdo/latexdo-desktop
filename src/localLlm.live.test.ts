@@ -30,6 +30,7 @@ const access = {
   projectFiles: true,
   bibliography: true,
   researcherProfile: false,
+  onlineResearch: false,
 };
 
 function project(files: Record<string, string>) {

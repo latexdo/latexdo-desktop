@@ -12,10 +12,19 @@
   text-align: center;
 }
 
+/* The same picture of the place as on its name in the title bar. */
+.start-screen-picture > .environment-picture {
+  width: min(320px, 70vw);
+  border-radius: 18px;
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--text-primary) 16%, transparent),
+    0 18px 44px rgb(0 0 0 / 24%);
+}
+
 .start-screen-picture {
   display: grid;
-  width: 72px;
-  height: 72px;
+  min-width: 72px;
+  min-height: 72px;
   color: var(--accent);
   place-items: center;
 }

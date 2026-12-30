@@ -1065,6 +1065,23 @@ export default function App() {
                         }
                       />
                     </label>
+                    <label className="settings-row settings-toggle">
+                      <span>
+                        <strong>Online research</strong>
+                        <small>
+                          The assistant can search OpenAlex, Crossref, arXiv, Europe
+                          PMC, HAL, Wikipedia, GitHub and Zenodo. Your search words are
+                          sent to them; your files are not.
+                        </small>
+                      </span>
+                      <input
+                        type="checkbox"
+                        checked={aiConfig.access.onlineResearch}
+                        onChange={(event) =>
+                          setAiAccess("onlineResearch", event.target.checked)
+                        }
+                      />
+                    </label>
 
                     <div className="settings-section-heading">Writing assistance</div>
                     <label className="settings-row settings-toggle">

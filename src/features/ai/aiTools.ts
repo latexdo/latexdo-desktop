@@ -15,6 +15,7 @@ import {
   type LibraryAccess,
 } from "../library/libraryTools";
 import { isNeedsTool, needsTools } from "../needs/needs";
+import { researchKinds, searchResearch, type ResearchRequest } from "./researchSearch";
 import type { GraphFilterRequest } from "../graph/graphWorkspace";
 import {
   containsTikz,
@@ -67,6 +68,8 @@ export interface AgentContext {
       conversation: string,
     ) => { done: string | null; held: string[] };
   };
+  /** Searches open research databases online. */
+  searchResearch?: (request: ResearchRequest) => Promise<string>;
   /** What the person wrote in this chat, and what they were answering to. */
   conversation?: () => string;
   /** True only when a real LatexDo project/workspace is open. */
@@ -99,6 +102,7 @@ export interface AgentToolCapabilities {
   hasKnowledgeGraph?: boolean;
   hasLibrary?: boolean;
   hasNeeds?: boolean;
+  hasOnlineResearch?: boolean;
   hasProject: boolean;
   hasActiveDocument: boolean;
   hasSelection: boolean;
@@ -107,6 +111,34 @@ export interface AgentToolCapabilities {
 
 export const agentToolSchemas: ToolSchema[] = [
   ...needsTools,
+  {
+    name: "search_research",
+    description:
+      "Search online for research, with or without a project. papers asks OpenAlex, Crossref, arXiv, Europe PMC and HAL together and returns one ranked list with abstracts, citation counts and links, without retracted papers. background searches Wikipedia, code searches GitHub, data searches Zenodo datasets. Several short searches with different words find more than one long one.",
+    params: {
+      query: {
+        type: "string",
+        description:
+          "Two to eight topic words, in English for the widest coverage. It is sent to these services: never put text from the user's paper in it.",
+      },
+      kind: {
+        type: "string",
+        enum: [...researchKinds],
+        description: "What to look for; papers when left out.",
+      },
+      from_year: {
+        type: "integer",
+        description: "Only from this year on, when recent work is wanted.",
+      },
+      sort: {
+        type: "string",
+        enum: ["best", "newest"],
+        description: "best (default) weighs topic match, sources and citations.",
+      },
+      limit: { type: "integer", description: "How many to return, 3 to 15." },
+    },
+    required: ["query"],
+  },
   {
     name: "get_knowledge_graph",
     description:
@@ -344,6 +376,8 @@ export function availableAgentToolSchemas(caps: AgentToolCapabilities): ToolSche
     // So does what LatexDo shows them. It tells who they are, like the profile.
     if (isNeedsTool(tool.name))
       return Boolean(caps.hasNeeds && caps.access.researcherProfile);
+    if (tool.name === "search_research")
+      return Boolean(caps.hasOnlineResearch && caps.access.onlineResearch);
     if (!caps.hasProject) return false;
     switch (tool.name) {
       case "get_knowledge_graph":
@@ -392,6 +426,8 @@ export function unavailableToolMessage(
   }
   if (isNeedsTool(toolName))
     return "Your researcher profile is off in AI settings. Turn it on to talk about what you need, or choose it yourself in Settings, Well-being.";
+  if (toolName === "search_research")
+    return "Online research is off in AI settings. Turn on Online research there so I can search for papers.";
   if (!caps.hasProject) {
     return "No LatexDo project is open, so I do not have project tools for that action. Open or create a project first, then I can inspect files or propose edits.";
   }
@@ -542,6 +578,19 @@ export async function executeTool(
           );
     }
     switch (name) {
+      case "search_research": {
+        const query = argStr(args, "query");
+        if (!query.trim()) return fail("Missing 'query'.");
+        return ok(
+          await (ctx.searchResearch ?? searchResearch)({
+            query,
+            kind: argStr(args, "kind") as ResearchRequest["kind"],
+            fromYear: Number(args.from_year) || undefined,
+            sort: argStr(args, "sort") === "newest" ? "newest" : "best",
+            limit: Number(args.limit) || undefined,
+          }),
+        );
+      }
       case "get_knowledge_graph": {
         if (!ctx.getKnowledgeGraph)
           return fail("Choose the Knowledge Graph tab as the AI target first.");

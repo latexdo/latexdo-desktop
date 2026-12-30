@@ -1,0 +1,294 @@
+/* Small pictures of the environments. Their colours are their own: a picture
+   looks the same in the light and in the dark. */
+.environment-picture {
+  display: block;
+  width: 100%;
+  background: radial-gradient(circle at 30% 0%, var(--near), var(--far) 85%);
+}
+
+.ep-library {
+  --near: #5b5fe0;
+  --far: #1d1b5e;
+}
+
+.ep-review {
+  --near: #f0a04b;
+  --far: #8a3a1c;
+}
+
+.ep-write {
+  --near: #4a8df6;
+  --far: #15306f;
+}
+
+.ep-tools {
+  --near: #25b3a4;
+  --far: #0b4a55;
+}
+
+.ep-statistics {
+  --near: #b266e6;
+  --far: #441a70;
+}
+
+.ep-page {
+  fill: #fff;
+  filter: drop-shadow(0 5px 9px rgb(0 0 0 / 28%));
+}
+
+.ep-line {
+  fill: #c9ced8;
+}
+
+.ep-ink {
+  fill: #1c2130;
+}
+
+.ep-link {
+  fill: none;
+  stroke: rgb(255 255 255 / 55%);
+  stroke-width: 1.8;
+}
+
+.ep-spark {
+  fill: #fff;
+}
+
+.ep-tiny {
+  fill: none;
+  stroke: #c3c8d4;
+  stroke-width: 2.4;
+}
+
+.ep-cover-0 {
+  fill: #5b5fe0;
+}
+
+.ep-cover-1 {
+  fill: #f0a04b;
+}
+
+.ep-cover-2 {
+  fill: #25b3a4;
+}
+
+.ep-cover-3 {
+  fill: #e2607f;
+}
+
+.ep-cover-4 {
+  fill: #4a8df6;
+}
+
+.ep-cover-5 {
+  fill: #b266e6;
+}
+
+.ep-mark {
+  fill: #ffe08a;
+}
+
+.ep-note {
+  fill: #fff4d6;
+  filter: drop-shadow(0 4px 8px rgb(0 0 0 / 25%));
+}
+
+.ep-note-text {
+  fill: none;
+  stroke: #b98a3c;
+  stroke-linecap: round;
+  stroke-width: 4;
+}
+
+.ep-yes {
+  fill: #2fae66;
+  filter: drop-shadow(0 4px 8px rgb(0 0 0 / 28%));
+}
+
+.ep-tick,
+.ep-flag {
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 5;
+}
+
+.ep-editor {
+  fill: #0d1730;
+}
+
+.ep-command {
+  fill: #7fb0ff;
+}
+
+.ep-code {
+  fill: #64718f;
+}
+
+.ep-formula {
+  fill: #1c2130;
+  font-family: "Latin Modern Math", "STIX Two Text", Georgia, serif;
+  font-size: 17px;
+  font-style: italic;
+}
+
+.ep-grid {
+  fill: none;
+  stroke: rgb(255 255 255 / 13%);
+}
+
+.ep-axis {
+  fill: none;
+  stroke: rgb(255 255 255 / 60%);
+  stroke-linecap: round;
+  stroke-width: 2.5;
+}
+
+.ep-curve {
+  fill: none;
+  stroke: #ffe08a;
+  stroke-linecap: round;
+  stroke-width: 5;
+}
+
+.ep-dot {
+  fill: #fff;
+  stroke: #0b4a55;
+  stroke-width: 3;
+}
+
+.ep-chip {
+  fill: #fff;
+  filter: drop-shadow(0 4px 8px rgb(0 0 0 / 25%));
+}
+
+.ep-chip-text {
+  fill: #0b4a55;
+  font-family: "STIX Two Text", Georgia, serif;
+  font-size: 18px;
+  font-style: italic;
+}
+
+/* It follows the line it draws. */
+.ep-pencil {
+  animation: ep-follow 1.5s 0.3s ease-in-out both;
+  fill: #fff;
+  offset-path: path("M50 142C80 142 84 50 116 50S146 128 174 128 206 74 262 40");
+  offset-distance: 100%;
+  offset-rotate: 0deg;
+}
+
+.ep-pencil path + path {
+  fill: #ffb84d;
+}
+
+.ep-bar {
+  fill: rgb(255 255 255 / 34%);
+}
+
+.ep-bar.is-today {
+  fill: #fff;
+}
+
+.ep-trend {
+  fill: none;
+  stroke: #ffd36b;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 4;
+}
+
+.ep-ring-back,
+.ep-ring {
+  fill: none;
+  stroke: rgb(255 255 255 / 20%);
+  stroke-width: 11;
+}
+
+.ep-ring {
+  stroke: #ffd36b;
+  stroke-linecap: round;
+}
+
+/* How the parts come in. */
+.ep-draw {
+  animation: ep-draw 1.5s var(--after, 0s) ease-in-out both;
+  stroke-dasharray: var(--part, 1) 2;
+}
+
+.ep-pop,
+.ep-grow,
+.ep-rise {
+  animation: ep-pop 0.5s var(--after, 0s) cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.ep-grow {
+  animation-name: ep-grow;
+  animation-timing-function: ease-out;
+  transform-origin: left;
+}
+
+.ep-rise {
+  animation-name: ep-rise;
+  transform-origin: bottom;
+}
+
+@keyframes ep-draw {
+  from {
+    stroke-dashoffset: var(--part, 1);
+    opacity: 0;
+  }
+
+  1% {
+    opacity: 1;
+  }
+}
+
+@keyframes ep-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+@keyframes ep-grow {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
+
+@keyframes ep-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes ep-follow {
+  from {
+    offset-distance: 0%;
+  }
+}
+
+.environment-picture.is-still *,
+:root[data-reduce-motion] .environment-picture * {
+  animation: none;
+}
+
+.is-still .ep-spark,
+:root[data-reduce-motion] .ep-spark {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .environment-picture * {
+    animation: none;
+  }
+
+  .ep-spark {
+    display: none;
+  }
+}

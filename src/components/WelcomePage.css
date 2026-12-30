@@ -29,12 +29,6 @@
   opacity: 0.6;
 }
 
-.welcome-brand {
-  width: 72px;
-  height: 72px;
-  border-radius: 17px;
-}
-
 .welcome-content > .start-screen {
   flex: none;
   padding: 0 0 14px;

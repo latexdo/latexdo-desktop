@@ -444,7 +444,7 @@ describe("renderTitlebar", () => {
 
   it("keeps what is done with the paper behind its name", () => {
     const ctx = titlebar();
-    expect(screen.queryByText("Review")).toBeNull();
+    expect(screen.queryByText("Review", { selector: ".title-center *" })).toBeNull();
     for (const [item, action] of [
       [/^Share/, ctx.openShareDialog],
       [/^Tidy/, ctx.applyLatexPrettier],

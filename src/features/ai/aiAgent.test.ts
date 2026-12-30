@@ -235,6 +235,7 @@ describe("runAgent", () => {
           projectFiles: true,
           bibliography: true,
           researcherProfile: true,
+          onlineResearch: true,
         },
       },
       generate: async (messages) =>

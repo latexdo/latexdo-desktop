@@ -834,6 +834,9 @@ describe("network and external navigation policy", () => {
     "https://api.crossref.org/members/1",
     "https://api.crossref.org/works/../members",
     "https://api.datacite.org/clients",
+    "https://api.github.com/user/repos",
+    "https://en.wikipedia.org/w/index.php",
+    "https://export.arxiv.org.evil.example/api/query",
     "https://doi.org/10.1000/xyz",
     "https://doi.org:8443/api/handles/10.1000%2Fxyz",
     "file:///secret",
@@ -849,9 +852,23 @@ describe("network and external navigation policy", () => {
     "https://api.datacite.org/dois?query=latex",
     "https://api.datacite.org/dois/10.48550%2Farxiv.1706.03762",
     "https://doi.org/api/handles/10.1000%2Fxyz",
+    "https://www.ebi.ac.uk/europepmc/webservices/rest/search?query=latex",
+    "https://api.archives-ouvertes.fr/search/?q=latex",
+    "https://en.wikipedia.org/w/api.php?action=query",
+    "https://api.github.com/search/repositories?q=latex",
+    "https://zenodo.org/api/records?q=latex",
   ])("reads a paper's record from %s", async (url) => {
     fetchMock.mockResolvedValueOnce(new Response("{}", { status: 200 }));
     expect(await call("scholarly:fetch-json", url)).toEqual({ ok: true, json: {} });
+  });
+  it("hands over arXiv's feed as text", async () => {
+    fetchMock.mockResolvedValueOnce(new Response("<feed/>", { status: 200 }));
+    expect(
+      await call(
+        "scholarly:fetch-json",
+        "https://export.arxiv.org/api/query?search_query=all:latex",
+      ),
+    ).toEqual({ ok: true, json: "<feed/>" });
   });
   it("fetches allowed metadata and surfaces upstream errors", async () => {
     fetchMock.mockResolvedValueOnce(

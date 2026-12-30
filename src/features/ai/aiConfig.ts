@@ -84,6 +84,8 @@ export interface AiAccessConfig {
   bibliography: boolean;
   /** Allow the configured researcher profile and fetched papers in prompts. */
   researcherProfile: boolean;
+  /** Allow the agent to send search words to open research databases. */
+  onlineResearch: boolean;
 }
 
 export interface AiConfig {
@@ -157,6 +159,7 @@ export const defaultAiConfig: AiConfig = {
     projectFiles: true,
     bibliography: true,
     researcherProfile: true,
+    onlineResearch: true,
   },
 
   autoApproveEdits: false,
@@ -224,6 +227,7 @@ function normalizeAccess(value: unknown): AiAccessConfig {
       raw.researcherProfile,
       defaultAiConfig.access.researcherProfile,
     ),
+    onlineResearch: bool(raw.onlineResearch, defaultAiConfig.access.onlineResearch),
   };
 }
 

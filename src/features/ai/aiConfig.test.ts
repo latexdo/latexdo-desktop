@@ -27,6 +27,7 @@ describe("normalizeAiConfig", () => {
           projectFiles: true,
           bibliography: false,
           researcherProfile: true,
+          onlineResearch: false,
         },
       }).access,
     ).toEqual({
@@ -35,6 +36,7 @@ describe("normalizeAiConfig", () => {
       projectFiles: true,
       bibliography: false,
       researcherProfile: true,
+      onlineResearch: false,
     });
   });
 

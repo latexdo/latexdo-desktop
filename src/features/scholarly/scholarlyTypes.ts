@@ -1,4 +1,10 @@
-export type ScholarlyProvider = "OpenAlex" | "Crossref" | "DataCite";
+export type ScholarlyProvider =
+  | "OpenAlex"
+  | "Crossref"
+  | "DataCite"
+  | "arXiv"
+  | "Europe PMC"
+  | "HAL";
 
 export interface ScholarlyPaper {
   provider: ScholarlyProvider;

@@ -40,6 +40,7 @@ import type {
   SourceKind,
 } from "../../../electron/library/types";
 import { PaperLooks } from "../../components/PaperLooks";
+import { EnvironmentPicture } from "../environments/EnvironmentPicture";
 import { StartScreen } from "../../components/StartScreen";
 import { errorText, IconButton, LoadingLine, Notice } from "./ui";
 import {
@@ -1411,10 +1412,15 @@ function EmptyState({
       <p className="reflib-empty-list reflib-muted">Every item is in a collection.</p>
     );
   const collection = view.kind === "collection";
-  const Picture = collection ? Folder : BookOpen;
   return (
     <StartScreen
-      picture={<Picture size={64} strokeWidth={1.2} aria-hidden="true" />}
+      picture={
+        collection ? (
+          <Folder size={64} strokeWidth={1.2} aria-hidden="true" />
+        ) : (
+          <EnvironmentPicture of="library" />
+        )
+      }
       title="No papers yet"
       heading="h2"
       lead="Add your first one."

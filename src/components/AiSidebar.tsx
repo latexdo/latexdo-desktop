@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Square,
   Plus,
+  Telescope,
   Maximize2,
   Minimize2,
   Settings2,
@@ -39,6 +40,7 @@ import {
   detectTrigger,
   filterCommandSuggestions,
   filterFileSuggestions,
+  researchPrompt,
   type MentionTrigger,
 } from "../features/ai/aiMentions";
 import {
@@ -306,6 +308,9 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
   // Set when the person tries to send before an AI is set up; the message
   // stays in the composer and a gentle note explains what is missing.
   const [sendBlocked, setSendBlocked] = React.useState(false);
+  /** The next question is researched online first. */
+  const [researching, setResearching] = React.useState(false);
+  const canResearch = config.access.onlineResearch && !topic;
   const [suggest, setSuggest] = React.useState<SuggestState | null>(null);
   const [highlight, setHighlight] = React.useState(0);
 
@@ -657,6 +662,10 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
       void send(`${topics[topic].before}: ${fullMessage}`, {
         displayText: fullMessage,
         ...(topic === "needs" ? { only: topic } : {}),
+      });
+    else if (researching && canResearch && text)
+      void send(`${researchPrompt}\n\nMy question: ${fullMessage}`, {
+        displayText: fullMessage,
       });
     else void send(fullMessage);
   }
@@ -1087,6 +1096,18 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
               </span>
             </div>
           ) : null}
+          {canResearch && !voiceBarVisible ? (
+            <button
+              type="button"
+              className="ai-research-toggle"
+              aria-pressed={researching}
+              onClick={() => setResearching((on) => !on)}
+              title="Search papers and open sources online before answering"
+            >
+              <Telescope size={14} aria-hidden="true" />
+              Research
+            </button>
+          ) : null}
           <div className={`ai-composer-box${voiceBarVisible ? " is-voice" : ""}`}>
             <textarea
               ref={inputRef}
@@ -1096,7 +1117,9 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                   ? "Ask about the selection…"
                   : topic
                     ? topics[topic].example
-                    : "Ask the AI anything"
+                    : researching && canResearch
+                      ? "Ask a research question…"
+                      : "Ask the AI anything"
               }
               rows={1}
               onChange={(e) => {

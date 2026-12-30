@@ -220,6 +220,29 @@ describe("AiSidebar", () => {
     expect(screen.queryByText("About: your reference library")).toBeNull();
   });
 
+  it("researches a question online when asked, and shows only the question", () => {
+    renderSidebar(
+      makeConfig({ provider: "cloud", cloud: { credentialConfigured: true } }),
+    );
+    const toggle = screen.getByRole("button", { name: "Research" });
+    fireEvent.click(toggle);
+    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    const input = screen.getByPlaceholderText("Ask a research question…");
+    fireEvent.change(input, { target: { value: "Does sleep help memory?" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(agentMock.state.send).toHaveBeenCalledWith(
+      expect.stringMatching(/search_research[\s\S]*Does sleep help memory\?$/),
+      { displayText: "Does sleep help memory?" },
+    );
+  });
+
+  it("offers no online research when it is off in the settings", () => {
+    renderSidebar(
+      makeConfig({ access: { ...defaultAiConfig.access, onlineResearch: false } }),
+    );
+    expect(screen.queryByRole("button", { name: "Research" })).toBeNull();
+  });
+
   it("explains desktop-only local setup in the browser", () => {
     renderSidebar(makeConfig({ provider: "local", modelDownloaded: true }), false);
 

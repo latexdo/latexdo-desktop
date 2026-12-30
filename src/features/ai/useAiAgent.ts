@@ -14,6 +14,7 @@ import type {
 import { buildSystemPrompt, buildTurnContext } from "./aiSystemPrompt";
 import { buildResearchContext } from "./researcherProfile";
 import { fitToolResults } from "./aiCloud";
+import { searchResearch } from "./researchSearch";
 import { librarySummaryFor } from "../library/libraryTools";
 import { getCustomDictionaryWords } from "../proofreading/customDictionary";
 import { generateStep, abortGeneration } from "./aiClient";
@@ -408,6 +409,7 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
             access.currentEditor && ctx.workspaceTab?.()?.kind === "knowledge-graph",
           hasLibrary: !onlyNeeds && Boolean(ctx.library),
           hasNeeds: !reading && Boolean(ctx.needs),
+          hasOnlineResearch: !onlyNeeds,
           hasProject,
           hasActiveDocument: Boolean(activePath),
           hasSelection: sel.hasSelection,
@@ -563,7 +565,11 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
               patchAssistant((m) => ({ ...m, text: completedText, pending: false }));
               break;
             case "tool-start":
-              setStatus(`Running ${event.call.name}…`);
+              setStatus(
+                event.call.name === "search_research"
+                  ? "Searching research databases…"
+                  : `Running ${event.call.name}…`,
+              );
               break;
             case "tool-result":
               patchAssistant((m) => ({
@@ -613,6 +619,11 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
               return result;
             },
           },
+          searchResearch: (request) =>
+            access.onlineResearch
+              ? (ctx.searchResearch?.(request) ??
+                searchResearch(request, { signal: controller.signal }))
+              : accessDenied("Online research"),
           hasProject: () => hasProject,
           activeFilePath: () => (access.currentEditor ? ctx.activeFilePath() : null),
           listFiles: () =>

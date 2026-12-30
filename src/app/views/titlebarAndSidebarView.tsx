@@ -28,10 +28,8 @@ import {
   WandSparkles,
 } from "lucide-react";
 import FileTree from "../../FileTree";
-import {
-  EnvironmentSwitch,
-  environmentNames,
-} from "../../features/environments/EnvironmentSwitch";
+import { EnvironmentSwitch } from "../../features/environments/EnvironmentSwitch";
+import { environmentNames } from "../../features/environments/environmentLooks";
 import { LayoutOptions } from "../../components/LayoutOptions";
 import { ActivityItems } from "../../components/ActivityItems";
 import { productConfig, productIsPro } from "../../productConfig";

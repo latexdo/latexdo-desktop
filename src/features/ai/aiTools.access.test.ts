@@ -14,6 +14,7 @@ const allowed = {
   projectFiles: true,
   bibliography: true,
   researcherProfile: true,
+  onlineResearch: true,
 } as Access;
 const caps = (
   change: Partial<Omit<AgentToolCapabilities, "access">> = {},
@@ -22,6 +23,7 @@ const caps = (
   hasKnowledgeGraph: true,
   hasLibrary: true,
   hasNeeds: true,
+  hasOnlineResearch: true,
   hasProject: true,
   hasActiveDocument: true,
   hasSelection: true,
@@ -56,7 +58,14 @@ describe("which tools the assistant is given", () => {
     expect(given).not.toContain("write_file");
     expect(given).not.toContain("add_library_items_to_paper");
     expect(
-      names(caps({ hasProject: false, hasLibrary: false, hasNeeds: false })),
+      names(
+        caps({
+          hasProject: false,
+          hasLibrary: false,
+          hasNeeds: false,
+          hasOnlineResearch: false,
+        }),
+      ),
     ).toEqual([]);
   });
 

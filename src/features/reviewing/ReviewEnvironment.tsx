@@ -1,5 +1,4 @@
 import {
-  BookOpenCheck,
   FileText,
   FileUp,
   Globe,
@@ -8,6 +7,7 @@ import {
   PanelLeftOpen,
   Plus,
 } from "lucide-react";
+import { EnvironmentPicture } from "../environments/EnvironmentPicture";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
 import { PrivateNote } from "../../components/PrivateNote";
 import { StartScreen } from "../../components/StartScreen";
@@ -268,7 +268,7 @@ export function ReviewEnvironment(props: ReviewEnvironmentProps) {
                 adding ? (
                   <LoaderCircle className="spin" size={48} strokeWidth={1.2} />
                 ) : (
-                  <BookOpenCheck size={64} strokeWidth={1.2} aria-hidden="true" />
+                  <EnvironmentPicture of="review" />
                 )
               }
               title="Review a paper"

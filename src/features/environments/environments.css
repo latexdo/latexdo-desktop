@@ -37,12 +37,14 @@
 .environment-switch {
   -webkit-app-region: no-drag;
   position: relative;
-  display: flex;
+  z-index: 900;
+  display: grid;
   flex: none;
   padding: 2px;
   margin-left: 10px;
   border-radius: 9px;
   background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  grid-template-columns: repeat(var(--places), minmax(38px, 1fr));
 }
 
 /* The window's own buttons are there on a Mac. */
@@ -54,7 +56,7 @@
   position: absolute;
   top: 2px;
   left: 2px;
-  width: 38px;
+  width: calc((100% - 4px) / var(--places));
   height: 24px;
   border-radius: 7px;
   background: var(--surface-elevated);
@@ -62,22 +64,102 @@
     0 1px 3px rgb(0 0 0 / 18%),
     0 0 0 0.5px color-mix(in srgb, var(--text-primary) 10%, transparent);
   content: "";
-  transform: translateX(calc(var(--place) * 38px));
+  transform: translateX(calc(var(--place) * 100%));
   transition: transform 0.28s cubic-bezier(0.3, 1.2, 0.4, 1);
 }
 
 .environment-switch button {
   position: relative;
-  display: grid;
-  width: 38px;
+  display: flex;
   height: 24px;
-  padding: 0;
+  align-items: center;
+  justify-content: center;
+  padding: 0 9px;
   border: 0;
   border-radius: 7px;
   background: none;
-  color: var(--text-muted);
+  color: var(--text-secondary);
   cursor: pointer;
-  place-items: center;
+  font: inherit;
+  font-size: 11.5px;
+  font-weight: 500;
+  gap: 5px;
+}
+
+/* The picture of a place, while the pointer rests on its name. */
+.environment-look {
+  position: absolute;
+  z-index: 1;
+  top: calc(100% + 10px);
+  left: 0;
+  display: none;
+  overflow: hidden;
+  width: 248px;
+  border-radius: 14px;
+  animation: environment-look 0.22s 0.35s ease-out both;
+  background: var(--surface-elevated);
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--text-primary) 18%, transparent),
+    0 18px 44px rgb(0 0 0 / 34%);
+  color: var(--text-primary);
+  pointer-events: none;
+  text-align: left;
+}
+
+.environment-switch
+  button[aria-pressed="false"]:is(:hover, :focus-visible)
+  .environment-look {
+  display: block;
+}
+
+.environment-look > span {
+  display: grid;
+  align-items: center;
+  padding: 10px 13px 12px;
+  gap: 2px 8px;
+  grid-template-columns: 1fr auto;
+}
+
+.environment-look strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.environment-look kbd {
+  color: var(--text-muted);
+  font: inherit;
+  font-size: 11.5px;
+}
+
+.environment-look small {
+  color: var(--text-secondary);
+  font-size: 12px;
+  grid-column: 1 / -1;
+}
+
+@keyframes environment-look {
+  from {
+    opacity: 0;
+    transform: translateY(-5px);
+  }
+}
+
+/* No room for the names: the pictures and the title still tell. */
+@media (max-width: 1239px) {
+  .environment-name {
+    display: none;
+  }
+
+  .environment-switch button {
+    padding: 0;
+  }
+}
+
+/* Room for the names: the title keeps clear of them. */
+@media (min-width: 1240px) {
+  .titlebar .title-center {
+    max-width: min(34%, calc(100vw - 1070px));
+  }
 }
 
 .environment-switch button:hover {
@@ -96,6 +178,10 @@
 @media (prefers-reduced-motion: reduce) {
   .environment-switch::before {
     transition: none;
+  }
+
+  .environment-look {
+    animation-duration: 0.01s;
   }
 }
 

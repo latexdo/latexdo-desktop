@@ -20,7 +20,7 @@ import {
   SquarePen,
 } from "lucide-react";
 import type { AppCtx } from "../app/appContext";
-import { AppIcon } from "../app/appShared";
+import { EnvironmentPicture } from "../features/environments/EnvironmentPicture";
 import { notify } from "../features/notifications/notifications";
 import { supportLatexDoUrl } from "../features/settings/settings";
 import { productConfig } from "../productConfig";
@@ -140,7 +140,7 @@ export function WelcomePage({ ctx }: { ctx: AppCtx }) {
       />
       <div className="welcome-content">
         <StartScreen
-          picture={<AppIcon className="welcome-brand" />}
+          picture={<EnvironmentPicture of="write" />}
           title={productConfig.welcomeTitle}
           lead={productConfig.welcomeSubtitle}
           ways={[

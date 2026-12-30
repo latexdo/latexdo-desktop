@@ -331,6 +331,11 @@ const externalUrlHosts = new Set([
   "www.orcid.org",
   "conf.researchr.org",
   "search.crossref.org",
+  "en.wikipedia.org",
+  "europepmc.org",
+  "hal.science",
+  "theses.hal.science",
+  "zenodo.org",
 ]);
 for (const configuredExternalUrl of [downloadsPageUrl, privacyInfoUrl, statusPageUrl]) {
   const host = safeUrlHost(configuredExternalUrl);
@@ -4128,12 +4133,18 @@ function safeExternalUrl(value: unknown): string | null {
   return null;
 }
 
-/** Public databases of papers, and the one path of each that is read. */
+/** Public databases for research, and the one path of each that is read. */
 const scholarlyMetadataPaths: Record<string, RegExp | undefined> = {
   "api.openalex.org": /^\/works$/,
   "api.crossref.org": /^\/works(?:\/10\.[^/]+)?$/,
   "api.datacite.org": /^\/dois(?:\/10\.[^/]+)?$/,
   "doi.org": /^\/api\/handles\/10\.[^/]+$/,
+  "export.arxiv.org": /^\/api\/query$/,
+  "www.ebi.ac.uk": /^\/europepmc\/webservices\/rest\/search$/,
+  "api.archives-ouvertes.fr": /^\/search\/$/,
+  "en.wikipedia.org": /^\/w\/api\.php$/,
+  "api.github.com": /^\/search\/repositories$/,
+  "zenodo.org": /^\/api\/records$/,
 };
 
 function safeScholarlyMetadataUrl(value: unknown): string | null {
@@ -4212,6 +4223,8 @@ async function fetchScholarlyMetadataJson(
     if (text.length > maxResponseBytes) {
       return { ok: false, error: "Scholarly metadata response is too large." };
     }
+    // arXiv answers with an Atom feed; the window reads it as text.
+    if (new URL(url).hostname === "export.arxiv.org") return { ok: true, json: text };
     return { ok: true, json: JSON.parse(text) as unknown };
   } catch (error) {
     return {

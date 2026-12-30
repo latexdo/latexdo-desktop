@@ -5152,6 +5152,7 @@ describe("App critical UI controls", () => {
     ["Project files", "projectFiles"],
     ["Bibliography and citations", "bibliography"],
     ["Researcher profile", "researcherProfile"],
+    ["Online research", "onlineResearch"],
   ] as const)("saves the AI access switch %s", async (label, key) => {
     installLatexDoMock();
     storeCompleteAiConfig();
@@ -5313,6 +5314,7 @@ describe("App critical UI controls", () => {
           "Project files",
           "Bibliography and citations",
           "Researcher profile",
+          "Online research",
           "Intelligent completion",
           "Clean up what I say",
           "Ask before the assistant edits files",

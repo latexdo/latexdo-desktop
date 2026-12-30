@@ -1,37 +1,19 @@
-import {
-  BookOpenCheck,
-  ChartNoAxesColumn,
-  LibraryBig,
-  SquarePen,
-  Shapes,
-  type LucideIcon,
-} from "lucide-react";
+import type { CSSProperties } from "react";
 import {
   environmentIds,
   hasEnvironment,
   setEnvironment,
   useEnvironment,
-  type Environment,
 } from "./environment";
+import {
+  environmentHints,
+  environmentIcons,
+  environmentNames,
+} from "./environmentLooks";
+import { EnvironmentPicture } from "./EnvironmentPicture";
 import "./environments.css";
 
 const isMac = /mac/i.test(`${navigator.platform} ${navigator.userAgent}`);
-
-export const environmentNames: Record<Environment, string> = {
-  library: "Library",
-  review: "Review",
-  write: "Write",
-  tools: "Tools",
-  statistics: "Statistics",
-};
-
-const icons: Record<Environment, LucideIcon> = {
-  library: LibraryBig,
-  review: BookOpenCheck,
-  write: SquarePen,
-  tools: Shapes,
-  statistics: ChartNoAxesColumn,
-};
 
 /** Top left: from one environment to another. */
 export function EnvironmentSwitch() {
@@ -42,10 +24,12 @@ export function EnvironmentSwitch() {
       className="environment-switch"
       role="group"
       aria-label="Environments"
-      style={{ "--place": shown.indexOf(active) } as React.CSSProperties}
+      style={
+        { "--place": shown.indexOf(active), "--places": shown.length } as CSSProperties
+      }
     >
       {shown.map((id) => {
-        const Icon = icons[id];
+        const Icon = environmentIcons[id];
         const number = environmentIds.indexOf(id) + 1;
         return (
           <button
@@ -53,10 +37,19 @@ export function EnvironmentSwitch() {
             type="button"
             aria-pressed={active === id}
             aria-label={environmentNames[id]}
-            title={`${environmentNames[id]} (${isMac ? "⌥⌘" : "Ctrl+Alt+"}${number})`}
             onClick={() => setEnvironment(id)}
           >
-            <Icon size={16} aria-hidden="true" />
+            <Icon size={15} aria-hidden="true" />
+            <span className="environment-name">{environmentNames[id]}</span>
+            {/* A look inside, before going there. */}
+            <span className="environment-look" aria-hidden="true">
+              <EnvironmentPicture of={id} />
+              <span>
+                <strong>{environmentNames[id]}</strong>
+                <kbd>{`${isMac ? "⌥⌘" : "Ctrl+Alt+"}${number}`}</kbd>
+                <small>{environmentHints[id]}</small>
+              </span>
+            </span>
           </button>
         );
       })}

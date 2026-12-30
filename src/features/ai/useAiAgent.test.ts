@@ -364,6 +364,7 @@ describe("AI conversation lifecycle", () => {
       projectFiles: false,
       bibliography: false,
       researcherProfile: false,
+      onlineResearch: false,
     };
     vi.mocked(generateStep)
       .mockResolvedValueOnce({
