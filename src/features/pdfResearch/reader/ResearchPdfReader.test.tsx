@@ -236,6 +236,44 @@ describe("ResearchPdfReader", () => {
     ).toBe(true);
   });
 
+  it("shows the comment while the pointer is on its passage", async () => {
+    renderReader();
+    selectPdfText();
+    fireEvent.click(await screen.findByRole("button", { name: /^Note$/ }));
+    fireEvent.change(screen.getByLabelText("Your comment"), {
+      target: { value: "Say which models." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    const text = screen.getByTestId("pdf-text-layer");
+    const point = (clientX: number, clientY: number, buttons = 0) =>
+      fireEvent(
+        text,
+        new MouseEvent("pointermove", { bubbles: true, clientX, clientY, buttons }),
+      );
+    point(200, 300);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    point(200, 70);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Say which models.");
+    // There is time to reach the comment, and it stays while one is on it.
+    point(200, 90);
+    fireEvent.pointerEnter(screen.getByRole("tooltip"));
+    await new Promise((done) => setTimeout(done, 250));
+    fireEvent.pointerLeave(screen.getByRole("tooltip"));
+    // Even while the pointer keeps moving elsewhere.
+    for (let step = 0; step < 6; step += 1) {
+      point(200, 300 + step);
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    // Not in the way of selecting text.
+    point(200, 70, 1);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    point(200, 70);
+    fireEvent.keyUp(text, { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
   it("saves the notes as a text file", async () => {
     const createObjectURL = vi.fn((_blob: Blob) => "blob:latexdo-review");
     const revokeObjectURL = vi.fn();

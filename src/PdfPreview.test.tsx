@@ -1,5 +1,12 @@
 import { readFileSync } from "node:fs";
-import { act, fireEvent, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import PdfPreview from "./PdfPreview";
 
@@ -90,6 +97,8 @@ function renderPreview(data: Uint8Array) {
 
 describe("PdfPreview", () => {
   afterEach(() => {
+    // First: a page still shown can scroll once more, and needs what goes below.
+    cleanup();
     vi.restoreAllMocks();
     // A focused field leaves a selection behind, and only one can exist.
     window.getSelection()?.removeAllRanges();

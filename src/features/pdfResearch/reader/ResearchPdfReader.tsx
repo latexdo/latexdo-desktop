@@ -55,6 +55,8 @@ import {
   loadPdfAnnotations,
   savePdfAnnotation,
 } from "../annotations/AnnotationStore";
+import { markedLines } from "./markedLines";
+import { useNoteHover } from "./NoteHover";
 import { placesOf, placeText, type NotePlace } from "./notePlaces";
 import { loadPdfOutline, type OutlineEntry } from "./pdfOutline";
 import {
@@ -104,7 +106,7 @@ function annotationOverlays(
     {
       id: annotation.id,
       pageNumber: annotation.pageNumber,
-      rects: annotation.anchor.geometry,
+      rects: markedLines(annotation.anchor.geometry),
       className: [
         `pdf-annotation-${annotation.type}`,
         `pdf-annotation-${annotation.color ?? "yellow"}`,
@@ -126,7 +128,7 @@ function contextOverlays(context: ResearchContext | null): PdfPreviewOverlay[] {
     {
       id: `research-context:${context.primarySource.anchorId}`,
       pageNumber: context.primarySource.pageNumber,
-      rects: context.primarySource.boundingRects,
+      rects: markedLines(context.primarySource.boundingRects),
       className: "pdf-annotation-evidence",
       title: "Current AI evidence",
     },
@@ -417,6 +419,8 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
     [activeContext, annotations, focusedAnnotationId],
   );
 
+  const comments = useNoteHover(annotations, Boolean(toolbar || noteAt));
+
   const showOutline = outline.length > 0 && outlineOpen;
   // Full screen shows the reader alone, so it brings its own bar then.
   const hasOwnBar = toolsInto === undefined || fullScreen;
@@ -494,8 +498,10 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
       } ${hasOwnBar ? "" : "has-no-bar"}`}
       onMouseUp={handleSelectionCapture}
       onKeyUp={(event) => {
-        if (event.key === "Escape") setToolbar(null);
-        else handleSelectionCapture();
+        if (event.key === "Escape") {
+          setToolbar(null);
+          comments.hide();
+        } else handleSelectionCapture();
       }}
     >
       {hasOwnBar ? (
@@ -530,7 +536,11 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
           className="research-pdf-scroll"
           ref={scrollRef}
           data-settled={settled || undefined}
-          onScroll={() => toolbar && setToolbar(null)}
+          onScroll={() => {
+            if (toolbar) setToolbar(null);
+            comments.hide();
+          }}
+          {...comments.surface}
         >
           <PdfPreview
             data={data}
@@ -817,6 +827,8 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
           </button>
         </div>
       ) : null}
+
+      {comments.bubble}
 
       {noteAt ? (
         <form
