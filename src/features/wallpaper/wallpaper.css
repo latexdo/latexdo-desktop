@@ -72,6 +72,28 @@
   }
 }
 
+/* How fast it moves. */
+.wallpaper-speed {
+  display: flex;
+  align-items: center;
+  margin-top: 14px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  gap: 10px;
+}
+
+.wallpaper-speed > svg {
+  flex: none;
+}
+
+.settings-row .wallpaper-speed input[type="range"] {
+  width: 200px;
+  min-width: 0;
+  margin: 0;
+  flex: 0 1 auto;
+  accent-color: var(--accent);
+}
+
 /* Whose sky it is. */
 .sky-place {
   display: flex;

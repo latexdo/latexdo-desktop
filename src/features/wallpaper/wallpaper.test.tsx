@@ -3,11 +3,13 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { useWallpaper, wallpaper, wallpapers } from "./wallpaper";
 import { LiveWallpaper } from "./LiveWallpaper";
 import { WallpaperChoice } from "./WallpaperChoice";
+import { wallpaperSpeed } from "./speed";
 
 const Behind = () => <output>{useWallpaper() ?? "none"}</output>;
 beforeEach(() => {
   localStorage.clear();
   wallpaper.forget();
+  wallpaperSpeed.forget();
 });
 afterEach(cleanup);
 
@@ -96,6 +98,60 @@ it.each([
     expect(document.querySelector("canvas")!.width).toBe(width);
   } finally {
     vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
+
+it("goes as fast as someone likes, or stands still", () => {
+  const drawArrays = vi.fn();
+  const times: number[] = [];
+  const gl = new Proxy(
+    {
+      drawArrays,
+      getProgramParameter: () => true,
+      getUniformLocation: (_program: unknown, name: string) => name,
+      uniform1f: (name: string, value: number) => {
+        if (name === "time") times.push(value);
+      },
+    },
+    { get: (own, name) => own[name as keyof typeof own] ?? (() => ({})) },
+  );
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(gl as never);
+  vi.spyOn(document, "hasFocus").mockReturnValue(true);
+  vi.useFakeTimers({ toFake: ["requestAnimationFrame", "cancelAnimationFrame"] });
+  try {
+    wallpaper.set("waves");
+    render(
+      <>
+        <LiveWallpaper dark />
+        <WallpaperChoice />
+      </>,
+    );
+    const slider = screen.getByRole("slider", { name: "Wallpaper speed" });
+    const moved = (step: number) => {
+      fireEvent.change(slider, { target: { value: String(step) } });
+      vi.advanceTimersByTime(200);
+      times.length = 0;
+      vi.advanceTimersByTime(2000);
+      return times.length ? times.at(-1)! - times[0] : 0;
+    };
+    const normal = moved(2);
+    expect(normal).toBeGreaterThan(1.5);
+    expect(moved(4) / normal).toBeCloseTo(6, 0);
+    expect(moved(1) / normal).toBeCloseTo(0.5, 1);
+    expect(slider).toHaveAttribute("aria-valuetext", "Slow");
+    drawArrays.mockClear();
+    expect(moved(0)).toBe(0);
+    expect(drawArrays.mock.calls.length).toBeLessThan(2);
+    expect(moved(2)).toBeGreaterThan(1.5);
+    // It is remembered, and only asked for one that moves.
+    moved(3);
+    wallpaperSpeed.forget();
+    expect(wallpaperSpeed.get()).toBe(2.5);
+    fireEvent.click(screen.getByRole("radio", { name: "Dunes" }));
+    expect(screen.queryByRole("slider")).toBeNull();
+  } finally {
+    vi.useRealTimers();
     vi.restoreAllMocks();
   }
 });

@@ -10,6 +10,7 @@ import {
   type WallpaperId,
 } from "./wallpaper";
 import { SkyPlace } from "./SkyPlace";
+import { WallpaperSpeed } from "./WallpaperSpeed";
 import "./wallpaper.css";
 
 export function WallpaperChoice() {
@@ -87,6 +88,7 @@ export function WallpaperChoice() {
           )}
         </button>
       </div>
+      {moves(chosen) ? <WallpaperSpeed /> : null}
       {hasPlace(chosen) ? <SkyPlace /> : null}
       <input
         ref={input}

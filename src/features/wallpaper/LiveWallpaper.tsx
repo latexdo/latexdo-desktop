@@ -2,6 +2,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { sceneOf, type LiveScene, type Picture } from "./liveScenes";
 import { chosenZone, placeOf, type Place } from "./sky";
+import { wallpaperSpeed } from "./speed";
 import { useWallpaper, wallpaper } from "./wallpaper";
 
 /** Slow pictures: more than this is not seen, and costs battery. */
@@ -174,9 +175,11 @@ export function Scene({
   clock?: () => number;
 }) {
   const canvas = useRef<HTMLCanvasElement>(null);
-  const latest = useRef({ dark, place, clock });
-  latest.current = { dark, place, clock };
+  const speed = wallpaperSpeed.use();
+  const latest = useRef({ dark, place, clock, speed });
+  latest.current = { dark, place, clock, speed };
   const redraw = useRef<() => void>(() => undefined);
+  const pace = useRef<() => void>(() => undefined);
   const [failed, setFailed] = useState(false);
   const [restored, setRestored] = useState(0);
 
@@ -211,14 +214,15 @@ export function Scene({
         late = 0;
         running.easier();
       }
-      seconds += Math.min(passed, 100) / 1000;
+      seconds += (Math.min(passed, 100) / 1000) * latest.current.speed;
       draw();
     };
     // It rests while someone looks elsewhere.
     const watch = () => {
       cancelAnimationFrame(frame);
       frame = 0;
-      if (!document.hidden && document.hasFocus() && !still?.matches)
+      const moving = latest.current.speed > 0 && !still?.matches;
+      if (moving && !document.hidden && document.hasFocus())
         frame = requestAnimationFrame(step);
     };
     const lost = (event: Event) => {
@@ -226,6 +230,7 @@ export function Scene({
       cancelAnimationFrame(frame);
     };
     const back = () => setRestored((count) => count + 1);
+    pace.current = watch;
     watch();
     // The sun goes on, also while nothing else moves.
     const minute = window.setInterval(draw, 60_000);
@@ -247,11 +252,13 @@ export function Scene({
       element.removeEventListener("webglcontextlost", lost);
       element.removeEventListener("webglcontextrestored", back);
       redraw.current = () => undefined;
+      pace.current = () => undefined;
       running.end();
     };
   }, [scene, restored]);
 
   useEffect(() => redraw.current(), [dark, place]);
+  useEffect(() => pace.current(), [speed]);
 
   return failed ? null : <canvas ref={canvas} />;
 }
