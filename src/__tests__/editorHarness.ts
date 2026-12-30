@@ -143,6 +143,14 @@ export function createEditorHarness(
       return disposable();
     }),
     addCommand: vi.fn(),
+    createContextKey: vi.fn((_key: string, initial: unknown) => {
+      let value = initial;
+      return {
+        get: () => value,
+        set: (next: unknown) => void (value = next),
+        reset: () => void (value = initial),
+      };
+    }),
     deltaDecorations: vi.fn((old: string[], next: any[]) => {
       old.forEach((id) => decorations.delete(id));
       return next.map((item, i) => {
@@ -184,13 +192,19 @@ export function createEditorHarness(
     "onDidChangeModelContent",
     "onDidChangeModel",
     "onDidPaste",
+    "onKeyDown",
     "onMouseDown",
     "onMouseMove",
     "onMouseLeave",
     "onDidScrollChange",
   ])
     editor[name] = vi.fn((fn: (...args: any[]) => void) => {
-      listeners.set(name, fn);
+      // Several features may listen to the same event, as in Monaco.
+      const earlier = listeners.get(name);
+      listeners.set(name, (...args) => {
+        earlier?.(...args);
+        fn(...args);
+      });
       return disposable();
     });
   const languages: any = {
@@ -229,6 +243,11 @@ export function createEditorHarness(
       KeyA: 31,
       KeyF: 36,
       Enter: 3,
+      Space: 10,
+      PageUp: 11,
+      PageDown: 12,
+      UpArrow: 16,
+      DownArrow: 18,
       F2: 60,
       RightArrow: 17,
       LeftArrow: 15,

@@ -61,7 +61,7 @@ function setup({
   /** The grey text at "|" (or the end). */
   const grey = (text: string, list?: string, explicit = false) => {
     const offset = text.includes("|") ? text.indexOf("|") : text.length;
-    model.setValue(text.replace("|", ""));
+    model.setValue(text.replaceAll("|", ""));
     const position = model.getPositionAt(offset);
     const word = model.getWordUntilPosition(position);
     const result = provider.provideInlineCompletions(

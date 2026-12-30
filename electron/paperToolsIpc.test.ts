@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { expect, it, vi } from "vitest";
+import { expect, it } from "vitest";
 import { registerPaperToolsIpc } from "./paperToolsIpc.js";
 
 it("offers reading and link checks, and refuses what is not a list of addresses", async () => {

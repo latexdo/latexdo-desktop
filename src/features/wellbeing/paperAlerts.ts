@@ -5,6 +5,7 @@
 import { fetchJson } from "../scholarly/scholarlyClient";
 import type { ScholarlyFetchOptions } from "../scholarly/scholarlyTypes";
 import { titleWords } from "../needs/titleWords";
+import { withoutTags } from "./withoutTags";
 
 export interface NewPaper {
   id: string;
@@ -89,10 +90,7 @@ export function candidates(json: unknown, now: number): Candidate[] {
   return results.flatMap((work: Record<string, unknown>) => {
     const title =
       typeof work.title === "string"
-        ? work.title
-            .replace(/<[^>]+>/g, "")
-            .replace(/\s+/g, " ")
-            .trim()
+        ? withoutTags(work.title).replace(/\s+/g, " ").trim()
         : "";
     const id = typeof work.id === "string" ? work.id : "";
     const date = typeof work.publication_date === "string" ? work.publication_date : "";

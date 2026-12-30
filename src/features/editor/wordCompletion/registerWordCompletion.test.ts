@@ -163,7 +163,7 @@ describe("registerWordCompletion", () => {
   it("does not open for a last letter, nor in formulas, code or the preamble", async () => {
     const { provider, disposable } = setup();
     const labels = async (text: string) => {
-      const model = monaco.editor.createModel(text.replace("|", ""), "latex");
+      const model = monaco.editor.createModel(text.replaceAll("|", ""), "latex");
       const list = await provider.provideCompletionItems(
         model,
         model.getPositionAt(text.indexOf("|")),

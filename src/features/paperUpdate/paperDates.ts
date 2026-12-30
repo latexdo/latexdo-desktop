@@ -33,7 +33,7 @@ for (const style of ["long", "short"] as const) {
 }
 const month = [...months.keys()]
   .sort((a, b) => b.length - a.length)
-  .map((name) => name.replace(/\./g, "\\."))
+  .map((name) => name.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
   .join("|");
 const of = "(?:\\s+de|\\s+del)?";
 const year = "((?:19|20)\\d\\d)";

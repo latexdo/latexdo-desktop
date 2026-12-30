@@ -2,6 +2,7 @@
 import { fetchJson } from "../scholarly/scholarlyClient";
 import type { ScholarlyFetchOptions } from "../scholarly/scholarlyTypes";
 import { saved } from "./saved";
+import { withoutTags } from "./withoutTags";
 
 export interface OwnPaper {
   id: string;
@@ -76,7 +77,7 @@ export async function fetchOwnPapers(
       if (typeof work.id !== "string" || typeof work.title !== "string") continue;
       papers.push({
         id: work.id,
-        title: work.title.replace(/<[^>]+>/g, "").trim(),
+        title: withoutTags(work.title).trim(),
         doi:
           typeof work.doi === "string"
             ? work.doi.replace(/^https?:\/\/doi\.org\//i, "")

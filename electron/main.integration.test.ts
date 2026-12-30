@@ -90,6 +90,7 @@ vi.mock("electron", async () => {
       return false;
     }
     loadURL = vi.fn(async () => undefined);
+    setIcon = vi.fn();
     static fromWebContents(sender: unknown) {
       return (
         native.windows.find(
