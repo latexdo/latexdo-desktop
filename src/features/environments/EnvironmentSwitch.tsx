@@ -39,8 +39,7 @@ export function EnvironmentSwitch() {
             aria-label={environmentNames[id]}
             onClick={() => setEnvironment(id)}
           >
-            <Icon size={15} aria-hidden="true" />
-            <span className="environment-name">{environmentNames[id]}</span>
+            <Icon size={16} aria-hidden="true" />
             {/* A look inside, before going there. */}
             <span className="environment-look" aria-hidden="true">
               <EnvironmentPicture of={id} />

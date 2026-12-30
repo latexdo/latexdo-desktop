@@ -66,6 +66,7 @@ import { ProgressRing } from "./ReadingProgress";
 import type { PaperCheck, PaperChecks } from "./usePaperChecks";
 import { isPastedReference } from "./citeFromLibrary";
 import { ItemPane } from "./ItemPane";
+import { ToolPopup } from "./ToolPopup";
 import { SourcePanel, sourceOf } from "./SourcePanel";
 import type { LibraryDrag, Report } from "./useLibraryDrag";
 import type { ShowMenu } from "./LibraryMenu";
@@ -557,8 +558,10 @@ export function LibraryPage({
                   tone="primary"
                   label="Add by identifier or link"
                   hint="Paste a DOI, an arXiv ID, an ISBN or a link"
+                  data-tool="add"
                   aria-expanded={adding}
                   onClick={() => {
+                    setSource(null);
                     setAdding((open) => !open);
                     setTimeout(() => addRef.current?.focus(), 0);
                   }}
@@ -573,12 +576,14 @@ export function LibraryPage({
                   icon={CloudDownload}
                   label="Get from ORCID, arXiv…"
                   hint="All the papers of an author by name, a topic, a Zotero group or a .bib link"
+                  data-tool="source"
                   aria-expanded={Boolean(source)}
-                  onClick={() =>
+                  onClick={() => {
+                    setAdding(false);
                     setSource((open) =>
                       open ? null : { text: ownName ?? "", kind: "author" },
-                    )
-                  }
+                    );
+                  }}
                 />
                 <IconButton
                   icon={Import}
@@ -764,77 +769,81 @@ export function LibraryPage({
             </label>
           </div>
         )}
-      </header>
-
-      {source && !trash ? (
-        <SourcePanel
-          key={`${source.kind}:${source.text}:${searchedFor.current}`}
-          collections={collections}
-          collectionId={collectionId}
-          libraryId={libraryId}
-          ownOrcid={ownOrcid}
-          ownName={ownName}
-          initial={source}
-          onClose={() => setSource(null)}
-          onAdded={(result, folder, kind) => {
-            setSource(null);
-            // Someone's papers are best seen together: their graph is ready.
-            if (kind === "author")
-              onOpen({
-                kind: "graph",
-                library: libraryId,
-                collection: folder ?? undefined,
-              });
-            else if (folder) onOpen({ kind: "collection", id: folder });
-            onToast(importSummary("Added", result));
-          }}
-        />
-      ) : null}
-
-      {adding ? (
-        <form
-          className="reflib-add-panel reflib-card"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (addText.trim() && !busy) void add(addText);
-          }}
-        >
-          <label htmlFor="reflib-add-text">
-            Paste DOIs, ISBNs, arXiv IDs, PubMed IDs or links to articles — one or many.
-          </label>
-          <textarea
-            id="reflib-add-text"
-            ref={addRef}
-            className="reflib-input reflib-add-input"
-            rows={3}
-            spellCheck={false}
-            placeholder={
-              "10.1038/nature14539\narXiv:1706.03762\nhttps://www.example.org/article/123"
-            }
-            value={addText}
-            onChange={(event) => setAddText(event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+        {source && !trash ? (
+          <ToolPopup tool="source" onClose={() => setSource(null)}>
+            <SourcePanel
+              key={`${source.kind}:${source.text}:${searchedFor.current}`}
+              collections={collections}
+              collectionId={collectionId}
+              libraryId={libraryId}
+              ownOrcid={ownOrcid}
+              ownName={ownName}
+              initial={source}
+              onClose={() => setSource(null)}
+              onAdded={(result, folder, kind) => {
+                setSource(null);
+                // Someone's papers are best seen together: their graph is ready.
+                if (kind === "author")
+                  onOpen({
+                    kind: "graph",
+                    library: libraryId,
+                    collection: folder ?? undefined,
+                  });
+                else if (folder) onOpen({ kind: "collection", id: folder });
+                onToast(importSummary("Added", result));
+              }}
+            />
+          </ToolPopup>
+        ) : null}
+        {adding ? (
+          <ToolPopup tool="add" onClose={() => setAdding(false)}>
+            <form
+              className="reflib-add-panel reflib-card"
+              onSubmit={(event) => {
                 event.preventDefault();
                 if (addText.trim() && !busy) void add(addText);
-              }
-            }}
-          />
-          <div className="reflib-add-actions">
-            <button
-              type="submit"
-              className="reflib-button reflib-primary"
-              disabled={!addText.trim() || Boolean(busy)}
+              }}
             >
-              Add to{" "}
-              {view.kind === "collection" ? viewTitle(snapshot, view) : "library"}
-            </button>
-            <span className="reflib-muted">
-              Only the metadata and the link to the PDF are saved. ⌘/Ctrl + Enter adds.
-            </span>
-          </div>
-        </form>
-      ) : null}
+              <label htmlFor="reflib-add-text">
+                Paste DOIs, ISBNs, arXiv IDs, PubMed IDs or links to articles — one or
+                many.
+              </label>
+              <textarea
+                id="reflib-add-text"
+                ref={addRef}
+                className="reflib-input reflib-add-input"
+                rows={3}
+                spellCheck={false}
+                placeholder={
+                  "10.1038/nature14539\narXiv:1706.03762\nhttps://www.example.org/article/123"
+                }
+                value={addText}
+                onChange={(event) => setAddText(event.target.value)}
+                onKeyDown={(event) => {
+                  if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+                    event.preventDefault();
+                    if (addText.trim() && !busy) void add(addText);
+                  }
+                }}
+              />
+              <div className="reflib-add-actions">
+                <button
+                  type="submit"
+                  className="reflib-button reflib-primary"
+                  disabled={!addText.trim() || Boolean(busy)}
+                >
+                  Add to{" "}
+                  {view.kind === "collection" ? viewTitle(snapshot, view) : "library"}
+                </button>
+                <span className="reflib-muted">
+                  Only the metadata and the link to the PDF are saved. ⌘/Ctrl + Enter
+                  adds.
+                </span>
+              </div>
+            </form>
+          </ToolPopup>
+        ) : null}
+      </header>
 
       {outcomes.length ? (
         <ul className="reflib-outcomes" aria-label="Results of the last add">

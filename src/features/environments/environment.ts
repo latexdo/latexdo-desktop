@@ -1,7 +1,7 @@
 /*
  * The environments of LatexDo: the library to read, the papers to review, the
- * paper to write, the tools that make something for it, and the numbers behind
- * it all. Each fills the window; nothing in the others is closed.
+ * paper to write, the tools that make something for it, the numbers behind it
+ * all, and the assistant. Each fills the window; nothing in the others is closed.
  */
 import { useSyncExternalStore } from "react";
 
@@ -11,6 +11,7 @@ export const environmentIds = [
   "write",
   "tools",
   "statistics",
+  "ai",
 ] as const;
 export type Environment = (typeof environmentIds)[number];
 

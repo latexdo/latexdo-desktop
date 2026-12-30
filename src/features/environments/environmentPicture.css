@@ -31,6 +31,32 @@
   --far: #441a70;
 }
 
+.ep-ai {
+  --near: #f2668f;
+  --far: #5c1445;
+}
+
+.ep-asked {
+  fill: rgb(255 255 255 / 24%);
+}
+
+.ep-asked-text {
+  fill: none;
+  stroke: #fff;
+  stroke-linecap: round;
+  stroke-width: 5;
+}
+
+.ep-star {
+  fill: #fff;
+  filter: drop-shadow(0 0 10px rgb(255 214 236 / 70%));
+}
+
+.ep-answer {
+  fill: #fff;
+  filter: drop-shadow(0 5px 10px rgb(0 0 0 / 28%));
+}
+
 .ep-page {
   fill: #fff;
   filter: drop-shadow(0 5px 9px rgb(0 0 0 / 28%));

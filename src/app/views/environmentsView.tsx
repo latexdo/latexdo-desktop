@@ -58,7 +58,7 @@ const paperPages = (ctx: AppCtx): PaperPage[] => [
 ];
 
 /** True from the first visit on: what was opened there stays open. */
-function useVisited(active: boolean): boolean {
+export function useVisited(active: boolean): boolean {
   const [visited, setVisited] = useState(active);
   if (active && !visited) setVisited(true);
   return visited || active;

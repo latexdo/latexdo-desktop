@@ -211,6 +211,7 @@ export function SourcePanel({
     <section
       className="reflib-add-panel reflib-card"
       aria-label="Get papers from a source"
+      data-keep-open={busy || listing || people ? "" : undefined}
     >
       <div className="reflib-source-kinds" role="group" aria-label="Source">
         {sources.map((entry) => (

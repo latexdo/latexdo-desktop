@@ -52,6 +52,8 @@ describe("HelloScreen", () => {
     fireEvent.click(screen.getByRole("button", { name: /^Statistics/ }));
     expect(front()).toHaveAccessibleName(/^Statistics/);
     fireEvent.keyDown(front(), { key: "ArrowRight" });
+    expect(front()).toHaveAccessibleName(/^AI/);
+    fireEvent.keyDown(front(), { key: "ArrowRight" });
     expect(front()).toHaveAccessibleName(/^Library/);
   });
 });

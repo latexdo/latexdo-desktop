@@ -3187,6 +3187,44 @@ describe("App critical UI controls", () => {
     );
   });
 
+  it("has the same chats in the AI environment, and keeps a draft on the way", async () => {
+    installLatexDoMock();
+    window.localStorage.setItem(
+      aiConfigStorageKey,
+      JSON.stringify({ ...defaultAiConfig, setupComplete: true }),
+    );
+    render(<App />);
+    const go = (name: string) =>
+      fireEvent.click(
+        within(screen.getByRole("group", { name: "Environments" })).getByRole(
+          "button",
+          { name },
+        ),
+      );
+    go("AI");
+    const place = await screen.findByRole("region", { name: "AI" });
+    const composer = await within(place).findByPlaceholderText("Ask the AI anything");
+    expect(composer).toHaveFocus();
+    fireEvent.change(composer, { target: { value: "Half a question" } });
+
+    // Beside the paper it is the very same one.
+    go("Write");
+    expect(screen.queryByRole("region", { name: "AI" })).toBeNull();
+    fireEvent.click(screen.getByTitle("AI assistant"));
+    expect(await screen.findByDisplayValue("Half a question")).toBe(composer);
+
+    go("AI");
+    const chats = await screen.findByRole("navigation", { name: "Chats" });
+    fireEvent.click(within(chats).getByRole("button", { name: "New chat" }));
+    expect(within(chats).getByRole("button", { name: "Chat 2" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    fireEvent.click(within(chats).getByRole("button", { name: "Close Chat 2" }));
+    expect(within(chats).queryByRole("button", { name: "Chat 2" })).toBeNull();
+    expect(screen.getByDisplayValue("Half a question")).toBe(composer);
+  });
+
   it("restores saved AI chat tabs and messages", async () => {
     installLatexDoMock();
     Object.defineProperty(HTMLElement.prototype, "scrollTo", {

@@ -29,6 +29,7 @@ import {
 } from "lucide-react";
 import FileTree from "../../FileTree";
 import { EnvironmentSwitch } from "../../features/environments/EnvironmentSwitch";
+import { setEnvironment } from "../../features/environments/environment";
 import { environmentNames } from "../../features/environments/environmentLooks";
 import { LayoutOptions } from "../../components/LayoutOptions";
 import { ActivityItems } from "../../components/ActivityItems";
@@ -513,6 +514,7 @@ export function renderAiChat(ctx: AppCtx) {
                       [chat.id]: id,
                     }));
                     workspaceTabs.find((tab) => tab.id === id)?.onSelect();
+                    if (ctx.environment === "ai") setEnvironment("ai");
                     // Choosing what to talk about does not leave the chat.
                     if (ctx.aiTabInFront) ctx.setAiTabInFront(true);
                   },
@@ -537,6 +539,10 @@ export function renderAiChat(ctx: AppCtx) {
   );
 }
 
+/** Two environments have a place of their own for the chat. */
+export const chatIsWithPaper = ({ environment }: AppCtx) =>
+  environment !== "library" && environment !== "ai";
+
 /** The side panel the chat is in until it is opened in a tab. */
 export function renderAiSidebar(ctx: AppCtx, chat: HTMLElement) {
   return (
@@ -549,7 +555,7 @@ export function renderAiSidebar(ctx: AppCtx, chat: HTMLElement) {
       <div className="sidebar-header">
         <span>LatexDo AI</span>
       </div>
-      <ChatPlace node={chat} when={ctx.environment !== "library"} />
+      <ChatPlace node={chat} when={chatIsWithPaper(ctx)} />
       <button
         type="button"
         className="small-icon ai-sidebar-app-close"

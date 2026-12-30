@@ -3781,6 +3781,7 @@ function buildApplicationMenu(): void {
         menuCommand("Write", "view.environment.write", "CmdOrCtrl+Alt+3"),
         menuCommand("Tools", "view.environment.tools", "CmdOrCtrl+Alt+4"),
         menuCommand("Statistics", "view.environment.statistics", "CmdOrCtrl+Alt+5"),
+        menuCommand("AI", "view.environment.ai", "CmdOrCtrl+Alt+6"),
         { type: "separator" },
         menuCommand("Explorer", "view.explorer", "CmdOrCtrl+Shift+E"),
         menuCommand("Source Control", "view.sourceControl", "Ctrl+Shift+G"),

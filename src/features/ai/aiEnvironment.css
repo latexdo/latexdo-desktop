@@ -1,0 +1,94 @@
+/* The AI environment: the chats on the left, the chosen one on the rest. */
+.ai-environment {
+  display: flex;
+  background: var(--bg-root);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.ai-environment-chat {
+  position: relative;
+  flex: none;
+}
+
+.ai-environment-chat > button:first-child {
+  padding-right: 30px;
+}
+
+.ai-environment-chat span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tools-list .ai-environment-close {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 22px;
+  height: 22px;
+  justify-content: center;
+  padding: 0;
+  opacity: 0;
+}
+
+.ai-environment-chat:is(:hover, :focus-within) .ai-environment-close {
+  opacity: 1;
+}
+
+.ai-environment-main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+}
+
+.ai-environment .ai-sidebar {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+/* The chats are in the list, and there is nowhere larger to move to. */
+.ai-environment :is(.ai-chat-navigation, .ai-chat-move) {
+  display: none;
+}
+
+/* The picture of the place, where there is room for it. */
+.ai-chat-picture {
+  display: none;
+}
+
+.ai-environment .ai-chat-picture {
+  display: block;
+  width: min(320px, 70vw);
+  border-radius: 18px;
+  margin: 0 auto 14px;
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--text-primary) 16%, transparent),
+    0 18px 44px rgb(0 0 0 / 24%);
+  overflow: hidden;
+}
+
+@media (max-height: 780px) {
+  .ai-environment .ai-chat-picture {
+    width: 200px;
+  }
+}
+
+.ai-environment :is(.ai-empty-greeting, .ai-sidebar-empty) h2 {
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+}
+
+.ai-environment .ai-chat-picture + :not(h2) {
+  display: none;
+}
+
+.ai-environment .ai-starters {
+  gap: 10px;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+}

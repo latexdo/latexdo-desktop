@@ -4,6 +4,7 @@ import {
   LibraryBig,
   SquarePen,
   Shapes,
+  Sparkles,
   type LucideIcon,
 } from "lucide-react";
 import type { Environment } from "./environment";
@@ -15,6 +16,7 @@ export const environmentNames: Record<Environment, string> = {
   write: "Write",
   tools: "Tools",
   statistics: "Statistics",
+  ai: "AI",
 };
 
 export const environmentHints: Record<Environment, string> = {
@@ -23,6 +25,7 @@ export const environmentHints: Record<Environment, string> = {
   write: "From LaTeX to a page",
   tools: "Draw, plot, calculate",
   statistics: "Watch it grow",
+  ai: "Ask, and it helps",
 };
 
 export const environmentIcons: Record<Environment, LucideIcon> = {
@@ -31,4 +34,5 @@ export const environmentIcons: Record<Environment, LucideIcon> = {
   write: SquarePen,
   tools: Shapes,
   statistics: ChartNoAxesColumn,
+  ai: Sparkles,
 };

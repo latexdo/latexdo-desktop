@@ -15,7 +15,9 @@ import {
   LibraryEnvironment,
   ReviewingEnvironment,
   StatisticsEnvironment,
+  useVisited,
 } from "./app/views/environmentsView";
+import { AiEnvironment } from "./app/views/aiView";
 import { uiLocale } from "./uiLocale";
 import { WordCountDialog } from "./components/WordCountDialog";
 import { useFolderDrop } from "./app/useFolderDrop";
@@ -370,6 +372,8 @@ export default function App() {
     [colorStyle, wallpaperUrl],
   );
   const chat = useMovableChat();
+  // Going elsewhere does not stop an answer.
+  const aiVisited = useVisited(ctx.environment === "ai");
   const writing = ctx.environment === "write";
   const chatInPanel = sidebarVisible && activeSidebar === "ai" && !aiSidebarExpanded;
 
@@ -723,7 +727,7 @@ export default function App() {
         ) : null}
 
         {renderMainArea(ctx, chat)}
-        {chatInPanel || aiSidebarExpanded ? (
+        {chatInPanel || aiSidebarExpanded || aiVisited ? (
           <MovableChat node={chat}>
             <PanelErrorBoundary name="The AI chat">
               {renderAiChat(ctx)}
@@ -736,6 +740,7 @@ export default function App() {
       <ReviewingEnvironment ctx={ctx} />
       <ToolsEnvironment ctx={ctx} />
       <StatisticsEnvironment ctx={ctx} />
+      <AiEnvironment ctx={ctx} chat={chat} />
       <StampOffer
         ready={!aiWizardOpen && !showLegalAcceptanceGate && !whatsNewOpen}
         projectId={hasVisibleProject ? ctx.projectId : null}
@@ -941,7 +946,8 @@ export default function App() {
                     onTalk={() => {
                       setSettingsOpen(false);
                       // The reviews have no room for the chat.
-                      if (ctx.environment !== "library") setEnvironment("write");
+                      if (!["library", "ai"].includes(ctx.environment))
+                        setEnvironment("write");
                       void askAiAbout(ctx, "needs");
                     }}
                   />

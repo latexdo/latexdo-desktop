@@ -27,6 +27,8 @@ import {
   History,
 } from "lucide-react";
 import type { CompileResult } from "../types";
+import { EnvironmentPicture } from "../features/environments/EnvironmentPicture";
+import "../features/ai/aiEnvironment.css";
 import type { AiConfig } from "../features/ai/aiConfig";
 import type { AgentContext, EditProposal } from "../features/ai/aiTools";
 import { changedLines } from "../features/ai/changedLines";
@@ -152,6 +154,13 @@ interface AiSidebarProps {
   compileResult?: CompileResult | null;
   compiling?: boolean;
 }
+
+/** Shown where the chat has the whole window. */
+const picture = (
+  <div className="ai-chat-picture">
+    <EnvironmentPicture of="ai" />
+  </div>
+);
 
 const suggestionIcons: Record<AiSuggestionKind, React.ReactNode> = {
   error: <CircleX size={15} />,
@@ -796,7 +805,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
         </div>
         <div className="ai-sidebar-actions">
           <button
-            className="small-icon"
+            className="small-icon ai-chat-move"
             title={
               expanded ? "Move the chat back to the side" : "Open the chat in a tab"
             }
@@ -829,6 +838,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
         <div className="ai-sidebar-messages" ref={scrollRef}>
           {!configured && messages.length === 0 ? (
             <div className="ai-sidebar-empty">
+              {picture}
               <AiIcon size={30} />
               <h2>{setup.title}</h2>
               <p className="sub-text">{setup.text}</p>
@@ -843,6 +853,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
           ) : null}
           {configured && messages.length === 0 && (
             <div className="ai-empty-greeting">
+              {picture}
               <h2>{greeting(config.userName)}</h2>
               <p className="ai-sidebar-hints-tip">
                 Type <code>@</code> to attach a project file, or <code>\</code> for

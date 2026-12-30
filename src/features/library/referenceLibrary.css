@@ -728,6 +728,7 @@
 }
 
 .reflib-library-header {
+  position: relative;
   display: flex;
   align-items: center;
   gap: 14px;
@@ -780,10 +781,56 @@
   flex: 1;
 }
 
+/* Under its button and over the papers: the page stays as it was. */
+.reflib-popup {
+  position: absolute;
+  z-index: 12;
+  top: calc(100% + 10px);
+  width: min(620px, 100%);
+  animation: reflib-popup-in 0.16s ease-out;
+  filter: drop-shadow(0 18px 34px rgb(0 0 0 / 34%));
+}
+
+.reflib-popup::before {
+  position: absolute;
+  z-index: 1;
+  top: -6px;
+  left: calc(var(--tip) - 6px);
+  width: 11px;
+  height: 11px;
+  border: 1px solid var(--border-input);
+  border-right: 0;
+  border-bottom: 0;
+  background: var(--surface-elevated);
+  content: "";
+  rotate: 45deg;
+}
+
+.reflib-popup > .reflib-add-panel {
+  max-height: calc(100vh - 170px);
+  box-sizing: border-box;
+  border-color: var(--border-input);
+  border-radius: 14px;
+  background: var(--surface-elevated);
+  overflow-y: auto;
+}
+
+@keyframes reflib-popup-in {
+  from {
+    opacity: 0;
+    transform: translateY(-6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .reflib-popup {
+    animation: none;
+  }
+}
+
 .reflib-add-panel {
   display: grid;
   gap: 8px;
-  margin-bottom: 12px;
 }
 
 .reflib-add-input {

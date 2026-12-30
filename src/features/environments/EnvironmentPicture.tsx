@@ -285,12 +285,47 @@ function StatisticsPicture() {
   );
 }
 
+const sparkles = [
+  [74, 112, 1, 0.5],
+  [118, 66, 0.42, 0.8],
+  [36, 66, 0.3, 1],
+] as const;
+
+function AiPicture() {
+  return (
+    <>
+      <g className="ep-pop" style={after(0)}>
+        <rect className="ep-asked" x="154" y="24" width="142" height="38" rx="19" />
+        <path className="ep-asked-text" d="M174 43h84M270 43h6" />
+      </g>
+      {sparkles.map(([x, y, size, when]) => (
+        <g key={x} transform={`translate(${x} ${y}) scale(${size})`}>
+          <path
+            className="ep-star ep-pop"
+            style={after(when)}
+            d="M0-40C4.8-12 12-4.8 40 0C12 4.8 4.8 12 0 40C-4.8 12-12 4.8-40 0C-12-4.8-4.8-12 0-40Z"
+          />
+        </g>
+      ))}
+      <g className="ep-pop" style={after(1.1)}>
+        <rect className="ep-answer" x="136" y="78" width="160" height="98" rx="18" />
+      </g>
+      <Text x={154} y={96} from={1.4} widths={[122, 108, 122, 70]} step={13} />
+      <g className="ep-pop" style={after(2.2)}>
+        <circle className="ep-yes" cx="282" cy="164" r="17" />
+        <path className="ep-tick" d="M274 165l5.5 5.5 11-12" />
+      </g>
+    </>
+  );
+}
+
 const pictures: Record<Environment, () => ReactElement> = {
   library: LibraryPicture,
   review: ReviewPicture,
   write: WritePicture,
   tools: ToolsPicture,
   statistics: StatisticsPicture,
+  ai: AiPicture,
 };
 
 /** What happens in an environment, drawn; it plays once when it appears. */
