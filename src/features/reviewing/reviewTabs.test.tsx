@@ -3,6 +3,7 @@ import { beforeEach, expect, it, vi } from "vitest";
 import { defaultAiConfig } from "../ai/aiConfig";
 import { forgetReviewedPapers, reviewedPapersKey } from "./reviewedPapers";
 import { ReviewEnvironment, reviewTabs } from "./ReviewEnvironment";
+import { closedGroups, reviewSidebar } from "./ReviewSidebar";
 
 vi.mock("./pdfStore", () => ({
   readKeptPdf: async () => new Uint8Array([1]),
@@ -31,6 +32,10 @@ beforeEach(() => {
   );
   forgetReviewedPapers();
   reviewTabs.forget();
+  reviewSidebar.forget();
+  closedGroups.forget();
+  // The list has a test of its own; these are about the tabs.
+  reviewSidebar.set(false);
 });
 const show = () =>
   render(
@@ -83,4 +88,38 @@ it("renames a paper in the list", () => {
   fireEvent.change(field, { target: { value: "Fast Tests" } });
   fireEvent.blur(field);
   expect(screen.getByRole("button", { name: "Fast Tests" })).toBeVisible();
+});
+
+it("lists the papers by what became of them, beside the open one", async () => {
+  reviewSidebar.set(true);
+  localStorage.setItem(
+    reviewedPapersKey,
+    JSON.stringify([
+      paper("a", "Reading Code"),
+      { ...paper("b", "Slow Tests"), outcome: "accepted" },
+    ]),
+  );
+  forgetReviewedPapers();
+  show();
+  const list = within(screen.getByRole("navigation", { name: "Reviews" }));
+  const group = (name: string) => within(list.getByRole("region", { name }));
+  expect(group("Waiting").getByRole("button", { name: "Reading Code" })).toBeVisible();
+  expect(list.getByRole("button", { name: "Not accepted" })).toBeDisabled();
+  fireEvent.click(group("Accepted").getByRole("button", { name: "Slow Tests" }));
+  await screen.findByLabelText("Reader of b.pdf");
+  expect(group("Accepted").getByRole("button", { name: "Slow Tests" })).toHaveAttribute(
+    "aria-current",
+    "page",
+  );
+  // What the list has is not in the bar as well.
+  expect(screen.getAllByRole("button", { name: "Your reviews" })).toHaveLength(1);
+  expect(screen.getAllByRole("button", { name: "Add a paper" })).toHaveLength(1);
+  fireEvent.click(list.getByRole("button", { name: "Accepted" }));
+  expect(group("Accepted").queryByRole("button", { name: "Slow Tests" })).toBeNull();
+  click("button", "Hide sidebar");
+  expect(screen.queryByRole("navigation", { name: "Reviews" })).toBeNull();
+  reviewSidebar.forget();
+  expect(reviewSidebar.get()).toBe(false);
+  click("button", "Show sidebar");
+  expect(screen.getByRole("navigation", { name: "Reviews" })).toBeVisible();
 });

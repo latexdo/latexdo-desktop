@@ -4,6 +4,7 @@ import {
   FileUp,
   LayoutGrid,
   LoaderCircle,
+  PanelLeftOpen,
   Plus,
 } from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
@@ -28,6 +29,7 @@ import {
   type ReviewedPaper,
 } from "./reviewedPapers";
 import { ReviewOverview } from "./ReviewOverview";
+import { reviewSidebar, ReviewSidebar } from "./ReviewSidebar";
 import { onReviewRequest, takeReviewRequest } from "./reviewRequest";
 import "./reviewing.css";
 
@@ -68,6 +70,9 @@ export function ReviewEnvironment(props: ReviewEnvironmentProps) {
   // Once looked at, a paper stays as it was left: its page, its size, its chat.
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
   if (open && !seen.has(open.id)) setSeen(new Set(seen).add(open.id));
+  // With no papers there is nothing to list yet.
+  const listed = reviewSidebar.use();
+  const beside = listed && papers.length > 0;
   const [toolsPlace, setToolsPlace] = useState<HTMLElement | null>(null);
 
   const show = (id: string) => {
@@ -155,31 +160,56 @@ export function ReviewEnvironment(props: ReviewEnvironmentProps) {
           if (files.length) void add(files);
         }}
       />
+      {beside ? (
+        <ReviewSidebar
+          papers={papers}
+          openId={open?.id ?? null}
+          adding={adding}
+          onAdd={() => inputRef.current?.click()}
+          onShowAll={() => setOpenId(null)}
+          onOpen={(paper) => show(paper.id)}
+        />
+      ) : null}
       <div className="reviewing-main">
-        {tabs.length ? (
+        {tabs.length || (papers.length && !listed) ? (
           <header className="reviewing-bar">
-            <button
-              type="button"
-              className="reviewing-tool"
-              aria-label="Your reviews"
-              title="Your reviews"
-              aria-pressed={!open}
-              onClick={() => setOpenId(null)}
-            >
-              <LayoutGrid size={16} aria-hidden="true" />
-            </button>
-            <WorkspaceTabs
-              label="Open papers"
-              tabs={tabs.map((paper) => ({
-                id: paper.id,
-                label: paper.title,
-                icon: <FileText className="tab-file-icon" size={14} />,
-                active: paper === open,
-                onSelect: () => show(paper.id),
-                onClose: () => close(paper.id),
-              }))}
-            />
-            {open ? (
+            {beside ? null : (
+              <>
+                <button
+                  type="button"
+                  className="reviewing-tool"
+                  aria-label="Show sidebar"
+                  title="Show sidebar"
+                  onClick={() => reviewSidebar.set(true)}
+                >
+                  <PanelLeftOpen size={16} aria-hidden="true" />
+                </button>
+                <button
+                  type="button"
+                  className="reviewing-tool"
+                  aria-label="Your reviews"
+                  title="Your reviews"
+                  aria-pressed={!open}
+                  onClick={() => setOpenId(null)}
+                >
+                  <LayoutGrid size={16} aria-hidden="true" />
+                </button>
+              </>
+            )}
+            {tabs.length ? (
+              <WorkspaceTabs
+                label="Open papers"
+                tabs={tabs.map((paper) => ({
+                  id: paper.id,
+                  label: paper.title,
+                  icon: <FileText className="tab-file-icon" size={14} />,
+                  active: paper === open,
+                  onSelect: () => show(paper.id),
+                  onClose: () => close(paper.id),
+                }))}
+              />
+            ) : null}
+            {open && !beside ? (
               <button
                 type="button"
                 className="reviewing-tool"

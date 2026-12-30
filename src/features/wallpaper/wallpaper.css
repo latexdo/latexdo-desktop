@@ -232,6 +232,7 @@ body:has(> .live-wallpaper) #root {
   .welcome-page,
   .library-environment-main,
   .reviewing-main,
+  .review-sidebar,
   .statistics {
     background: var(--glass);
   }
