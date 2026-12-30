@@ -1,12 +1,4 @@
-import {
-  CircleCheck,
-  CircleMinus,
-  Clock3,
-  LoaderCircle,
-  Pencil,
-  Plus,
-  Trash2,
-} from "lucide-react";
+import { CircleCheck, CircleMinus, Clock3, Pencil, Trash2 } from "lucide-react";
 import { useState } from "react";
 import {
   changeReviewedPaper,
@@ -31,14 +23,10 @@ const order: Outcome[] = ["accepted", "absent", "waiting"];
 /** The papers someone reviews, with what became of each. */
 export function ReviewOverview({
   papers,
-  adding,
-  onAdd,
   onOpen,
   onDelete,
 }: {
   papers: readonly ReviewedPaper[];
-  adding: boolean;
-  onAdd: () => void;
   onOpen: (paper: ReviewedPaper) => void;
   onDelete: (paper: ReviewedPaper) => void;
 }) {
@@ -47,22 +35,6 @@ export function ReviewOverview({
   const shown = papers.filter((paper) => !chosen || paper.outcome === chosen);
   return (
     <div className="review-overview">
-      <header>
-        <h1>Your reviews</h1>
-        <button
-          type="button"
-          className="reviewing-choose is-small"
-          disabled={adding}
-          onClick={onAdd}
-        >
-          {adding ? (
-            <LoaderCircle className="spin" size={15} aria-hidden="true" />
-          ) : (
-            <Plus size={15} strokeWidth={2.4} aria-hidden="true" />
-          )}
-          Add Paper
-        </button>
-      </header>
       <ReviewNumbers papers={papers} chosen={chosen} onChoose={setChosen} />
       <ul className="review-papers" aria-label="Papers you review">
         {(shown.length ? shown : papers).map((paper) => (

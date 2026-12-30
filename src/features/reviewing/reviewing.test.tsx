@@ -35,13 +35,7 @@ beforeEach(() => {
 const onOpen = vi.fn();
 function Home() {
   return (
-    <ReviewOverview
-      papers={useReviewedPapers()}
-      adding={false}
-      onAdd={vi.fn()}
-      onOpen={onOpen}
-      onDelete={vi.fn()}
-    />
+    <ReviewOverview papers={useReviewedPapers()} onOpen={onOpen} onDelete={vi.fn()} />
   );
 }
 

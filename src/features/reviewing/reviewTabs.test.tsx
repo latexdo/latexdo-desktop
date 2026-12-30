@@ -123,3 +123,20 @@ it("lists the papers by what became of them, beside the open one", async () => {
   click("button", "Show sidebar");
   expect(screen.getByRole("navigation", { name: "Reviews" })).toBeVisible();
 });
+
+it("has its list before the first paper too, as the library does", () => {
+  reviewSidebar.set(true);
+  localStorage.setItem(reviewedPapersKey, "[]");
+  forgetReviewedPapers();
+  show();
+  const list = within(screen.getByRole("navigation", { name: "Reviews" }));
+  expect(list.getByRole("button", { name: "Your reviews" })).toBeVisible();
+  expect(screen.getByRole("heading", { name: "Your reviews" })).toBeVisible();
+  expect(screen.getByText("0 papers")).toBeVisible();
+  expect(screen.getByRole("button", { name: "Add a paper" })).toBeEnabled();
+  expect(list.getByRole("button", { name: "Waiting" })).toBeDisabled();
+  expect(screen.getByRole("button", { name: "Choose PDF" })).toBeVisible();
+  click("button", "Hide sidebar");
+  click("button", "Show sidebar");
+  expect(screen.getByRole("navigation", { name: "Reviews" })).toBeVisible();
+});

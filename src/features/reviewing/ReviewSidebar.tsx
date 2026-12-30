@@ -3,9 +3,7 @@ import {
   ChevronDown,
   ChevronRight,
   FileText,
-  LoaderCircle,
   PanelLeftClose,
-  Plus,
 } from "lucide-react";
 import { saved } from "../wellbeing/saved";
 import type { Outcome, ReviewedPaper } from "./reviewedPapers";
@@ -26,16 +24,12 @@ export const closedGroups = saved<Outcome[]>("latexdo.review-groups.v1", (stored
 export function ReviewSidebar({
   papers,
   openId,
-  adding,
-  onAdd,
   onShowAll,
   onOpen,
 }: {
   papers: readonly ReviewedPaper[];
   /** None while all of them are shown. */
   openId: string | null;
-  adding: boolean;
-  onAdd: () => void;
   onShowAll: () => void;
   onOpen: (paper: ReviewedPaper) => void;
 }) {
@@ -44,20 +38,6 @@ export function ReviewSidebar({
     <nav className="review-sidebar" aria-label="Reviews">
       <div className="review-sidebar-head">
         Reviews
-        <button
-          type="button"
-          className="review-sidebar-tool"
-          aria-label="Add a paper"
-          title="Add a paper"
-          disabled={adding}
-          onClick={onAdd}
-        >
-          {adding ? (
-            <LoaderCircle className="spin" size={14} aria-hidden="true" />
-          ) : (
-            <Plus size={14} aria-hidden="true" />
-          )}
-        </button>
         <button
           type="button"
           className="review-sidebar-tool"

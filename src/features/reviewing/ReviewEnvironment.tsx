@@ -70,9 +70,7 @@ export function ReviewEnvironment(props: ReviewEnvironmentProps) {
   // Once looked at, a paper stays as it was left: its page, its size, its chat.
   const [seen, setSeen] = useState<ReadonlySet<string>>(new Set());
   if (open && !seen.has(open.id)) setSeen(new Set(seen).add(open.id));
-  // With no papers there is nothing to list yet.
-  const listed = reviewSidebar.use();
-  const beside = listed && papers.length > 0;
+  const beside = reviewSidebar.use();
   const [toolsPlace, setToolsPlace] = useState<HTMLElement | null>(null);
 
   const show = (id: string) => {
@@ -164,70 +162,70 @@ export function ReviewEnvironment(props: ReviewEnvironmentProps) {
         <ReviewSidebar
           papers={papers}
           openId={open?.id ?? null}
-          adding={adding}
-          onAdd={() => inputRef.current?.click()}
           onShowAll={() => setOpenId(null)}
           onOpen={(paper) => show(paper.id)}
         />
       ) : null}
       <div className="reviewing-main">
-        {tabs.length || (papers.length && !listed) ? (
-          <header className="reviewing-bar">
-            {beside ? null : (
-              <>
-                <button
-                  type="button"
-                  className="reviewing-tool"
-                  aria-label="Show sidebar"
-                  title="Show sidebar"
-                  onClick={() => reviewSidebar.set(true)}
-                >
-                  <PanelLeftOpen size={16} aria-hidden="true" />
-                </button>
-                <button
-                  type="button"
-                  className="reviewing-tool"
-                  aria-label="Your reviews"
-                  title="Your reviews"
-                  aria-pressed={!open}
-                  onClick={() => setOpenId(null)}
-                >
-                  <LayoutGrid size={16} aria-hidden="true" />
-                </button>
-              </>
+        <header className="reviewing-bar">
+          {beside ? null : (
+            <button
+              type="button"
+              className="reviewing-tool"
+              aria-label="Show sidebar"
+              title="Show sidebar"
+              onClick={() => reviewSidebar.set(true)}
+            >
+              <PanelLeftOpen size={16} aria-hidden="true" />
+            </button>
+          )}
+          {!open ? (
+            <div className="reviewing-title">
+              <h1>Your reviews</h1>
+              <span>
+                {papers.length} {papers.length === 1 ? "paper" : "papers"}
+              </span>
+            </div>
+          ) : beside ? null : (
+            <button
+              type="button"
+              className="reviewing-tool"
+              aria-label="Your reviews"
+              title="Your reviews"
+              onClick={() => setOpenId(null)}
+            >
+              <LayoutGrid size={16} aria-hidden="true" />
+            </button>
+          )}
+          <button
+            type="button"
+            className="reviewing-tool is-main"
+            aria-label="Add a paper"
+            title="Add a paper"
+            disabled={adding}
+            onClick={() => inputRef.current?.click()}
+          >
+            {adding ? (
+              <LoaderCircle className="spin" size={16} aria-hidden="true" />
+            ) : (
+              <Plus size={16} aria-hidden="true" />
             )}
-            {tabs.length ? (
-              <WorkspaceTabs
-                label="Open papers"
-                tabs={tabs.map((paper) => ({
-                  id: paper.id,
-                  label: paper.title,
-                  icon: <FileText className="tab-file-icon" size={14} />,
-                  active: paper === open,
-                  onSelect: () => show(paper.id),
-                  onClose: () => close(paper.id),
-                }))}
-              />
-            ) : null}
-            {open && !beside ? (
-              <button
-                type="button"
-                className="reviewing-tool"
-                aria-label="Add a paper"
-                title="Add a paper"
-                disabled={adding}
-                onClick={() => inputRef.current?.click()}
-              >
-                {adding ? (
-                  <LoaderCircle className="spin" size={16} aria-hidden="true" />
-                ) : (
-                  <Plus size={16} aria-hidden="true" />
-                )}
-              </button>
-            ) : null}
-            <div className="reviewing-tools" ref={setToolsPlace} />
-          </header>
-        ) : null}
+          </button>
+          {tabs.length ? (
+            <WorkspaceTabs
+              label="Open papers"
+              tabs={tabs.map((paper) => ({
+                id: paper.id,
+                label: paper.title,
+                icon: <FileText className="tab-file-icon" size={14} />,
+                active: paper === open,
+                onSelect: () => show(paper.id),
+                onClose: () => close(paper.id),
+              }))}
+            />
+          ) : null}
+          <div className="reviewing-tools" ref={setToolsPlace} />
+        </header>
         <div className="reviewing-papers">
           {tabs
             .filter((paper) => seen.has(paper.id))
@@ -249,8 +247,6 @@ export function ReviewEnvironment(props: ReviewEnvironmentProps) {
           {open ? null : papers.length ? (
             <ReviewOverview
               papers={papers}
-              adding={adding}
-              onAdd={() => inputRef.current?.click()}
               onOpen={(paper) => show(paper.id)}
               onDelete={(paper) => void remove(paper)}
             />
@@ -264,6 +260,7 @@ export function ReviewEnvironment(props: ReviewEnvironmentProps) {
                 )
               }
               title="Review a paper"
+              heading="h2"
               lead="Read it, write notes, decide."
               ways={[
                 {
