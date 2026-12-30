@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -381,6 +381,48 @@ describe("several libraries, PDFs and comments over IPC", () => {
       await call("library:comments-file", [itemId], "markdown", "a/b: notes"),
     ).toBe(target);
     expect(await readFile(target, "utf8")).toContain("# My paper");
+
+    // One folder for the paper, with everything that belongs to it.
+    const all = { format: "bibtex", layout: "folders", pdfs: true, comments: true };
+    chooseFiles.mockResolvedValue([root]);
+    const [{ citationKey: key }] = (await snapshot()).items;
+    const out = await call<{ folder: string }>(
+      "library:export-folder",
+      [itemId],
+      all,
+      "Thesis",
+    );
+    expect(out).toEqual({ folder: path.join(root, "Thesis"), withoutPdf: 0 });
+    expect(showInFolder).toHaveBeenCalledWith(out.folder);
+    expect((await readdir(path.join(out.folder, key))).sort()).toEqual([
+      `${key}-comments.md`,
+      `${key}.bib`,
+      `${key}.pdf`,
+    ]);
+    // The same name again: a new folder, nothing written over.
+    expect(
+      await call(
+        "library:export-folder",
+        [itemId],
+        { ...all, layout: "merged", comments: false },
+        "Thesis",
+      ),
+    ).toMatchObject({ folder: path.join(root, "Thesis 2") });
+    expect((await readdir(path.join(root, "Thesis 2"))).sort()).toEqual(
+      ["Thesis.bib", `${key}.pdf`].sort(),
+    );
+    await call(
+      "library:export-folder",
+      [itemId],
+      { format: "ris", layout: "files" },
+      "Files",
+    );
+    expect(await readdir(path.join(root, "Files"))).toEqual([`${key}.ris`]);
+    await expect(
+      call("library:export-folder", [itemId], { ...all, layout: "../x" }, "a"),
+    ).rejects.toThrow("Invalid IPC");
+    chooseFiles.mockResolvedValue(null);
+    expect(await call("library:export-folder", [itemId], all, "a")).toBeNull();
     const { items } = await snapshot();
     expect(items[0].attachments[0].reading).toMatchObject({ page: 1, seen: [1] });
     await call("library:annotation-delete", itemId, items[0].annotations[0].id);

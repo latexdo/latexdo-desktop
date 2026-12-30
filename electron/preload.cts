@@ -113,6 +113,8 @@ import type {
   Annotation,
   Collection,
   CommentFormat,
+  ExportFolderOptions,
+  ExportFolderResult,
   ExportFormat,
   FindPdfResult,
   ImportResult,
@@ -2374,6 +2376,13 @@ const api = {
       name?: string,
     ): Promise<string | null> =>
       ipcRenderer.invoke("library:export-file", ids, format, name),
+    /** Asks where, and makes a new folder there; null when it is cancelled. */
+    exportFolder: (
+      ids: string[],
+      options: ExportFolderOptions,
+      name: string,
+    ): Promise<ExportFolderResult | null> =>
+      ipcRenderer.invoke("library:export-folder", ids, options, name),
     importFile: (
       collectionId: string | null,
       libraryId?: string,

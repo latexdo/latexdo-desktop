@@ -20,6 +20,7 @@ const names = [
   "importFile",
   "exportText",
   "exportFile",
+  "exportFolder",
   "createCollection",
   "renameCollection",
   "deleteCollection",
@@ -245,16 +246,36 @@ describe("choosing references", () => {
     await click(/^Copy \\cite/);
     expect(writeText).toHaveBeenLastCalledWith("\\cite{a,bb}");
     fireEvent.contextMenu(row("BB"));
-    fireEvent.click(screen.getByRole("menuitem", { name: "Export" }));
-    await act(async () => {
-      fireEvent.click(screen.getByRole("menuitem", { name: "Save as RIS…" }));
-    });
+    fireEvent.click(screen.getByRole("menuitem", { name: "Export…" }));
+    fireEvent.click(screen.getByRole("radio", { name: "RIS" }));
+    await click("Save…");
     expect(library.exportFile).toHaveBeenCalledWith(
       ["AAAA2222", "BBBB2222"],
       "ris",
       "My library",
     );
     expect(screen.getByRole("status")).toHaveTextContent("Saved /home/references.ris");
+
+    // The same papers, each in a folder of its own.
+    library.exportFolder.mockResolvedValue({ folder: "/home/Papers", withoutPdf: 1 });
+    await click("Export…");
+    const files = () => screen.getByRole("group", { name: "What you get" });
+    expect(files()).toHaveTextContent("My library.bib");
+    fireEvent.click(screen.getByRole("radio", { name: "A folder each" }));
+    expect(files()).toHaveTextContent("bb.bib");
+    expect(screen.queryByRole("button", { name: "Copy" })).toBeNull();
+    await click("Save…");
+    expect(library.exportFolder).toHaveBeenCalledWith(
+      ["AAAA2222", "BBBB2222"],
+      {
+        format: "bibtex",
+        layout: "folders",
+        pdfs: expect.any(Boolean),
+        comments: false,
+      },
+      "My library",
+    );
+    expect(screen.getByRole("status")).toHaveTextContent("Saved /home/Papers");
     await click("Move to trash");
     expect(library.trash).toHaveBeenCalledWith(["AAAA2222", "BBBB2222"]);
   });

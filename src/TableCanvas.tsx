@@ -3,6 +3,7 @@ import { useState, useMemo, useRef, useEffect } from "react";
 import type { ClipboardEvent, KeyboardEvent, MouseEvent } from "react";
 import { CodePanelHandle } from "./components/CodePanelHandle";
 import "./canvasTools.css";
+import "./components/switch.css";
 import "./TableCanvas.css";
 import {
   AlignCenter,
@@ -776,6 +777,7 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
               <input
                 type="checkbox"
                 role="switch"
+                className="switch-input"
                 checked={on}
                 onChange={(e) => set(e.target.checked)}
               />

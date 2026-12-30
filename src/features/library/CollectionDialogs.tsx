@@ -13,7 +13,7 @@ import { collectionTree, creatorSummary, visibleItems, year } from "./view";
 /** Papers drawn at once; the search narrows down the rest. */
 const shownAtOnce = 200;
 
-function Dialog({
+export function Dialog({
   title,
   onClose,
   onSubmit,

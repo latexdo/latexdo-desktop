@@ -14,6 +14,7 @@ import {
   paperFromOpenAlex,
 } from "../scholarly/scholarlyClient";
 import type { ScholarlyPaper } from "../scholarly/scholarlyTypes";
+import { withoutPlaces } from "./researchPlaces";
 import {
   describePaper,
   foundPaper,
@@ -53,6 +54,9 @@ export function paperNumber(link: string): { doi: string; arxiv: string } {
 
 const needNumber =
   "Give the DOI or the arXiv link of a paper from the search results, for example https://doi.org/10.1000/xyz.";
+
+const notWanted = (place: string) =>
+  `The user does not want ${place} used. Go on with other papers from the results.`;
 
 /** The start of a text and the passages about the question, in their order. */
 export function passagesAbout(text: string, about: string, maxLength: number): string {
@@ -107,12 +111,19 @@ export async function readPaper(
 ): Promise<string> {
   const { doi, arxiv } = paperNumber(link);
   if (!doi) throw new Error(needNumber);
+  const { skip } = options;
+  if (arxiv && skip?.has("arXiv")) throw new Error(notWanted("arXiv"));
   const progress = progressOf(options);
-  const ask = (name: string, search: () => Promise<ScholarlyPaper[]>) =>
-    progress.ask(name, search).catch((error: unknown) => {
-      if (options.signal?.aborted || isAbortError(error)) throw error;
-      return [] as ScholarlyPaper[];
-    });
+  const ask = async (name: string, search: () => Promise<ScholarlyPaper[]>) =>
+    skip?.has(name)
+      ? []
+      : progress
+          .ask(name, search)
+          .then((papers) => withoutPlaces(papers, skip))
+          .catch((error: unknown) => {
+            if (options.signal?.aborted || isAbortError(error)) throw error;
+            return [] as ScholarlyPaper[];
+          });
   const answers = await Promise.all([
     ask("OpenAlex", () => lookupOpenAlexByDoi(doi, options)),
     ...(arxiv ? [] : [ask("Europe PMC", () => europePmc(doi, options))]),
@@ -194,6 +205,7 @@ export async function followCitations(
 ): Promise<string> {
   const { doi } = paperNumber(link);
   if (!doi) throw new Error(needNumber);
+  if (options.skip?.has("OpenAlex")) throw new Error(notWanted("OpenAlex"));
   const progress = progressOf(options);
   let title = "";
   let count = 0;
@@ -216,9 +228,12 @@ export async function followCitations(
       results?: unknown[];
     };
     count = json?.meta?.count ?? 0;
-    return (json?.results ?? [])
-      .map(paperFromOpenAlex)
-      .filter((found): found is ScholarlyPaper => Boolean(found && !found.retracted));
+    return withoutPlaces(
+      (json?.results ?? [])
+        .map(paperFromOpenAlex)
+        .filter((found): found is ScholarlyPaper => Boolean(found && !found.retracted)),
+      options.skip,
+    );
   });
   if (!title) return `OpenAlex does not know the paper ${doi}. Search for its title.`;
   options.onProgress?.({ found: papers.map(foundPaper), total: count });

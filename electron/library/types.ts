@@ -267,6 +267,23 @@ export interface PaperMatch {
 }
 
 export type ExportFormat = "bibtex" | "biblatex" | "csl-json" | "ris";
+/** One file for all papers, a file for each, or a folder for each. */
+export type ExportLayout = "merged" | "files" | "folders";
+
+export interface ExportFolderOptions {
+  format: ExportFormat;
+  layout: ExportLayout;
+  /** Copies of the PDFs that are on this computer. */
+  pdfs: boolean;
+  /** Highlights and comments, as Markdown. */
+  comments: boolean;
+}
+
+export interface ExportFolderResult {
+  folder: string;
+  /** Papers whose PDF was wanted and is not on this computer. */
+  withoutPdf: number;
+}
 
 /** Where a list of papers comes from; "link" is any web address. */
 export const sourceKinds = [

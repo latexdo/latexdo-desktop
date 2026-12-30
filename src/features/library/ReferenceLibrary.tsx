@@ -41,6 +41,7 @@ import {
   visibleItems,
   type View,
 } from "./view";
+import { ExportDialog } from "./ExportDialog";
 import { completeEntry, isIncomplete, localPdfOf, takeOutEntries } from "./itemActions";
 import type { PaperPageId } from "./paperPage";
 import { PaperReader } from "./PaperReader";
@@ -172,6 +173,10 @@ export function ReferenceLibrary({
   const [filling, setFilling] = useState<string | null>(null);
   const [menu, setMenu] = useState<OpenMenu | null>(null);
   const [newLibrary, setNewLibrary] = useState(false);
+  const [exporting, setExporting] = useState<{
+    items: readonly Item[];
+    name: string;
+  } | null>(null);
   const [reading, setReading] = useState<{ itemId: string; pdf: string } | null>(null);
   const checks = usePaperChecks();
   const [closed, setClosed] = useState(loadClosedFolders);
@@ -523,8 +528,11 @@ export function ReferenceLibrary({
             }),
           ]
         : []),
-      ...takeOutEntries(papers, name, (work) =>
-        run(work.then((said) => said && report(said))),
+      ...takeOutEntries(
+        papers,
+        name,
+        (work) => run(work.then((said) => said && report(said))),
+        (items) => setExporting({ items, name }),
       ),
     ];
   };
@@ -929,6 +937,7 @@ export function ReferenceLibrary({
             onOpen={open}
             focus={focus}
             onNewFolder={(ids) => startFolder(null, library, ids)}
+            onExport={(items, name) => setExporting({ items, name })}
             onFill={setFilling}
             onMenu={showMenu}
             onRead={read}
@@ -982,6 +991,13 @@ export function ReferenceLibrary({
           collections={collections}
           onAdd={(ids) => run(fill(ids, fillingCollection.id))}
           onClose={() => setFilling(null)}
+        />
+      ) : null}
+      {exporting ? (
+        <ExportDialog
+          {...exporting}
+          onRun={(work) => run(work.then((said) => said && report(said)))}
+          onClose={() => setExporting(null)}
         />
       ) : null}
       {menu ? <LibraryMenu menu={menu} onClose={() => setMenu(null)} /> : null}

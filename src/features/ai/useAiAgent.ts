@@ -27,6 +27,7 @@ import {
 import { followCitations, readPaper } from "./researchPapers";
 import { buildResearchContext } from "./researcherProfile";
 import { fitToolResults } from "./aiCloud";
+import { placesOff } from "./researchPlaces";
 import { searchResearch } from "./researchSearch";
 import { librarySummaryFor } from "../library/libraryTools";
 import { getCustomDictionaryWords } from "../proofreading/customDictionary";
@@ -750,6 +751,7 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
             access.onlineResearch
               ? (ctx.searchResearch ?? searchResearch)(request, {
                   ...asked,
+                  skip: placesOff(),
                   signal: controller.signal,
                 })
               : accessDenied("Online research"),
@@ -758,7 +760,7 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
               ? (ctx.readPaper?.(request, asked) ??
                 readPaper(
                   request,
-                  { ...asked, signal: controller.signal },
+                  { ...asked, skip: placesOff(), signal: controller.signal },
                   // A model on this computer remembers less.
                   runtimeIsLocal
                     ? options?.deep
@@ -773,6 +775,7 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
             access.onlineResearch
               ? (ctx.followCitations ?? followCitations)(request, {
                   ...asked,
+                  skip: placesOff(),
                   signal: controller.signal,
                 })
               : accessDenied("Online research"),
@@ -832,6 +835,7 @@ export function useAiAgent(config: AiConfig, ctx: AgentContext, storageKey?: str
           // On-device models need the reminder; cloud models apply changes.
           nudgeUnappliedChanges: runtimeIsLocal && !reading,
           asked: options?.question,
+          noBackground: placesOff().has("Wikipedia"),
           mustSearch:
             runtimeIsLocal && options?.question !== undefined
               ? options.deep

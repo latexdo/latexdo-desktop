@@ -17,6 +17,7 @@ import { extractIdentifiers } from "./identifiers.js";
 import { withPdfInfo } from "./pdfInfo.js";
 import { itemToRis } from "./ris.js";
 import { LibrarySources } from "./sources.js";
+import { exportToFolder } from "./exportFolder.js";
 import { LibraryStore, replaceFile, sanitizeItem } from "./store.js";
 import { creatorName, yearOf } from "./text.js";
 import {
@@ -26,6 +27,8 @@ import {
   type PaperMatch,
   type PdfFacts,
   type PdfImport,
+  type ExportFolderOptions,
+  type ExportFolderResult,
   type ExportFormat,
   type FindPdfResult,
   type ImportResult,
@@ -392,6 +395,30 @@ export class Library {
       libraryId,
     );
     return { added, duplicates, failed };
+  }
+
+  exportFolder(
+    ids: string[],
+    options: ExportFolderOptions,
+    extension: string,
+    parent: string,
+    name: string,
+  ): Promise<ExportFolderResult> {
+    return exportToFolder(
+      this.store.pick(ids),
+      options,
+      {
+        extension,
+        references: (some) => this.export(some, options.format),
+        comments: (id) => this.exportComments([id], "markdown"),
+        pdfs: ({ id, attachments }) =>
+          attachments
+            .filter(({ contentType }) => contentType === "application/pdf")
+            .flatMap((attachment) => this.store.filePath(id, attachment.id) ?? []),
+      },
+      parent,
+      name,
+    );
   }
 
   export(ids: string[] | null, format: ExportFormat): string {

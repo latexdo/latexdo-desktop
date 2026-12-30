@@ -3,6 +3,7 @@ import { FileDown, Highlighter, ScanSearch } from "lucide-react";
 import type {
   CommentFormat,
   Creator,
+  ExportFolderOptions,
   ExportFormat,
   Item,
   ItemChanges,
@@ -60,31 +61,35 @@ async function exportComments(
   return `Copied ${counted(count, "comment")}.`;
 }
 
+/** Asks for a place and saves there; the words to say when it is done. */
+export async function exportFolder(
+  items: readonly Item[],
+  options: ExportFolderOptions,
+  name: string,
+): Promise<string> {
+  const done = await window.latexdo.library.exportFolder(
+    items.map(({ id }) => id),
+    options,
+    name,
+  );
+  if (!done) return "";
+  return `Saved ${done.folder}${
+    done.withoutPdf ? `. ${counted(done.withoutPdf, "paper")} without a PDF here` : ""
+  }`;
+}
+
 /** "Export" and "Extract comments", for one paper or a whole collection. */
 export function takeOutEntries(
   items: readonly Item[],
   name: string,
   run: (work: Promise<string>) => void,
+  /** Asks how they are wanted. */
+  onExport: (items: readonly Item[], name: string) => void,
 ): MenuEntry[] {
   if (!items.length) return [];
-  const formats = Object.keys(exportLabels) as ExportFormat[];
   const commentFormats = Object.keys(commentLabels) as CommentFormat[];
   return [
-    {
-      label: "Export",
-      icon: FileDown,
-      entries: [
-        ...formats.map((format) => ({
-          label: `Copy as ${exportLabels[format]}`,
-          run: () => run(exportReferences(items, format)),
-        })),
-        { heading: "" },
-        ...formats.map((format) => ({
-          label: `Save as ${exportLabels[format]}…`,
-          run: () => run(exportReferences(items, format, name)),
-        })),
-      ],
-    },
+    { label: "Export…", icon: FileDown, run: () => onExport(items, name) },
     ...(items.some((item) => item.annotations.length)
       ? [
           {

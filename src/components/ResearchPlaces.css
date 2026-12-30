@@ -1,0 +1,97 @@
+/* Research, deep research and where to search: three round line icons. */
+.ai-research-toggles .ai-research-toggle {
+  position: relative;
+  display: grid;
+  width: 34px;
+  height: 34px;
+  padding: 0;
+  border-color: transparent;
+  border-radius: 50%;
+  place-items: center;
+}
+
+.ai-research-toggles .ai-research-toggle[aria-pressed="true"] {
+  border-color: transparent;
+  background: var(--text-primary);
+  color: var(--bg-root);
+}
+
+.ai-research-toggle:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.research-places {
+  position: relative;
+}
+
+/* Not everything is searched. */
+.research-places-some {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentcolor;
+}
+
+.research-places-list {
+  position: absolute;
+  z-index: 30;
+  bottom: calc(100% + 4px);
+  left: -78px;
+  width: 280px;
+  box-sizing: border-box;
+  padding: 14px 16px;
+  border-radius: 14px;
+  background: var(--bg-dialog);
+  box-shadow:
+    0 0 0 1px var(--border-subtle),
+    0 16px 44px rgb(0 0 0 / 34%);
+  color: var(--text-primary);
+  font-size: 13px;
+  overflow-y: auto;
+}
+
+.research-places-list header {
+  display: flex;
+  min-height: 22px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.research-places-list header button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+.research-places-list h3 {
+  margin: 10px 0 2px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+.research-places-list label {
+  display: flex;
+  min-height: 30px;
+  align-items: center;
+  cursor: pointer;
+  gap: 8px;
+}
+
+.research-places-list small {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

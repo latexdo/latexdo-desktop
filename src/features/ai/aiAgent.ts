@@ -59,6 +59,8 @@ export interface RunAgentArgs {
    * searches "once" and then answers, or goes on by itself ("more").
    */
   mustSearch?: "once" | "more";
+  /** The encyclopedia is not to be searched. */
+  noBackground?: boolean;
   signal?: AbortSignal;
   onEvent: (event: AgentEvent) => void;
 }
@@ -290,7 +292,9 @@ export async function runAgent(args: RunAgentArgs): Promise<ChatMessage[]> {
       step + 1 < maxSteps &&
       availableToolNames.has("search_research")
     ) {
-      const searches = searchesFor(lastUserText);
+      const searches = searchesFor(lastUserText).filter(
+        ({ args: { kind } }) => !args.noBackground || kind !== "background",
+      );
       if (searches.length) {
         toolCalls = searches;
         searchedForIt = true;

@@ -418,7 +418,8 @@ describe("a bibliography and comments of a collection", () => {
           async () => void fireEvent.click(screen.getByRole("menuitem", { name })),
         );
     };
-    await choose("Export", "Save as BibTeX…");
+    await choose("Export…");
+    await click("Save…");
     expect(library.exportFile).toHaveBeenCalledWith(["AAAA2222"], "bibtex", "Thesis");
     await choose("Extract comments", "Save as Markdown…");
     expect(library.commentsFile).toHaveBeenCalledWith(

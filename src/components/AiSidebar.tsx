@@ -67,6 +67,7 @@ import {
 } from "../features/voice/voiceSettings";
 import { useVoiceSettings } from "../features/voice/useVoiceSettings";
 import { chatPrivacyText, type ChatModelOption } from "../features/ai/chatModelOptions";
+import { ResearchPlacesButton } from "./ResearchPlaces";
 import { AiSources, AiThinking } from "./AiThinking";
 import { isSmallTalk } from "../features/ai/aiAgent";
 import { doneSoFar } from "../features/ai/agentSteps";
@@ -1247,21 +1248,22 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                 className="ai-research-toggle"
                 aria-pressed={depth === "quick"}
                 onClick={() => setResearchChoice(depth === "quick" ? "off" : "quick")}
-                title="Search papers and open sources online before answering"
+                aria-label="Research"
+                title="Research: search papers and open sources online first"
               >
-                <Search size={14} aria-hidden="true" />
-                Research
+                <Search size={17} strokeWidth={1.8} aria-hidden="true" />
               </button>
               <button
                 type="button"
                 className="ai-research-toggle"
                 aria-pressed={depth === "deep"}
                 onClick={() => setResearchChoice(depth === "deep" ? null : "deep")}
-                title="Many searches and papers, and a report. It takes minutes; you are told when it is ready."
+                aria-label="Deep research"
+                title="Deep research: many papers and a report. It takes minutes; you are told when it is ready."
               >
-                <Telescope size={14} aria-hidden="true" />
-                Deep research
+                <Telescope size={17} strokeWidth={1.8} aria-hidden="true" />
               </button>
+              <ResearchPlacesButton />
             </div>
           ) : null}
           <div className={`ai-composer-box${voiceBarVisible ? " is-voice" : ""}`}>

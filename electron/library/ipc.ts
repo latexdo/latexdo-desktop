@@ -18,6 +18,7 @@ import {
   type CommentFormat,
   type Creator,
   type ExportFormat,
+  type ExportLayout,
   type ItemChanges,
   type LibrarySettingsState,
   type PdfFacts,
@@ -95,6 +96,8 @@ const exportExtensions: Record<ExportFormat, string> = {
   "csl-json": "json",
   ris: "ris",
 };
+
+const exportLayouts: readonly ExportLayout[] = ["merged", "files", "folders"];
 
 function exportFormat(channel: string, value: unknown): ExportFormat {
   if (typeof value !== "string" || !Object.hasOwn(exportExtensions, value))
@@ -488,6 +491,35 @@ export function registerLibraryIpc(deps: LibraryIpcDeps): void {
       exportExtensions[chosen],
       name === undefined ? "references" : shortText("library:export-file", name, 300),
     );
+  });
+  handle("library:export-folder", async (items, options, name) => {
+    const channel = "library:export-folder";
+    const wanted = ids(channel, items);
+    const { format, layout, pdfs, comments } = record(channel, options);
+    const chosen = exportFormat(channel, format);
+    if (!exportLayouts.includes(layout as ExportLayout)) invalid(channel);
+    const folderName = shortText(channel, name, 300);
+    const places = await deps.chooseFiles({
+      title: "Export to a new folder in",
+      buttonLabel: "Export here",
+      defaultPath: deps.documentsPath(),
+      properties: ["openDirectory", "createDirectory"],
+    });
+    if (!places?.[0]) return null;
+    const done = await library.exportFolder(
+      wanted,
+      {
+        format: chosen,
+        layout: layout as ExportLayout,
+        pdfs: pdfs === true,
+        comments: comments === true,
+      },
+      exportExtensions[chosen],
+      places[0],
+      folderName,
+    );
+    deps.showInFolder(done.folder);
+    return done;
   });
   handle("library:import-file", async (collection, into) => {
     const target = optionalId("library:import-file", collection);

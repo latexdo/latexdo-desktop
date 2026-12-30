@@ -22,6 +22,7 @@ import type {
   ScholarlyProvider,
 } from "../scholarly/scholarlyTypes";
 
+import { withoutPlaces } from "./researchPlaces";
 import {
   maxAuthors,
   type FoundSource,
@@ -34,6 +35,8 @@ export type ResearchOptions = ScholarlyFetchOptions & {
   onProgress?: (progress: StepProgress) => void;
   /** How long the last databases may take once half have answered. */
   patienceMs?: number;
+  /** Names of places the person does not want searched. */
+  skip?: ReadonlySet<string>;
 };
 
 /** Asks places by name, and tells what became of each. */
@@ -829,7 +832,15 @@ export async function searchResearch(
     );
 
   if (request.kind && request.kind !== "papers") {
-    const places = webSources[request.kind];
+    const places = webSources[request.kind].filter(
+      ({ name }) => !options.skip?.has(name),
+    );
+    if (!places.length)
+      throw new Error(
+        `The user does not want ${webSources[request.kind]
+          .map(({ name }) => name)
+          .join(" or ")} searched. Search papers instead.`,
+      );
     const silent: string[] = [];
     let problem: unknown;
     const answers = await Promise.all(
@@ -876,6 +887,11 @@ export async function searchResearch(
       .join("\n\n")}`;
   }
 
+  const { skip } = options;
+  const wanted = paperSources.filter(([name]) => !skip?.has(name));
+  const leftOut = skip?.size
+    ? ` Left out, as the user wants: ${[...skip].join(", ")}.`
+    : "";
   const missing: string[] = [];
   const answered: string[] = [];
   // When most have answered, the slowest do not hold up everything.
@@ -884,7 +900,7 @@ export async function searchResearch(
   enough.catch(() => undefined);
   let timer: ReturnType<typeof setTimeout> | undefined;
   const answers = await Promise.all(
-    paperSources.map(async ([name, search]) => {
+    wanted.map(async ([name, search]) => {
       if (providerOnCooldown(name)) {
         missing.push(`${name} (asked to wait)`);
         progress.refused(name);
@@ -895,12 +911,12 @@ export async function searchResearch(
           Promise.race([search(request.query, request, options), enough]),
         );
         answered.push(name);
-        if (answered.length >= paperSources.length / 2)
+        if (answered.length >= wanted.length / 2)
           timer ??= setTimeout(
             () => giveUp(new Error("Too slow.")),
             options.patienceMs ?? 4000,
           );
-        return papers;
+        return withoutPlaces(papers, skip);
       } catch (error) {
         if (options.signal?.aborted || isAbortError(error)) throw error;
         rememberProviderFailure(name, error);
@@ -914,7 +930,7 @@ export async function searchResearch(
     throw new Error(
       "No research database could be reached. The computer may be offline. Say so; do not answer from memory as if you had searched.",
     );
-  const gaps = missing.length ? ` No answer from: ${missing.join(", ")}.` : "";
+  const gaps = `${missing.length ? ` No answer from: ${missing.join(", ")}.` : ""}${leftOut}`;
   const papers = rankPapers(answers, request);
   options.onProgress?.({
     total: papers.length,

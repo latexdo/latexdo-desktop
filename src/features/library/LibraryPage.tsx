@@ -15,6 +15,7 @@ import {
   FileText,
   FileUp,
   FileCode2,
+  FileDown,
   Folder,
   FolderSearch,
   FolderMinus,
@@ -131,6 +132,7 @@ export function LibraryPage({
   onOpen,
   focus,
   onNewFolder,
+  onExport,
   onFill,
   onMenu,
   drag,
@@ -158,6 +160,7 @@ export function LibraryPage({
   focus?: { itemId: string; id: number };
   /** Starts a collection, with these papers in it. */
   onNewFolder: (ids: string[]) => void;
+  onExport: (items: readonly Item[], name: string) => void;
   /** Picks papers of the library for a collection. */
   onFill: (collectionId: string) => void;
   onMenu: ShowMenu;
@@ -484,7 +487,7 @@ export function LibraryPage({
             },
           ]
         : []),
-      ...takeOutEntries(chosen, only?.title ?? exportName, say),
+      ...takeOutEntries(chosen, only?.title ?? exportName, say, onExport),
       { heading: "In collections" },
       ...collectionTree(collections)
         .filter(({ collection }) => collection.libraryId === libraryId)
@@ -1245,6 +1248,13 @@ export function LibraryPage({
                         onClick={() => say(exportReferences(selectedItems, "bibtex"))}
                       >
                         <Copy size={14} aria-hidden="true" /> Copy as BibTeX
+                      </button>
+                      <button
+                        type="button"
+                        className="reflib-button"
+                        onClick={() => onExport(selectedItems, exportName)}
+                      >
+                        <FileDown size={14} aria-hidden="true" /> Export…
                       </button>
                       <button
                         type="button"

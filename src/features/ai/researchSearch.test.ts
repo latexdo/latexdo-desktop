@@ -157,6 +157,38 @@ describe("searching", () => {
       asked.find(({ hostname }) => hostname === "api.openalex.org")?.search,
     ).toContain("2020-01-01");
   });
+  it("does not go where the person does not want it", async () => {
+    const work = (title: string, doi: string, venue: string) => ({
+      id: `https://openalex.org/W${doi.length}`,
+      title,
+      doi: `https://doi.org/${doi}`,
+      publication_year: 2025,
+      primary_location: { source: { display_name: venue } },
+      authorships: [{ author: { display_name: "Ada Martin" } }],
+    });
+    const { asked, options } = online({
+      "api.openalex.org": {
+        results: [
+          work("Retrieval augmented generation hallucination", "10.1/aa", "ICSE"),
+          work(
+            "Retrieval augmented generation hallucination again",
+            "10.48550/arxiv.2504.1",
+            "arXiv",
+          ),
+        ],
+      },
+    });
+    const skip = new Set(["arXiv", "Wikipedia"]);
+    const answer = await searchResearch(request, { ...options, skip });
+    expect(asked.map(({ hostname }) => hostname)).not.toContain("export.arxiv.org");
+    expect(answer).toContain("10.1/aa");
+    expect(answer).not.toContain("10.48550");
+    expect(answer).toContain("Left out, as the user wants: arXiv, Wikipedia.");
+    await expect(
+      searchResearch({ ...request, kind: "background" }, { ...options, skip }),
+    ).rejects.toThrow("does not want Wikipedia searched");
+  });
+
   it("says that it could not search instead of finding nothing", async () => {
     await expect(searchResearch(request, online({}).options)).rejects.toThrow(
       /do not answer from memory/,

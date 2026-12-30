@@ -354,6 +354,15 @@ describe("the reference library's bridge", () => {
     ["revealAttachment", "library:pdf-reveal", ["AAAA2222", "LLLL2222"]],
     ["exportText", "library:export-text", [null, "bibtex"]],
     ["exportFile", "library:export-file", [["AAAA2222"], "ris", "Thesis"]],
+    [
+      "exportFolder",
+      "library:export-folder",
+      [
+        ["AAAA2222"],
+        { format: "ris", layout: "folders", pdfs: true, comments: false },
+        "Thesis",
+      ],
+    ],
     ["importFile", "library:import-file", [null, "WWWW2222"]],
     ["importText", "library:import-text", ["@article{a}", null, "WWWW2222"]],
     ["getSettings", "library:settings-get", []],
