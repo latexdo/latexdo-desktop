@@ -75,7 +75,7 @@ async function inStore<T>(
   }
 }
 
-const longestSide = 2560;
+const longestSide = 3840;
 
 async function forScreen(file: Blob): Promise<Blob> {
   let picture: ImageBitmap;

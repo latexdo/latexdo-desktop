@@ -1,6 +1,6 @@
 /* Mars, Neptune and the planets around the sun; liveScenes puts them to use. */
 
-const globeStart = `
+const globeStart = (ground = "") => `
 uniform vec2 below;
 uniform vec3 sun;
 void main() {
@@ -11,7 +11,7 @@ void main() {
   float d = length(q);
   q = mat2(0.94, 0.34, -0.34, 0.94) * q;
   vec3 color = mix(pale, vec3(0.008, 0.010, 0.026), dark);
-  color += dark * (stars(gl_FragCoord.xy, 30.0, 0.28) + 0.5 * stars(gl_FragCoord.xy + 300.0, 17.0, 0.2)) * 0.8;
+  color += dark * (stars(gl_FragCoord.xy / ratio, 30.0, 0.28) + 0.5 * stars(gl_FragCoord.xy / ratio + 300.0, 17.0, 0.2)) * 0.8;
 
   /* One sways a little to the side and back, over what is really lit. */
   float lon = below.x + 0.45 * sin(time * 0.012);
@@ -22,9 +22,10 @@ void main() {
   float sunny = smoothstep(-0.35, 0.65, dot(rim, sun));
   float halo = exp(-max(d - 1.0, 0.0) * thin) * (0.06 + 0.94 * sunny);
   color = mix(mix(color, air, halo * 0.5), color + air * halo * 0.6, dark);
+  float z = sqrt(max(0.0, 1.0 - d * d));
+  vec3 spot = normalize(q.x * east + q.y * north + z * front);
+  ${ground}
   if (d < 1.0) {
-    float z = sqrt(1.0 - d * d);
-    vec3 spot = q.x * east + q.y * north + z * front;
     float light = mix(0.55 + 0.45 * z, dot(spot, sun), dark);
     float day = smoothstep(-0.08, 0.20, light);
 `;
@@ -46,9 +47,8 @@ uniform float ready;
 const vec3 air = vec3(0.95, 0.56, 0.36);
 const vec3 pale = vec3(0.96, 0.90, 0.87);
 const float thin = 26.0;
-${globeStart}
-    vec2 map = vec2(atan(spot.y, spot.x) / 6.2831853 + 0.5, 0.5 - asin(clamp(spot.z, -1.0, 1.0)) / 3.1415927);
-    vec3 ground = mix(vec3(0.45, 0.24, 0.14), texture2D(surface, map).rgb, ready);
+${globeStart("vec3 seen = onGlobe(surface, spot);")}
+    vec3 ground = mix(vec3(0.45, 0.24, 0.14), seen, ready);
     ground = pow(ground, vec3(1.12)) * 1.12;
     float dust = cloud(spot.xy * 2.6 + spot.z * 2.0 + time * 0.006);
     ground = mix(ground, vec3(0.86, 0.60, 0.42), 0.22 * smoothstep(0.5, 0.8, dust));
@@ -59,7 +59,7 @@ export const neptuneProgram = `
 const vec3 air = vec3(0.35, 0.62, 1.0);
 const vec3 pale = vec3(0.85, 0.90, 0.98);
 const float thin = 17.0;
-${globeStart}
+${globeStart()}
     float across = atan(spot.y, spot.x) - time * 0.008;
     float up = asin(clamp(spot.z, -1.0, 1.0));
     vec2 round = vec2(cos(across), sin(across)) * cos(up);
@@ -103,7 +103,7 @@ void main() {
   float pixel = 1.0 / (reach * size.y);
 
   vec3 color = mix(vec3(0.88, 0.90, 0.96), vec3(0.008, 0.011, 0.030), dark);
-  color += dark * (stars(gl_FragCoord.xy, 30.0, 0.26) + 0.5 * stars(gl_FragCoord.xy + 300.0, 15.0, 0.22)) * 0.7;
+  color += dark * (stars(gl_FragCoord.xy / ratio, 30.0, 0.26) + 0.5 * stars(gl_FragCoord.xy / ratio + 300.0, 15.0, 0.22)) * 0.7;
   float way = p.y - 0.62 * p.x - 0.12;
   float milk = exp(-way * way * 9.0) * cloud(p * 3.0 + 4.0) * (0.5 + cloud(p * 9.0));
   color += dark * mix(vec3(0.10, 0.12, 0.26), vec3(0.26, 0.19, 0.24), cloud(p * 2.0)) * milk * 0.75;
@@ -125,7 +125,7 @@ void main() {
   for (int i = 0; i < 9; i++) {
     vec4 path = paths[i];
     float r = path.x * (1.0 - path.y * path.y) / (1.0 + path.y * cos(angle - path.z));
-    float off = abs(rho - near(r)) / steep / pixel;
+    float off = abs(rho - near(r)) / steep / pixel / ratio;
     float behind = fract((globes[i].x - angle) / 6.2831853);
     vec3 ink = mix(tint(float(i)) * 0.50, tint(float(i)), dark);
     color = mix(color, ink, smoothstep(1.5, 0.3, off) * (mix(0.34, 0.20, dark) + 0.62 * exp(-behind * 4.5)));

@@ -1,12 +1,13 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { sceneOf, type LiveScene } from "./liveScenes";
+import { sceneOf, type LiveScene, type Picture } from "./liveScenes";
 import { chosenZone, placeOf, type Place } from "./sky";
 import { useWallpaper, wallpaper } from "./wallpaper";
 
 /** Slow pictures: more than this is not seen, and costs battery. */
 const framesPerSecond = 30;
-const widest = 1600;
+/** As sharp as the screen, up to 4K. */
+const widest = 3840;
 
 interface View {
   seconds: number;
@@ -15,22 +16,54 @@ interface View {
   place: Place;
 }
 
+/** The maps are 8192 wide; a smaller screen shows no more than half of that. */
+function mapWidth(gl: WebGLRenderingContext, width: number): number {
+  const seen = window.screen.height * window.devicePixelRatio * 0.6 * 2 * Math.PI;
+  const most = gl.getParameter(gl.MAX_TEXTURE_SIZE) as number;
+  while (width > most || width / 2 > seen * 0.9) width /= 2;
+  return width;
+}
+
 /** Pictures arrive after the first frame; until then `ready` is 0. */
-function hang(gl: WebGLRenderingContext, unit: number, url: string, done: () => void) {
+function hang(
+  gl: WebGLRenderingContext,
+  unit: number,
+  { url, gray }: Picture,
+  done: () => void,
+) {
   const texture = gl.createTexture();
   const picture = new Image();
-  picture.onload = () => {
-    if (gl.isContextLost()) return;
-    gl.activeTexture(gl.TEXTURE0 + unit);
-    gl.bindTexture(gl.TEXTURE_2D, texture);
-    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGB, gl.RGB, gl.UNSIGNED_BYTE, picture);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
-    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
-    done();
+  let gone = false;
+  const show = async () => {
+    // Read beside the page, which goes on meanwhile.
+    await picture.decode();
+    const width = mapWidth(gl, picture.naturalWidth);
+    const bitmap = await createImageBitmap(picture, {
+      resizeWidth: width,
+      resizeHeight: (picture.naturalHeight * width) / picture.naturalWidth,
+      resizeQuality: "high",
+    });
+    if (!gone && !gl.isContextLost()) {
+      const kind = gray ? gl.LUMINANCE : gl.RGB;
+      gl.activeTexture(gl.TEXTURE0 + unit);
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texImage2D(gl.TEXTURE_2D, 0, kind, kind, gl.UNSIGNED_BYTE, bitmap);
+      // Smaller copies, and more looks along the slant, keep the edge of a globe calm.
+      gl.generateMipmap(gl.TEXTURE_2D);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      const slant = gl.getExtension("EXT_texture_filter_anisotropic");
+      if (slant) gl.texParameteri(gl.TEXTURE_2D, slant.TEXTURE_MAX_ANISOTROPY_EXT, 8);
+      done();
+    }
+    bitmap.close();
   };
   picture.src = url;
+  show().catch((error: unknown) => {
+    if (!gone) console.warn("A wallpaper map could not be shown.", error);
+  });
   return () => {
-    picture.onload = null;
+    gone = true;
     gl.deleteTexture(texture);
   };
 }
@@ -85,16 +118,18 @@ function start(canvas: HTMLCanvasElement, scene: LiveScene, onPicture: () => voi
   };
   const pictures = Object.entries(scene.pictures ?? {});
   let hung = 0;
-  const takeDown = pictures.map(([name, url], unit) => {
+  let quality = 1;
+  const takeDown = pictures.map(([name, picture], unit) => {
     gl.uniform1i(gl.getUniformLocation(program, name), unit);
-    return hang(gl, unit, url, () => {
+    return hang(gl, unit, picture, () => {
       hung += 1;
       if (hung === pictures.length) onPicture();
     });
   });
   return {
     draw: ({ seconds, dark, time, place }: View) => {
-      const scale = Math.min(1, widest / Math.max(1, canvas.clientWidth));
+      const across = Math.max(1, canvas.clientWidth);
+      const scale = Math.min(window.devicePixelRatio || 1, widest / across) * quality;
       const width = Math.max(1, Math.round(canvas.clientWidth * scale));
       const height = Math.max(1, Math.round(canvas.clientHeight * scale));
       if (canvas.width !== width || canvas.height !== height) {
@@ -103,12 +138,17 @@ function start(canvas: HTMLCanvasElement, scene: LiveScene, onPicture: () => voi
       }
       gl.viewport(0, 0, width, height);
       tell("size", [width, height]);
+      tell("ratio", [scale]);
       tell("time", [seconds]);
       tell("dark", [dark ? 1 : 0]);
       if (pictures.length) tell("ready", [hung === pictures.length ? 1 : 0]);
       for (const [name, values] of Object.entries(scene.facts?.(time, place) ?? {}))
         tell(name, values);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
+    },
+    /** For a computer that cannot keep up. */
+    easier: () => {
+      quality = Math.max(0.4, quality * 0.75);
     },
     end: () => {
       for (const take of takeDown) take();
@@ -160,11 +200,17 @@ export function Scene({
     const still = window.matchMedia?.("(prefers-reduced-motion: reduce)");
     let frame = 0;
     let last = 0;
+    let late = 0;
     const step = (now: number) => {
       frame = requestAnimationFrame(step);
       const passed = now - last;
       if (passed < 1000 / framesPerSecond - 2) return;
       last = now;
+      late = passed > 55 ? late + 1 : Math.max(0, late - 1);
+      if (late > 40) {
+        late = 0;
+        running.easier();
+      }
       seconds += Math.min(passed, 100) / 1000;
       draw();
     };

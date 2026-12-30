@@ -17,6 +17,8 @@ precision highp float;
 uniform vec2 size;
 uniform float time;
 uniform float dark;
+/* Pixels of the screen in one of the page. */
+uniform float ratio;
 
 float hash(vec2 p) {
   p = fract(p * vec2(123.34, 456.21));
@@ -46,6 +48,14 @@ float stars(vec2 at, float cell, float amount) {
   float blink = 0.6 + 0.4 * sin(time * (0.4 + 1.4 * hash(i + 5.5)) + 40.0 * lot);
   return smoothstep(1.5, 0.2, length(fract(p) - spot) * cell) * blink;
 }
+/* A map of a globe. Read in two ways, so that no line shows where its ends meet. */
+vec3 onGlobe(sampler2D map, vec3 spot) {
+  float lon = atan(spot.y, spot.x) / 6.2831853;
+  float down = 0.5 - asin(clamp(spot.z, -1.0, 1.0)) / 3.1415927;
+  vec3 front = texture2D(map, vec2(lon + 0.5, down)).rgb;
+  vec3 back = texture2D(map, vec2(fract(lon) + 0.5, down)).rgb;
+  return abs(lon) < 0.25 ? front : back;
+}
 `;
 
 /** Curtains of light over quiet mountains; pastel when the app is light. */
@@ -57,7 +67,7 @@ void main() {
   vec3 night = mix(vec3(0.05, 0.16, 0.25), vec3(0.015, 0.025, 0.09), smoothstep(0.1, 0.9, uv.y));
   vec3 day = mix(vec3(0.98, 0.94, 0.96), vec3(0.80, 0.89, 0.99), smoothstep(0.1, 0.95, uv.y));
   vec3 color = mix(day, night, dark);
-  color += dark * stars(gl_FragCoord.xy, 34.0, 0.32) * smoothstep(0.25, 0.7, uv.y) * 0.7;
+  color += dark * stars(gl_FragCoord.xy / ratio, 34.0, 0.32) * smoothstep(0.25, 0.7, uv.y) * 0.7;
   for (int i = 0; i < 4; i++) {
     float n = float(i);
     float drift = time * (0.018 + 0.006 * n);
@@ -130,7 +140,7 @@ void main() {
   float wide = size.x / size.y;
   vec2 p = vec2(uv.x * wide, uv.y);
   vec3 color = mix(vec3(0.24, 0.22, 0.48), vec3(0.03, 0.05, 0.15), smoothstep(0.12, 0.95, uv.y));
-  color += vec3(0.9, 0.92, 1.0) * (stars(gl_FragCoord.xy, 26.0, 0.30) + 0.6 * stars(gl_FragCoord.xy + 400.0, 15.0, 0.22)) * smoothstep(0.15, 0.5, uv.y);
+  color += vec3(0.9, 0.92, 1.0) * (stars(gl_FragCoord.xy / ratio, 26.0, 0.30) + 0.6 * stars(gl_FragCoord.xy / ratio + 400.0, 15.0, 0.22)) * smoothstep(0.15, 0.5, uv.y);
   /* A shooting star now and then. */
   float turn = floor(time / 11.0), since = fract(time / 11.0) * 11.0;
   vec2 from = vec2(wide * (0.15 + 0.6 * hash(vec2(turn, 1.0))), 0.72 + 0.23 * hash(vec2(turn, 2.0)));
@@ -142,7 +152,7 @@ void main() {
   float away = length(moon);
   color += vec3(0.50, 0.52, 0.80) * 0.6 * exp(-away * 6.5) * (0.94 + 0.06 * sin(time * 0.3));
   vec3 face = vec3(0.95, 0.94, 1.0) - 0.10 * smoothstep(0.45, 0.7, cloud(moon * 26.0 + 5.0));
-  color = mix(color, face, smoothstep(0.0735, 0.072, away));
+  color = mix(color, face, smoothstep(0.073 + 1.2 / size.y, 0.073 - 1.2 / size.y, away));
   float mist = cloud(vec2(p.x * 1.6 - time * 0.022, uv.y * 5.0)) * smoothstep(0.75, 0.3, uv.y);
   color = mix(color, vec3(0.36, 0.34, 0.62), smoothstep(0.4, 0.9, mist) * 0.5);
   color = mix(color, vec3(0.13, 0.12, 0.31), under(uv.y, 0.24 + 0.06 * sin(uv.x * 5.0 + 3.6)));
@@ -171,16 +181,16 @@ void main() {
   top *= dim;
   low *= dim;
   vec3 color = mix(low, top, pow(up, 0.55));
-  color += stars(gl_FragCoord.xy, 28.0, 0.30) * (1.0 - smoothstep(-13.0, -3.0, high)) * smoothstep(0.2, 0.55, uv.y) * 0.8;
+  color += stars(gl_FragCoord.xy / ratio, 28.0, 0.30) * (1.0 - smoothstep(-13.0, -3.0, high)) * smoothstep(0.2, 0.55, uv.y) * 0.8;
   float away = length(p - at);
   color += vec3(1.0, 0.42, 0.16) * gold * exp(-away * 2.3) * 0.65;
   color += vec3(1.0, 0.90, 0.68) * day * exp(-away * 5.0) * mix(0.42, 0.30, dark);
   color += vec3(1.0, 0.82, 0.50) * dark * day * exp(-away * 16.0) * 0.35;
   float round = mix(0.050, 0.036, day);
-  color = mix(color, mix(vec3(1.0, 0.70, 0.40), vec3(1.0, 0.98, 0.90), smoothstep(-1.0, 14.0, high)), smoothstep(round + 0.0025, round - 0.0025, away));
+  color = mix(color, mix(vec3(1.0, 0.70, 0.40), vec3(1.0, 0.98, 0.90), smoothstep(-1.0, 14.0, high)), smoothstep(round + 1.2 / size.y, round - 1.2 / size.y, away));
 
   vec2 q = (p - other) / 0.036;
-  float disc = smoothstep(1.03, 0.97, length(q));
+  float disc = smoothstep(1.0 + 34.0 / size.y, 1.0 - 34.0 / size.y, length(q));
   vec3 ball = vec3(q, sqrt(max(0.0, 1.0 - dot(q, q))));
   float lit = smoothstep(-0.06, 0.12, dot(ball, vec3(sin(moon.w), 0.0, -cos(moon.w))));
   vec3 face = vec3(0.96, 0.95, 0.98) - 0.12 * smoothstep(0.45, 0.7, cloud(q * 1.6 + 5.0));
@@ -214,6 +224,20 @@ uniform sampler2D nightMap;
 uniform float ready;
 uniform vec2 below;
 uniform vec3 sun;
+float noise3(vec3 p) {
+  float level = floor(p.z), f = fract(p.z);
+  return mix(noise(p.xy + level * 37.7), noise(p.xy + (level + 1.0) * 37.7), f * f * (3.0 - 2.0 * f));
+}
+/* Fine down to a pixel, unlike cloud(). */
+float vapor(vec3 p) {
+  float sum = 0.0, part = 0.5;
+  for (int i = 0; i < 7; i++) {
+    sum += part * noise3(p);
+    p = 2.07 * vec3(0.8 * p.x - 0.6 * p.z, p.y, 0.6 * p.x + 0.8 * p.z) + 5.3;
+    part *= 0.53;
+  }
+  return sum;
+}
 void main() {
   vec2 uv = gl_FragCoord.xy / size;
   float wide = size.x / size.y;
@@ -221,7 +245,7 @@ void main() {
   vec2 q = (vec2(uv.x * wide, uv.y) - vec2(0.56 * wide, 0.30)) / radius;
   float d = length(q);
   vec3 space = mix(vec3(0.82, 0.86, 0.96), vec3(0.008, 0.012, 0.035), dark);
-  vec3 color = space + dark * (stars(gl_FragCoord.xy, 30.0, 0.28) + 0.5 * stars(gl_FragCoord.xy + 300.0, 17.0, 0.2)) * 0.8;
+  vec3 color = space + dark * (stars(gl_FragCoord.xy / ratio, 30.0, 0.28) + 0.5 * stars(gl_FragCoord.xy / ratio + 300.0, 17.0, 0.2)) * 0.8;
 
   float lon = below.x + (time - 60.0) * 0.006;
   vec3 front = vec3(cos(below.y) * cos(lon), cos(below.y) * sin(lon), sin(below.y));
@@ -234,22 +258,20 @@ void main() {
   float halo = exp(-max(d - 1.0, 0.0) * 13.0) * (0.22 + 0.78 * sunny);
   color = mix(mix(color, air, halo * 0.55), color + air * halo * 0.85, dark);
 
+  float z = sqrt(max(0.0, 1.0 - d * d));
+  vec3 spot = normalize(q.x * east + q.y * north + z * front);
+  vec3 ground = onGlobe(dayMap, spot);
+  float lamps = onGlobe(nightMap, spot).r;
   if (d < 1.0) {
-    float z = sqrt(1.0 - d * d);
-    vec3 spot = q.x * east + q.y * north + z * front;
-    vec2 map = vec2(atan(spot.y, spot.x) / 6.2831853 + 0.5, 0.5 - asin(clamp(spot.z, -1.0, 1.0)) / 3.1415927);
     /* A light app looks at the day, a dark one at what is really lit. */
     float light = mix(0.55 + 0.45 * dot(spot, front), dot(spot, sun), dark);
     float day = smoothstep(-0.10, 0.22, light);
-    vec3 ground = texture2D(dayMap, map).rgb;
     ground = pow(ground, vec3(0.82)) * 1.12;
-    vec3 lamps = texture2D(nightMap, map).rgb;
-    float lamp = smoothstep(0.13, 0.52, dot(lamps, vec3(0.45, 0.45, 0.1)));
+    float lamp = 0.8 * smoothstep(0.03, 1.0, lamps);
 
-    vec3 blow = spot * 3.2 + vec3(time * 0.004, 0.0, 0.0);
-    float swirl = cloud(blow.xy + blow.z * 1.7);
-    float veil = cloud(blow.yz * 1.6 + 2.4 * swirl + blow.x * 1.3);
-    float clouds = smoothstep(0.50, 0.80, veil) * 0.85;
+    vec3 blow = spot * vec3(2.6, 2.6, 4.2) + vec3(time * 0.004, 0.0, 0.0);
+    vec3 swirl = vec3(noise3(blow * 1.3), noise3(blow * 1.3 + 17.0), noise3(blow * 1.3 + 41.0));
+    float clouds = smoothstep(0.52, 0.86, vapor(blow + 1.7 * swirl)) * 0.85;
 
     vec3 lit = mix(ground, vec3(0.97), clouds) * (0.10 + 1.05 * max(light, 0.0));
     float sea = smoothstep(0.02, 0.12, ground.b - ground.r) * (1.0 - clouds);
@@ -268,11 +290,17 @@ void main() {
 }
 `;
 
+export interface Picture {
+  url: string;
+  /** One number for each spot, a third of the memory. */
+  gray?: boolean;
+}
+
 export interface LiveScene {
   program: string;
   /** What it needs to know of the moment and the place, as numbers. */
   facts?: (time: number, place: Place) => Record<string, number[]>;
-  pictures?: Record<string, string>;
+  pictures?: Record<string, Picture>;
 }
 
 const skyScene: LiveScene = {
@@ -288,7 +316,10 @@ const skyScene: LiveScene = {
 };
 const earthScene: LiveScene = {
   program: common + earth,
-  pictures: { dayMap: earthByDay, nightMap: earthByNight },
+  pictures: {
+    dayMap: { url: earthByDay },
+    nightMap: { url: earthByNight, gray: true },
+  },
   facts: (time, place) => {
     const turn = Math.PI / 180;
     const { latitude, longitude } = sunOverhead(time);
@@ -315,7 +346,7 @@ const besideNoon = (planet: typeof mars) => (time: number) => {
 };
 const marsScene: LiveScene = {
   program: common + marsProgram,
-  pictures: { surface: marsSurface },
+  pictures: { surface: { url: marsSurface } },
   facts: besideNoon(mars),
 };
 const neptuneScene: LiveScene = {

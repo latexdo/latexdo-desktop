@@ -82,6 +82,24 @@ it("moves while someone is there, and rests when they look elsewhere", () => {
   }
 });
 
+it.each([
+  [1512, 2, 3024],
+  [1512, 1, 1512],
+  [3000, 2, 3840],
+])("is as sharp as the screen, up to 4K: %i at %i", (across, ratio, width) => {
+  const gl = new Proxy({}, { get: () => () => ({}) });
+  vi.spyOn(HTMLCanvasElement.prototype, "getContext").mockReturnValue(gl as never);
+  vi.spyOn(HTMLCanvasElement.prototype, "clientWidth", "get").mockReturnValue(across);
+  vi.stubGlobal("devicePixelRatio", ratio);
+  try {
+    render(<LiveWallpaper dark />);
+    expect(document.querySelector("canvas")!.width).toBe(width);
+  } finally {
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  }
+});
+
 it("shows the still picture where nothing can move", () => {
   render(<LiveWallpaper dark={false} />);
   const behind = document.querySelector<HTMLElement>(".live-wallpaper")!;
