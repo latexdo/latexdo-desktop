@@ -176,7 +176,7 @@
   /* --- Cards: they rise towards the pointer ------------------------------- */
 
   :is(
-    .welcome-main-action,
+    .start-screen-way,
     .voice-settings-choice,
     .ai-wizard-model,
     .ai-choice,

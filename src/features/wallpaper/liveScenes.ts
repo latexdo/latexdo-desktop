@@ -224,6 +224,7 @@ uniform sampler2D nightMap;
 uniform float ready;
 uniform vec2 below;
 uniform vec3 sun;
+uniform vec4 here;
 float noise3(vec3 p) {
   float level = floor(p.z), f = fract(p.z);
   return mix(noise(p.xy + level * 37.7), noise(p.xy + (level + 1.0) * 37.7), f * f * (3.0 - 2.0 * f));
@@ -284,6 +285,16 @@ void main() {
     globe = mix(vec3(0.02, 0.04, 0.09), globe, ready);
     globe = mix(mix(globe, vec3(0.88, 0.92, 0.99), 0.35), globe, dark);
     color = mix(color, globe, smoothstep(0.0, 2.0, (1.0 - d) * radius * size.y));
+
+    /* Where one is: a blue dot, as on a map, with a ring that goes out from it. */
+    float facing = here.w * smoothstep(0.02, 0.2, dot(here.xyz, front));
+    float off = length(q - vec2(dot(here.xyz, east), dot(here.xyz, north))) * radius * size.y / ratio;
+    float beat = fract(time / 3.5);
+    float ripple = smoothstep(1.5, 0.0, abs(off - 6.0 - 16.0 * beat)) * (1.0 - beat);
+    vec3 blue = vec3(0.04, 0.52, 1.0);
+    color = mix(color, blue, facing * ripple * 0.8);
+    color = mix(color, vec3(1.0), facing * smoothstep(7.0, 6.2, off));
+    color = mix(color, blue, facing * smoothstep(5.0, 4.2, off));
   }
   color += (hash(gl_FragCoord.xy) - 0.5) / 200.0;
   gl_FragColor = vec4(color, 1.0);
@@ -314,6 +325,11 @@ const skyScene: LiveScene = {
     };
   },
 };
+/** The direction from the middle of the Earth to a spot on it. */
+const outwards = (latitude: number, longitude: number) => {
+  const [up, along] = [(latitude * Math.PI) / 180, (longitude * Math.PI) / 180];
+  return [Math.cos(up) * Math.cos(along), Math.cos(up) * Math.sin(along), Math.sin(up)];
+};
 const earthScene: LiveScene = {
   program: common + earth,
   pictures: {
@@ -325,11 +341,9 @@ const earthScene: LiveScene = {
     const { latitude, longitude } = sunOverhead(time);
     return {
       below: [place.longitude * turn, place.latitude * 0.6 * turn],
-      sun: [
-        Math.cos(latitude * turn) * Math.cos(longitude * turn),
-        Math.cos(latitude * turn) * Math.sin(longitude * turn),
-        Math.sin(latitude * turn),
-      ],
+      sun: outwards(latitude, longitude),
+      // A clock without a city does not tell where someone is.
+      here: [...outwards(place.latitude, place.longitude), place.city ? 1 : 0],
     };
   },
 };

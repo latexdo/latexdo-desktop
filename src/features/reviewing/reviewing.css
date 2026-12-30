@@ -66,31 +66,15 @@
   flex-direction: column;
 }
 
-/* No paper yet. */
-.reviewing-empty {
+.reviewing-papers:has(> .start-screen) {
   display: flex;
-  flex-direction: column;
-  align-items: center;
-  margin: auto;
-  text-align: center;
+  overflow-y: auto;
 }
 
-.reviewing-empty > svg {
-  color: var(--accent);
-}
-
-.reviewing-empty h1,
 .review-overview h1 {
-  margin: 14px 0 0;
   font-size: 26px;
   font-weight: 700;
   letter-spacing: -0.022em;
-}
-
-.reviewing-empty p {
-  margin: 4px 0 22px;
-  color: var(--text-secondary);
-  font-size: 15px;
 }
 
 .reviewing .reviewing-choose {
@@ -101,15 +85,6 @@
   color: var(--text-on-accent);
   font-size: 14.5px;
   font-weight: 600;
-}
-
-.reviewing-empty small {
-  display: inline-flex;
-  align-items: center;
-  margin-top: 16px;
-  color: var(--text-muted);
-  font-size: 12px;
-  gap: 5px;
 }
 
 /* One bar: all papers, a tab for each open one, and the tools of the reader. */

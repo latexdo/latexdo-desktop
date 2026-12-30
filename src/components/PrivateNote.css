@@ -1,0 +1,70 @@
+.private-note.private-note {
+  position: relative;
+  display: inline-flex;
+}
+
+.private-note.private-note > button {
+  display: grid;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  color: var(--text-secondary);
+  cursor: pointer;
+  place-items: center;
+}
+
+.private-note.private-note > button:hover {
+  color: var(--text-primary);
+}
+
+.private-note.private-note > button:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.private-note.private-note > .private-note-bubble {
+  position: absolute;
+  z-index: 10;
+  top: calc(100% + 8px);
+  left: 50%;
+  padding: 7px 12px;
+  border-radius: 10px;
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-md);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  opacity: 0;
+  pointer-events: none;
+  transform: translate(-50%, -4px);
+  transition:
+    opacity 0.15s ease,
+    transform 0.15s ease;
+  visibility: hidden;
+  white-space: nowrap;
+}
+
+/* At the end of a line it opens inwards. */
+header > .private-note.private-note > .private-note-bubble {
+  right: 0;
+  left: auto;
+  transform: translateY(-4px);
+}
+
+.private-note.private-note:is(:hover, :focus-within) > .private-note-bubble {
+  opacity: 1;
+  transform: translate(-50%, 0);
+  visibility: visible;
+}
+
+header > .private-note.private-note:is(:hover, :focus-within) > .private-note-bubble {
+  transform: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .private-note.private-note > .private-note-bubble {
+    transition: none;
+  }
+}

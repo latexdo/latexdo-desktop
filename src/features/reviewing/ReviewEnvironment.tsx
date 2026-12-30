@@ -1,5 +1,14 @@
-import { FileText, LayoutGrid, LoaderCircle, Lock, Plus } from "lucide-react";
+import {
+  BookOpenCheck,
+  FileText,
+  FileUp,
+  LayoutGrid,
+  LoaderCircle,
+  Plus,
+} from "lucide-react";
 import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { PrivateNote } from "../../components/PrivateNote";
+import { StartScreen } from "../../components/StartScreen";
 import { WorkspaceTabs } from "../../components/WorkspaceTabs";
 import type { AiConfig } from "../ai/aiConfig";
 import type { AgentContext } from "../ai/aiTools";
@@ -216,49 +225,32 @@ export function ReviewEnvironment(props: ReviewEnvironmentProps) {
               onDelete={(paper) => void remove(paper)}
             />
           ) : (
-            <div className="reviewing-empty">
-              {adding ? (
-                <LoaderCircle className="spin" size={44} strokeWidth={1.2} />
-              ) : (
-                <FileCheck />
-              )}
-              <h1>Review a paper</h1>
-              <p>Drop its PDF here.</p>
-              <button
-                type="button"
-                className="reviewing-choose"
-                disabled={adding}
-                onClick={() => inputRef.current?.click()}
-              >
-                Choose PDF
-              </button>
-              <small>
-                <Lock size={12} aria-hidden="true" /> Kept on this computer
-              </small>
-            </div>
+            <StartScreen
+              picture={
+                adding ? (
+                  <LoaderCircle className="spin" size={48} strokeWidth={1.2} />
+                ) : (
+                  <BookOpenCheck size={64} strokeWidth={1.2} aria-hidden="true" />
+                )
+              }
+              title="Review a paper"
+              lead="Read it, write notes, decide."
+              ways={[
+                {
+                  icon: FileUp,
+                  title: "Choose PDF",
+                  hint: "Or drop it here",
+                  disabled: adding,
+                  onClick: () => inputRef.current?.click(),
+                },
+              ]}
+            >
+              <PrivateNote />
+            </StartScreen>
           )}
         </div>
       </div>
     </div>
-  );
-}
-
-function FileCheck() {
-  return (
-    <svg
-      viewBox="0 0 48 48"
-      width="64"
-      height="64"
-      fill="none"
-      stroke="currentColor"
-      strokeWidth="1.6"
-      strokeLinecap="round"
-      strokeLinejoin="round"
-      aria-hidden="true"
-    >
-      <path d="M12 6h17l9 9v25a2 2 0 0 1-2 2H12a2 2 0 0 1-2-2V8a2 2 0 0 1 2-2Z" />
-      <path d="M29 6v9h9M17 23h14M17 29h8M24 36l3 3 6-7" />
-    </svg>
   );
 }
 

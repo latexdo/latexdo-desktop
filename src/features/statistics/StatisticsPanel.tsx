@@ -1,5 +1,6 @@
-import { BookOpenCheck, Clock3, Flame, Lock, PenLine, UserRound } from "lucide-react";
+import { BookOpenCheck, Clock3, Flame, PenLine, UserRound } from "lucide-react";
 import { useState } from "react";
+import { PrivateNote } from "../../components/PrivateNote";
 import { uiLocale } from "../../uiLocale";
 import { setEnvironment } from "../environments/environment";
 import { ReviewNumbers } from "../reviewing/ReviewOverview";
@@ -64,9 +65,7 @@ export function StatisticsPanel({ onOpenAccount }: { onOpenAccount: () => void }
       <div className="review-overview">
         <header>
           <h1>Statistics</h1>
-          <span className="statistics-private">
-            <Lock size={12} aria-hidden="true" /> Kept on this computer
-          </span>
+          <PrivateNote />
         </header>
 
         <div className="review-tiles">

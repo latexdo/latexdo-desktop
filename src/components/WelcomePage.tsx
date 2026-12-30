@@ -25,6 +25,7 @@ import { notify } from "../features/notifications/notifications";
 import { supportLatexDoUrl } from "../features/settings/settings";
 import { productConfig } from "../productConfig";
 import { uiLocale } from "../uiLocale";
+import { StartScreen } from "./StartScreen";
 import { TemplateThumbnail } from "./TemplateThumbnail";
 import "./WelcomePage.css";
 
@@ -70,33 +71,6 @@ function useRecentProjects(): LocalProject[] {
     };
   }, []);
   return projects;
-}
-
-function MainAction({
-  icon: Icon,
-  title,
-  hint,
-  primary = false,
-  ...button
-}: {
-  icon: LucideIcon;
-  title: string;
-  hint: string;
-  primary?: boolean;
-  onClick: () => void;
-  disabled?: boolean;
-}) {
-  return (
-    <button
-      type="button"
-      className={`welcome-main-action ${primary ? "is-primary" : ""}`}
-      title={hint}
-      {...button}
-    >
-      <Icon size={28} strokeWidth={1.5} aria-hidden="true" />
-      <strong>{title}</strong>
-    </button>
-  );
 }
 
 function RowAction({
@@ -165,13 +139,40 @@ export function WelcomePage({ ctx }: { ctx: AppCtx }) {
         }}
       />
       <div className="welcome-content">
-        <header className="welcome-header">
-          <AppIcon className="welcome-brand" />
-          <h1>{productConfig.welcomeTitle}</h1>
-          {productConfig.welcomeSubtitle ? (
-            <p>{productConfig.welcomeSubtitle}</p>
-          ) : null}
-        </header>
+        <StartScreen
+          picture={<AppIcon className="welcome-brand" />}
+          title={productConfig.welcomeTitle}
+          lead={productConfig.welcomeSubtitle}
+          ways={[
+            {
+              icon: SquarePen,
+              title: productConfig.newProjectTitle,
+              hint: "Ready to write",
+              onClick: () => void ctx.createProject(),
+            },
+            {
+              icon: FolderOpen,
+              title: "Open Folder",
+              hint: "Your LaTeX files",
+              onClick: () => void ctx.openProject(),
+            },
+            isDesktop
+              ? {
+                  icon: FileCode2,
+                  title: ctx.pdfImporting ? "Converting…" : "PDF to LaTeX",
+                  hint: "From any paper",
+                  disabled: ctx.pdfImporting,
+                  onClick: () => pdfInputRef.current?.click(),
+                }
+              : {
+                  icon: BookOpenCheck,
+                  title: "Review Paper",
+                  hint: "Read and decide",
+                  disabled: ctx.paperReviewImporting,
+                  onClick: () => void ctx.reviewPaper(),
+                },
+          ]}
+        />
 
         {productConfig.commandCenterItems.length > 0 ? (
           <dl
@@ -186,39 +187,6 @@ export function WelcomePage({ ctx }: { ctx: AppCtx }) {
             ))}
           </dl>
         ) : null}
-
-        <section className="welcome-main-actions" aria-label="Start">
-          <MainAction
-            primary
-            icon={SquarePen}
-            title={productConfig.newProjectTitle}
-            hint={productConfig.newProjectDescription}
-            onClick={() => void ctx.createProject()}
-          />
-          <MainAction
-            icon={FolderOpen}
-            title="Open Folder"
-            hint="Any folder with your LaTeX files, or a Research Space"
-            onClick={() => void ctx.openProject()}
-          />
-          {isDesktop ? (
-            <MainAction
-              icon={FileCode2}
-              title={ctx.pdfImporting ? "Converting…" : "PDF to LaTeX"}
-              hint="Get the LaTeX of a paper from its PDF, from arXiv for example"
-              disabled={ctx.pdfImporting}
-              onClick={() => pdfInputRef.current?.click()}
-            />
-          ) : (
-            <MainAction
-              icon={BookOpenCheck}
-              title="Review Paper"
-              hint="Read a PDF, write notes and review it"
-              disabled={ctx.paperReviewImporting}
-              onClick={() => void ctx.reviewPaper()}
-            />
-          )}
-        </section>
 
         {recent.length ? (
           <section className="welcome-recent" aria-labelledby="welcome-recent">

@@ -39,6 +39,7 @@ import type {
   LibrarySnapshot,
   SourceKind,
 } from "../../../electron/library/types";
+import { StartScreen } from "../../components/StartScreen";
 import { errorText, IconButton, LoadingLine, Notice } from "./ui";
 import {
   collectionTree,
@@ -1418,37 +1419,39 @@ function EmptyState({
     );
   const collection = view.kind === "collection";
   const Picture = collection ? Folder : BookOpen;
-  const ways = [
-    onFill
-      ? {
-          icon: BookOpen,
-          title: "From my library",
-          hint: "Papers you have",
-          go: onFill,
-        }
-      : {
-          icon: UserRound,
-          title: "My papers",
-          hint: "From your name",
-          go: onFindAuthor,
-        },
-    { icon: Link2, title: "Paste a link", hint: "DOI, arXiv, ISBN", go: onAdd },
-    { icon: FileUp, title: "Add PDFs", hint: "Or drop them here", go: onImportPdfs },
-  ];
   return (
-    <div className="reflib-empty-list reflib-start">
-      <Picture size={56} strokeWidth={1.25} aria-hidden="true" />
-      <h2>No papers yet</h2>
-      <p className="reflib-muted">Add your first one.</p>
-      <div className="reflib-start-tiles">
-        {ways.map(({ icon: Icon, title, hint, go }) => (
-          <button key={title} type="button" className="reflib-start-tile" onClick={go}>
-            <Icon size={28} strokeWidth={1.5} aria-hidden="true" />
-            <strong>{title}</strong>
-            <small>{hint}</small>
-          </button>
-        ))}
-      </div>
-    </div>
+    <StartScreen
+      picture={<Picture size={64} strokeWidth={1.2} aria-hidden="true" />}
+      title="No papers yet"
+      heading="h2"
+      lead="Add your first one."
+      ways={[
+        onFill
+          ? {
+              icon: BookOpen,
+              title: "From my library",
+              hint: "Papers you have",
+              onClick: onFill,
+            }
+          : {
+              icon: UserRound,
+              title: "My papers",
+              hint: "From your name",
+              onClick: onFindAuthor,
+            },
+        {
+          icon: Link2,
+          title: "Paste a link",
+          hint: "DOI, arXiv, ISBN",
+          onClick: onAdd,
+        },
+        {
+          icon: FileUp,
+          title: "Add PDFs",
+          hint: "Or drop them here",
+          onClick: onImportPdfs,
+        },
+      ]}
+    />
   );
 }

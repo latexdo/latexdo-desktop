@@ -13,9 +13,10 @@
   min-height: 100%;
   box-sizing: border-box;
   flex-direction: column;
-  padding: 9vh 28px 24px;
+  /* As much above as the last line takes below, so the rest is in the middle. */
+  padding: 54px 28px 24px;
   margin: 0 auto;
-  gap: 30px;
+  gap: 14px;
 }
 
 .welcome-content :is(button, a):focus-visible {
@@ -28,72 +29,16 @@
   opacity: 0.6;
 }
 
-.welcome-header {
-  display: grid;
-  gap: 14px;
-  justify-items: center;
-  text-align: center;
-}
-
 .welcome-brand {
-  width: 76px;
-  height: 76px;
-  border-radius: 18px;
+  width: 72px;
+  height: 72px;
+  border-radius: 17px;
 }
 
-.welcome-header h1 {
-  margin: 0;
-  color: var(--text-primary);
-  font-size: 34px;
-  font-weight: 700;
-  letter-spacing: -0.025em;
-  line-height: 1.15;
-  text-wrap: balance;
-}
-
-.welcome-header p {
-  margin: -6px 0 0;
-  color: var(--text-muted);
-  font-size: 15px;
-}
-
-.welcome-main-actions {
-  display: grid;
-  gap: 12px;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-}
-
-.welcome-main-action {
-  display: grid;
-  padding: 20px 10px 16px;
-  border: 0;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
-  color: var(--text-primary);
-  cursor: pointer;
-  font: inherit;
-  gap: 10px;
-  justify-items: center;
-  transition: transform 0.16s ease;
-}
-
-.welcome-main-action strong {
-  font-size: 14px;
-  font-weight: 600;
-}
-
-.welcome-main-action:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
-  transform: translateY(-2px);
-}
-
-.welcome-main-action.is-primary {
-  background: var(--accent-fill);
-  color: var(--text-on-accent);
-}
-
-.welcome-main-action.is-primary:hover:not(:disabled) {
-  background: color-mix(in srgb, var(--accent-fill) 90%, black);
+.welcome-content > .start-screen {
+  flex: none;
+  padding: 0 0 14px;
+  margin: auto auto 0;
 }
 
 .welcome-recent-head {
@@ -286,24 +231,12 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .welcome-main-action,
   .welcome-more svg {
     transition: none;
   }
 }
 
 @container (max-width: 460px) {
-  .welcome-main-actions {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .welcome-main-action {
-    grid-template-columns: auto 1fr;
-    padding: 14px 18px;
-    align-items: center;
-    justify-items: start;
-  }
-
   .welcome-templates {
     grid-template-columns: repeat(2, minmax(0, 1fr));
   }
