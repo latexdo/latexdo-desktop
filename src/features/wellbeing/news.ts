@@ -49,8 +49,10 @@ export function addNews(item: Omit<NewsItem, "id" | "read">): void {
   news.set((current) =>
     [
       { ...item, id: `${item.kind}-${item.at}-${current.length}`, read: false },
-      // Yesterday's papers make room for today's.
-      ...current.filter((other) => item.kind !== "papers" || other.kind !== "papers"),
+      // Yesterday's papers make room for today's, once they were seen.
+      ...current.filter(
+        (other) => item.kind !== "papers" || other.kind !== "papers" || !other.read,
+      ),
     ].slice(0, maxNews),
   );
 }
@@ -62,6 +64,10 @@ export const readAllNews = () => {
 
 export const deleteNews = (id: string) =>
   news.set((current) => current.filter((item) => item.id !== id));
+
+/** Papers that nobody has seen yet. */
+export const papersWait = () =>
+  news.get().some(({ kind, read }) => kind === "papers" && !read);
 
 /** Papers shown once are not shown again. */
 export const shownPapers = saved<readonly string[]>(

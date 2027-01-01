@@ -55,7 +55,7 @@ import { useCollaborationContext } from "../collaboration/CollaborationContext";
 import { type CitationProjectFile } from "../latex/citationAnalysis";
 import { type ProjectSearchFile } from "../search/projectSearch";
 import { useDocuments } from "../features/editor/useDocuments";
-import { loadNextEditConfig } from "../features/editor/nextEdit/nextEditConfig";
+import { defaultNextEditConfig } from "../features/editor/nextEdit/nextEditTypes";
 import {
   hasAcceptedLegalPolicies,
   legalPolicyVersion,
@@ -223,7 +223,6 @@ export function useAppWorkspaceState() {
     [initialAiConfig.layoutPreset],
   );
   const [aiConfig, setAiConfig] = useState<AiConfig>(initialAiConfig);
-  const nextEditConfig = useMemo(() => loadNextEditConfig(), []);
   const [localAiProviderMode, setLocalAiProviderMode] = useState<LocalAiProviderMode>(
     () => loadLocalAiProviderMode(initialAiConfig),
   );
@@ -871,7 +870,7 @@ export function useAppWorkspaceState() {
     initialWorkspaceFlags,
     aiConfig,
     setAiConfig,
-    nextEditConfig,
+    nextEditConfig: defaultNextEditConfig,
     localAiProviderMode,
     setLocalAiProviderMode,
     enterpriseState,

@@ -1,5 +1,6 @@
 import { useCallback, useRef } from "react";
 import { createReviewId } from "../features/review/rebuttalSource";
+import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
 import { isAiConfigured } from "../components/AiSidebar";
 import {
   buildPaperReviewPrompt,
@@ -150,6 +151,10 @@ export function useAppPaperReview(ctx: AppCtx18) {
         );
         return;
       }
+      emitProductEvent({
+        type: "feature:used",
+        featureId: "command.tools.reviewPaper",
+      });
       c.setStatusMessage("Reviewing the paper with AI…");
     },
     [paperReviewContext],

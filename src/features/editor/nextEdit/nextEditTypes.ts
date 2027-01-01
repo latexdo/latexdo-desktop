@@ -216,8 +216,6 @@ export const defaultNextEditConfig: NextEditConfig = {
   useInlineModel: false,
 };
 
-export const nextEditConfigStorageKey = "latexdo.next-edit.config.v1";
-
 export const CONTEXT_BEFORE_CHARS = 160;
 export const CONTEXT_AFTER_CHARS = 160;
 export const MAX_LEARNED_OLD_TEXT = 512;

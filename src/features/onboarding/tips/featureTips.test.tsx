@@ -1,6 +1,6 @@
 import { act, fireEvent, render, renderHook, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { markFeatureDiscovery } from "../core/DiscoveryStore";
+import { loadDiscoveryStore, markFeatureDiscovery } from "../core/DiscoveryStore";
 import { emitProductEvent } from "../core/ProductEvents";
 import { FeatureTipCard } from "./FeatureTipCard";
 import {
@@ -13,7 +13,8 @@ import {
   tipPacing,
   type TipsState,
 } from "./featureTips";
-import { tipTickMs, useFeatureTips } from "./useFeatureTips";
+import { closePdfDiff, openPdfDiff } from "../../pdfDiff/pdfDiffStore";
+import { featureForEvent, tipTickMs, useFeatureTips } from "./useFeatureTips";
 
 const day = 24 * 60 * 60 * 1000;
 const start = Date.UTC(2026, 10, 1);
@@ -115,6 +116,25 @@ describe("offering tips in the app", () => {
     expect(onAction).toHaveBeenCalledWith("tools.aiSettings");
     expect(result.current.tip).toBeNull();
     expect(loadTipsState().tips["ai-choice"]?.done).toBe(true);
+  });
+
+  it("notices a feature used without its menu command", () => {
+    setup({ "command.tools.proofread": true });
+    act(() => {
+      openPdfDiff({ kind: "picker" });
+      closePdfDiff();
+      emitProductEvent({ type: "environment:opened", environment: "library" });
+    });
+    const { features } = loadDiscoveryStore();
+    for (const id of [
+      "command.tools.proofread",
+      "command.build.comparePdf",
+      "tool.referenceLibrary",
+    ])
+      expect(features[id]?.state).toBe("tried");
+    expect(
+      featureForEvent({ type: "environment:opened", environment: "write" }),
+    ).toBeNull();
   });
 
   it("does not interrupt typing or a dialog", async () => {

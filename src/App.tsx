@@ -210,6 +210,8 @@ export default function App() {
         (ctx.settingsOpen && ctx.settingsTab === "ai") ||
         ctx.aiConfig.provider !== "local" ||
         ctx.aiConfig.selection.mode !== "latexdo",
+      "command.tools.proofread": Boolean(ctx.proofreadingSettings?.enabled),
+      "command.view.layout.focus": ctx.aiConfig.layoutPreset === "focus",
       "pdf.reading-theme": ctx.settings.pdfReadingTheme !== "original",
     },
     available: {

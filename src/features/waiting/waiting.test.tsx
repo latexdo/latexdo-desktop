@@ -33,7 +33,11 @@ beforeEach(() => {
   setEnvironment("ai");
   show.mockClear();
 });
-afterEach(() => vi.useRealTimers());
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+  vi.restoreAllMocks();
+});
 
 it("tells the time left, offers a coffee, and says when it is ready", () => {
   render(<NotificationCenter />);
@@ -103,4 +107,18 @@ it("shows no popup in Do Not Disturb, only the time", () => {
   act(() => void begin());
   expect(screen.queryByRole("group", { name: "Deep research" })).toBeNull();
   expect(screen.getByRole("button", { name: /^Deep research, About/ })).toBeVisible();
+});
+
+it.each([
+  ["reviewing", 1],
+  ["writing", 1],
+  ["reading", 0],
+  ["do-not-disturb", 0],
+] as const)("tells the system in %s mode: %i", (mode, times) => {
+  const system = Object.assign(vi.fn(), { permission: "granted" });
+  vi.stubGlobal("Notification", system);
+  vi.spyOn(document, "hasFocus").mockReturnValue(false);
+  saveNotificationMode(mode);
+  begin().end("ready");
+  expect(system).toHaveBeenCalledTimes(times);
 });

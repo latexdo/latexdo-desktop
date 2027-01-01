@@ -3,6 +3,7 @@
  * whether it is ready. The person can do something else, or get a coffee.
  */
 import { useSyncExternalStore } from "react";
+import { loadNotificationMode } from "../notifications/notifications";
 import { saved } from "../wellbeing/saved";
 
 export type WaitingKind = "research" | "check";
@@ -114,6 +115,8 @@ export const titleOf = ({ kind, state }: WaitingTask) =>
 
 /** The system says it when LatexDo is not in front: they may be elsewhere. */
 function tellSystem(task: WaitingTask): void {
+  const mode = loadNotificationMode();
+  if (mode === "do-not-disturb" || mode === "reading") return;
   if (
     typeof Notification === "undefined" ||
     Notification.permission !== "granted" ||

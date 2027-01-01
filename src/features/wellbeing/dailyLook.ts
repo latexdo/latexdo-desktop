@@ -8,7 +8,7 @@
 import { activeInterests, findInterests, foundInterests } from "./interests";
 import { paperClues } from "../needs/clues";
 import { learned, leaning } from "../needs/learner";
-import { addNews, passedOver, shownPapers } from "./news";
+import { addNews, papersWait, passedOver, shownPapers } from "./news";
 import { fetchOwnPapers, newCitations, ownPapers } from "./ownPapers";
 import { findNewPapers, paperKey } from "./paperAlerts";
 import { saved } from "./saved";
@@ -98,6 +98,8 @@ async function lookForPapers(
   const settings = wellbeingSettings.get();
   const { interests, own, library } = await refreshInterests(person);
   if ((!settings.papers && !force) || !interests.length) return 0;
+  // Others are looked for once these were seen, so that none goes by unseen.
+  if (!force && papersWait()) return 0;
   // A little less than a day: opened at nine, then at half past eight.
   const between = settings.papersEvery === "week" ? 6.8 * day : 0.8 * day;
   if (!force && now - lookTimes.get().papers < between) return 0;

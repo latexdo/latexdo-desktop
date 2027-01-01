@@ -30,6 +30,10 @@ export function featureForEvent(event: ProductEvent): string | null {
       return `command.${event.command}`;
     case "sidebar:opened":
       return `sidebar.${event.view}`;
+    case "feature:used":
+      return event.featureId;
+    case "environment:opened":
+      return event.environment === "library" ? "tool.referenceLibrary" : null;
     case "tool:opened":
       return `tool.${event.tool}`;
     default:
