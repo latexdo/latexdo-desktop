@@ -75,7 +75,7 @@ export const accessibilityOptions: readonly {
     group: "motor",
     label: "Speak instead of typing",
     description:
-      "The chat opens beside your paper with a large microphone. It writes down what you say.",
+      "A large microphone under your paper writes down what you say, where your cursor is.",
   },
   {
     key: "readPapersAloud",

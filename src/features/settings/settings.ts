@@ -706,7 +706,7 @@ export interface AppSettings {
 
   // Accessibility: see features/accessibility.
   readPapersAloud: boolean;
-  /** The chat is beside every paper, with a large microphone. */
+  /** A large microphone under every paper. */
   speakToWrite: boolean;
   easyReading: boolean;
   largeText: boolean;

@@ -406,4 +406,31 @@ describe("TikzCanvas interactions", () => {
       screen.queryByRole("menu", { name: /shape order/i }),
     ).not.toBeInTheDocument();
   });
+
+  it("draws without a mouse, and says what it did", () => {
+    const { container } = render(<TikzCanvas />);
+    const page = screen.getByRole("application", { name: "Drawing, 0 shapes" });
+    const key = (name: string, more = {}) =>
+      fireEvent.keyDown(page, { key: name, ...more });
+    const said = () =>
+      container.querySelector("p[role='status']")!.textContent!.replace(/\s+/g, " ");
+    pickTool("Rectangle");
+    key("Enter");
+    expect(said()).toMatch(/^1 of 1: rectangle at .*, 3.2 by 2.4 centimeters$/);
+    expect(generatedCode(container)).toContain("rectangle");
+    const before = said();
+    key("ArrowRight");
+    expect(said()).not.toBe(before);
+    key("ArrowLeft");
+    expect(said()).toBe(before);
+    key("ArrowDown", { shiftKey: true });
+    expect(said()).toContain("3.2 by 2.8");
+    pickTool("Arrow");
+    key("Enter");
+    expect(said()).toMatch(/^2 of 2: arrow from/);
+    key("n");
+    expect(said()).toMatch(/^1 of 2: rectangle/);
+    key("Delete");
+    expect(screen.getByRole("application")).toHaveAccessibleName("Drawing, 1 shape");
+  });
 });

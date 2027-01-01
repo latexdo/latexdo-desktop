@@ -56,6 +56,7 @@ import {
 import {
   createTranscriptionProvider,
   openAiVoiceCredentialId,
+  openAiSpeechCredentialId,
 } from "../features/voice/transcription";
 import { createTranscriptCleanup } from "../features/voice/transcriptCleanup";
 import type { VoiceDictationStatus } from "../features/voice/types";
@@ -244,12 +245,6 @@ export function isAiConfigured(config: AiConfig, isDesktop: boolean): boolean {
   if (!isDesktop) return false; // local/ollama need desktop
   if (config.provider === "local") return config.modelDownloaded;
   return true; // ollama
-}
-
-function openAiSpeechCredentialId(config: AiConfig): string {
-  return config.cloud.providerId === "openai"
-    ? config.cloud.credentialId
-    : openAiVoiceCredentialId;
 }
 
 export const AiSidebar: React.FC<AiSidebarProps> = ({

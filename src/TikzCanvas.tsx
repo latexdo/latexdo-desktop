@@ -57,6 +57,7 @@ import React from "react";
 import type { ReactElement } from "react";
 import { CodePanelHandle } from "./components/CodePanelHandle";
 import { containsTikz } from "./features/tikz/tikzSnippet";
+import { inWords, moved, resized } from "./features/tikz/shapeKeys";
 import "./canvasTools.css";
 
 const isMac = typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
@@ -787,6 +788,60 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
       setSelected(drawnShapeId);
     } else {
       setSelected(null);
+    }
+  };
+
+  /** All that the mouse does on the page, for who has none. */
+  const handlePageKey = (e: React.KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey) return;
+    const all = shapesRef.current;
+    const index = all.findIndex(({ id }) => id === selected);
+    const arrow = {
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
+    }[e.key];
+    if (arrow) {
+      const shape = all[index];
+      if (!shape) return;
+      e.preventDefault();
+      const step = e.altKey ? 2 : 20;
+      const change = e.shiftKey ? resized : moved;
+      const next = change(shape, arrow[0]! * step, arrow[1]! * step);
+      commitShape(all.map((one) => (one === shape ? next : one)));
+    } else if (e.key.toLowerCase() === "n" && all.length) {
+      e.preventDefault();
+      const to = e.shiftKey ? (index < 0 ? all.length : index) - 1 : index + 1;
+      setTool("select");
+      setSelected(all[(to + all.length) % all.length]!.id);
+    } else if (e.key === "Enter") {
+      if (tool === "select" || tool === "pan" || tool === "freehand") return;
+      e.preventDefault();
+      // In the middle, and beside what was put there before.
+      const shift = (all.length % 8) * 20;
+      const x = snap(viewBox.x + viewBox.w / 2 - 80 + shift);
+      const y = snap(viewBox.y + viewBox.h / 2 - 60 + shift);
+      if (tool === "text") return setTextPrompt({ x, y });
+      const line = tool === "line" || tool === "arrow";
+      const shape: DrawShape = {
+        ...defaultShape(tool as ShapeKind),
+        stroke,
+        fill,
+        strokeWidth,
+        dashed,
+        ...(line
+          ? {
+              points: [
+                [x, y],
+                [x + 160, y],
+              ],
+            }
+          : { x, y, w: tool === "circle" ? 120 : 160, h: 120 }),
+      };
+      commitShape([...all, shape]);
+      setSelected(shape.id);
+      setTool("select");
     }
   };
 
@@ -2093,6 +2148,11 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
           <svg
             ref={svgRef}
             className="tikz-svg"
+            tabIndex={0}
+            role="application"
+            aria-label={`Drawing, ${shapes.length} shape${shapes.length === 1 ? "" : "s"}`}
+            aria-describedby="tikz-keys"
+            onKeyDown={handlePageKey}
             width={1200}
             height={800}
             viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`}
@@ -2150,6 +2210,16 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
             {renderGrid()}
             {shapes.map(renderShape)}
           </svg>
+          <p id="tikz-keys" className="sr-only">
+            Pick a tool, then press Enter here to add it. N goes to the next shape. The
+            arrows move it, with Shift they resize it, and with Option or Alt they do so
+            little by little. Delete removes it.
+          </p>
+          <p className="sr-only" role="status">
+            {selectedShape
+              ? `${shapes.indexOf(selectedShape) + 1} of ${shapes.length}: ${inWords(selectedShape)}`
+              : ""}
+          </p>
           {render ? renderLatexPreview() : null}
           {contextMenu && (
             <div
@@ -2226,6 +2296,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                     ]);
                     setTextPrompt(null);
                     setSelected(null);
+                    svgRef.current?.focus();
                   }
                 }
                 if (e.key === "Escape") {
@@ -2312,6 +2383,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
           <textarea
             ref={codeTextareaRef}
             className="tikz-code-textarea"
+            aria-label="TikZ code"
             value={editableCode}
             onChange={(e) => {
               manualEditRef.current = true;
@@ -2339,6 +2411,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
               setCanvasSize({ width: w, height: h });
             }}
             title="Canvas dimensions preset"
+            aria-label="Page size"
           >
             {CANVAS_PRESETS.map((p) => (
               <option key={`${p.width}x${p.height}`} value={`${p.width}x${p.height}`}>

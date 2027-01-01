@@ -5,6 +5,7 @@ import { installBrowserApis } from "./browserApi";
 import { RendererErrorBoundary } from "./RendererErrorBoundary";
 import { liteIsOn } from "./lite/lite";
 import { installRendererDiagnostics } from "./rendererDiagnostics";
+import "./silentIcons";
 
 const favicon =
   document.querySelector<HTMLLinkElement>("link[rel='icon']") ??

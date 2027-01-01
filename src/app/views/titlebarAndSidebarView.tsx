@@ -209,7 +209,7 @@ export function renderActivityBar(ctx: AppCtx) {
   // The paper's references are in the library, where there is one.
   const paperInLibrary = paperIsInLibrary();
   return (
-    <nav className="activity-bar">
+    <nav className="activity-bar" aria-label="Panels">
       <ActivityItems dividerBefore="Knowledge graph">
         <button
           className={`activity-button ${showing("explorer") ? "active" : ""}`}

@@ -1,3 +1,4 @@
+import { PaperDictation } from "../../features/voice/PaperDictation";
 import { emitProductEvent } from "../../features/onboarding/core/ProductEvents";
 import { usePdfReviewMarkers } from "../../features/review/usePdfReviewMarkers";
 import { CompilingScene } from "../../components/CompilingScene";
@@ -249,6 +250,16 @@ export function renderEditorDropZone(ctx: AppCtx) {
           />
         </Suspense>
       )}
+      {settings.speakToWrite &&
+      latexEditorView !== "visual" &&
+      !activeCollaborationReadOnlyMessage ? (
+        <PaperDictation
+          editorRef={ctx.editorRef}
+          config={ctx.aiConfig}
+          isDesktop={ctx.aiIsDesktop}
+          onMakePdf={() => void ctx.compile()}
+        />
+      ) : null}
     </div>
   );
 }

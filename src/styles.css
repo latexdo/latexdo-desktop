@@ -7589,8 +7589,8 @@ button {
   align-items: center;
   padding: 6px 12px;
   border-top: 1px solid var(--border-subtle);
-  color: #616870;
-  font-size: 9px;
+  color: var(--text-secondary);
+  font-size: 11px;
 }
 
 .tikz-canvas-preset {
@@ -15892,8 +15892,8 @@ button {
   align-items: center;
   padding: 6px 12px;
   border-top: 1px solid var(--border-subtle);
-  color: #616870;
-  font-size: 9px;
+  color: var(--text-secondary);
+  font-size: 11px;
 }
 
 .tikz-canvas-preset {

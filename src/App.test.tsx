@@ -4806,7 +4806,7 @@ describe("App critical UI controls", () => {
       false,
     ],
     [
-      "setting speakToWrite: makes the microphone large",
+      "setting speakToWrite: has a large microphone for the paper",
       "Speak instead of typing",
       () => document.documentElement.hasAttribute("data-speak-to-write"),
       false,

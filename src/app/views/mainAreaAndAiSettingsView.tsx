@@ -73,7 +73,10 @@ export function renderMainArea(ctx: AppCtx, chat: HTMLElement) {
   } = ctx;
   const citationSearchAnchor = ctx.citationSearchAnchor!;
   return (
-    <main className={`main-area ${ctx.aiTabInFront ? "ai-chat-in-front" : ""}`}>
+    <main
+      aria-label="Paper"
+      className={`main-area ${ctx.aiTabInFront ? "ai-chat-in-front" : ""}`}
+    >
       <WorkspaceTabs key={projectId || "no-project"} tabs={workspaceTabs} />
 
       {ctx.aiSidebarExpanded ? (

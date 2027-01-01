@@ -190,6 +190,7 @@ export function createEditorHarness(
     "onDidChangeCursorPosition",
     "onDidChangeCursorSelection",
     "onDidChangeModelContent",
+    "onDidBlurEditorText",
     "onDidChangeModel",
     "onDidPaste",
     "onKeyDown",

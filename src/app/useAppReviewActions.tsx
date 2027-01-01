@@ -1,3 +1,4 @@
+import { letTabLeave } from "../features/accessibility/leaveEditor";
 import { uiLocale } from "../uiLocale";
 import { writeProjectFile } from "../collaboration/liveDocuments";
 import type { PdfClickLocation } from "../PdfPreview";
@@ -252,6 +253,7 @@ export function useAppReviewActions(ctx: AppCtx13) {
 
   const handleEditorMount: OnMount = (editor) => {
     editorRef.current = editor;
+    letTabLeave(editor);
     setEditorCursorLine(editor.getPosition()?.lineNumber ?? null);
     nextEditAdapterRef.current?.dispose();
     nextEditAdapterRef.current = null;
