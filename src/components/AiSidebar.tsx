@@ -1242,7 +1242,12 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
             </div>
           ) : null}
           {canResearch && !voiceBarVisible ? (
-            <div className="ai-research-toggles" role="group" aria-label="Research">
+            <div
+              className="ai-research-toggles"
+              data-tour-id="ai-research"
+              role="group"
+              aria-label="Research"
+            >
               <button
                 type="button"
                 className="ai-research-toggle"

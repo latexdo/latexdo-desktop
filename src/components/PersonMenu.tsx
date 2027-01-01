@@ -1,4 +1,4 @@
-import { ChevronRight, Image, Keyboard, Settings, User } from "lucide-react";
+import { ChevronRight, Compass, Image, Keyboard, Settings, User } from "lucide-react";
 import type { ResearcherProfile } from "../features/ai/researcherProfile";
 import { DeveloperBadge } from "../features/developer/DeveloperMode";
 import { chosenColor } from "../features/settings/customColor";
@@ -23,6 +23,7 @@ export function PersonMenu({
   onSettings,
   onWallpaper,
   onShortcuts,
+  onShowAround,
 }: {
   profile: ResearcherProfile;
   colorTheme: ColorTheme;
@@ -33,6 +34,7 @@ export function PersonMenu({
   onSettings: () => void;
   onWallpaper: () => void;
   onShortcuts: () => void;
+  onShowAround: () => void;
 }) {
   const name = profile.displayName.trim();
   const known = Boolean(profile.picture || profile.gender || name);
@@ -41,6 +43,7 @@ export function PersonMenu({
     <div className="title-person" role="group" aria-label="You">
       <TitleMenu
         label="Account and settings"
+        tourId="profile"
         className="title-person-button"
         button={
           <>
@@ -101,6 +104,10 @@ export function PersonMenu({
             <button type="button" role="menuitem" onClick={() => run(onShortcuts)}>
               <Keyboard size={15} aria-hidden="true" />
               <span className="layout-menu-label">Shortcuts</span>
+            </button>
+            <button type="button" role="menuitem" onClick={() => run(onShowAround)}>
+              <Compass size={15} aria-hidden="true" />
+              <span className="layout-menu-label">Show Me Around</span>
             </button>
             <button type="button" role="menuitem" onClick={() => run(onSettings)}>
               <Settings size={15} aria-hidden="true" />

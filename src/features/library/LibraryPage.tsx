@@ -584,7 +584,7 @@ export function LibraryPage({
         <div className="reflib-toolbar" role="toolbar" aria-label="Library actions">
           {!trash ? (
             <>
-              <div className="reflib-tool-group">
+              <div className="reflib-tool-group" data-tour-id="library-add">
                 <IconButton
                   icon={Plus}
                   tone="primary"

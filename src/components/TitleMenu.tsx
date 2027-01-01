@@ -9,6 +9,7 @@ export function TitleMenu({
   className,
   align = "right",
   button,
+  tourId,
   children,
 }: {
   label: string;
@@ -16,6 +17,8 @@ export function TitleMenu({
   className: string;
   align?: "center" | "right";
   button: React.ReactNode;
+  /** What the tour calls it. */
+  tourId?: string;
   /** Gets a function that closes the menu, then does what was chosen. */
   children: (run: (action: () => void) => void) => React.ReactNode;
 }) {
@@ -67,7 +70,12 @@ export function TitleMenu({
   };
 
   return (
-    <div className="layout-menu title-menu" data-align={align} ref={rootRef}>
+    <div
+      className="layout-menu title-menu"
+      data-align={align}
+      data-tour-id={tourId}
+      ref={rootRef}
+    >
       <button
         ref={buttonRef}
         type="button"

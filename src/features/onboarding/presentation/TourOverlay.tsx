@@ -15,6 +15,10 @@ import "./TourOverlay.css";
 interface TourOverlayProps {
   tour: TourDefinition;
   launchNonce: number;
+  /** Asks first. Without, it starts at once. */
+  invite?: boolean;
+  /** Waits, unseen, and goes on where it was. */
+  paused?: boolean;
   onPrepare: () => void;
   onRevealStep?: (step: TourStep) => void;
   onRestore: () => void;
@@ -97,6 +101,8 @@ function stepMatchesEvent(step: TourStep, event: ProductEvent): boolean {
 export const TourOverlay: React.FC<TourOverlayProps> = ({
   tour,
   launchNonce,
+  invite = true,
+  paused = false,
   onPrepare,
   onRestore,
   onRevealStep,
@@ -116,6 +122,9 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
   const [bubbleSize, setBubbleSize] = React.useState({ width: 280, height: 140 });
   const revealRef = React.useRef(onRevealStep);
   revealRef.current = onRevealStep;
+  const inviteRef = React.useRef(invite);
+  inviteRef.current = invite;
+  const startRef = React.useRef(() => {});
 
   React.useEffect(
     () => () => {
@@ -125,7 +134,8 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
   );
 
   React.useEffect(() => {
-    if (!visible || runtimeState !== "waiting-for-user" || !currentStep) return;
+    if (paused || !visible || runtimeState !== "waiting-for-user" || !currentStep)
+      return;
     revealRef.current?.(currentStep);
     // Once the revealed panel has rendered, bring the control on screen.
     const timer = window.setTimeout(() => {
@@ -133,7 +143,7 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
       setTargetRect(rectForStep(currentStep));
     }, 60);
     return () => window.clearTimeout(timer);
-  }, [currentStep, runtimeState, visible]);
+  }, [currentStep, paused, runtimeState, visible]);
 
   const updateTargetRect = React.useCallback(() => {
     if (!currentStep) {
@@ -158,17 +168,19 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
     if (progress.state === "completed" || progress.state === "dismissed") return;
     const timer = window.setTimeout(() => {
       setVisible(true);
-      setRuntimeState("showing");
       updateTourProgress({
         ...progress,
         state: "introduced",
       });
+      if (inviteRef.current) setRuntimeState("showing");
+      else startRef.current();
     }, 650);
     return () => window.clearTimeout(timer);
   }, [launchNonce, tour.id, tour.version]);
 
   React.useEffect(() => {
-    if (!visible || runtimeState === "showing" || runtimeState === "idle") return;
+    if (paused || !visible || runtimeState === "showing" || runtimeState === "idle")
+      return;
     updateTargetRect();
     const onResize = () => updateTargetRect();
     window.addEventListener("resize", onResize);
@@ -179,7 +191,7 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
       window.removeEventListener("scroll", onResize, true);
       window.clearInterval(timer);
     };
-  }, [runtimeState, updateTargetRect, visible]);
+  }, [paused, runtimeState, updateTargetRect, visible]);
 
   React.useEffect(() => {
     if (!visible || runtimeState !== "waiting-for-user" || !currentStep) return;
@@ -213,6 +225,7 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
   }, [currentStep, runtimeState]);
 
   const startTour = () => {
+    window.clearTimeout(transitionTimerRef.current);
     setRuntimeState("preparing");
     onPrepare();
     shownStepRef.current = null;
@@ -233,6 +246,8 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
       });
     }, 80);
   };
+
+  startRef.current = startTour;
 
   const completeTour = (completionMethod: "manual" | "skip") => {
     window.clearTimeout(transitionTimerRef.current);
@@ -291,7 +306,7 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
 
   const abandonTour = () => completeTour("skip");
 
-  useEscape(visible && abandonTour, { shared: true });
+  useEscape(visible && !paused && abandonTour, { shared: true });
 
   React.useLayoutEffect(() => {
     const bubble = bubbleRef.current;
@@ -300,9 +315,9 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
     setBubbleSize((size) =>
       size.width === width && size.height === height ? size : { width, height },
     );
-  }, [currentStep, runtimeState]);
+  }, [currentStep, paused, runtimeState]);
 
-  if (!visible) return null;
+  if (!visible || paused) return null;
 
   if (runtimeState === "showing") {
     return (

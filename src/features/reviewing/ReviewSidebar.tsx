@@ -37,7 +37,12 @@ export function ReviewSidebar({
 }) {
   const closed = closedGroups.use();
   return (
-    <nav className="reviews-sidebar" aria-label="Reviews" style={style}>
+    <nav
+      className="reviews-sidebar"
+      data-tour-id="review-list"
+      aria-label="Reviews"
+      style={style}
+    >
       <div className="reviews-sidebar-head">
         Reviews
         <button

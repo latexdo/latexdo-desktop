@@ -38,7 +38,8 @@ export function placeBubble(
       arrow: 0,
     };
   const middleX = target.left + target.width / 2;
-  const middleY = target.top + target.height / 2;
+  // What a tall list or page has to show is at its top.
+  const middleY = target.top + Math.min(target.height / 2, 130);
   const left = clamp(middleX - bubble.width / 2, margin, maxLeft);
   const top = clamp(middleY - bubble.height / 2, margin, maxTop);
   const arrowX = clamp(middleX - left, 22, bubble.width - 22);

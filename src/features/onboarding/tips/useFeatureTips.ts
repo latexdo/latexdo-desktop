@@ -47,7 +47,7 @@ function quietMoment(lastKeyAt: number, now: number): boolean {
   if (document.visibilityState === "hidden") return false;
   if (typeof document.hasFocus === "function" && !document.hasFocus()) return false;
   // Never over a dialog or during the guided tour, and never mid-sentence.
-  if (document.querySelector('[aria-modal="true"], .tour-coachmark')) return false;
+  if (document.querySelector('[aria-modal="true"], .tour-layer')) return false;
   if (now - lastKeyAt < quietAfterTypingMs) return false;
   // Only the default mode allows popups that are not errors or warnings.
   return loadNotificationMode() === "reviewing";

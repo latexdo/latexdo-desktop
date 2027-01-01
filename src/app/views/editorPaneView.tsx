@@ -494,23 +494,21 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
             >
               <Headphones size={15} />
             </button>
-            <div className="preview-action-pair" data-tour-id="pdf-source-nav">
-              <button
-                onClick={() => void handlePdfPointToSource()}
-                disabled={!pdfData || !(pdfTarget ?? lastPdfLocation)}
-                title="Show PDF point in source"
-                aria-label="Show PDF point in source"
-              >
-                <ArrowLeftToLine size={15} />
-              </button>
-              <button
-                onClick={() => void handleEditorCursorToPdf()}
-                title="Show editor cursor in PDF"
-                aria-label="Show editor cursor in PDF"
-              >
-                <ArrowRightToLine size={15} />
-              </button>
-            </div>
+            <button
+              onClick={() => void handlePdfPointToSource()}
+              disabled={!pdfData || !(pdfTarget ?? lastPdfLocation)}
+              title="Show PDF point in source"
+              aria-label="Show PDF point in source"
+            >
+              <ArrowLeftToLine size={15} />
+            </button>
+            <button
+              onClick={() => void handleEditorCursorToPdf()}
+              title="Show editor cursor in PDF"
+              aria-label="Show editor cursor in PDF"
+            >
+              <ArrowRightToLine size={15} />
+            </button>
             <button
               onClick={() => {
                 const point = pdfTarget ?? lastPdfLocation;

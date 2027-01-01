@@ -630,6 +630,7 @@ export function ReferenceLibrary({
     <div className="reflib-shell">
       <nav
         className="reflib-sidebar"
+        data-tour-id="library-list"
         aria-label="Reference library"
         style={sidebarStyle}
       >

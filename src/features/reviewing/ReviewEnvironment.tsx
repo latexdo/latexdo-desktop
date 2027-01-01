@@ -212,6 +212,7 @@ export function ReviewEnvironment(props: ReviewEnvironmentProps) {
           <button
             type="button"
             className="reviewing-tool is-main"
+            data-tour-id="review-add"
             aria-label="Add a paper"
             title="Add a paper"
             disabled={adding}

@@ -234,12 +234,6 @@
   }
 }
 
-/* Two arrows that the tour shows as one thing. */
-.preview-action-pair {
-  display: flex;
-  gap: inherit;
-}
-
 /* One voice at a time. What came meanwhile waits under the bell. */
 body:has(.tour-layer, .tour-prompt-backdrop) .notification-toasts {
   visibility: hidden;

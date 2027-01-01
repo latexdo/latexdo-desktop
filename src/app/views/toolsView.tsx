@@ -101,7 +101,12 @@ export function ToolsEnvironment({ ctx }: { ctx: AppCtx }) {
       aria-label="Tools"
       inert={!active}
     >
-      <nav className="tools-list" aria-label="Tools" style={ctx.sidebarWidthStyle}>
+      <nav
+        className="tools-list"
+        data-tour-id="tools-list"
+        aria-label="Tools"
+        style={ctx.sidebarWidthStyle}
+      >
         <h2>Tools</h2>
         {tools.map(({ id, label, icon: Icon }) => (
           <button
@@ -121,7 +126,7 @@ export function ToolsEnvironment({ ctx }: { ctx: AppCtx }) {
         </button>
       </nav>
       {renderSidebarSplitter(ctx)}
-      <div className="tools-main">
+      <div className="tools-main" data-tour-id="tools-page">
         {tools.map(({ id, label, content }) =>
           toolTabOpen[id] ? (
             <div

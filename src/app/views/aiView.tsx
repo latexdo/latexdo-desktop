@@ -18,7 +18,12 @@ export function AiEnvironment({ ctx, chat }: { ctx: AppCtx; chat: HTMLElement })
   if (!active) return null;
   return (
     <section className="environment ai-environment" aria-label="AI">
-      <nav className="tools-list" aria-label="Chats" style={ctx.sidebarWidthStyle}>
+      <nav
+        className="tools-list"
+        data-tour-id="ai-chats"
+        aria-label="Chats"
+        style={ctx.sidebarWidthStyle}
+      >
         <h2>Chats</h2>
         {aiChats.map(({ id, title }) => (
           <div key={id} className="ai-environment-chat">

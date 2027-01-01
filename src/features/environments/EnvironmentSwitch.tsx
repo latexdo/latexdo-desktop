@@ -22,6 +22,7 @@ export function EnvironmentSwitch() {
   return (
     <div
       className="environment-switch"
+      data-tour-id="environments"
       role="group"
       aria-label="Environments"
       style={

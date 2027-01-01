@@ -68,7 +68,7 @@ export function StatisticsPanel({ onOpenAccount }: { onOpenAccount: () => void }
           <PrivateNote />
         </header>
 
-        <div className="review-tiles">
+        <div className="review-tiles" data-tour-id="statistics-today">
           <div className="review-tile">
             <strong>{amountText("work", today.work)}</strong>
             <span>
@@ -90,7 +90,11 @@ export function StatisticsPanel({ onOpenAccount }: { onOpenAccount: () => void }
           </div>
         </div>
 
-        <section className="statistics-card" aria-label="Day by day">
+        <section
+          className="statistics-card"
+          aria-label="Day by day"
+          data-tour-id="statistics-days"
+        >
           <header>
             <Choice
               name="What"

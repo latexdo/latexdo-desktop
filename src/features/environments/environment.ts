@@ -4,6 +4,7 @@
  * all, and the assistant. Each fills the window; nothing in the others is closed.
  */
 import { useSyncExternalStore } from "react";
+import { emitProductEvent } from "../onboarding/core/ProductEvents";
 
 export const environmentIds = [
   "library",
@@ -47,6 +48,7 @@ export function setEnvironment(next: Environment): void {
     /* It still holds for this session. */
   }
   for (const listener of listeners) listener();
+  emitProductEvent({ type: "environment:opened", environment: next });
 }
 
 function subscribe(listener: () => void): () => void {

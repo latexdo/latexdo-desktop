@@ -5,8 +5,9 @@ export type TourMode = "explain" | "demonstrate" | "user-action";
 export interface TourDefinition {
   id: string;
   version: number;
-  title: string;
-  intro: string;
+  /** The invitation; a tour without one starts by itself. */
+  title?: string;
+  intro?: string;
   steps: TourStep[];
 }
 

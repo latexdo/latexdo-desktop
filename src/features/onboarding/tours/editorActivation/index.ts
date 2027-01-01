@@ -3,9 +3,9 @@ import type { TourDefinition } from "../../core/TourTypes";
 // Keep this tour short: one thing at a time, in one sentence.
 export const editorActivationTour: TourDefinition = {
   id: "editor-activation",
-  version: 2,
+  version: 3,
   title: "Take a quick look",
-  intro: "Four things to know, shown in your own paper.",
+  intro: "A minute in your own paper, one thing at a time.",
   steps: [
     {
       id: "editor",
@@ -28,10 +28,10 @@ export const editorActivationTour: TourDefinition = {
     {
       id: "pdf-navigation",
       featureId: "synctex",
-      targetId: "pdf-source-nav",
-      fallbackTargetId: "pdf-preview",
+      targetId: "pdf-preview",
+      fallbackTargetId: "editor",
       title: "Find your place",
-      body: "These arrows jump between a page and its text.",
+      body: "Click a word in the PDF to jump to it in your text.",
       mode: "user-action",
       expectedEvent: "synctex:navigated",
     },
@@ -44,6 +44,31 @@ export const editorActivationTour: TourDefinition = {
       body: "Select a sentence in your paper, then ask about it here.",
       mode: "user-action",
       expectedEvent: "ai:selection-attached",
+    },
+    {
+      id: "share",
+      featureId: "share-paper",
+      targetId: "paper-menu",
+      title: "Write together",
+      body: "Click the name of your paper to share it with others.",
+      mode: "explain",
+    },
+    {
+      id: "environments",
+      featureId: "environments",
+      targetId: "environments",
+      title: "There is more",
+      body: "Read, review, draw, or see your progress. Try one: it shows you around too.",
+      mode: "user-action",
+      expectedEvent: "environment:opened",
+    },
+    {
+      id: "profile",
+      featureId: "profile",
+      targetId: "profile",
+      title: "This is you",
+      body: "Your profile, theme and settings. To see this again, choose Show Me Around here.",
+      mode: "explain",
     },
   ],
 };

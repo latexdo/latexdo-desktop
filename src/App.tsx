@@ -74,8 +74,7 @@ import { PanelErrorBoundary } from "./PanelErrorBoundary";
 import { NotificationCenter } from "./components/NotificationCenter";
 import { CrashReportPrompt } from "./components/CrashReportPrompt";
 import { StatusbarModeMenu } from "./components/StatusbarModeMenu";
-import { TourOverlay } from "./features/onboarding/presentation/TourOverlay";
-import { editorActivationTour } from "./features/onboarding/tours/editorActivation";
+import { Tours } from "./features/onboarding/presentation/Tours";
 import { StatusBarCursor, formatRam, statusbarEngineNames } from "./app/appShared";
 import { LibrarySettings } from "./features/library/LibrarySettings";
 import {
@@ -469,16 +468,17 @@ export default function App() {
           productName={productConfig.shortName}
         />
       )}
-      {!aiWizardOpen && !showLegalAcceptanceGate ? (
-        <TourOverlay
-          tour={editorActivationTour}
-          // The tour teaches on a real document, so it waits for one.
-          launchNonce={
-            activeDocumentIsLatex && hasVisibleProject ? activationTourLaunchNonce : 0
-          }
+      {!aiWizardOpen && !showLegalAcceptanceGate && !whatsNewOpen ? (
+        <Tours
+          environment={ctx.environment}
+          hasPaper={activeDocumentIsLatex && hasVisibleProject}
+          launchNonce={activationTourLaunchNonce}
           onPrepare={prepareActivationTutorial}
           onRestore={restoreActivationWorkspace}
           onRevealStep={revealActivationStep}
+          onNeedsPaper={() =>
+            setStatusMessage("Open a paper, and the tour starts there.")
+          }
         />
       ) : null}
       {profileOpen && (

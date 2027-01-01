@@ -1,3 +1,4 @@
+import { showAround } from "../../features/onboarding/presentation/Tours";
 import { PersonMenu } from "../../components/PersonMenu";
 import { TitleMenu } from "../../components/TitleMenu";
 import { keepChosenAppearance } from "../../features/wellbeing/dayTime";
@@ -99,6 +100,7 @@ export function renderTitlebar(ctx: AppCtx) {
           ctx.setSettingsOpen(true);
         }}
         onShortcuts={() => ctx.runMenuCommand("help.shortcuts")}
+        onShowAround={showAround}
       />
     </header>
   );
@@ -112,6 +114,7 @@ function PaperMenu({ ctx }: { ctx: AppCtx }) {
     <TitleMenu
       label={`${ctx.projectName}: share, update and layout`}
       title="Share, update, layout"
+      tourId="paper-menu"
       className="title-paper-button"
       align="center"
       button={

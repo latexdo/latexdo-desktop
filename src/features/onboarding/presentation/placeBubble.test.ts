@@ -14,7 +14,7 @@ it("stands next to what it talks about, where there is room", () => {
     arrow: 140,
   });
   expect(at(500, 740, 40, 30)).toMatchObject({ side: "above", top: 584 });
-  expect(at(0, 40, 400, 750)).toMatchObject({ side: "right", left: 416, top: 345 });
+  expect(at(0, 40, 400, 750)).toMatchObject({ side: "right", left: 416, top: 100 });
   expect(at(800, 40, 400, 750)).toMatchObject({ side: "left", left: 504 });
 });
 
