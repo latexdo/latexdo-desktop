@@ -1005,6 +1005,7 @@ export function useAppAiActions(ctx: AppCtx10) {
   }, []);
 
   return {
+    writeFileAndTab,
     ...tikzFigures,
     openAiSidebarApi,
     loadSpellCheckerSettings,

@@ -42,6 +42,24 @@ describe("evidence", () => {
     expect(realQuote(null, text)).toBe("");
   });
 
+  it("follows a sentence over a page break, and shows the break", () => {
+    const table = "VGG-16 73.2 70.4 ResNet-101 76.4 73.8 Table 7. Object detection mAP.";
+    const text = (between: string) =>
+      `The result of this deeper network is worse than before, although both\n${between}\nhave a similar training error.`;
+    const said =
+      "The result of this deeper network is worse than before, although both have a similar training error.";
+    expect(realQuote(said, text(table))).toBe(
+      said.replace("both have", "both […] have"),
+    );
+    expect(realQuote(said, text("12"))).toContain("both […] have");
+    // Left-out words are no page break.
+    expect(realQuote(said, text("do not"))).toBe("");
+    expect(realQuote(said, text("x ".repeat(6000)))).toBe("");
+    expect(realQuote(said.replace("similar", "smaller"), text(table))).toBe("");
+    // What was found over a break is found again.
+    expect(realQuote(realQuote(said, text(table)), text(table))).toContain("[…]");
+  });
+
   it("sends the parts of a long paper that matter", () => {
     const filler = "Nothing of interest stands here at all. ".repeat(900);
     const text = `Title and abstract. ${filler} Throughput rose by 37.5 percent with batching. ${filler}`;
@@ -73,6 +91,25 @@ describe("what citations claim", () => {
     expect(claims[0]!.text).not.toContain("Something else");
     expect(claims[0]).toMatchObject({ file: "main.tex", line: 3 });
     expect(claims[3]!.text).toContain("shown before by many groups");
+  });
+
+  it("keeps the LaTeX of a sentence apart from what surrounds it", async () => {
+    const claims = collectClaims(
+      await paper(
+        [
+          "\\section{Related work}\\label{sec:r}",
+          "Smith \\cite{a} reaches $97\\%$ on all of these sets.",
+          "\\begin{itemize}",
+          "\\item Lee \\cite{b} does the same with one model",
+          "\\item Nothing here",
+          "\\end{itemize}",
+        ].join("\n"),
+      ),
+    );
+    expect(claims.map(({ latex, keys }) => [latex, keys])).toEqual([
+      ["Smith \\cite{a} reaches $97\\%$ on all of these sets.", ["a"]],
+      ["Lee \\cite{b} does the same with one model", ["b"]],
+    ]);
   });
 
   it("drops a verdict whose quote the cited paper does not have", async () => {

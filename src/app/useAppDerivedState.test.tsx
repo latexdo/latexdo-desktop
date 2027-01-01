@@ -37,7 +37,6 @@ function context(overrides: Record<string, unknown> = {}) {
     activeDocument: null,
     activePath: "",
     activePathRef: { current: "" },
-    extensionCatalog: { extensions: [{ id: "ext-1", name: "Spell" }] },
     aiConfig: aiConfig(),
     aiIsDesktop: true,
     aiSystemCapabilities: roomy,

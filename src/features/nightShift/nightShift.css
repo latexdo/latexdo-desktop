@@ -1,0 +1,260 @@
+.night-shift-button {
+  -webkit-app-region: no-drag;
+  display: flex;
+  height: 24px;
+  flex: none;
+  align-items: center;
+  padding: 0 10px;
+  border: 0;
+  margin-right: 8px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  gap: 6px;
+}
+.night-shift-button:hover,
+.night-shift-button[aria-pressed="true"] {
+  background: color-mix(in srgb, var(--text-primary) 13%, transparent);
+  color: var(--text-primary);
+}
+.night-shift-button:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+.night-shift-button b {
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.night-shift-button[data-working] svg {
+  animation: night-shift-breathe 3s ease-in-out infinite;
+}
+@keyframes night-shift-breathe {
+  50% {
+    opacity: 0.35;
+  }
+}
+@media (width <= 900px) {
+  .night-shift-button span {
+    display: none;
+  }
+}
+
+.paper-agents.night-shift {
+  width: min(600px, calc(100vw - 40px));
+  height: auto;
+  max-height: min(760px, calc(100vh - 90px));
+  grid-template-columns: minmax(0, 1fr);
+}
+.night-shift .paper-agents-close {
+  z-index: 1;
+}
+.night-shift .paper-agents-body {
+  overflow-x: hidden;
+}
+
+/* Tonight's work. */
+.night-shift-tasks {
+  display: grid;
+  gap: 10px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+}
+.night-shift .night-shift-tasks button {
+  display: grid;
+  align-content: start;
+  padding: 18px 10px 16px;
+  border: 1.5px solid transparent;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  gap: 6px;
+  justify-items: center;
+  text-align: center;
+}
+.night-shift .night-shift-tasks button[aria-pressed="true"] {
+  border-color: var(--accent);
+}
+.night-shift .night-shift-tasks button[aria-pressed="true"] > svg {
+  color: var(--accent);
+}
+.night-shift-tasks strong {
+  font-size: 13px;
+  font-weight: 600;
+}
+.night-shift-commands {
+  display: grid;
+  padding: 10px 14px 12px;
+  border: 0;
+  border-radius: 10px;
+  margin: 0;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  gap: 7px;
+}
+.night-shift-commands legend {
+  float: left;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.night-shift-commands label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+/* How far it is. */
+.night-shift-progress {
+  display: grid;
+  padding: 4px 14px;
+  border-radius: 10px;
+  margin: 0;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  list-style: none;
+}
+.night-shift-progress li {
+  display: grid;
+  align-items: center;
+  padding: 9px 0;
+  column-gap: 10px;
+  grid-template-columns: 17px minmax(0, 1fr);
+}
+.night-shift-progress li + li {
+  border-top: 1px solid color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+.night-shift-progress strong {
+  font-weight: 600;
+}
+.night-shift-progress small {
+  grid-column: 2;
+  overflow-wrap: anywhere;
+}
+.night-shift-progress [data-state="waiting"] {
+  opacity: 0.55;
+}
+.night-shift-progress [data-state="done"] svg {
+  color: var(--success);
+}
+.night-shift-progress [data-state="failed"] svg {
+  color: var(--warning);
+}
+.night-shift-progress [data-state="working"] svg {
+  animation: paper-agents-spin 1s linear infinite;
+  color: var(--accent);
+}
+
+/* The morning. */
+.night-shift-count {
+  display: flex;
+  align-items: center;
+  margin-right: 24px;
+  gap: 8px;
+}
+.night-shift-count h3 {
+  flex: 1;
+  margin: 0;
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+}
+.night-shift-count span {
+  color: var(--text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.night-shift-card {
+  display: grid;
+  padding: 20px;
+  border: 1px solid var(--border-card);
+  border-radius: 16px;
+  background: var(--bg-card);
+  box-shadow: 0 8px 26px rgb(0 0 0 / 14%);
+  gap: 12px;
+  touch-action: pan-y;
+  transition: border-color 0.15s;
+}
+.night-shift-card:focus {
+  outline: none;
+}
+.night-shift-card[data-leaning="yes"] {
+  border-color: var(--success);
+}
+.night-shift-card[data-leaning="no"] {
+  border-color: var(--danger);
+}
+.night-shift-card h4 {
+  margin: 0;
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  overflow-wrap: anywhere;
+}
+.night-shift-change {
+  display: grid;
+  overflow: hidden;
+  border-radius: 10px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 1.55;
+}
+.night-shift-change > * {
+  padding: 9px 12px;
+  overflow-wrap: anywhere;
+  text-decoration: none;
+  white-space: pre-wrap;
+}
+.night-shift-change del {
+  background: color-mix(in srgb, var(--danger) 13%, transparent);
+}
+.night-shift-change ins {
+  background: color-mix(in srgb, var(--success) 15%, transparent);
+}
+.night-shift-values {
+  display: grid;
+  gap: 8px;
+}
+.night-shift-values label {
+  display: flex;
+  align-items: center;
+  color: var(--text-primary);
+  font-size: 13px;
+  gap: 9px;
+}
+.night-shift-values code {
+  flex: 1;
+}
+.night-shift-card footer {
+  display: flex;
+  gap: 10px;
+}
+.night-shift .night-shift-card footer button {
+  display: flex;
+  min-height: 40px;
+  flex: 1;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  font-size: 14px;
+  font-weight: 600;
+  gap: 7px;
+}
+.night-shift .night-shift-card footer .night-shift-accept {
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+}
+.night-shift-gaps ul {
+  display: grid;
+  padding: 0;
+  margin: 0;
+  gap: 9px;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+.night-shift-gaps small {
+  display: block;
+}
+@media (prefers-reduced-motion: reduce) {
+  .night-shift-button svg,
+  .night-shift-progress svg {
+    animation: none !important;
+  }
+}

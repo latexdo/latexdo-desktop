@@ -58,7 +58,8 @@ import { RebuttalSidebar } from "./components/RebuttalSidebar";
 import { FindPanel } from "./components/FindPanel";
 import { normalizeRelativePath } from "./features/project/projectUtils";
 import { EnterpriseDashboard } from "./components/EnterpriseDashboard";
-import { ExtensionsSettings } from "./components/ExtensionsSettings";
+import { ExtensionsSettings } from "./features/extensions/ExtensionsSettings";
+import { setToolExtension } from "./features/tools/toolExtension";
 import { SetupWizard } from "./components/SetupWizard";
 import { useAccessibility } from "./features/accessibility/useAccessibility";
 import "./features/accessibility/accessibility.css";
@@ -126,6 +127,7 @@ import { PdfResultsDialog } from "./components/PdfResultsDialog";
 import { LinkedResultsDialog } from "./components/LinkedResultsDialog";
 import { UpdatePaperDialog } from "./features/paperUpdate/UpdatePaperDialog";
 import { PaperExperimentPanel } from "./features/paperExperiment/PaperExperimentPanel";
+import { NightShiftPanel } from "./features/nightShift/NightShiftPanel";
 import { PaperAgentsPanel } from "./features/paperAgents/PaperAgentsPanel";
 import { KeyboardShortcutsDialog } from "./components/KeyboardShortcutsDialog";
 import {
@@ -193,8 +195,8 @@ export default function App() {
   const s15 = { ...s14, ...useAppRebuttalAndHistory(s14) };
   const s16 = { ...s15, ...useAppDerivedState(s15) };
   const s17 = { ...s16, ...useAppCitationAssistant(s16) };
-  const s18 = { ...s17, ...useAppSessionRestore(s17) };
-  const s19 = { ...s18, ...useAppPaperReview(s18) };
+  useAppSessionRestore(s17);
+  const s19 = { ...s17, ...useAppPaperReview(s17) };
   const s20 = { ...s19, ...useAppViewLayout(s19) };
   const s21 = { ...s20, ...useAppMenuCommands(s20) };
   const s22 = { ...s21, ...useAppDiscussion(s21) };
@@ -232,10 +234,7 @@ export default function App() {
     !ctx.aiWizardOpen && !ctx.showLegalAcceptanceGate && !ctx.whatsNewOpen,
   );
   const {
-    openInstalledExtension,
-    openExtensionDetails,
     activePath,
-    extensionDetailsId,
     acceptLegalPolicies,
     activationTourLaunchNonce,
     activeAiSelectionValue,
@@ -256,12 +255,7 @@ export default function App() {
     engine,
     enterpriseState,
     exportEnterpriseReport,
-    extensionCatalog,
-    extensionCatalogError,
-    extensionCatalogLoading,
-    extensionCategoryFilter,
-    extensionQuery,
-    filteredExtensions,
+    extensions,
     handleAddRebuttalItem,
     handleAddRebuttalToSource,
     handleAddReviewChat,
@@ -279,8 +273,6 @@ export default function App() {
     handleUpdateRebuttalItem,
     hasVisibleProject,
     importOverleafProject,
-    installExtension,
-    installedExtensionIdSet,
     latexDoAiModelMessage,
     legalAcceptanceRequired,
     localAiProviderMode,
@@ -310,8 +302,6 @@ export default function App() {
     setAiConfig,
     setDismissedUpdateVersion,
     setEnterpriseState,
-    setExtensionCategoryFilter,
-    setExtensionQuery,
     setProfileOpen,
     setSettings,
     setSettingsOpen,
@@ -320,7 +310,6 @@ export default function App() {
     settings,
     settingsOpen,
     settingsTab,
-    extensionToolInstallation,
     showLegalAcceptanceGate,
     showWelcome,
     sidebarVisible,
@@ -920,21 +909,12 @@ export default function App() {
                 group: "",
                 content: (
                   <ExtensionsSettings
-                    catalog={extensionCatalog}
-                    catalogLoading={extensionCatalogLoading}
-                    catalogError={extensionCatalogError}
-                    query={extensionQuery}
-                    onQueryChange={setExtensionQuery}
-                    categoryFilter={extensionCategoryFilter}
-                    onCategoryFilterChange={setExtensionCategoryFilter}
-                    installedExtensionIdSet={installedExtensionIdSet}
-                    filteredExtensions={filteredExtensions}
-                    onInstallExtension={installExtension}
-                    onOpenExtension={openInstalledExtension}
-                    detailsId={extensionDetailsId}
-                    onShowDetails={openExtensionDetails}
-                    onRefresh={() => void ctx.refreshExtensionCatalog()}
-                    onUninstallExtension={ctx.uninstallExtension}
+                    extensions={extensions}
+                    onOpen={({ id }) => {
+                      setToolExtension(id);
+                      setEnvironment("tools");
+                      setSettingsOpen(false);
+                    }}
                     onOpenExternal={openExternalLink}
                   />
                 ),
@@ -1166,17 +1146,13 @@ export default function App() {
                 group: "Checks",
                 content: renderSettingsSectionHeading3(ctx),
               },
-              ...(extensionToolInstallation.projectBibliography
-                ? [
-                    {
-                      id: "citation",
-                      title: "Citation Assistant",
-                      icon: Quote,
-                      group: "Checks",
-                      content: renderSettingsSectionHeading4(ctx),
-                    },
-                  ]
-                : []),
+              {
+                id: "citation",
+                title: "Citation Assistant",
+                icon: Quote,
+                group: "Checks",
+                content: renderSettingsSectionHeading4(ctx),
+              },
               {
                 id: "structure",
                 title: "Structure Assistant",
@@ -1198,17 +1174,13 @@ export default function App() {
                 group: "Checks",
                 content: renderSettingsSectionHeading7(ctx),
               },
-              ...(extensionToolInstallation.notationManager
-                ? [
-                    {
-                      id: "notation",
-                      title: "Notation",
-                      icon: Sigma,
-                      group: "Checks",
-                      content: renderSettingsSectionHeading10(ctx),
-                    },
-                  ]
-                : []),
+              {
+                id: "notation",
+                title: "Notation",
+                icon: Sigma,
+                group: "Checks",
+                content: renderSettingsSectionHeading10(ctx),
+              },
               {
                 id: "pdf",
                 title: "PDF Compliance",
@@ -1223,17 +1195,13 @@ export default function App() {
                 group: "Build",
                 content: renderSettingsSectionHeading8(ctx),
               },
-              ...(extensionToolInstallation.tikzConverter
-                ? [
-                    {
-                      id: "tikz",
-                      title: "TikZ Converter",
-                      icon: PencilRuler,
-                      group: "Tools",
-                      content: renderSettingsSectionHeading9(ctx),
-                    },
-                  ]
-                : []),
+              {
+                id: "tikz",
+                title: "TikZ Converter",
+                icon: PencilRuler,
+                group: "Tools",
+                content: renderSettingsSectionHeading9(ctx),
+              },
               {
                 id: "application",
                 title: "About",
@@ -1289,6 +1257,14 @@ export default function App() {
           onTab={ctx.setPaperAgentTab}
           host={ctx.paperAgentsHost}
           onClose={() => ctx.setPaperAgentTab(null)}
+          hidden={ctx.environment !== "write"}
+        />
+      ) : null}
+      {ctx.nightShift.open && ctx.paperAgentsHost ? (
+        <NightShiftPanel
+          key={`night-${ctx.paperAgentsHost.projectId}`}
+          shift={ctx.nightShift}
+          host={ctx.paperAgentsHost}
           hidden={ctx.environment !== "write"}
         />
       ) : null}

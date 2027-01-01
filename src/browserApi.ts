@@ -41,9 +41,6 @@ type BrowserTreeNode = {
 };
 
 const browserStoreKey = "latexdo.browser.workspace.v1";
-const extensionStoreCatalogUrl =
-  import.meta.env?.VITE_LATEXDO_EXTENSION_CATALOG_URL?.trim() ||
-  "https://latexdo.org/store/extensions/catalog.json";
 const starterDocument = String.raw`\documentclass[11pt]{article}
 
 \usepackage[margin=1in]{geometry}
@@ -1124,17 +1121,21 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
 
     fetchOrcidProfile: fetchOrcidProfileDirect,
 
-    async fetchExtensionCatalog() {
-      const response = await fetch(extensionStoreCatalogUrl, {
-        headers: {
-          Accept: "application/json",
-        },
-        cache: "no-store",
-      });
-      if (!response.ok) {
-        throw new Error(`Store catalog returned HTTP ${response.status}`);
-      }
-      return (await response.json()) as unknown;
+    // Extensions run in the desktop app, or on their own website.
+    async fetchExtensions() {
+      return [];
+    },
+    async listExtensionFiles() {
+      return [];
+    },
+    async runExtension() {
+      throw new Error("Extensions need the LatexDo desktop app.");
+    },
+    async applyExtensionEdits() {
+      throw new Error("Extensions need the LatexDo desktop app.");
+    },
+    async saveExtensionDownload() {
+      return null;
     },
 
     async getSpellCheckerSettings() {
@@ -1288,6 +1289,7 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
 
     async closeExperiment() {},
 
+    async setNightShift() {},
     async closeCancelled() {},
     async finishClose() {
       window.close();

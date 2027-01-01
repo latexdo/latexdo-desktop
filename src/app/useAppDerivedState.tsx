@@ -64,7 +64,6 @@ export function useAppDerivedState(ctx: AppCtx15) {
     activeDocument,
     activePath,
     activePathRef,
-    extensionCatalog,
     aiConfig,
     aiIsDesktop,
     aiSystemCapabilities,

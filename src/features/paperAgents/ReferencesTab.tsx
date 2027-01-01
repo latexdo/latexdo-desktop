@@ -1,7 +1,5 @@
 import { Compass } from "lucide-react";
 import { useEffect, useState } from "react";
-import { mergeOnlinePapers } from "../citations/citationAssistant";
-import { searchCrossref, searchOpenAlex } from "../scholarly/scholarlyClient";
 import {
   AiNotice,
   TaskState,
@@ -10,19 +8,8 @@ import {
   Intro,
 } from "./panelParts";
 import { findReferences, type SuggestedReference } from "./referenceFinder";
+import { searchIndexes } from "./searchIndexes";
 import { useAgentTask } from "./useAgentTask";
-
-async function search(query: string) {
-  const results = await Promise.allSettled([
-    searchOpenAlex(query, { perProviderLimit: 10 }),
-    searchCrossref(query, { perProviderLimit: 6 }),
-  ]);
-  const found = results.flatMap((result) =>
-    result.status === "fulfilled" ? [result.value] : [],
-  );
-  if (!found.length) throw new Error("No scholarly index answered.");
-  return mergeOnlinePapers(found, 14);
-}
 
 export function ReferencesTab({
   host,
@@ -50,7 +37,7 @@ export function ReferencesTab({
         focus,
         {
           ...run,
-          search,
+          search: searchIndexes,
           onProgress: note,
           thisYear: new Date().getFullYear(),
         },

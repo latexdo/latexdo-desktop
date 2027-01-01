@@ -141,7 +141,6 @@ function makeCtx(overrides: Record<string, unknown> = {}) {
     projectIdRef: { current: "proj" as string | null },
     setStatusMessage: vi.fn(),
     setCitationManagerOpen: vi.fn(),
-    setExtensionDetailsId: vi.fn(),
     setSettingsOpen: vi.fn(),
     setSettingsTab: vi.fn(),
     setNotationManagerOpen: vi.fn(),
@@ -338,8 +337,7 @@ describe("tool tabs", () => {
   it("opens extension details by id, in Settings", () => {
     const ctx = makeCtx();
     const { result } = mount(ctx);
-    act(() => result.current.openExtensionDetails("ext.id"));
-    expect(ctx.setExtensionDetailsId).toHaveBeenCalledWith("ext.id");
+    act(() => result.current.openExtensions());
     expect(ctx.setSettingsTab).toHaveBeenCalledWith("extensions");
     expect(ctx.setSettingsOpen).toHaveBeenCalledWith(true);
     expect(ctx.setActivePath).not.toHaveBeenCalled();

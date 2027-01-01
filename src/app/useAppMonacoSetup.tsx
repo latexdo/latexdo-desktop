@@ -82,7 +82,6 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
     documentsRef,
     editorRef,
     figurePreviewCacheRef,
-    installedExtensionSnippetsRef,
     mathPreviewForegrounds,
     projectEntriesRef,
     projectIdRef,
@@ -628,18 +627,6 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
                   detail: `${symbol.display} math symbol`,
                   documentation: symbol.search,
                 }));
-              const extensionSuggestions: Monaco.languages.CompletionItem[] =
-                installedExtensionSnippetsRef.current.map((snippet) => ({
-                  label: `\\${snippet.label}`,
-                  kind: instance.languages.CompletionItemKind.Snippet,
-                  insertText: snippet.insertText,
-                  insertTextRules:
-                    instance.languages.CompletionItemInsertTextRule.InsertAsSnippet,
-                  range,
-                  detail: snippet.detail ?? "Extension snippet",
-                  documentation: snippet.documentation,
-                }));
-
               const builtInNames = new Set(
                 latexCommandSnippets.map((snippet) => snippet.label),
               );
@@ -678,7 +665,6 @@ export function useAppMonacoSetup(ctx: AppCtx07) {
                   ...builtInSuggestions,
                   ...everydaySuggestions,
                   ...mathSuggestions,
-                  ...extensionSuggestions,
                 ],
               };
             }

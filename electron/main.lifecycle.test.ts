@@ -223,8 +223,10 @@ describe("main process startup", () => {
     await boot.call("app:open-external", "https://privacy.example.edu/terms");
     await boot.call("app:open-external", "https://downloads.example.edu/latest");
     expect(H.external).toHaveBeenCalledTimes(2);
-    H.fetch.mockResolvedValueOnce(new Response(JSON.stringify({ extensions: [] })));
-    expect(await boot.call("extensions:get-catalog")).toEqual({ extensions: [] });
+    H.fetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ version: 1, extensions: [] })),
+    );
+    expect(await boot.call("extensions:get-catalog")).toEqual([]);
     expect(H.fetch.mock.calls[0][0]).toBe("https://store.example.edu/catalog.json");
   });
 

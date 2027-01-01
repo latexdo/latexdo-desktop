@@ -15,7 +15,8 @@ const reasons: [RegExp, string][] = [
   [/^collab\.latexdo\.org$/, "Sharing"],
   [/^status\.latexdo\.org$/, "Sharing status"],
   [/^reports\.latexdo\.org$/, "Crash reports"],
-  [/(?:^|\.)latexdo\.org$/, "Updates and extensions"],
+  [/(?:^|\.)latexdo\.org$/, "Updates"],
+  [/^latexdo\.github\.io$/, "Extensions"],
   [/(?:^|\.)github(?:usercontent)?\.com$/, "Updates and GitHub"],
   [
     /(?:^|\.)(?:crossref|openalex|datacite|doi|arxiv|semanticscholar|unpaywall|dblp)\.org$/,

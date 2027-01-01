@@ -1,6 +1,5 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { figureToTikzExtensionId } from "../extensions";
 import { toolTabIds } from "../features/workspace/toolTabs";
 import { closePdfDiff, getPdfDiffRequest } from "../features/pdfDiff/pdfDiffStore";
 import type { AppCtx20 } from "./appContext";
@@ -61,8 +60,8 @@ function makeCtx(overrides: Partial<Record<string, unknown>> = {}) {
     resetPaneSizes: vi.fn(),
     applyLatexToolbarCommand: vi.fn(),
     extensionToolAvailability: { tikzConverter: true },
-    extensionToolInstallation: { tikzConverter: false },
-    openExtensionDetails: vi.fn(),
+    openExtensions: vi.fn(),
+    setSettingsTab: vi.fn(),
     openToolTab: vi.fn(),
     setSettingsOpen: vi.fn(),
     createProject: vi.fn(),
@@ -156,7 +155,6 @@ describe("useAppMenuCommands", () => {
   it.each([
     ["view.explorer", "openSidebar", "explorer"],
     ["view.sourceControl", "openSidebar", "sourceControl"],
-    ["view.extensions", "openExtensionDetails", ""],
     ["view.ai", "openSidebar", "ai"],
     ["view.problems", "openPanel", "problems"],
     ["view.output", "openPanel", "output"],
@@ -176,6 +174,13 @@ describe("useAppMenuCommands", () => {
     mount(ctx);
     await send(command);
     expect(ctx[method as keyof typeof ctx]).toHaveBeenCalledWith(argument);
+  });
+
+  it("opens the extensions", async () => {
+    const { ctx } = makeCtx();
+    mount(ctx);
+    await send("view.extensions");
+    expect(ctx.openExtensions).toHaveBeenCalledOnce();
   });
 
   it("opens online recovery from the File menu", async () => {
@@ -250,19 +255,12 @@ describe("useAppMenuCommands", () => {
     expect(ctx.setStatusMessage).not.toHaveBeenCalled();
   });
 
-  it("points to the TikZ converter extension when it is not available", async () => {
+  it("opens the settings of the TikZ converter when it is turned off", async () => {
     const { ctx } = makeCtx({ extensionToolAvailability: { tikzConverter: false } });
     mount(ctx);
     await send("view.tool.tikzConverter");
-    expect(ctx.openExtensionDetails).toHaveBeenCalledWith(figureToTikzExtensionId);
-    expect(ctx.setStatusMessage).toHaveBeenCalledWith(
-      "The Figure → TikZ Converter is an extension. Install it to use it.",
-    );
-    ctx.extensionToolInstallation = { tikzConverter: true };
-    await send("view.tool.tikzConverter");
-    expect(ctx.setStatusMessage).toHaveBeenLastCalledWith(
-      "Turn on the Figure → TikZ Converter in Settings to use it.",
-    );
+    expect(ctx.setSettingsTab).toHaveBeenCalledWith("tikz");
+    expect(ctx.setSettingsOpen).toHaveBeenCalledWith(true);
     expect(ctx.openToolTab).not.toHaveBeenCalled();
   });
 

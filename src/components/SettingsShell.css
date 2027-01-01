@@ -198,21 +198,6 @@
   font-weight: 600;
 }
 
-.settings-shell .settings-page-body .extension-row {
-  display: flex;
-  align-items: center;
-}
-
-.settings-shell .settings-page-body .extension-row-main {
-  min-width: 0;
-  flex: 1;
-}
-
-.settings-shell .settings-page-body .extension-row-actions {
-  position: static;
-  flex: none;
-}
-
 /* The bubble around it is the field. */
 .settings-shell .settings-page-body .interests .interests-new.interests-new input {
   height: 22px;
@@ -220,12 +205,6 @@
   padding: 0;
   border: 0;
   background: none;
-}
-
-.settings-shell .settings-page-body .extensions-section-header {
-  font-size: 13px;
-  letter-spacing: 0;
-  text-transform: none;
 }
 
 /* A word at the end of a row, where there is nothing to choose. */

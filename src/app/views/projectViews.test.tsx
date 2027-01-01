@@ -56,9 +56,7 @@ afterEach(() => {
 
 describe("the welcome page", () => {
   it("starts everything it offers", () => {
-    const template = { id: "t", name: "Article", summary: "Plain", files: "1 file" };
     const ctx = makeCtx({
-      availableWelcomeTemplates: [template],
       hasVisibleProject: true,
       templateCreating: null,
       docxImporting: false,
@@ -82,8 +80,8 @@ describe("the welcome page", () => {
     // One section at a time.
     fireEvent.click(screen.getByRole("button", { name: "Start from a template" }));
     expect(screen.queryByRole("button", { name: /Import DOCX/ })).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: /Article/ }));
-    expect(ctx.createProjectFromTemplate).toHaveBeenCalledWith(template);
+    fireEvent.click(screen.getByRole("button", { name: /Clean Article/ }));
+    expect(ctx.createProjectFromTemplate).toHaveBeenCalledWith(welcomeTemplates[0]);
     fireEvent.click(screen.getByRole("button", { name: /Open Folder/ }));
     expect(ctx.openProject).toHaveBeenCalledOnce();
     fireEvent.click(screen.getByRole("button", { name: "Support it" }));
@@ -92,11 +90,7 @@ describe("the welcome page", () => {
 
   it("offers local projects and new files only where they exist", () => {
     window.latexdo = { runtime: "browser" } as unknown as typeof window.latexdo;
-    render(
-      <WelcomePage
-        ctx={makeCtx({ availableWelcomeTemplates: [], hasVisibleProject: false })}
-      />,
-    );
+    render(<WelcomePage ctx={makeCtx({ hasVisibleProject: false })} />);
     fireEvent.click(screen.getByRole("button", { name: "Import and more" }));
     expect(screen.queryByRole("button", { name: /My projects/ })).toBeNull();
     expect(screen.queryByRole("button", { name: /New File/ })).toBeNull();
@@ -116,7 +110,6 @@ describe("recent projects on the welcome page", () => {
       listLocalProjects,
     } as unknown as typeof window.latexdo;
     const ctx = makeCtx({
-      availableWelcomeTemplates: welcomeTemplates,
       templateCreating: null,
       ...values,
     });

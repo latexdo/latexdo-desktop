@@ -8,6 +8,12 @@
   "releaseUrl": "https://github.com/latexdo/latexdo-desktop/releases",
   "highlights": [
     {
+      "id": "night-shift",
+      "category": "new",
+      "title": "Night Shift: the paper gets checked while you sleep",
+      "description": "Press Night Shift in the title bar before you leave. LatexDo looks up every reference, compares your sentences with the papers they cite, runs your scripts again and looks for papers you miss. In the morning you accept or decline each change. A correction is only offered with a passage that is really in the cited paper, after a second reading agreed. What could not be confirmed is listed as such."
+    },
+    {
       "id": "reference-library",
       "category": "new",
       "title": "Your reference library, in every project",

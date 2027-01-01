@@ -9,6 +9,7 @@ import {
   net,
   nativeImage,
   nativeTheme,
+  powerSaveBlocker,
   protocol,
   shell,
   type Input as ElectronInput,
@@ -175,6 +176,8 @@ import { registerAiIpc } from "./ai/aiIpc.js";
 import { registerCloudSpeechIpc } from "./cloudSpeech.js";
 import { stopBundledSpeechServer } from "./voiceStt.js";
 import { fetchOrcidProfile } from "./orcid.js";
+import { extensionsWebsiteUrl } from "./extensions.js";
+import { registerExtensionsIpc } from "./extensionsIpc.js";
 import { fetchSharingStatus, statusPageUrl } from "./sharingStatus.js";
 import { listProject } from "./projectTree.js";
 import {
@@ -298,8 +301,7 @@ const updatesFeedUrl = startupE2eTest
   : (envString("LATEXDO_UPDATES_FEED_URL") ??
     "https://latexdo.org/updates/latest.json");
 const extensionStoreCatalogUrl =
-  envString("LATEXDO_EXTENSION_CATALOG_URL") ??
-  "https://latexdo.org/store/extensions/catalog.json";
+  envString("LATEXDO_EXTENSION_CATALOG_URL") ?? `${extensionsWebsiteUrl}catalog.json`;
 const privacyInfoUrl =
   envString("LATEXDO_PRIVACY_URL") ?? "https://www.latexdo.org/privacy";
 const externalUrlHosts = new Set([
@@ -4741,7 +4743,7 @@ async function fetchExtensionStoreCatalogJson(): Promise<unknown> {
     });
 
     if (!response.ok) {
-      throw new Error(`Store catalog returned HTTP ${response.status}`);
+      throw new Error(`The list of extensions answered with HTTP ${response.status}`);
     }
 
     return (await response.json()) as unknown;
@@ -6363,6 +6365,67 @@ function isWindowUnresponsive(window: BrowserWindow): boolean {
   return !window.isDestroyed() && unresponsiveWindows.has(window);
 }
 
+/** Windows with a night shift at work, and what keeps the computer awake. */
+const nightShifts = new Map<BrowserWindow, number>();
+const nightShiftQuestions = new WeakSet<BrowserWindow>();
+
+function setNightShift(window: BrowserWindow, working: boolean): void {
+  const blocker = nightShifts.get(window);
+  if (working === (blocker !== undefined)) return;
+  if (blocker !== undefined) {
+    nightShifts.delete(window);
+    powerSaveBlocker.stop(blocker);
+  } else {
+    // The screen may sleep; the computer may not.
+    nightShifts.set(window, powerSaveBlocker.start("prevent-app-suspension"));
+  }
+  // A window behind others, or in the Dock, must work as fast.
+  if (!window.isDestroyed()) window.webContents.setBackgroundThrottling(!working);
+}
+
+/** True when the window stays for now: closing it would end the night's work. */
+function askBeforeEndingNightShift(
+  window: BrowserWindow,
+  event: { preventDefault(): void },
+): boolean {
+  if (
+    !nightShifts.has(window) ||
+    pendingReloads.has(window) ||
+    isWindowUnresponsive(window)
+  )
+    return false;
+  event.preventDefault();
+  const quitting = appIsQuitting;
+  // Until the answer, closing another window must not finish this quit.
+  appIsQuitting = false;
+  if (nightShiftQuestions.has(window)) return true;
+  nightShiftQuestions.add(window);
+  void dialog
+    .showMessageBox(window, {
+      type: "question",
+      buttons: ["Keep Working", "Stop and Close"],
+      defaultId: 0,
+      cancelId: 0,
+      noLink: true,
+      title: "Night Shift",
+      message: "The night shift is still working.",
+      detail: "LatexDo can go on in the background. What it found so far is kept.",
+    })
+    .then(({ response }) => {
+      nightShiftQuestions.delete(window);
+      if (window.isDestroyed()) return;
+      if (response !== 1) {
+        reportUpdateStayedOpen?.();
+        window.minimize();
+        return;
+      }
+      setNightShift(window, false);
+      if (quitting) app.quit();
+      else window.close();
+    });
+  return true;
+}
+
 function createWindow(
   options: { startWithEmptyWorkspace?: boolean } = {},
 ): BrowserWindow {
@@ -6403,6 +6466,7 @@ function createWindow(
   // The renderer holds the close while it saves unsaved tabs, then closes the
   // window itself; finish a quit that was waiting on that (#229).
   window.on("closed", () => {
+    setNightShift(window, false);
     if (appIsQuitting) app.quit();
   });
   // A hung renderer never answers beforeunload, so a close or quit would wait
@@ -6418,6 +6482,7 @@ function createWindow(
     closeAnsweredAt = Date.now();
   });
   window.on("close", (event) => {
+    if (askBeforeEndingNightShift(window, event)) return;
     const reload = pendingReloads.get(window);
     pendingReloads.delete(window);
     if (reload && Date.now() - reload.askedAt < 30_000) {
@@ -8775,6 +8840,12 @@ async function startApp(): Promise<void> {
     expectIpcArgs("app:close-finished", rawArgs, 0);
     BrowserWindow.fromWebContents(event.sender)?.close();
   });
+  ipcMain.handle("app:night-shift", (event, ...rawArgs: unknown[]) => {
+    const [working] = expectIpcArgs("app:night-shift", rawArgs, 1);
+    if (typeof working !== "boolean") invalidIpcInput("app:night-shift");
+    const window = BrowserWindow.fromWebContents(event.sender);
+    if (window) setNightShift(window, working);
+  });
   ipcMain.handle("app:reload-window", (event, ...rawArgs: unknown[]) => {
     expectIpcArgs("app:reload-window", rawArgs, 0);
     reloadWindow(BrowserWindow.fromWebContents(event.sender), false);
@@ -8874,10 +8945,12 @@ async function startApp(): Promise<void> {
     });
     return fetchOrcidProfile(orcidInput);
   });
-  ipcMain.handle("extensions:get-catalog", async (_event, ...rawArgs: unknown[]) => {
-    const channel = "extensions:get-catalog";
-    expectIpcArgs(channel, rawArgs, 0);
-    return fetchExtensionStoreCatalogJson();
+  registerExtensionsIpc({
+    copyPath: () => userDataFilePath("extensions.json"),
+    fetchCatalog: fetchExtensionStoreCatalogJson,
+    projectRoot: getProjectRoot,
+    resolvePath: resolveProjectPath,
+    write: atomicWriteUtf8,
   });
   ipcMain.handle("spellchecker:get-settings", async (event, ...rawArgs: unknown[]) => {
     const channel = "spellchecker:get-settings";

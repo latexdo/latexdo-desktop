@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppSessionRestore } from "./useAppSessionRestore";
 import type { AppCtx17 } from "./appContext";
 import type { OpenDocument, ProjectEntry } from "../types";
-import type { LatexDoExtensionManifest } from "../extensions";
 import { toolTabIds } from "../features/workspace/toolTabs";
 const key = "latexdo.session.tabs.v1";
 const entry = (name: string): ProjectEntry => ({
@@ -183,42 +182,5 @@ describe("saving before close", () => {
     expect(ctx.saveDocument).not.toHaveBeenCalled();
     unmount();
     expect(unload().defaultPrevented).toBe(false);
-  });
-});
-describe("installed extension launch", () => {
-  it.each([
-    ["tikzConverterEnabled", "tikzConverter", "tikz"],
-    ["notationManagerEnabled", "notationManager", "notation"],
-    ["projectBibliographyEnabled", "citationManager", "citation"],
-    ["tableGeneratorEnabled", "tableGenerator", "editor"],
-  ] as const)("opens %s or its settings when disabled", (flag, tool, tab) => {
-    const extension = {
-      contributes: { featureFlags: { [flag]: true } },
-    } as LatexDoExtensionManifest;
-    const { result, ctx, rerender } = setup();
-    expect(result.current.openInstalledExtension(extension)).toBe(true);
-    expect(ctx.openToolTab).toHaveBeenCalledWith(toolTabIds[tool]);
-    ctx.extensionToolAvailability = {
-      tikzConverter: false,
-      notationManager: false,
-      projectBibliography: false,
-      tableGenerator: false,
-    };
-    rerender();
-    result.current.openInstalledExtension(extension);
-    expect(ctx.setSettingsTab).toHaveBeenCalledWith(tab);
-    expect(ctx.setSettingsOpen).toHaveBeenCalledWith(true);
-  });
-  it("opens settings-only extensions and ignores extensions without a launch target", () => {
-    const { result, ctx } = setup();
-    expect(
-      result.current.openInstalledExtension({
-        contributes: {},
-      } as LatexDoExtensionManifest),
-    ).toBe(false);
-    result.current.openInstalledExtension({
-      contributes: { featureFlags: { errorDoctorEnabled: true } },
-    } as LatexDoExtensionManifest);
-    expect(ctx.setSettingsTab).toHaveBeenCalledWith("doctor");
   });
 });

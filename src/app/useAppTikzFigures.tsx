@@ -156,12 +156,10 @@ export function useAppTikzFigures(ctx: AppCtx10) {
     [leaveToolTab, setToolOpen],
   );
 
-  /** The extensions are a page of Settings; "" shows all of them. */
-  const openExtensionDetails = useCallback((extensionId: string) => {
-    const { setExtensionDetailsId, setSettingsOpen, setSettingsTab } = latest.current;
-    setExtensionDetailsId(extensionId);
-    setSettingsTab("extensions");
-    setSettingsOpen(true);
+  /** The extensions are a page of Settings. */
+  const openExtensions = useCallback(() => {
+    latest.current.setSettingsTab("extensions");
+    latest.current.setSettingsOpen(true);
   }, []);
 
   /** Activity bar button: opens the tab, or goes back to the document from it. */
@@ -518,7 +516,7 @@ export function useAppTikzFigures(ctx: AppCtx10) {
     openToolTab,
     closeToolTab,
     toggleToolTab,
-    openExtensionDetails,
+    openExtensions,
     toolTabOpen: toolOpen,
     toolReturnPath: () => returnTargetRef.current.path,
     insertFigureInEditor,

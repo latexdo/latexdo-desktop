@@ -22,7 +22,7 @@ import {
 import type { AppCtx } from "../app/appContext";
 import { EnvironmentPicture } from "../features/environments/EnvironmentPicture";
 import { notify } from "../features/notifications/notifications";
-import { supportLatexDoUrl } from "../features/settings/settings";
+import { supportLatexDoUrl, welcomeTemplates } from "../features/settings/settings";
 import { productConfig } from "../productConfig";
 import { uiLocale } from "../uiLocale";
 import { StartScreen } from "./StartScreen";
@@ -304,7 +304,7 @@ export function WelcomePage({ ctx }: { ctx: AppCtx }) {
             className="welcome-templates"
             aria-label={productConfig.templateGalleryTitle}
           >
-            {ctx.availableWelcomeTemplates.map((template) => (
+            {welcomeTemplates.map((template) => (
               <button
                 key={template.id}
                 type="button"

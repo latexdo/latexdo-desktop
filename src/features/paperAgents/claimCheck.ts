@@ -19,6 +19,10 @@ export interface CitationClaim {
   key: string;
   /** The sentence, with every citation as [key]. */
   text: string;
+  /** The sentence as the author wrote it, math and commands included. */
+  latex: string;
+  /** Everything the sentence cites. */
+  keys: string[];
   file: string;
   line: number;
 }
@@ -82,6 +86,22 @@ function sentenceEnd(prose: string, at: number): number {
   return at + after.length;
 }
 
+const blocks =
+  "document|abstract|itemize|enumerate|description|quote|quotation|center|figure|table";
+/** What stands between two sentences without being part of either. */
+const between = new RegExp(
+  String.raw`\\(?:(?:part|chapter|(?:sub)*section|(?:sub)?paragraph|title|label)\*?\s*(?:\[[^\]]*\]\s*)?\{[^{}]*\}|(?:begin|end)\s*\{(?:${blocks})\*?\}(?:\[[^\]]*\])?|(?:item|maketitle|centering|noindent)\b(?:\s*\[[^\]]*\])?)`,
+  "g",
+);
+
+/** The LaTeX of a sentence, without a heading before it or a list after it. */
+function sentenceLatex(source: string, start: number, at: number, end: number) {
+  const before = [...source.slice(start, at).matchAll(between)].at(-1);
+  const from = before ? start + before.index + before[0].length : start;
+  const after = source.slice(at, end).search(between);
+  return source.slice(from, after < 0 ? end : at + after).trim();
+}
+
 /** Every sentence that cites something, once per cited work. */
 export function collectClaims(source: PaperSource): CitationClaim[] {
   const view = viewPaper(source.text);
@@ -102,10 +122,12 @@ export function collectClaims(source: PaperSource): CitationClaim[] {
     const end = Math.max(citation.end, sentenceEnd(view.prose, anchor));
     let text = "";
     let at = start;
+    const keys = new Set<string>();
     for (const other of citations) {
       if (other.start < start || other.end > end) continue;
       text += `${view.prose.slice(at, other.start)} [${other.keys.join(", ")}] `;
       at = other.end;
+      for (const key of other.keys) keys.add(key);
     }
     text = `${text}${view.prose.slice(at, end)}`
       .replace(/\s+/g, " ")
@@ -123,6 +145,8 @@ export function collectClaims(source: PaperSource): CitationClaim[] {
         id,
         key,
         text: text.slice(0, 1200),
+        latex: sentenceLatex(source.text, start, anchor, end),
+        keys: [...keys],
         file: origin?.file ?? "",
         line: origin?.line ?? line,
       });

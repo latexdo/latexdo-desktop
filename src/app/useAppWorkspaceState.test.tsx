@@ -128,7 +128,7 @@ describe("workspace basics", () => {
     expect(result.current.settingsTab).toBe("ai");
   });
 
-  it("closes tools whose features get disabled and leaves unavailable settings tabs", async () => {
+  it("closes tools whose features get disabled", async () => {
     const { result } = await renderState();
     act(() => {
       result.current.setTableCanvasOpen(true);
@@ -136,39 +136,25 @@ describe("workspace basics", () => {
       result.current.setTikzConverterOpen(true);
       result.current.setCitationManagerOpen(true);
     });
-    // The converter is a store extension that is not installed.
-    expect(result.current.tikzConverterOpen).toBe(false);
+    expect(result.current.tikzConverterOpen).toBe(true);
     expect(result.current.citationManagerOpen).toBe(true);
     act(() =>
       result.current.setSettings((current) => ({
         ...current,
         tableGeneratorEnabled: false,
         notationManagerEnabled: false,
+        tikzConverterEnabled: false,
       })),
     );
+    expect(result.current.tikzConverterOpen).toBe(false);
     expect(result.current.tableCanvasOpen).toBe(false);
     expect(result.current.notationManagerOpen).toBe(false);
-    act(() => result.current.setSettingsTab("tikz"));
-    expect(result.current.settingsTab).toBe("editor");
-    act(() => result.current.setSettingsTab("citation"));
-    expect(result.current.settingsTab).toBe("citation");
   });
 });
 
 describe("installed tools", () => {
-  it("offers the TikZ converter once its extension is installed and enabled", async () => {
-    localStorage.setItem(
-      "latexdo.extensions.installed.v1",
-      JSON.stringify(["latexdo.figure-to-tikz"]),
-    );
+  it("offers the TikZ converter while it is turned on", async () => {
     const { result } = await renderState();
-    expect(result.current.extensionToolInstallation.tikzConverter).toBe(true);
-    act(() =>
-      result.current.setSettings((current) => ({
-        ...current,
-        tikzConverterEnabled: true,
-      })),
-    );
     expect(result.current.extensionToolAvailability.tikzConverter).toBe(true);
     act(() => result.current.setTikzConverterOpen(true));
     expect(result.current.tikzConverterOpen).toBe(true);

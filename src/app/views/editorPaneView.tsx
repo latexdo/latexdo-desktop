@@ -43,7 +43,6 @@ import { CitationManager } from "../../components/CitationManager";
 import { ProjectVisualEditor } from "../../components/visualEditor/ProjectVisualEditor";
 import { ResearchPdfReader } from "../../features/pdfResearch/reader/ResearchPdfReader";
 import { WelcomePage } from "../../components/WelcomePage";
-import { ExtensionDetailPanel } from "../../components/ExtensionsSidebar";
 import { pathForDisplay } from "../../pathDisplay";
 import { verifyCitationCached } from "../../features/citations/citationVerification";
 import { fileName, languageFor } from "../../features/project/projectUtils";

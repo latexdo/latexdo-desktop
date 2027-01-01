@@ -54,6 +54,9 @@ import type {
   UpdateAttemptResolution,
   WhatsNewResult,
 } from "./types.js" with { "resolution-mode": "import" };
+import type { ExtensionRun, PaperExtension } from "./extensions.js" with {
+  "resolution-mode": "import",
+};
 import type { PdfToLatexResult } from "./pdfToLatex.js" with {
   "resolution-mode": "import",
 };
@@ -2406,6 +2409,9 @@ const api = {
   /** Shows this PNG (a data URL) as the app icon while LatexDo runs; null for its own. */
   setAppIcon: (picture: string | null): Promise<void> =>
     ipcRenderer.invoke("app:set-icon", picture),
+  /** Keeps the computer awake, and asks before closing ends the work. */
+  setNightShift: (working: boolean): Promise<void> =>
+    ipcRenderer.invoke("app:night-shift", working),
   /** A save failed, so the window stays open: the quit it was part of is off. */
   closeCancelled: (): Promise<void> => ipcRenderer.invoke("app:close-cancelled"),
   /**
@@ -2538,8 +2544,21 @@ const api = {
     ),
   fetchOrcidProfile: (orcidInput: string): Promise<OrcidProfileResult> =>
     ipcRenderer.invoke("orcid:fetch-profile", orcidInput),
-  fetchExtensionCatalog: (): Promise<unknown> =>
+  fetchExtensions: (): Promise<PaperExtension[]> =>
     ipcRenderer.invoke("extensions:get-catalog"),
+  listExtensionFiles: (projectId: string, mainFile: string): Promise<string[]> =>
+    ipcRenderer.invoke("extensions:files", projectId, mainFile),
+  runExtension: (
+    projectId: string,
+    id: string,
+    mainFile: string,
+    options: Record<string, string | boolean>,
+  ): Promise<ExtensionRun> =>
+    ipcRenderer.invoke("extensions:run", projectId, id, mainFile, options),
+  applyExtensionEdits: (projectId: string): Promise<string[]> =>
+    ipcRenderer.invoke("extensions:apply", projectId),
+  saveExtensionDownload: (projectId: string): Promise<string | null> =>
+    ipcRenderer.invoke("extensions:save", projectId),
   getSpellCheckerSettings: (): Promise<SpellCheckerSettings> =>
     ipcRenderer.invoke("spellchecker:get-settings"),
   updateSpellCheckerSettings: (

@@ -1,7 +1,6 @@
 import { setEnvironment, type Environment } from "../features/environments/environment";
 import { grammarConsentMessage } from "../features/proofreading/proofreading";
 import { notify } from "../features/notifications/notifications";
-import { figureToTikzExtensionId } from "../extensions";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { FileText } from "lucide-react";
 import type { OpenDocument, OpenProject } from "../types";
@@ -370,7 +369,7 @@ export function useAppMenuCommands(ctx: AppCtx20) {
         return;
       }
       if (command === "view.extensions") {
-        c.openExtensionDetails("");
+        c.openExtensions();
         return;
       }
       if (command in sidebarCommands) {
@@ -405,13 +404,8 @@ export function useAppMenuCommands(ctx: AppCtx20) {
       if (command.startsWith("view.tool.")) {
         const key = command.slice("view.tool.".length) as ToolTabKey;
         if (key === "tikzConverter" && !c.extensionToolAvailability.tikzConverter) {
-          // An extension: show its store page so it can be installed (or enabled).
-          c.openExtensionDetails(figureToTikzExtensionId);
-          c.setStatusMessage(
-            c.extensionToolInstallation.tikzConverter
-              ? "Turn on the Figure → TikZ Converter in Settings to use it."
-              : "The Figure → TikZ Converter is an extension. Install it to use it.",
-          );
+          c.setSettingsTab("tikz");
+          c.setSettingsOpen(true);
           return;
         }
         if (key in toolTabIds) c.openToolTab(toolTabIds[key]);

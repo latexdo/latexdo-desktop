@@ -1,0 +1,253 @@
+.extension-icon {
+  display: block;
+  flex: none;
+  background: currentColor;
+  mask-position: center;
+  mask-repeat: no-repeat;
+  mask-size: contain;
+}
+
+.extension-tile {
+  display: grid;
+  width: 46px;
+  height: 46px;
+  flex: none;
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  color: var(--text-primary);
+  place-items: center;
+}
+
+.extension-tile.large {
+  width: 68px;
+  height: 68px;
+  border-radius: 16px;
+}
+
+.extensions-bar {
+  display: flex;
+  align-items: center;
+  margin-bottom: 10px;
+  gap: 8px;
+}
+
+.extensions-bar input {
+  min-width: 0;
+  flex: 1;
+}
+
+.extension-install {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  cursor: pointer;
+  gap: 4px;
+}
+
+.extensions-list {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.extensions-list li {
+  display: flex;
+  align-items: center;
+  padding: 12px 2px;
+  border-top: 1px solid var(--border-subtle);
+  gap: 14px;
+}
+
+.extension-words {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: flex-start;
+  color: var(--text-secondary);
+  font-size: 12px;
+  gap: 2px;
+}
+
+.extension-words strong {
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.extension-author,
+.extension-notes button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11.5px;
+  text-align: start;
+}
+
+.extension-author:hover,
+.extension-notes button:hover {
+  color: var(--text-primary);
+  text-decoration: underline;
+}
+
+.extensions-empty,
+.extension-quiet {
+  color: var(--text-muted);
+}
+
+.extension-page {
+  width: min(720px, 100%);
+  box-sizing: border-box;
+  padding: 30px 32px 36px;
+  border: 1px solid var(--border-subtle);
+  border-radius: 16px;
+  margin: 0 auto;
+  background: var(--bg-dialog);
+  color: var(--text-primary);
+}
+
+.extension-tab {
+  min-height: 0;
+  flex: 1;
+  padding: 28px;
+  overflow-y: auto;
+}
+
+.extension-page header {
+  display: flex;
+  align-items: center;
+  margin-bottom: 24px;
+  gap: 18px;
+}
+
+.extension-page h1 {
+  margin: 0 0 4px;
+  font-size: 22px;
+}
+
+.extension-page header p {
+  margin: 0;
+  color: var(--text-secondary);
+}
+
+.extension-options {
+  margin-bottom: 18px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.extension-options label {
+  display: flex;
+  min-height: 42px;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border-subtle);
+  gap: 16px;
+}
+
+.extension-options :is(select, input[type="text"]) {
+  width: min(260px, 60%);
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 1px solid var(--border-input);
+  border-radius: 6px;
+  background: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.extension-result {
+  margin-top: 26px;
+}
+
+.extension-page h2 {
+  margin: 0 0 12px;
+  font-size: 15px;
+}
+
+.extension-page h3 {
+  margin: 24px 0 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.extension-actions {
+  display: flex;
+  gap: 8px;
+}
+
+.extension-problem {
+  padding: 10px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 8px;
+  overflow-wrap: anywhere;
+}
+
+.extension-notes {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.extension-notes li {
+  padding: 8px 0;
+  border-top: 1px solid var(--border-subtle);
+  overflow-wrap: anywhere;
+}
+
+.extension-notes button {
+  display: block;
+}
+
+.extension-page details {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.extension-page summary {
+  padding: 8px 0;
+  cursor: pointer;
+}
+
+.extension-page pre {
+  padding: 10px 0;
+  margin: 0 0 12px;
+  border-radius: 8px;
+  background: var(--bg-input);
+  font-size: 12px;
+  line-height: 1.55;
+  overflow-x: auto;
+  user-select: text;
+}
+
+.extension-page pre span {
+  display: block;
+  width: max-content;
+  min-width: 100%;
+  box-sizing: border-box;
+  padding: 0 12px;
+}
+
+.extension-page pre [data-kind="+"] {
+  background: color-mix(in srgb, #2ea043 20%, transparent);
+}
+
+.extension-page pre [data-kind="-"] {
+  background: color-mix(in srgb, #f85149 20%, transparent);
+}
+
+.extension-left {
+  display: flex;
+  flex-wrap: wrap;
+  margin: 0;
+  gap: 6px;
+}
+
+.extension-left span {
+  padding: 2px 9px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  font-size: 12px;
+}

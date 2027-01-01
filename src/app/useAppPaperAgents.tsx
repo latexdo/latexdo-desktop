@@ -9,7 +9,10 @@ import {
 } from "../features/paperAgents/rebuttalFeedback";
 import type { RebuttalFeedbackTools } from "../features/paperAgents/RebuttalFeedbackView";
 import { textLimit, useAgentTask } from "../features/paperAgents/useAgentTask";
+import { replaceOnce } from "../features/nightShift/guards";
+import { useNightShift } from "../features/nightShift/useNightShift";
 import { openPdfDiff } from "../features/pdfDiff/pdfDiffStore";
+import { normalizeRelativePath } from "../features/project/projectUtils";
 import { isTextDocument } from "./appShared";
 import type { AppCtx21 } from "./appContext";
 
@@ -59,6 +62,46 @@ export function useAppPaperAgents(ctx: AppCtx21) {
       );
     for (const document of unsaved()) await c.saveDocument(document);
   }, []);
+
+  /** Replaces a passage of the paper, unless it is no longer there as it was. */
+  const replaceText = useCallback(
+    async (file: string, before: string, after: string) => {
+      const c = latest.current;
+      const content = await c.readPaperFile(file);
+      const change = content === null ? null : replaceOnce(content, before, after);
+      if (!change)
+        throw new Error("This text has changed since. Nothing was replaced.");
+      const editor = c.editorRef.current;
+      const model = editor?.getModel();
+      const inFront =
+        c.activeTextDocument &&
+        normalizeRelativePath(c.activeTextDocument.relativePath) ===
+          normalizeRelativePath(file) &&
+        model?.getValue() === content;
+      if (!editor || !model || !inFront) {
+        await c.writeFileAndTab(c.projectId!, file, change.content);
+        return;
+      }
+      // In the editor it can be undone like anything typed.
+      const from = model.getPositionAt(change.start);
+      const to = model.getPositionAt(change.end);
+      editor.pushUndoStop();
+      const done = editor.executeEdits("night-shift", [
+        {
+          range: {
+            startLineNumber: from.lineNumber,
+            startColumn: from.column,
+            endLineNumber: to.lineNumber,
+            endColumn: to.column,
+          },
+          text: change.text,
+        },
+      ]);
+      editor.pushUndoStop();
+      if (!done) throw new Error("This file cannot be edited right now.");
+    },
+    [],
+  );
 
   const host: PaperAgentsHost | null =
     projectId && !ctx.hideProjectEntries
@@ -158,5 +201,19 @@ export function useAppPaperAgents(ctx: AppCtx21) {
     },
   };
 
-  return { paperAgentsHost: host, rebuttalFeedback };
+  const nightShift = useNightShift({
+    host,
+    aiConfig,
+    folder: host ? (ctx.projectPath ?? host.projectId) : "",
+    rootFile: ctx.rootFile,
+    readFile: ctx.readPaperFile,
+    replaceText,
+    resultsAccepted: async () => {
+      await latest.current.reloadOpenDocumentsFromDisk();
+      latest.current.recheckLinkedResults();
+    },
+    compile: async () => void (await latest.current.compile()),
+  });
+
+  return { paperAgentsHost: host, rebuttalFeedback, nightShift };
 }

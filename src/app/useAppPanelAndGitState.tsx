@@ -50,7 +50,6 @@ import {
   type GraphViewFilter,
 } from "../features/graph/graphWorkspace";
 import { isToolTab } from "../features/workspace/toolTabs";
-import { type LatexDoExtensionSnippet } from "../extensions";
 import type { CitationEntry } from "../latex/latexIndex";
 import { extractLatexOutline } from "../latex/editorFeatureSupport";
 import { type MonacoNextEditAdapter } from "../features/editor/nextEdit/monacoNextEditAdapter";
@@ -103,7 +102,6 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     enterpriseState,
     hideProjectEntries,
     initialWorkspaceFlags,
-    installedExtensionSnippets,
     previewVisible,
     projectDisplayName,
     projectEntries,
@@ -395,7 +393,6 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
   const realtimeBlockedDocumentsRef = useRef<Record<string, string>>({});
   const realtimeReadyDocumentsRef = useRef<Set<string>>(new Set());
   const scheduleGitRefreshRef = useRef<() => void>(() => {});
-  const installedExtensionSnippetsRef = useRef<LatexDoExtensionSnippet[]>([]);
   const runtime = (window.latexdo as typeof window.latexdo & { runtime?: string })
     .runtime;
   const collaborationAvailable = runtime === "cloud" || runtime === "desktop";
@@ -800,10 +797,6 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
   }, [documents]);
 
   useEffect(() => {
-    installedExtensionSnippetsRef.current = installedExtensionSnippets;
-  }, [installedExtensionSnippets]);
-
-  useEffect(() => {
     projectEntriesRef.current = projectEntries;
   }, [projectEntries]);
 
@@ -1044,7 +1037,6 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     realtimeBlockedDocumentsRef,
     realtimeReadyDocumentsRef,
     scheduleGitRefreshRef,
-    installedExtensionSnippetsRef,
     collaborationAvailable,
     activeTextDocument,
     activeDocumentIsAssetPreview,

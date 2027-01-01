@@ -18,14 +18,12 @@ import {
 import App from "./App";
 import * as aiClient from "./features/ai/aiClient";
 import { createEditorHarness } from "./__tests__/editorHarness";
-import { fallbackExtensionCatalog, type LatexDoExtensionCatalog } from "./extensions";
 import { aiConfigStorageKey, defaultAiConfig } from "./features/ai/aiConfig";
 import { findLocalModel } from "./features/ai/aiModels";
 import {
   bookmarkKey,
   bookmarksStorageKey,
   defaultSettings,
-  installedExtensionsStorageKey,
   legalPolicyVersion,
   legalPrivacyUrl,
   legalTermsUrl,
@@ -356,7 +354,6 @@ const stagedDiffSession: GitDiffSession = {
 };
 
 function installLatexDoMock(options?: {
-  extensionCatalog?: LatexDoExtensionCatalog;
   gitStatus?: GitStatusSummary;
   proofreadingSettings?: ProofreadingSettings;
   updateResult?: UpdateCheckResult;
@@ -554,9 +551,16 @@ function installLatexDoMock(options?: {
     openExternalUrl: vi.fn().mockResolvedValue(undefined),
     fetchScholarlyJson: vi.fn().mockResolvedValue({}),
     getSpellCheckerSettings: vi.fn().mockResolvedValue(defaultSpellCheckerSettings),
-    fetchExtensionCatalog: vi
-      .fn()
-      .mockResolvedValue(options?.extensionCatalog ?? fallbackExtensionCatalog),
+    fetchExtensions: vi.fn().mockResolvedValue([
+      {
+        id: "count-todos",
+        name: "Count To-dos",
+        description: "Lists every TODO.",
+        author: "ada",
+        iconSvg: '<path d="M4 4h16"/>',
+        options: [],
+      },
+    ]),
     updateSpellCheckerSettings: vi.fn(
       async (settings: SpellCheckerSettings) => settings,
     ),
@@ -2341,7 +2345,7 @@ describe("App critical UI controls", () => {
     });
   });
 
-  it("shows the built-in writing tools, and the TikZ converter only once installed", async () => {
+  it("shows the built-in writing tools, and extensions once installed", async () => {
     installLatexDoMock();
 
     render(<App />);
@@ -2359,66 +2363,22 @@ describe("App critical UI controls", () => {
     expect(screen.getByRole("region", { name: "Tables" })).toBeVisible();
     expect(toolButton("Tables")).toHaveAttribute("aria-current", "page");
     expect(toolButton("Notation")).toBeVisible();
-    // Figure to TikZ is a store extension, not part of the app.
-    expect(toolButton("Figure to TikZ")).toBeNull();
-
-    fireEvent.click(toolButton("Extensions")!);
-    expect(await screen.findByText("Plots and Figures")).toBeVisible();
-    expect(screen.queryByText("Citation Workbench")).not.toBeInTheDocument();
-    expect(screen.queryByText("Table Generator", { selector: "article *" })).toBeNull();
-
-    const converter = screen.getByText("Figure → TikZ Converter").closest("article")!;
-    fireEvent.click(
-      within(converter as HTMLElement).getByRole("button", { name: "Install" }),
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(toolButton("Figure to TikZ")).toBeVisible();
-  });
 
-  it("opens the TikZ converter's store page from the menu until it is installed", async () => {
-    installLatexDoMock();
-    render(<App />);
-
-    act(() => menuCommandListener?.("view.tool.tikzConverter"));
-    const details = await screen.findByRole("region", { name: "Extension details" });
-    expect(within(details).getByText("latexdo.figure-to-tikz")).toBeVisible();
-  });
-
-  it("shows extension manifest details in Settings, and goes back to the list", async () => {
-    installLatexDoMock();
-
-    render(<App />);
-
-    await openSettingsPage("Extensions");
-    const card = (await screen.findByText("Plots and Figures")).closest("article");
-    expect(card).not.toBeNull();
-
+    // An installed extension is a tool like the others.
+    fireEvent.click(toolButton("Extensions")!);
     fireEvent.click(
-      within(card as HTMLElement).getByRole("button", {
-        name: /view plots and figures details/i,
-      }),
+      await screen.findByRole("button", { name: "Install Count To-dos" }),
     );
-
-    const details = screen.getByRole("region", { name: /extension details/i });
-    expect(
-      within(details).getByRole("heading", { name: "Plots and Figures" }),
-    ).toBeVisible();
-    expect(within(details).getByText("Identifier")).toBeVisible();
-    expect(within(details).getByText("LatexDo")).toBeVisible();
-    expect(within(details).getByText("latexdo.plots")).toBeVisible();
-    expect(
-      within(details).getByText("\\lineplot", { selector: "li code" }),
-    ).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "All extensions" }));
-    expect(screen.getByLabelText("Search extensions")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Open Count To-dos" }));
+    expect(screen.getByRole("region", { name: "Count To-dos" })).toBeVisible();
+    expect(toolButton("Count To-dos")).toHaveAttribute("aria-current", "page");
+    fireEvent.click(toolButton("Tables")!);
+    expect(screen.queryByRole("region", { name: "Count To-dos" })).toBeNull();
   });
 
   it("keeps the citations of the paper when citation checks are disabled", async () => {
     installLatexDoMock();
-    window.localStorage.setItem(
-      installedExtensionsStorageKey,
-      JSON.stringify(["latexdo.citation-workbench"]),
-    );
     window.localStorage.setItem(
       settingsStorageKey,
       JSON.stringify(
@@ -5055,10 +5015,6 @@ describe("App critical UI controls", () => {
 
   it("setting tikzConverterEnabled: shows its button", async () => {
     installLatexDoMock();
-    window.localStorage.setItem(
-      installedExtensionsStorageKey,
-      JSON.stringify(["latexdo.figure-to-tikz"]),
-    );
     render(<App />);
     await openProjectFromWelcome();
     fireEvent.click(screen.getByRole("button", { name: "Tools" }));
@@ -5523,6 +5479,9 @@ describe("App critical UI controls", () => {
           "Related work length",
           "Results without evidence",
           "Numbers match the paper",
+        ],
+        "TikZ Converter": [
+          "Enable TikZ converter",
         ],
         "Well-being": [
           "Say hello",

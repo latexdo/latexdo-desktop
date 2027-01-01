@@ -6,7 +6,7 @@ import {
   Variable,
   type LucideIcon,
 } from "lucide-react";
-import { useEffect } from "react";
+import { useEffect, useMemo } from "react";
 import { FigureToTikzConverter } from "../../components/FigureToTikzConverter";
 import { NotationManager } from "../../components/NotationManager";
 import TableCanvas from "../../TableCanvas";
@@ -16,8 +16,15 @@ import {
   useToolPage,
   type ToolPageId,
 } from "../../features/tools/toolPage";
+import { setToolExtension, useToolExtension } from "../../features/tools/toolExtension";
+import { ExtensionIcon } from "../../features/extensions/ExtensionIcon";
+import {
+  ExtensionPage,
+  type ExtensionPageHost,
+} from "../../features/extensions/ExtensionPage";
 import { toolTabIds } from "../../features/workspace/toolTabs";
 import { PanelErrorBoundary } from "../../PanelErrorBoundary";
+import { setEnvironment } from "../../features/environments/environment";
 import type { AppCtx } from "../appContext";
 import { renderSidebarSplitter } from "./sidebarSplitter";
 import "../../features/tools/tools.css";
@@ -87,7 +94,27 @@ export function ToolsEnvironment({ ctx }: { ctx: AppCtx }) {
   ];
   // The one on show may have been turned off since.
   const shown = tools.find(({ id }) => id === page) ?? tools[0]!;
-  const { openToolTab } = ctx;
+  const wanted = useToolExtension();
+  const extension = ctx.extensions.installed.find(({ id }) => id === wanted);
+  const { openToolTab, paperAgentsHost: paper } = ctx;
+  const { rootFile, reloadOpenDocumentsFromDisk, refreshProject } = ctx;
+  const host = useMemo<ExtensionPageHost | null>(
+    () =>
+      paper && {
+        projectId: paper.projectId,
+        mainFile: rootFile,
+        saveAll: paper.saveAll,
+        openPlace: (file, line) => {
+          setEnvironment("write");
+          paper.openPlace(file, line);
+        },
+        onApplied: async (paths) => {
+          await reloadOpenDocumentsFromDisk({ paths });
+          await refreshProject(paper.projectId);
+        },
+      },
+    [paper, rootFile, reloadOpenDocumentsFromDisk, refreshProject],
+  );
   const closed = active && !toolTabOpen[shown.id];
   useEffect(() => {
     // Coming here opens it, and it stays open from then on.
@@ -112,15 +139,29 @@ export function ToolsEnvironment({ ctx }: { ctx: AppCtx }) {
           <button
             key={id}
             type="button"
-            aria-current={id === shown.id ? "page" : undefined}
-            onClick={() => openToolTab(toolTabIds[id])}
+            aria-current={!extension && id === shown.id ? "page" : undefined}
+            onClick={() => {
+              setToolExtension("");
+              openToolTab(toolTabIds[id]);
+            }}
           >
             <Icon size={16} aria-hidden="true" />
             {label}
           </button>
         ))}
         <hr />
-        <button type="button" onClick={() => ctx.openExtensionDetails("")}>
+        {ctx.extensions.installed.map((each) => (
+          <button
+            key={each.id}
+            type="button"
+            aria-current={each === extension ? "page" : undefined}
+            onClick={() => setToolExtension(each.id)}
+          >
+            <ExtensionIcon extension={each} />
+            {each.name}
+          </button>
+        ))}
+        <button type="button" onClick={ctx.openExtensions}>
           <Puzzle size={16} aria-hidden="true" />
           Extensions
         </button>
@@ -132,7 +173,7 @@ export function ToolsEnvironment({ ctx }: { ctx: AppCtx }) {
             <div
               key={id}
               className="tool-tab"
-              hidden={id !== shown.id}
+              hidden={Boolean(extension) || id !== shown.id}
               role="region"
               aria-label={label}
             >
@@ -140,6 +181,13 @@ export function ToolsEnvironment({ ctx }: { ctx: AppCtx }) {
             </div>
           ) : null,
         )}
+        {extension ? (
+          <div className="extension-tab" role="region" aria-label={extension.name}>
+            <PanelErrorBoundary name={extension.name}>
+              <ExtensionPage key={extension.id} extension={extension} host={host} />
+            </PanelErrorBoundary>
+          </div>
+        ) : null}
       </div>
     </section>
   );

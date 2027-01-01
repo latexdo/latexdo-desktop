@@ -1,5 +1,6 @@
 import { showAround } from "../../features/onboarding/presentation/Tours";
 import { PersonMenu } from "../../components/PersonMenu";
+import { NightShiftButton } from "../../features/nightShift/NightShiftButton";
 import { TitleMenu } from "../../components/TitleMenu";
 import { keepChosenAppearance } from "../../features/wellbeing/dayTime";
 import { AiIcon } from "../../components/AiIcon";
@@ -84,6 +85,9 @@ export function renderTitlebar(ctx: AppCtx) {
           )}
         </span>
       </div>
+      {writing && ctx.nightShift.available ? (
+        <NightShiftButton shift={ctx.nightShift} />
+      ) : null}
       <PersonMenu
         profile={ctx.aiConfig.profile}
         colorTheme={ctx.settings.colorTheme}

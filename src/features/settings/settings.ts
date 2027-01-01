@@ -1,10 +1,5 @@
 import { isPdfReadingTheme, type PdfReadingTheme } from "../pdf/readingThemes";
 import { productIsPro } from "../../productConfig";
-import {
-  categoryLabel,
-  type LatexDoExtensionManifest,
-  type LatexDoExtensionTemplate,
-} from "../../extensions";
 import type {
   Engine,
   OpenDocument,
@@ -808,7 +803,6 @@ export interface AppSettings {
 }
 
 export const settingsStorageKey = "latexdo.settings";
-export const installedExtensionsStorageKey = "latexdo.extensions.installed.v1";
 export const legalPolicyVersion = "2026-08-26-google-tag-manager";
 /** LatexDo is free and built by a nonprofit; this is where people can help (#181). */
 export const supportLatexDoUrl = "https://www.latexdo.org/donations/";
@@ -1058,27 +1052,6 @@ export function bookmarkKey(projectKey: string, relativePath: string): string {
   return `${projectKey || "workspace"}:${normalizeRelativePath(relativePath)}`;
 }
 
-export function loadInstalledExtensionIds(): string[] {
-  try {
-    const parsed = JSON.parse(
-      window.localStorage.getItem(installedExtensionsStorageKey) ?? "[]",
-    ) as unknown;
-    if (!Array.isArray(parsed)) {
-      return [];
-    }
-    return [
-      ...new Set(
-        parsed.filter(
-          (value): value is string =>
-            typeof value === "string" && /^[a-z0-9][a-z0-9.-]{2,80}$/.test(value),
-        ),
-      ),
-    ];
-  } catch {
-    return [];
-  }
-}
-
 function hasInvalidProjectTreeIgnoreNameCharacter(value: string): boolean {
   for (const character of value) {
     const code = character.charCodeAt(0);
@@ -1151,41 +1124,6 @@ export function hasProjectTreeLimitEntry(entries: ProjectEntry[]): boolean {
       entry.limited ||
       (entry.children ? hasProjectTreeLimitEntry(entry.children) : false),
   );
-}
-
-export function matchesExtensionQuery(
-  extension: LatexDoExtensionManifest,
-  query: string,
-): boolean {
-  const normalizedQuery = query.trim().toLowerCase();
-  if (!normalizedQuery) {
-    return true;
-  }
-
-  return [
-    extension.name,
-    extension.description,
-    extension.author,
-    categoryLabel(extension.category),
-    ...extension.tags,
-  ]
-    .join(" ")
-    .toLowerCase()
-    .includes(normalizedQuery);
-}
-
-export function extensionTemplateToWelcomeTemplate(
-  extension: LatexDoExtensionManifest,
-  template: LatexDoExtensionTemplate,
-): WelcomeTemplate {
-  return {
-    id: `${extension.id}:${template.id}`,
-    name: template.name,
-    summary: template.summary,
-    files: template.files,
-    mainTex: template.mainTex,
-    bibTex: template.bibTex,
-  };
 }
 
 export function buildAutoCompileSignature(

@@ -1,6 +1,5 @@
 import { useEnvironment } from "../features/environments/environment";
 import { useEveningAppearance } from "../features/wellbeing/dayTime";
-import { hasFigureToTikzExtension } from "../extensions";
 import {
   useCallback,
   useEffect,
@@ -147,22 +146,7 @@ export function useAppWorkspaceState() {
     setSettingsOpen,
     settingsTab,
     setSettingsTab,
-    extensionCatalog,
-    extensionCatalogSource,
-    extensionCatalogLoading,
-    extensionCatalogError,
-    extensionQuery,
-    setExtensionQuery,
-    extensionCategoryFilter,
-    setExtensionCategoryFilter,
-    installedExtensionIdSet,
-    installedExtensions,
-    installedExtensionSnippets,
-    availableWelcomeTemplates,
-    filteredExtensions,
-    refreshExtensionCatalog,
-    installExtension,
-    uninstallExtension,
+    extensions,
   } = useSettings(setStatusMessage);
   const systemPrefersDark = useSystemPrefersDark();
   // Dark in the evening, for whoever likes that.
@@ -190,27 +174,14 @@ export function useAppWorkspaceState() {
     setStatusMessage("Accept the Terms of Use and Privacy Policy to continue.");
     return true;
   }, [setStatusMessage]);
-  // Tables, notation and citations are built in. The Figure → TikZ Converter
-  // is a store extension: it appears only once that extension is installed.
-  const figureToTikzInstalled = hasFigureToTikzExtension(installedExtensions);
-  const extensionToolInstallation = useMemo(
-    () => ({
-      projectBibliography: true,
-      tableGenerator: true,
-      tikzConverter: figureToTikzInstalled,
-      notationManager: true,
-    }),
-    [figureToTikzInstalled],
-  );
   const extensionToolAvailability = useMemo(
     () => ({
       projectBibliography: true,
       tableGenerator: settings.tableGeneratorEnabled,
-      tikzConverter: figureToTikzInstalled && settings.tikzConverterEnabled,
+      tikzConverter: settings.tikzConverterEnabled,
       notationManager: settings.notationManagerEnabled,
     }),
     [
-      figureToTikzInstalled,
       settings.tableGeneratorEnabled,
       settings.tikzConverterEnabled,
       settings.notationManagerEnabled,
@@ -742,8 +713,6 @@ export function useAppWorkspaceState() {
   const [citationManagerOpen, setCitationManagerOpen] = useState(false);
   const [wordCountOpen, setWordCountOpen] = useState(false);
   const [wordCountOffset, setWordCountOffset] = useState<number | null>(null);
-  /** The extension whose details page is open in a tab ("" when closed). */
-  const [extensionDetailsId, setExtensionDetailsId] = useState("");
   const [citationProjectFiles, setCitationProjectFiles] = useState<
     CitationProjectFile[]
   >([]);
@@ -776,22 +745,6 @@ export function useAppWorkspaceState() {
     tikzConverterOpen,
   ]);
 
-  useEffect(() => {
-    const unavailableExtensionSettingsTab =
-      (settingsTab === "citation" && !extensionToolInstallation.projectBibliography) ||
-      (settingsTab === "tikz" && !extensionToolInstallation.tikzConverter) ||
-      (settingsTab === "notation" && !extensionToolInstallation.notationManager);
-
-    if (unavailableExtensionSettingsTab) {
-      setSettingsTab("editor");
-    }
-  }, [
-    extensionToolInstallation.notationManager,
-    extensionToolInstallation.projectBibliography,
-    extensionToolInstallation.tikzConverter,
-    setSettingsTab,
-    settingsTab,
-  ]);
   const [projectSearchError, setProjectSearchError] = useState("");
 
   return {
@@ -841,29 +794,13 @@ export function useAppWorkspaceState() {
     setSettingsOpen,
     settingsTab,
     setSettingsTab,
-    extensionCatalog,
-    extensionCatalogSource,
-    extensionCatalogLoading,
-    extensionCatalogError,
-    extensionQuery,
-    setExtensionQuery,
-    extensionCategoryFilter,
-    setExtensionCategoryFilter,
-    installedExtensionIdSet,
-    installedExtensions,
-    installedExtensionSnippets,
-    availableWelcomeTemplates,
-    filteredExtensions,
-    refreshExtensionCatalog,
-    installExtension,
-    uninstallExtension,
+    extensions,
     appearanceMode,
     resolvedAppearance,
     environment,
     legalAcceptanceRequired,
     acceptLegalPolicies,
     requireLegalAcceptance,
-    extensionToolInstallation,
     extensionToolAvailability,
     activeSidebar,
     setActiveSidebar,
@@ -951,8 +888,6 @@ export function useAppWorkspaceState() {
     setWordCountOpen,
     wordCountOffset,
     setWordCountOffset,
-    extensionDetailsId,
-    setExtensionDetailsId,
     citationProjectFiles,
     setCitationProjectFiles,
     citationLibraryLoading,

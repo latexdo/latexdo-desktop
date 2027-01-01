@@ -39,6 +39,10 @@ function setup(changes: Record<string, unknown> = {}) {
     openAiSettings: vi.fn(),
     setExperimentOpen: vi.fn(),
     addReference: vi.fn(),
+    projectPath: "/p",
+    editorRef: { current: null as unknown },
+    activeTextDocument: { relativePath: "main.tex" },
+    writeFileAndTab: vi.fn(),
     rebuttalItems: [
       { id: "1", reviewerComment: "Add BM25.", authorComment: "Added." },
       { id: "2", reviewerComment: "Why?", authorComment: "" },
@@ -132,4 +136,75 @@ it("checks the answered comments, and forgets them with the project", async () =
   expect(askAssistant).toHaveBeenCalledTimes(1);
   rerender({ ...ctx, projectId: "q" });
   expect(result.current.rebuttalFeedback.feedback).toEqual({});
+});
+
+it("puts a correction of the night in the file, or in the editor in front", async () => {
+  const before = "We added BM25";
+  const night = {
+    status: "done",
+    startedAt: 1,
+    endedAt: 2,
+    tasks: {},
+    gaps: [],
+    cards: [
+      {
+        id: "1",
+        kind: "edit",
+        title: "",
+        text: "",
+        file: "main.tex",
+        before,
+        after: "X",
+      },
+      {
+        id: "2",
+        kind: "edit",
+        title: "",
+        text: "",
+        file: "main.tex",
+        before: "gone",
+        after: "X",
+      },
+    ],
+  };
+  window.localStorage.setItem("latexdo.nightShift.v1./p", JSON.stringify(night));
+  const { result, ctx } = setup();
+  const shift = () => result.current.nightShift;
+  await expect(shift().accept(shift().night!.cards[1]!)).rejects.toThrow("has changed");
+  await act(() => shift().accept(shift().night!.cards[0]!));
+  expect(ctx.writeFileAndTab.mock.lastCall).toEqual([
+    "p",
+    "main.tex",
+    "\\begin{document}X as a baseline here.\\end{document}",
+  ]);
+  expect(shift().night!.cards.map(({ decision }) => decision)).toEqual([
+    "accepted",
+    undefined,
+  ]);
+
+  const text = (await ctx.readPaperFile())!;
+  const editor = {
+    getModel: () => ({
+      getValue: () => text,
+      getPositionAt: (at: number) => ({ lineNumber: 1, column: at + 1 }),
+    }),
+    pushUndoStop: vi.fn(),
+    executeEdits: vi.fn(() => true),
+  };
+  ctx.editorRef.current = editor;
+  ctx.writeFileAndTab.mockClear();
+  await act(() => shift().accept(shift().night!.cards[0]!));
+  expect(ctx.writeFileAndTab).not.toHaveBeenCalled();
+  expect(editor.executeEdits).toHaveBeenCalledWith("night-shift", [
+    {
+      range: {
+        startLineNumber: 1,
+        startColumn: text.indexOf(before) + 1,
+        endLineNumber: 1,
+        endColumn: text.indexOf(before) + before.length + 1,
+      },
+      text: "X",
+    },
+  ]);
+  window.localStorage.clear();
 });

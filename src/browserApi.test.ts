@@ -216,6 +216,7 @@ describe("browser capabilities are explicit", () => {
       ["fetchPaperText", null],
       ["cancelExperiment", false],
       ["closeExperiment", undefined],
+      ["setNightShift", undefined],
       ["closeCancelled", undefined],
       ["cancelLinkedResultsRun", false],
       ["takeJoinRequest", null],
@@ -302,17 +303,19 @@ describe("browser capabilities are explicit", () => {
     const fetcher = vi
       .fn()
       .mockResolvedValueOnce(new Response('{"items":[]}'))
-      .mockResolvedValueOnce(new Response('{"extensions":[]}'))
       .mockResolvedValue(new Response("error", { status: 503 }));
     vi.stubGlobal("fetch", fetcher);
     expect(await api.fetchScholarlyJson("https://api.crossref.org/works")).toEqual({
       items: [],
     });
-    expect(await api.fetchExtensionCatalog()).toEqual({ extensions: [] });
+    expect(await api.fetchExtensions()).toEqual([]);
+    expect(await api.listExtensionFiles("p", "main.tex")).toEqual([]);
+    expect(await api.saveExtensionDownload("p")).toBeNull();
+    await expect(api.runExtension("p", "a", "main.tex", {})).rejects.toThrow("desktop");
+    await expect(api.applyExtensionEdits("p")).rejects.toThrow("desktop");
     await expect(
       api.fetchScholarlyJson("https://api.crossref.org/works"),
     ).rejects.toThrow("503");
-    await expect(api.fetchExtensionCatalog()).rejects.toThrow("503");
   });
   it("provides harmless subscription cleanup in browser mode", () => {
     for (const method of [

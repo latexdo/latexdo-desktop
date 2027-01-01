@@ -39,6 +39,7 @@ const native = vi.hoisted(() => ({
   external: vi.fn(),
   trash: vi.fn(),
   quit: vi.fn(),
+  awake: new Set<number>(),
   exit: vi.fn(),
   menu: vi.fn(),
   protocol: vi.fn(),
@@ -54,6 +55,7 @@ vi.mock("electron", async () => {
       getURL: () => "latexdo://app/index.html",
       replaceMisspelling: vi.fn(),
       send: vi.fn(),
+      setBackgroundThrottling: vi.fn(),
       setWindowOpenHandler: vi.fn(),
       session: {
         availableSpellCheckerLanguages: ["en-US", "fr"],
@@ -91,6 +93,8 @@ vi.mock("electron", async () => {
     }
     loadURL = vi.fn(async () => undefined);
     setIcon = vi.fn();
+    minimize = vi.fn();
+    close = vi.fn();
     static fromWebContents(sender: unknown) {
       return (
         native.windows.find(
@@ -139,6 +143,10 @@ vi.mock("electron", async () => {
     },
     Menu: { buildFromTemplate: native.menu, setApplicationMenu: vi.fn() },
     nativeTheme: {},
+    powerSaveBlocker: {
+      start: () => (native.awake.add(7), 7),
+      stop: (id: number) => native.awake.delete(id),
+    },
     nativeImage: {
       createFromDataURL: (url: string) => ({
         url,
@@ -684,6 +692,32 @@ describe("compilation and settings", () => {
         await rm(file(name), { force: true });
     }
   }, 30_000);
+  it("keeps the computer awake for a night shift, and asks before it ends", async () => {
+    const window = native.windows[0] as import("node:events").EventEmitter & {
+      minimize: ReturnType<typeof vi.fn>;
+      close: ReturnType<typeof vi.fn>;
+    };
+    const close = () => {
+      const event = { preventDefault: vi.fn() };
+      window.emit("close", event);
+      return event.preventDefault;
+    };
+    await expect(call("app:night-shift", "yes")).rejects.toThrow();
+    await call("app:night-shift", true);
+    await call("app:night-shift", true);
+    expect(native.awake.size).toBe(1);
+
+    native.message.mockResolvedValueOnce({ response: 0 });
+    expect(close()).toHaveBeenCalled();
+    await vi.waitFor(() => expect(window.minimize).toHaveBeenCalledOnce());
+    expect(native.awake.size).toBe(1);
+
+    native.message.mockResolvedValueOnce({ response: 1 });
+    expect(close()).toHaveBeenCalled();
+    await vi.waitFor(() => expect(window.close).toHaveBeenCalledOnce());
+    expect(native.awake.size).toBe(0);
+    expect(close()).not.toHaveBeenCalled();
+  });
   it("saves proofreading preferences and maps server findings to source positions", async () => {
     const settings = {
       enabled: true,
