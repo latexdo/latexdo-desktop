@@ -91,7 +91,7 @@ function continueSetup({ stopAtSky = false } = {}) {
     fireEvent.click(screen.getByRole("button", { name: /Continue|Set up workspace/i }));
   next();
   // The sky has a test of its own; the others go past it.
-  if (!stopAtSky && screen.queryByText("Your sky")) next();
+  if (!stopAtSky && screen.queryByRole("heading", { name: "Wallpaper" })) next();
 }
 
 function advanceToModelStep() {
@@ -453,7 +453,7 @@ describe("SetupWizard", () => {
     expect(screen.getByRole("radio", { name: "Glass Light" })).toBeVisible();
 
     continueSetup({ stopAtSky: true });
-    expect(screen.getByText("Your sky")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Wallpaper" })).toBeVisible();
     expect(screen.getByLabelText("City of your sky")).toHaveValue("");
 
     continueSetup();

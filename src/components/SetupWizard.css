@@ -142,28 +142,28 @@
   margin-inline: auto;
 }
 
-/* The whole line is the box to tick, and no one has to aim at it. */
+/* Small to look at. The whole line can be clicked, and some room around it. */
 .ai-wizard .setup-legal-check {
-  min-height: 56px;
+  min-height: 44px;
   box-sizing: border-box;
   align-items: center;
-  padding: 8px 22px 8px 18px;
-  border-radius: 16px;
-  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  padding: 0 12px;
+  background: none;
   cursor: pointer;
-  font-size: 16px;
-  gap: 14px;
+  font-size: 13px;
+  gap: 8px;
 }
 
 .ai-wizard .setup-legal-check input {
-  width: 26px;
-  height: 26px;
+  width: 16px;
+  height: 16px;
   flex: none;
   margin: 0;
 }
 
 .ai-wizard .setup-legal-check a {
   padding-block: 6px;
+  font-weight: 500;
 }
 
 .ai-wizard .setup-link.setup-details-button {
@@ -863,12 +863,31 @@
 }
 
 .ai-wizard .setup-sky {
-  max-width: 700px;
+  max-width: 600px;
 }
 
 .ai-wizard .setup-sky .setup-sky-window {
-  width: 100%;
-  margin-top: 4px;
+  width: min(100%, 500px);
+  margin-top: 0;
+}
+
+.ai-wizard .setup-sky .wallpapers {
+  margin-top: 16px;
+  gap: 9px;
+  grid-template-columns: repeat(7, minmax(0, 1fr));
+}
+
+.ai-wizard .setup-sky .wallpaper {
+  min-width: 0;
+  min-height: 0;
+}
+
+.ai-wizard .setup-sky > h2 {
+  margin-bottom: 0;
+}
+
+.ai-wizard .setup-sky .wallpaper-moves {
+  display: none;
 }
 
 .ai-wizard .setup-accessibility {
@@ -912,7 +931,11 @@
   }
 
   .ai-wizard .setup-sky {
-    max-width: 590px;
+    max-width: 540px;
+  }
+
+  .ai-wizard .setup-sky .setup-sky-window {
+    width: min(100%, 400px);
   }
 
   .ai-wizard .setup-accessibility-choice {
@@ -936,4 +959,20 @@
 /* The project's name has nothing to do over the setup. */
 body:has(.ai-wizard-overlay.first-time) .title-center {
   visibility: hidden;
+}
+
+/* A very small one: the sky gives way, so that every wallpaper is seen. */
+@media (max-height: 660px) {
+  .ai-wizard .setup-sky {
+    max-width: 480px;
+    gap: 8px;
+  }
+
+  .ai-wizard .setup-sky .setup-sky-window {
+    width: min(100%, 280px);
+  }
+
+  .ai-wizard .setup-sky :is(.wallpapers, .sky-time) {
+    margin-top: 8px;
+  }
 }

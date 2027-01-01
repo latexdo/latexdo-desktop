@@ -1,7 +1,15 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import {
+  useCallback,
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 import { sceneOf, type LiveScene, type Picture } from "./liveScenes";
 import { chosenZone, placeOf, type Place } from "./sky";
+import { skyTime, timeOf } from "./skyTime";
 import { wallpaperSpeed } from "./speed";
 import { useWallpaper, wallpaper } from "./wallpaper";
 
@@ -257,7 +265,7 @@ export function Scene({
     };
   }, [scene, restored]);
 
-  useEffect(() => redraw.current(), [dark, place]);
+  useEffect(() => redraw.current(), [clock, dark, place]);
   useEffect(() => pace.current(), [speed]);
 
   return failed ? null : <canvas ref={canvas} />;
@@ -270,6 +278,8 @@ export function LiveWallpaper({ dark }: { dark: boolean }) {
   const zone = chosenZone.use();
   const place = useMemo(() => placeOf(zone), [zone]);
   const scene = sceneOf(chosen);
+  const hour = skyTime.use();
+  const clock = useCallback(() => timeOf(hour, place), [hour, place]);
   const previous = useFading(scene);
   if (!scene || !picture) return null;
   return createPortal(
@@ -281,7 +291,7 @@ export function LiveWallpaper({ dark }: { dark: boolean }) {
       {[previous, scene].map((each) =>
         each ? (
           <div key={each.program} data-leaving={each !== scene || undefined}>
-            <Scene scene={each} dark={dark} place={place} />
+            <Scene scene={each} dark={dark} place={place} clock={clock} />
           </div>
         ) : null,
       )}
