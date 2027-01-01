@@ -28,7 +28,6 @@ const groupIcons: Record<AccessibilityGroup, LucideIcon> = {
   reading: BookOpenText,
   motion: Wind,
 };
-const lead = "LatexDo can adapt to you. Choose what you need help with, or continue.";
 
 /** Setup's Accessibility page: a few groups, each opening its own switches. */
 export function SetupAccessibilityStep({
@@ -67,8 +66,10 @@ export function SetupAccessibilityStep({
     if (speaking) return setSpeaking(false);
     const said = open
       ? [open, ...accessibilityOptionsIn(open.id)]
-      : [{ label: "Accessibility", description: lead }, ...accessibilityGroups];
-    const texts = said.map(({ label, description }) => `${label}. ${description}`);
+      : [{ label: "Accessibility", description: "" }, ...accessibilityGroups];
+    const texts = said.map(({ label, description }) =>
+      `${label}. ${description}`.trim(),
+    );
     if (note) texts.push(note);
     const voice = pickVoice(speech.getVoices(), "");
     const parts = texts.map((text) => {
@@ -103,7 +104,7 @@ export function SetupAccessibilityStep({
         <Icon size="1em" strokeWidth={1.4} />
       </span>
       <h2 id="ai-wizard-title">{open ? open.label : "Accessibility"}</h2>
-      <p className="ai-wizard-lead">{open ? open.description : lead}</p>
+      {open ? <p className="ai-wizard-lead">{open.description}</p> : null}
       <div className="setup-accessibility-list">
         {open ? (
           <AccessibilityOptions

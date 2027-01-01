@@ -445,7 +445,8 @@ export default function App() {
           }
           onComplete={(config) => {
             completeAiSetup(config);
-            if (findAuthorPapers)
+            // Someone anonymous has no papers to look for.
+            if (findAuthorPapers && config.profile.includeInContext)
               offerAuthorPapers(config.profile.displayName, (name) =>
                 // Who said which one they are is not asked again.
                 findAuthorPapers(config.profile.orcidId || name),

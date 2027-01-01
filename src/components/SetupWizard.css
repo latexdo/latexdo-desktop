@@ -447,14 +447,6 @@
   position: relative;
 }
 
-.ai-wizard .setup-skip {
-  position: absolute;
-  top: 8px;
-  right: 14px;
-  color: var(--text-secondary);
-  font-size: 14px;
-}
-
 .ai-wizard .ai-wizard-footer .ai-wizard-ghost:hover:not(:disabled) {
   background: color-mix(in srgb, var(--text-primary) 10%, transparent);
   color: var(--text-primary);
@@ -955,4 +947,8 @@
     height: 112px;
     font-size: 42px;
   }
+}
+
+.ai-wizard .setup-accessibility > h2:has(+ .setup-accessibility-list) {
+  margin-bottom: 24px;
 }

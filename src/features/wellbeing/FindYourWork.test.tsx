@@ -95,7 +95,9 @@ const pressed = () =>
     .map(({ textContent }) => textContent);
 
 async function finish(onComplete: ReturnType<typeof openNamePage>) {
-  fireEvent.click(button("Skip setup"));
+  // From the name or the theme to the end.
+  while (!screen.queryByRole("radiogroup", { name: "Assistant" })) next();
+  next();
   fireEvent.click(await screen.findByRole("button", { name: /Start writing/i }));
   await waitFor(() => expect(onComplete).toHaveBeenCalled());
   return onComplete.mock.calls[0][0].profile;
@@ -173,9 +175,20 @@ it("forgets the person when the name changes or they stay anonymous", async () =
   await screen.findByText(/London/);
   fireEvent.click(button("Done"));
   fireEvent.click(button("Back"));
+  findAuthors.mockClear();
   fireEvent.click(button("Stay anonymous"));
+  const first = (screen.getByLabelText("First name") as HTMLInputElement).value;
+  fireEvent.click(button("Another name"));
+  expect(screen.getByLabelText("First name")).not.toHaveValue(first);
   const profile = await finish(onComplete);
-  expect(profile).toMatchObject({ orcidId: "", displayName: "", papers: [] });
+  expect(profile).toMatchObject({
+    mode: "anonymous",
+    orcidId: "",
+    papers: [],
+    includeInContext: false,
+  });
+  expect(profile.displayName).toMatch(/^[A-Z][a-z]+ [A-Z][a-z]+$/);
+  expect(findAuthors).not.toHaveBeenCalled();
   expect(wellbeingSettings.get().interests).toEqual([]);
 });
 
@@ -263,4 +276,11 @@ it("does not bring back a keyword that was left", () => {
     notInterested: ["testing"],
     avoid: [],
   });
+});
+
+it("looks again for someone who gives their name after all", async () => {
+  openNamePage();
+  fireEvent.click(button("Stay anonymous"));
+  giveName();
+  await waitFor(() => expect(findAuthors).toHaveBeenCalledWith("Ada Lovelace"));
 });

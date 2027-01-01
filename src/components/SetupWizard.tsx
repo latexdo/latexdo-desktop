@@ -45,6 +45,7 @@ import type {
   AccessibilitySettings,
 } from "../features/accessibility/accessibility";
 import { type AiConfig, type AiProvider } from "../features/ai/aiConfig";
+import { inventName } from "../features/ai/inventedName";
 import type { ResearcherProfile } from "../features/ai/researcherProfile";
 import {
   fastTierAvailability,
@@ -550,21 +551,32 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
     onOpenExternal(url);
   };
 
-  const updateKnownProfile = (part: Partial<ResearcherProfile>) => {
+  // An invented name is for other people only: it is not looked up, and the AI
+  // is not told. The same goes for a name kept from the AI before.
+  const [invented, setInvented] = React.useState(
+    () =>
+      Boolean(initialConfig.profile.displayName) &&
+      !initialConfig.profile.includeInContext,
+  );
+  const updateKnownProfile = (
+    part: Partial<ResearcherProfile>,
+    isInvented = invented,
+  ) => {
     const displayName = (part.displayName ?? config.profile.displayName).trim();
+    const known = Boolean(displayName) && !isInvented;
     const nextProfile: ResearcherProfile = {
       ...config.profile,
       ...part,
-      mode: displayName ? "orcid" : "anonymous",
+      mode: known ? "orcid" : "anonymous",
       displayName,
-      includeInContext: Boolean(displayName),
+      includeInContext: known,
     };
     patch({
       profile: nextProfile,
       userName: nextProfile.displayName,
       access: {
         ...config.access,
-        researcherProfile: Boolean(displayName),
+        researcherProfile: known,
       },
     });
   };
@@ -579,7 +591,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   };
   /** What the profile said before someone was chosen here. */
   const profileBefore = () => {
-    if (!about?.person) return {};
+    if (!about?.person && !invented) return {};
     const { orcidId, papers, papersFetchedAt } = initialConfig.profile;
     return { orcidId, papers, papersFetchedAt };
   };
@@ -587,30 +599,47 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const updateProfileName = (part: Partial<ProfileNameParts>) => {
     const before = profileBefore();
     setAbout(null);
+    setInvented(false);
     setProfileNameParts((current) => {
-      const next = { ...current, ...part };
-      updateKnownProfile({ ...before, displayName: displayNameFromParts(next) });
+      // Half an invented name is no use to someone who gives their own.
+      const next = {
+        ...(invented ? { firstName: "", lastName: "" } : current),
+        ...part,
+      };
+      updateKnownProfile({ ...before, displayName: displayNameFromParts(next) }, false);
       return next;
     });
   };
 
   const [pictureProblem, setPictureProblem] = React.useState("");
+  const [pictureTurn, setPictureTurn] = React.useState(0);
   // Who accepted the terms before has met LatexDo already.
   const [firstTime] = React.useState(!legalAccepted);
 
-  /** No name and no picture: others see a guest. */
+  /** A name nobody has, and nothing else that says who it is. */
   const stayAnonymous = () => {
-    setProfileNameParts({ firstName: "", lastName: "" });
-    updateKnownProfile({ ...profileBefore(), displayName: "", picture: undefined });
+    const name = inventName();
+    setProfileNameParts(name);
+    setInvented(true);
+    updateKnownProfile(
+      {
+        displayName: displayNameFromParts(name),
+        picture: undefined,
+        orcidId: "",
+        papers: [],
+        papersFetchedAt: 0,
+      },
+      true,
+    );
     setAbout(null);
     setPictureProblem("");
-    goNext();
+    setPictureTurn((turn) => turn + 1);
   };
 
   /** A full name can lead to papers; one word is a nickname more often. */
   const continueFromName = () => {
     const fullName = displayNameFromParts(profileNameParts).split(/\s+/).length > 1;
-    if (fullName && canFindPeople()) setFindingWork(true);
+    if (fullName && !invented && canFindPeople()) setFindingWork(true);
     else goNext();
   };
   const keepWork = (found: AboutYou) => {
@@ -991,9 +1020,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   };
 
   /** "Skip setup" was the last choice, so going back may still install parts. */
-  const setupSkippedRef = React.useRef(false);
 
-  const startInstall = (nextConfig: AiConfig, download = true) => {
+  const startInstall = (nextConfig: AiConfig) => {
     const tier = tierForConfig(nextConfig);
     const modelReady =
       tier &&
@@ -1014,15 +1042,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
     // Back and Continue again: what was skipped or installed stays that way.
     for (const part of ["speech", "tex"] as const) {
       if (!isDesktop) setPart(part, "none");
-      else if (partsRef.current[part] === "failed" || setupSkippedRef.current) {
-        setPart(part, "queued");
-      }
-    }
-    setupSkippedRef.current = !download;
-    if (!download) {
-      for (const part of installParts) {
-        if (partsRef.current[part] === "queued") setPart(part, "skipped");
-      }
+      else if (partsRef.current[part] === "failed") setPart(part, "queued");
     }
     setStepIndex(installStepIndex);
     void runInstallQueue(true);
@@ -1067,17 +1087,6 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const finish = () => {
     const nextConfig = finalConfigForInstall(config);
     startInstall(nextConfig);
-  };
-
-  // Downloads nothing. Each part can still be downloaded from the last screen,
-  // or later where it is needed.
-  const skipSetup = () => {
-    // Local models need the desktop app, so elsewhere there is none to offer.
-    const source: AiConfig =
-      !isDesktop && config.provider === "local"
-        ? { ...config, provider: "off", selection: { mode: "off" } }
-        : config;
-    startInstall(finalConfigForInstall(source), false);
   };
 
   const failedParts = installParts.filter((part) => parts[part] === "failed");
@@ -1319,21 +1328,6 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
               );
             })}
           </ol>
-          {step === "accessibility" ||
-          step === "name" ||
-          step === "theme" ||
-          step === "sky" ? (
-            <button
-              type="button"
-              className="setup-link setup-skip"
-              onClick={skipSetup}
-              disabled={setupBusy}
-              aria-label="Skip setup"
-              title="Nothing is downloaded. You can add the assistant, dictation and PDF builder later."
-            >
-              Skip
-            </button>
-          ) : null}
         </div>
 
         <div className="ai-wizard-main">
@@ -1384,6 +1378,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
             {step === "name" && (
               <div className="ai-wizard-section setup-personalize setup-name">
                 <ProfilePicturePicker
+                  // A picture that is still being read belongs to who left.
+                  key={pictureTurn}
                   profile={{
                     ...config.profile,
                     displayName: displayNameFromParts(profileNameParts),
@@ -1398,9 +1394,11 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   </p>
                 ) : (
                   <p className="ai-wizard-lead">
-                    {canFindPeople()
-                      ? "Shown when you share, and used to find your papers."
-                      : "People you share a paper with will see it."}
+                    {invented
+                      ? "An invented name, shown when you share."
+                      : canFindPeople()
+                        ? "Shown when you share, and used to find your papers."
+                        : "People you share a paper with will see it."}
                   </p>
                 )}
                 <div className="setup-name-fields">
@@ -1433,7 +1431,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   </label>
                 </div>
                 <button type="button" className="setup-link" onClick={stayAnonymous}>
-                  Stay anonymous
+                  {invented ? "Another name" : "Stay anonymous"}
                 </button>
               </div>
             )}

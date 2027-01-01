@@ -101,6 +101,12 @@ function advanceToModelStep() {
   continueSetup();
 }
 
+function finishFromName() {
+  continueSetup();
+  continueSetup();
+  startSelectedInstall();
+}
+
 function showDetails() {
   fireEvent.click(screen.getByRole("button", { name: "Show details" }));
 }
@@ -508,7 +514,7 @@ describe("SetupWizard", () => {
     const onComplete = vi.fn();
     render(
       <SetupWizard
-        initialConfig={makeConfig({ userName: "Ada" })}
+        initialConfig={makeConfig({ provider: "off", userName: "Ada" })}
         isDesktop
         onApplyTheme={vi.fn()}
         onComplete={onComplete}
@@ -518,7 +524,7 @@ describe("SetupWizard", () => {
     continueSetup();
     continueSetup();
     fireEvent.change(screen.getByDisplayValue("Ada"), { target: { value: "" } });
-    fireEvent.click(screen.getByRole("button", { name: /Skip setup/i }));
+    finishFromName();
     await completeReadyStep();
 
     await waitFor(() =>
@@ -548,7 +554,7 @@ describe("SetupWizard", () => {
     const onComplete = vi.fn();
     render(
       <SetupWizard
-        initialConfig={makeConfig()}
+        initialConfig={makeConfig({ provider: "off" })}
         isDesktop
         onApplyTheme={vi.fn()}
         onComplete={onComplete}
@@ -572,16 +578,13 @@ describe("SetupWizard", () => {
     // A picture that is ready only after leaving anonymously is not used.
     pickPicture();
     fireEvent.click(screen.getByRole("button", { name: "Stay anonymous" }));
-    expect(screen.getByRole("heading", { name: "Choose your theme" })).toBeVisible();
     await act(async () => finishReading(picture));
-    fireEvent.click(screen.getByRole("button", { name: "Back" }));
-    expect(screen.getByLabelText("First name")).toHaveValue("");
     expect(document.querySelector(".account-avatar img")).toBeNull();
 
     pickPicture();
     fireEvent.change(screen.getByLabelText("First name"), { target: { value: "Ada" } });
     await act(async () => finishReading(picture));
-    fireEvent.click(screen.getByRole("button", { name: "Skip setup" }));
+    finishFromName();
     await completeReadyStep();
     await waitFor(() => expect(onComplete).toHaveBeenCalled());
     expect(onComplete.mock.lastCall![0].profile).toMatchObject({
@@ -594,7 +597,7 @@ describe("SetupWizard", () => {
     const onComplete = vi.fn();
     render(
       <SetupWizard
-        initialConfig={makeConfig()}
+        initialConfig={makeConfig({ provider: "off" })}
         isDesktop
         onApplyTheme={vi.fn()}
         onComplete={onComplete}
@@ -612,7 +615,7 @@ describe("SetupWizard", () => {
     fireEvent.change(screen.getByLabelText("Last name"), {
       target: { value: "Lovelace" },
     });
-    fireEvent.click(screen.getByRole("button", { name: /Skip setup/i }));
+    finishFromName();
     await completeReadyStep();
 
     await waitFor(() =>
@@ -1037,109 +1040,6 @@ describe("SetupWizard", () => {
       ),
     );
     expect(aiClientMock.downloadModel).not.toHaveBeenCalled();
-  });
-
-  it("can skip setup before choosing a model", async () => {
-    const onComplete = vi.fn();
-    render(
-      <SetupWizard
-        initialConfig={makeConfig({ provider: "off" })}
-        isDesktop
-        onApplyTheme={vi.fn()}
-        onComplete={onComplete}
-      />,
-    );
-
-    continueSetup();
-    fireEvent.click(screen.getByRole("button", { name: /Skip setup/i }));
-    await completeReadyStep();
-    await waitFor(() =>
-      expect(onComplete).toHaveBeenCalledWith(
-        expect.objectContaining({
-          setupComplete: true,
-          provider: "off",
-        }),
-      ),
-    );
-  });
-
-  it("downloads nothing when setup is skipped", async () => {
-    aiClientMock.getSpeechRuntimeStatus.mockResolvedValue({
-      installed: false,
-      downloadBytes: 1000,
-    });
-    aiClientMock.getTexRuntimeStatus.mockResolvedValue({
-      installed: false,
-      supported: true,
-      downloadBytes: 1000,
-    });
-    const onComplete = vi.fn();
-    render(
-      <SetupWizard
-        initialConfig={makeConfig({ provider: "local", modelDownloaded: false })}
-        isDesktop
-        systemCapabilities={highRamCapabilities}
-        systemCapabilitiesState="ready"
-        onApplyTheme={vi.fn()}
-        onComplete={onComplete}
-      />,
-    );
-
-    continueSetup();
-    fireEvent.click(screen.getByRole("button", { name: /Skip setup/i }));
-    expect(await screen.findByText("LatexDo is ready")).toBeVisible();
-    expect(aiClientMock.downloadModel).not.toHaveBeenCalled();
-    expect(aiClientMock.installSpeechRuntime).not.toHaveBeenCalled();
-    expect(aiClientMock.installTexRuntime).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("button", { name: /Start writing/i }));
-    expect(onComplete).toHaveBeenCalledWith(
-      expect.objectContaining({ setupComplete: true, provider: "off" }),
-    );
-  });
-
-  it("keeps what is already installed when setup is skipped", async () => {
-    aiClientMock.getSpeechRuntimeStatus.mockResolvedValue({ installed: true });
-    aiClientMock.getTexRuntimeStatus.mockResolvedValue({ installed: true });
-    const onComplete = vi.fn();
-    render(
-      <SetupWizard
-        initialConfig={makeConfig({ provider: "local", modelDownloaded: true })}
-        isDesktop
-        onApplyTheme={vi.fn()}
-        onComplete={onComplete}
-      />,
-    );
-
-    continueSetup();
-    fireEvent.click(screen.getByRole("button", { name: /Skip setup/i }));
-    await completeReadyStep();
-    expect(screen.queryByRole("button", { name: /^Download/ })).toBeNull();
-    expect(onComplete).toHaveBeenCalledWith(
-      expect.objectContaining({ provider: "local", modelDownloaded: true }),
-    );
-  });
-
-  it("skips setup in the browser build without trying to download a local model", async () => {
-    const onComplete = vi.fn();
-    render(
-      <SetupWizard
-        initialConfig={makeConfig({ provider: "local" })}
-        isDesktop={false}
-        onApplyTheme={vi.fn()}
-        onComplete={onComplete}
-      />,
-    );
-
-    continueSetup();
-    fireEvent.click(screen.getByRole("button", { name: /Skip setup/i }));
-    expect(await screen.findByText("LatexDo is ready")).toBeVisible();
-    expect(screen.queryByRole("button", { name: /^Download/ })).toBeNull();
-    await completeReadyStep();
-
-    expect(aiClientMock.downloadModel).not.toHaveBeenCalled();
-    expect(onComplete).toHaveBeenCalledWith(
-      expect.objectContaining({ setupComplete: true, provider: "off" }),
-    );
   });
 
   it("can install dependencies from the AI model step without enabling AI", async () => {

@@ -2551,8 +2551,10 @@ describe("App critical UI controls", () => {
       selection: { mode: "off" },
     });
     render(<App />);
+    // Every page once, without changing anything.
+    while (!screen.queryByRole("radiogroup", { name: "Assistant" }))
+      fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
     fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
-    fireEvent.click(await screen.findByRole("button", { name: /skip setup/i }));
     fireEvent.click(await screen.findByRole("button", { name: "Start Writing" }));
     await waitFor(() =>
       expect(screen.queryByText("Welcome to LatexDo")).not.toBeInTheDocument(),
@@ -2670,7 +2672,6 @@ describe("App critical UI controls", () => {
     expect(screen.getByText("Welcome to LatexDo")).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
-    fireEvent.click(await screen.findByRole("button", { name: /skip setup/i }));
     await waitFor(() => {
       expect(screen.queryByText("Welcome to LatexDo")).not.toBeInTheDocument();
     });
