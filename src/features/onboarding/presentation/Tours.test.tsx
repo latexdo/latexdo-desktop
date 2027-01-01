@@ -196,3 +196,26 @@ it("has three things for each place, and a name that fits each closer look", () 
   for (const [name, { id }] of Object.entries(detailTours))
     expect(id).toBe(`detail-${name}`);
 });
+
+it("can be followed with the keyboard alone, and gives it back", () => {
+  render(
+    <>
+      <button>Where I was</button>
+      <textarea aria-label="Paper" />
+      <App launchNonce={0} />
+    </>,
+  );
+  const mine = screen.getByRole("button", { name: "Where I was" });
+  mine.focus();
+  go("tools");
+  expect(screen.getByRole("button", { name: "Next" })).toHaveFocus();
+  press("Close tour");
+  expect(mine).toHaveFocus();
+
+  // Nobody is taken out of a sentence.
+  const paper = screen.getByRole("textbox", { name: "Paper" });
+  paper.focus();
+  go("statistics");
+  expect(title()).toBe("Your day");
+  expect(paper).toHaveFocus();
+});

@@ -347,6 +347,21 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
     );
   }, [currentStep, paused, runtimeState]);
 
+  // Whoever uses the keyboard is at the button, and back where they were after
+  // it. A text that is being written in keeps the keyboard.
+  const nextRef = React.useRef<HTMLButtonElement>(null);
+  const touring = visible && !paused && runtimeState === "waiting-for-user";
+  React.useEffect(() => {
+    const before = document.activeElement as HTMLElement | null;
+    if (!touring || before?.matches("input, textarea, [contenteditable]")) return;
+    const next = nextRef.current;
+    next?.focus({ preventScroll: true });
+    return () => {
+      const now = document.activeElement;
+      if (now === document.body || now === next || !now) before?.focus?.();
+    };
+  }, [touring]);
+
   if (!visible || paused) return null;
 
   if (runtimeState === "showing") {
@@ -449,6 +464,7 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
           </span>
           <button
             type="button"
+            ref={nextRef}
             className="tour-primary"
             onClick={() => completeStep("manual")}
           >

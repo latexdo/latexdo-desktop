@@ -1,35 +1,44 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
   Accessibility,
-  BookOpenText,
-  ChevronLeft,
-  ChevronRight,
-  Eye,
-  Hand,
+  AudioLines,
+  Check,
+  Contrast,
+  Focus,
+  Headphones,
+  LetterText,
   type LucideIcon,
+  MousePointer2,
   Square,
+  SquareMousePointer,
   Volume2,
   Wind,
+  ZoomIn,
 } from "lucide-react";
-import { AccessibilityOptions } from "./AccessibilityOptions";
 import { pickVoice } from "../readAloud/voices";
 import {
-  accessibilityGroups,
-  accessibilityNotes,
-  accessibilityOptionsIn,
-  type AccessibilityGroup,
+  offeredAccessibilityOptions,
   type AccessibilityKey,
   type AccessibilitySettings,
 } from "./accessibility";
 
-const groupIcons: Record<AccessibilityGroup, LucideIcon> = {
-  vision: Eye,
-  motor: Hand,
-  reading: BookOpenText,
-  motion: Wind,
+const icons: Record<AccessibilityKey, LucideIcon> = {
+  largeText: ZoomIn,
+  highContrast: Contrast,
+  largePointer: MousePointer2,
+  screenReader: AudioLines,
+  largeControls: SquareMousePointer,
+  clearFocus: Focus,
+  readPapersAloud: Headphones,
+  easyReading: LetterText,
+  reduceMotion: Wind,
 };
 
-/** Setup's Accessibility page: a few groups, each opening its own switches. */
+/**
+ * Setup's Accessibility page: every choice at once, each as large as a hand
+ * that shakes needs it, and at work as soon as it is chosen. What one does in
+ * more words is for screen readers and for the voice that reads the page.
+ */
 export function SetupAccessibilityStep({
   settings,
   onChange,
@@ -39,40 +48,18 @@ export function SetupAccessibilityStep({
 }) {
   const speech = window.speechSynthesis;
   const [speaking, setSpeaking] = useState(false);
-  const [openId, setOpenId] = useState<AccessibilityGroup | null>(null);
-  const page = useRef<HTMLDivElement>(null);
-  const lastId = useRef<AccessibilityGroup | null>(null);
-  const open = accessibilityGroups.find(({ id }) => id === openId);
-  const note = openId ? accessibilityNotes[openId] : undefined;
+  const options = offeredAccessibilityOptions();
 
   useEffect(() => () => speech?.cancel(), [speech]);
-
-  // Whoever moves with the keyboard stays where they were.
-  useEffect(() => {
-    if (openId === lastId.current) return;
-    const target = openId ? "back" : lastId.current;
-    lastId.current = openId;
-    page.current?.querySelector<HTMLElement>(`[data-focus="${target}"]`)?.focus();
-  }, [openId]);
-
-  const show = (id: AccessibilityGroup | null) => {
-    speech?.cancel();
-    setSpeaking(false);
-    setOpenId(id);
-  };
 
   const toggleSpeech = () => {
     speech.cancel();
     if (speaking) return setSpeaking(false);
-    const said = open
-      ? [open, ...accessibilityOptionsIn(open.id)]
-      : [{ label: "Accessibility", description: "" }, ...accessibilityGroups];
-    const texts = said.map(({ label, description }) =>
-      `${label}. ${description}`.trim(),
-    );
-    if (note) texts.push(note);
     const voice = pickVoice(speech.getVoices(), "");
-    const parts = texts.map((text) => {
+    const parts = [
+      "Accessibility.",
+      ...options.map(({ label, description }) => `${label}. ${description}`),
+    ].map((text) => {
       const part = new SpeechSynthesisUtterance(text);
       part.lang = voice?.lang ?? "en-US";
       if (voice) part.voice = voice;
@@ -86,60 +73,39 @@ export function SetupAccessibilityStep({
     setSpeaking(true);
   };
 
-  const Icon = open ? groupIcons[open.id] : Accessibility;
   return (
-    <div className="ai-wizard-section setup-accessibility" ref={page}>
-      {open ? (
-        <button
-          type="button"
-          className="ai-wizard-ghost setup-accessibility-back"
-          data-focus="back"
-          onClick={() => show(null)}
-        >
-          <ChevronLeft size={16} aria-hidden="true" />
-          Accessibility
-        </button>
-      ) : null}
+    <div className="ai-wizard-section setup-accessibility">
       <span className="setup-icon" aria-hidden="true">
-        <Icon size="1em" strokeWidth={1.4} />
+        <Accessibility size="1em" strokeWidth={1.4} />
       </span>
-      <h2 id="ai-wizard-title">{open ? open.label : "Accessibility"}</h2>
-      {open ? <p className="ai-wizard-lead">{open.description}</p> : null}
-      <div className="setup-accessibility-list">
-        {open ? (
-          <AccessibilityOptions
-            className="setup-accessibility-row"
-            group={open.id}
-            settings={settings}
-            onChange={onChange}
-          />
-        ) : (
-          accessibilityGroups.map(({ id, label, description }) => {
-            const GroupIcon = groupIcons[id];
-            const on = accessibilityOptionsIn(id).filter(
-              ({ key }) => settings[key],
-            ).length;
-            return (
-              <button
-                key={id}
-                type="button"
-                className="setup-accessibility-row"
-                data-focus={id}
-                onClick={() => show(id)}
-              >
-                <GroupIcon size={24} strokeWidth={1.6} aria-hidden="true" />
-                <span>
-                  <strong>{label}</strong>
-                  <small>{description}</small>
-                </span>
-                {on ? <em>{on} on</em> : null}
-                <ChevronRight size={16} aria-hidden="true" />
-              </button>
-            );
-          })
-        )}
+      <h2 id="ai-wizard-title">Accessibility</h2>
+      <div
+        className="setup-accessibility-choices"
+        role="group"
+        aria-labelledby="ai-wizard-title"
+      >
+        {options.map(({ key, label, description }) => {
+          const Icon = icons[key];
+          return (
+            <label key={key} className="setup-accessibility-choice">
+              <input
+                type="checkbox"
+                checked={settings[key]}
+                aria-description={description}
+                onChange={(event) => onChange(key, event.target.checked)}
+              />
+              <Icon size={28} strokeWidth={1.6} aria-hidden="true" />
+              <strong>{label}</strong>
+              <Check
+                className="setup-accessibility-on"
+                size={14}
+                strokeWidth={3}
+                aria-hidden="true"
+              />
+            </label>
+          );
+        })}
       </div>
-      {note ? <p className="setup-accessibility-note">{note}</p> : null}
       {speech ? (
         <button
           type="button"

@@ -60,7 +60,7 @@ export function WritersRule() {
     <button
       type="button"
       className="writers-rule"
-      aria-label="Another rule"
+      aria-label={rule}
       title="Another rule"
       onClick={next}
     >

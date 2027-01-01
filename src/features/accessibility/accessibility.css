@@ -54,7 +54,8 @@
     min-height: 36px;
   }
 
-  .app-shell :is(.small-icon, .panel-close, .settings-close, .icon-button) {
+  /* As wide as they are high: a round button stays round. */
+  .app-shell button {
     min-width: 36px;
   }
 
@@ -64,7 +65,26 @@
 
   /* Rows that would no longer fit in their bar. */
   .app-shell :is(.monaco-editor, .statusbar) :is(button, select, input) {
+    min-width: 0;
     min-height: 0;
+  }
+
+  /* It sits inside a tab, which is no higher than this. */
+  .app-shell button.tab-close {
+    top: calc(50% - 12px);
+    right: 4px;
+    width: 24px;
+    min-width: 24px;
+    height: 24px;
+    min-height: 24px;
+  }
+
+  .document-tabs {
+    scrollbar-width: none;
+  }
+
+  .document-tabs::-webkit-scrollbar {
+    display: none;
   }
 
   :is(input[type="checkbox"], input[type="radio"]) {
@@ -109,91 +129,83 @@
   margin-inline: auto;
 }
 
-.setup-accessibility-list {
-  overflow: hidden;
-  border: 1px solid var(--border-card);
-  border-radius: 14px;
-  background: var(--bg-card);
+.setup-accessibility-choices {
+  display: grid;
+  gap: 12px;
+  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
 }
 
-.setup-accessibility-row {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  padding: 13px 16px;
-  border: 0;
-  background: none;
+.setup-accessibility-choice {
+  position: relative;
+  display: grid;
+  min-height: 112px;
+  box-sizing: border-box;
+  align-content: center;
+  padding: 16px 12px;
+  border: 2px solid transparent;
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
   color: var(--text-primary);
   cursor: pointer;
-  font: inherit;
-  gap: 14px;
-  text-align: left;
-}
-
-.setup-accessibility-row + .setup-accessibility-row {
-  border-top: 1px solid var(--border-subtle);
-}
-
-.setup-accessibility-row:hover {
-  background: var(--bg-surface-hover);
-}
-
-.setup-accessibility-row:is(:focus-visible, :has(:focus-visible)) {
-  outline: 3px solid var(--accent);
-  outline-offset: -3px;
-}
-
-.setup-accessibility-row > svg {
-  flex: none;
-  color: var(--accent);
-}
-
-.setup-accessibility-row > svg:last-child {
-  color: var(--text-muted);
-}
-
-.setup-accessibility-row > span {
-  flex: 1;
-}
-
-.setup-accessibility-row :is(strong, small) {
-  display: block;
-}
-
-.setup-accessibility-row strong {
-  font-size: 14.5px;
-}
-
-.setup-accessibility-row small {
-  margin-top: 2px;
-  color: var(--text-secondary);
-  font-size: 13px;
-  line-height: 1.4;
-}
-
-.setup-accessibility-row em {
-  color: var(--text-muted);
-  font-size: 13px;
-  font-style: normal;
-}
-
-.setup-accessibility-row input {
-  width: 20px;
-  height: 20px;
-  flex: none;
-  margin: 0;
-  accent-color: var(--accent);
-}
-
-.setup-accessibility .setup-accessibility-note {
-  margin: 12px 0 0;
-  color: var(--text-secondary);
-  font-size: 13px;
+  gap: 10px;
+  justify-items: center;
   text-align: center;
 }
 
-.setup-accessibility-back {
-  display: flex;
+.setup-accessibility-choice:hover {
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+/* The whole tile is the box to tick. */
+.setup-accessibility-choice input {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+  inset: 0;
+  opacity: 0;
+}
+
+.setup-accessibility-choice > svg {
+  color: var(--accent);
+}
+
+.setup-accessibility-choice strong {
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.3;
+  text-wrap: balance;
+}
+
+.setup-accessibility-choice:has(:checked) {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+}
+
+.setup-accessibility-choice:has(:focus-visible) {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* On is a mark too, not only a color. */
+.setup-accessibility-choice > .setup-accessibility-on {
+  position: absolute;
+  top: 10px;
+  right: 10px;
+  box-sizing: content-box;
+  padding: 4px;
+  border-radius: 50%;
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+}
+
+.setup-accessibility-choice:not(:has(:checked)) > .setup-accessibility-on {
+  display: none;
+}
+
+[data-high-contrast] .setup-accessibility-choice:not(:has(:checked)) {
+  border-color: var(--border-card);
 }
 
 .setup-accessibility-listen {

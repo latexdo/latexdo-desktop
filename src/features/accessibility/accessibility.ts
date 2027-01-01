@@ -19,24 +19,11 @@ export type AccessibilityGroup = "vision" | "motor" | "reading" | "motion";
 export const accessibilityGroups: readonly {
   id: AccessibilityGroup;
   label: string;
-  description: string;
 }[] = [
-  {
-    id: "vision",
-    label: "Vision",
-    description: "Bigger text, stronger colors, screen readers",
-  },
-  {
-    id: "motor",
-    label: "Motor",
-    description: "Bigger buttons, keyboard, writing by voice",
-  },
-  {
-    id: "reading",
-    label: "Reading",
-    description: "Papers read aloud, more space between words",
-  },
-  { id: "motion", label: "Motion", description: "Fewer things that move" },
+  { id: "vision", label: "Vision" },
+  { id: "motor", label: "Motor" },
+  { id: "reading", label: "Reading" },
+  { id: "motion", label: "Motion" },
 ];
 
 /** Named by what they do, never by a condition: nobody has to explain why. */
@@ -102,18 +89,15 @@ export const accessibilityOptions: readonly {
   },
 ];
 
-/** Help that is always there, said where someone would look for it. */
-export const accessibilityNotes: Partial<Record<AccessibilityGroup, string>> = {
-  motor:
-    "Hard to type? The assistant has a microphone: you speak, and it writes for you.",
-};
-
 export const largeTextScale = 1.25;
 
 /** Text size is the browser's own business when LatexDo runs in one. */
-export function accessibilityOptionsIn(group: AccessibilityGroup) {
+export function offeredAccessibilityOptions() {
   const browser = window.latexdo?.runtime === "browser";
   return accessibilityOptions.filter(
-    (option) => option.group === group && !(browser && option.key === "largeText"),
+    (option) => !(browser && option.key === "largeText"),
   );
 }
+
+export const accessibilityOptionsIn = (group: AccessibilityGroup) =>
+  offeredAccessibilityOptions().filter((option) => option.group === group);

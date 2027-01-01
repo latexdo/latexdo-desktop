@@ -861,19 +861,6 @@
   max-width: 620px;
 }
 
-.ai-wizard .setup-accessibility-row {
-  padding: 18px 20px;
-  gap: 18px;
-}
-
-.ai-wizard .setup-accessibility-row strong {
-  font-size: 16px;
-}
-
-.ai-wizard .setup-accessibility-row small {
-  font-size: 14px;
-}
-
 .ai-wizard .ai-wizard-section > .setup-accessibility-listen {
   display: flex;
   width: fit-content;
@@ -920,8 +907,9 @@
     max-width: 590px;
   }
 
-  .ai-wizard .setup-accessibility-row {
-    padding-block: 11px;
+  .ai-wizard .setup-accessibility-choice {
+    min-height: 92px;
+    padding-block: 10px;
   }
 
   .ai-wizard .setup-name .account-avatar {
