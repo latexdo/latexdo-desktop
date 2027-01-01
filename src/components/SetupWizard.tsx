@@ -1976,15 +1976,12 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   )}
                 </span>
                 <h2 id="ai-wizard-title">
-                  {step === "ready"
-                    ? `${productName} is ready`
-                    : "Getting things ready…"}
+                  {step === "ready" ? (
+                    <span role="status">{productName} is ready</span>
+                  ) : (
+                    "Getting things ready…"
+                  )}
                 </h2>
-                {step === "ready" && (
-                  <p className="ai-wizard-lead" role="status">
-                    Happy writing!
-                  </p>
-                )}
                 {step === "install" && !installFailed && (
                   <p className="ai-wizard-lead" role="status">
                     {parts.tex === "running"
@@ -2023,7 +2020,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                     </div>
                   </div>
                 )}
-                {!installFailed && (
+                {step === "install" && !installFailed && (
                   <button
                     type="button"
                     className="setup-link setup-details-button"
@@ -2034,7 +2031,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                     <ChevronDown size={15} aria-hidden="true" />
                   </button>
                 )}
-                {detailsShown && (
+                {step === "install" && detailsShown && (
                   <div
                     className={`ai-wizard-install-panel ${installFailed ? "has-error" : ""}`}
                   >
@@ -2090,6 +2087,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
           <div className={`ai-wizard-footer ${step === "ready" ? "is-last" : ""}`}>
             <div>
               {stepIndex > 0 &&
+                step !== "ready" &&
                 (step !== "install" || (installFailed && !installing)) && (
                   <button
                     className="setup-arrow"

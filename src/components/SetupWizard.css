@@ -371,14 +371,12 @@
 
 /* The last page has one thing to do: in the middle, and hard to miss. */
 .ai-wizard .ai-wizard-footer.is-last {
-  position: relative;
   justify-content: center;
   padding-bottom: 36px;
 }
 
 .ai-wizard .ai-wizard-footer.is-last > div:first-child {
-  position: absolute;
-  left: 28px;
+  display: none;
 }
 
 .ai-wizard .ai-wizard-footer.is-last .ai-wizard-primary {
