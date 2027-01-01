@@ -191,7 +191,7 @@
   background: color-mix(in srgb, var(--text-primary) 6%, transparent);
 }
 
-:is(.settings-row, .setup-topics) .interests .interests-new input {
+.settings-row .interests .interests-new input {
   width: 118px;
   height: 24px;
   padding: 0;
@@ -354,97 +354,4 @@
 
 .needs-talk.news-talk {
   margin: 14px 4px 0;
-}
-
-/* In the setup, under the name. */
-.setup-topics {
-  display: grid;
-  width: min(400px, 100%);
-  gap: 12px;
-  justify-items: center;
-}
-
-.setup-topics-head {
-  display: flex;
-  width: 100%;
-  align-items: center;
-  gap: 12px;
-  text-align: start;
-}
-
-.setup-topics-head > svg {
-  flex: none;
-}
-
-.setup-topics-head > span {
-  display: grid;
-  flex: 1;
-  gap: 2px;
-}
-
-.setup-topics strong {
-  font-size: 13.5px;
-  font-weight: 600;
-}
-
-.setup-topics small {
-  color: var(--text-muted);
-  font-size: 12px;
-}
-
-.setup-topics-head .setup-link {
-  flex: none;
-}
-
-.setup-topics .setup-link:disabled {
-  cursor: default;
-  opacity: 0.45;
-}
-
-.setup-topics .interests {
-  justify-content: center;
-}
-
-.setup-topics .setup-topics-note {
-  display: flex;
-  min-height: 16px;
-  align-items: center;
-  gap: 5px;
-}
-
-.setup-topics .setup-topics-note:empty {
-  min-height: 0;
-  margin-top: -12px;
-}
-
-.setup-people {
-  overflow: auto;
-  width: 100%;
-  max-height: 190px;
-  padding: 0;
-  border: 1px solid var(--border-card);
-  border-radius: 12px;
-  margin: 0;
-  list-style: none;
-}
-
-.setup-people li + li {
-  border-top: 1px solid var(--border-card);
-}
-
-.setup-people button {
-  display: grid;
-  width: 100%;
-  padding: 9px 16px;
-  border: 0;
-  background: none;
-  color: var(--text-primary);
-  cursor: pointer;
-  font: inherit;
-  gap: 2px;
-  text-align: start;
-}
-
-.setup-people button:is(:hover, :focus-visible) {
-  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
 }

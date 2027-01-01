@@ -78,13 +78,8 @@ import type {
 } from "../features/ai/aiTypes";
 import { CloudProviderForm } from "./CloudProviderForm";
 import { AppIcon } from "../app/appShared";
-import { SetupTopics } from "../features/wellbeing/SetupTopics";
-import {
-  forgetPerson,
-  keepTopics,
-  nobodyYet,
-  type AboutYou,
-} from "../features/wellbeing/aboutYou";
+import { canFindPeople, FindYourWork } from "../features/wellbeing/FindYourWork";
+import { keepKeywords, type AboutYou } from "../features/wellbeing/aboutYou";
 import { ProfilePicturePicker } from "./ProfilePicturePicker";
 import "./ProfileDialog.css";
 import "./SetupWizard.css";
@@ -574,7 +569,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
     });
   };
 
-  const [about, setAbout] = React.useState<AboutYou>(nobodyYet);
+  const [about, setAbout] = React.useState<AboutYou | null>(null);
+  const [findingWork, setFindingWork] = React.useState(false);
   /** For answers that come later: the rest may have changed meanwhile. */
   const patchProfile = (part: Partial<ResearcherProfile>) => {
     setPendingCompleteConfig(null);
@@ -583,14 +579,14 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   };
   /** What the profile said before someone was chosen here. */
   const profileBefore = () => {
-    if (!about.person) return {};
+    if (!about?.person) return {};
     const { orcidId, papers, papersFetchedAt } = initialConfig.profile;
     return { orcidId, papers, papersFetchedAt };
   };
 
   const updateProfileName = (part: Partial<ProfileNameParts>) => {
     const before = profileBefore();
-    setAbout(forgetPerson);
+    setAbout(null);
     setProfileNameParts((current) => {
       const next = { ...current, ...part };
       updateKnownProfile({ ...before, displayName: displayNameFromParts(next) });
@@ -606,8 +602,29 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const stayAnonymous = () => {
     setProfileNameParts({ firstName: "", lastName: "" });
     updateKnownProfile({ ...profileBefore(), displayName: "", picture: undefined });
-    setAbout(forgetPerson);
+    setAbout(null);
     setPictureProblem("");
+    goNext();
+  };
+
+  /** A full name can lead to papers; one word is a nickname more often. */
+  const continueFromName = () => {
+    const fullName = displayNameFromParts(profileNameParts).split(/\s+/).length > 1;
+    if (fullName && canFindPeople()) setFindingWork(true);
+    else goNext();
+  };
+  const keepWork = (found: AboutYou) => {
+    patchProfile(
+      found.person
+        ? {
+            orcidId: found.person.orcid,
+            papers: found.papers,
+            papersFetchedAt: Date.now(),
+          }
+        : profileBefore(),
+    );
+    setAbout(found);
+    setFindingWork(false);
     goNext();
   };
 
@@ -1066,7 +1083,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const failedParts = installParts.filter((part) => parts[part] === "failed");
 
   const completeReady = () => {
-    keepTopics(about);
+    if (about) keepKeywords(about);
     onComplete(readyConfig ?? pendingCompleteConfig ?? finalConfigForInstall(config));
   };
 
@@ -1381,7 +1398,9 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   </p>
                 ) : (
                   <p className="ai-wizard-lead">
-                    People you share a paper with will see it.
+                    {canFindPeople()
+                      ? "Shown when you share, and used to find your papers."
+                      : "People you share a paper with will see it."}
                   </p>
                 )}
                 <div className="setup-name-fields">
@@ -1396,7 +1415,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                       onChange={(event) =>
                         updateProfileName({ firstName: event.target.value })
                       }
-                      onKeyDown={(event) => event.key === "Enter" && goNext()}
+                      onKeyDown={(event) => event.key === "Enter" && continueFromName()}
                     />
                   </label>
                   <label>
@@ -1409,29 +1428,10 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                       onChange={(event) =>
                         updateProfileName({ lastName: event.target.value })
                       }
-                      onKeyDown={(event) => event.key === "Enter" && goNext()}
+                      onKeyDown={(event) => event.key === "Enter" && continueFromName()}
                     />
                   </label>
                 </div>
-                <SetupTopics
-                  key={displayNameFromParts(profileNameParts)}
-                  name={displayNameFromParts(profileNameParts)}
-                  about={about}
-                  onChange={setAbout}
-                  onPerson={({ orcid }) =>
-                    patchProfile({ orcidId: orcid, papers: [], papersFetchedAt: 0 })
-                  }
-                  onPapers={(papers) =>
-                    patchProfile({
-                      papers: papers.slice(0, 200).map(({ title, year, doi }) => ({
-                        title,
-                        ...(year ? { year: String(year) } : {}),
-                        ...(doi ? { doi } : {}),
-                      })),
-                      papersFetchedAt: Date.now(),
-                    })
-                  }
-                />
                 <button type="button" className="setup-link" onClick={stayAnonymous}>
                   Stay anonymous
                 </button>
@@ -2143,7 +2143,13 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                 <button
                   className="setup-arrow setup-next"
                   aria-label="Continue"
-                  onClick={step === "welcome" ? continueFromIntro : goNext}
+                  onClick={
+                    step === "welcome"
+                      ? continueFromIntro
+                      : step === "name"
+                        ? continueFromName
+                        : goNext
+                  }
                   disabled={(step === "welcome" && !legalReady) || setupBusy}
                   title={
                     step === "welcome" && !legalReady
@@ -2158,6 +2164,18 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
           </div>
         </div>
       </div>
+      {findingWork ? (
+        <FindYourWork
+          name={displayNameFromParts(profileNameParts)}
+          before={about}
+          onDone={keepWork}
+          onSkip={() => {
+            setFindingWork(false);
+            goNext();
+          }}
+          onClose={() => setFindingWork(false)}
+        />
+      ) : null}
     </div>
   );
 };
