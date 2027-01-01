@@ -11,7 +11,7 @@ import {
 
 const localStoreCatalogPath = resolve(
   process.cwd(),
-  "../latexdo.org/store/extensions/catalog.json",
+  "../latexdo-org/store/extensions/catalog.json",
 );
 const localStoreCatalogTest = existsSync(localStoreCatalogPath) ? it : it.skip;
 

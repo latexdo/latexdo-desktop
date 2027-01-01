@@ -133,7 +133,7 @@ for (const requiredCiControl of [
 for (const requiredReleaseControl of [
   "publish / GitHub release and latexdo.org downloads",
   "needs.pipeline.outputs.release_enabled == 'true'",
-  "repository: latexdo/latexdo.org",
+  "repository: latexdo/latexdo-org",
   "group: latexdo-org-downloads",
   "LATEXDO_RELEASE_TARGET_SHA",
   "LATEXDO_RELEASE_COMMIT: ${{ needs.pipeline.outputs.target_sha }}",
@@ -156,7 +156,7 @@ for (const requiredReleaseControl of [
   "git -C latexdo-site add -- updates",
   "Release publication must stage only downloads/ and updates/",
   "Dispatch latexdo.org validation after publication",
-  "TARGET_REPOSITORY: latexdo/latexdo.org",
+  "TARGET_REPOSITORY: latexdo/latexdo-org",
   "TARGET_WORKFLOW: validate.yml",
   "Triggered ${TARGET_REPOSITORY}/${TARGET_WORKFLOW} after publication.",
   // Installed apps refuse an expired feed, and update with their own old code.

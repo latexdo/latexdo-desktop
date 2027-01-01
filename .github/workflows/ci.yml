@@ -64,10 +64,10 @@ jobs:
             echo "This is the only workflow for validation, packaging, release creation, and downloads publication."
             echo
             echo "- Pull requests run quality checks, package installers, verify smoke tests, and upload artifacts."
-            echo "- Pushes to main, version tags, and manual runs on main also publish the GitHub release and update the downloads data in latexdo/latexdo.org."
+            echo "- Pushes to main, version tags, and manual runs on main also publish the GitHub release and update the downloads data in latexdo/latexdo-org."
             echo "- Installers are published only after released LatexDo apps have updated themselves to them on Windows, macOS and Linux."
             echo "- Twice a week the signed update feed is renewed, so installed apps keep accepting it."
-            echo "- The release publication stage only stages downloads/ and, when signing is configured, updates/ in latexdo/latexdo.org."
+            echo "- The release publication stage only stages downloads/ and, when signing is configured, updates/ in latexdo/latexdo-org."
             echo
             echo '```mermaid'
             echo "flowchart TD"
@@ -1110,7 +1110,7 @@ jobs:
       - name: Checkout latexdo.org
         uses: actions/checkout@v6
         with:
-          repository: latexdo/latexdo.org
+          repository: latexdo/latexdo-org
           ref: main
           path: latexdo-site
           token: ${{ secrets.LATEXDO_WEBSITE_TOKEN }}
@@ -1291,7 +1291,7 @@ jobs:
         shell: bash
         env:
           DISPATCH_TOKEN: ${{ secrets.LATEXDO_WEBSITE_TOKEN }}
-          TARGET_REPOSITORY: latexdo/latexdo.org
+          TARGET_REPOSITORY: latexdo/latexdo-org
           TARGET_WORKFLOW: validate.yml
         run: |
           payload="$(
@@ -1333,7 +1333,7 @@ jobs:
       - name: Checkout latexdo.org
         uses: actions/checkout@v6
         with:
-          repository: latexdo/latexdo.org
+          repository: latexdo/latexdo-org
           ref: main
           path: latexdo-site
           token: ${{ secrets.LATEXDO_WEBSITE_TOKEN }}
