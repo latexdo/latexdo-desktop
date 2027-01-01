@@ -1439,7 +1439,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
             )}
 
             {step === "theme" && (
-              <div className="ai-wizard-section setup-personalize">
+              <div className="ai-wizard-section setup-personalize setup-theme">
                 <h2 id="ai-wizard-title">Choose your theme</h2>
                 <p className="ai-wizard-lead">You can change it later in Settings.</p>
                 <ThemePicker

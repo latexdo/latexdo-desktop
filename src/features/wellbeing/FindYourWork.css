@@ -1,10 +1,6 @@
-/* One height for every stage, so that the window does not jump. */
-.find-work {
-  height: min(610px, calc(100vh - 32px));
-}
-
+/* As tall as what it shows, and never a small window in the middle of nothing. */
 .find-work .sheet-body {
-  padding-top: 30px;
+  padding-top: 36px;
 }
 
 .find-work .sheet-header {
@@ -17,7 +13,7 @@
 
 .find-work-busy {
   display: block;
-  margin: 36px auto 0;
+  margin: 8px auto 16px;
   color: var(--text-muted);
 }
 
