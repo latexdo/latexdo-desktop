@@ -1,3 +1,4 @@
+import React from "react";
 import { StampOffer } from "./features/pdfStamp/StampOffer";
 import { askAiAbout } from "./app/askAiAboutLibrary";
 import { useCustomColor } from "./app/useCustomColor";
@@ -201,6 +202,18 @@ export default function App() {
   const ctx = { ...s23, ...useAppChecks(s23) };
   const folderDrop = useFolderDrop(ctx);
   useAccessibility(ctx.settings);
+  // Who speaks instead of typing has the microphone beside every paper.
+  const { speakToWrite } = ctx.settings;
+  const { openSidebar, projectId } = ctx;
+  const openSidebarRef = React.useRef(openSidebar);
+  openSidebarRef.current = openSidebar;
+  const wizardOpen = ctx.aiWizardOpen;
+  React.useEffect(() => {
+    if (!speakToWrite || !projectId || wizardOpen) return;
+    // After the paper itself, which opens with its files beside it.
+    const timer = window.setTimeout(() => openSidebarRef.current("ai"), 400);
+    return () => window.clearTimeout(timer);
+  }, [projectId, speakToWrite, wizardOpen]);
   // "Did you know?" tips for features not used yet, at a quiet moment.
   const featureTips = useFeatureTips({
     enabled: ctx.settings.featureTips,

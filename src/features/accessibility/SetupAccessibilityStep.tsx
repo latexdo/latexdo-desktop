@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useId, useState } from "react";
 import {
   Accessibility,
   AudioLines,
@@ -8,19 +8,18 @@ import {
   Headphones,
   LetterText,
   type LucideIcon,
+  Mic,
   MousePointer2,
-  Square,
   SquareMousePointer,
-  Volume2,
   Wind,
   ZoomIn,
 } from "lucide-react";
-import { pickVoice } from "../readAloud/voices";
 import {
   offeredAccessibilityOptions,
   type AccessibilityKey,
   type AccessibilitySettings,
 } from "./accessibility";
+import { ReadPageButton } from "./ReadPageButton";
 
 const icons: Record<AccessibilityKey, LucideIcon> = {
   largeText: ZoomIn,
@@ -29,6 +28,7 @@ const icons: Record<AccessibilityKey, LucideIcon> = {
   screenReader: AudioLines,
   largeControls: SquareMousePointer,
   clearFocus: Focus,
+  speakToWrite: Mic,
   readPapersAloud: Headphones,
   easyReading: LetterText,
   reduceMotion: Wind,
@@ -36,8 +36,8 @@ const icons: Record<AccessibilityKey, LucideIcon> = {
 
 /**
  * Setup's Accessibility page: every choice at once, each as large as a hand
- * that shakes needs it, and at work as soon as it is chosen. What one does in
- * more words is for screen readers and for the voice that reads the page.
+ * that shakes needs it, and at work as soon as it is chosen. The one that
+ * someone is at explains itself, in a line that is always in the same place.
  */
 export function SetupAccessibilityStep({
   settings,
@@ -46,32 +46,9 @@ export function SetupAccessibilityStep({
   settings: AccessibilitySettings;
   onChange: (key: AccessibilityKey, on: boolean) => void;
 }) {
-  const speech = window.speechSynthesis;
-  const [speaking, setSpeaking] = useState(false);
   const options = offeredAccessibilityOptions();
-
-  useEffect(() => () => speech?.cancel(), [speech]);
-
-  const toggleSpeech = () => {
-    speech.cancel();
-    if (speaking) return setSpeaking(false);
-    const voice = pickVoice(speech.getVoices(), "");
-    const parts = [
-      "Accessibility.",
-      ...options.map(({ label, description }) => `${label}. ${description}`),
-    ].map((text) => {
-      const part = new SpeechSynthesisUtterance(text);
-      part.lang = voice?.lang ?? "en-US";
-      if (voice) part.voice = voice;
-      return part;
-    });
-    parts[parts.length - 1]!.onend = () => setSpeaking(false);
-    for (const part of parts) {
-      part.onerror = () => setSpeaking(false);
-      speech.speak(part);
-    }
-    setSpeaking(true);
-  };
+  const id = useId();
+  const [shown, setShown] = useState<AccessibilityKey>(options[0]!.key);
 
   return (
     <div className="ai-wizard-section setup-accessibility">
@@ -84,14 +61,20 @@ export function SetupAccessibilityStep({
         role="group"
         aria-labelledby="ai-wizard-title"
       >
-        {options.map(({ key, label, description }) => {
+        {options.map(({ key, label }) => {
           const Icon = icons[key];
           return (
-            <label key={key} className="setup-accessibility-choice">
+            <label
+              key={key}
+              className="setup-accessibility-choice"
+              data-shown={key === shown || undefined}
+              onPointerEnter={() => setShown(key)}
+            >
               <input
                 type="checkbox"
                 checked={settings[key]}
-                aria-description={description}
+                aria-describedby={`${id}${key}`}
+                onFocus={() => setShown(key)}
                 onChange={(event) => onChange(key, event.target.checked)}
               />
               <Icon size={28} strokeWidth={1.6} aria-hidden="true" />
@@ -106,16 +89,20 @@ export function SetupAccessibilityStep({
           );
         })}
       </div>
-      {speech ? (
-        <button
-          type="button"
-          className="ai-wizard-ghost setup-accessibility-listen"
-          onClick={toggleSpeech}
-        >
-          {speaking ? <Square size={14} /> : <Volume2 size={16} />}
-          {speaking ? "Stop reading" : "Read this page to me"}
-        </button>
-      ) : null}
+      {/* One is seen. All are there, so the line never changes its height. */}
+      <div className="setup-accessibility-about">
+        {options.map(({ key, description }) => (
+          <p key={key} id={`${id}${key}`} data-shown={key === shown || undefined}>
+            {description}
+          </p>
+        ))}
+      </div>
+      <ReadPageButton
+        texts={[
+          "Accessibility.",
+          ...options.map(({ label, description }) => `${label}. ${description}`),
+        ]}
+      />
     </div>
   );
 }

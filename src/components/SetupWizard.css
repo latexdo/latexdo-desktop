@@ -93,9 +93,7 @@
 }
 
 .ai-wizard .setup-legal-check {
-  padding: 0;
   border: 0;
-  background: none;
 }
 
 .setup-icon {
@@ -144,12 +142,28 @@
   margin-inline: auto;
 }
 
+/* The whole line is the box to tick, and no one has to aim at it. */
 .ai-wizard .setup-legal-check {
+  min-height: 56px;
+  box-sizing: border-box;
   align-items: center;
+  padding: 8px 22px 8px 18px;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  cursor: pointer;
+  font-size: 16px;
+  gap: 14px;
 }
 
 .ai-wizard .setup-legal-check input {
+  width: 26px;
+  height: 26px;
+  flex: none;
   margin: 0;
+}
+
+.ai-wizard .setup-legal-check a {
+  padding-block: 6px;
 }
 
 .ai-wizard .setup-link.setup-details-button {
@@ -858,13 +872,7 @@
 }
 
 .ai-wizard .setup-accessibility {
-  max-width: 620px;
-}
-
-.ai-wizard .ai-wizard-section > .setup-accessibility-listen {
-  display: flex;
-  width: fit-content;
-  margin: 18px auto 0;
+  max-width: 740px;
 }
 
 .ai-wizard .ai-wizard-model-step > .ai-choice-list.simple {
@@ -923,4 +931,9 @@
   :is(.setup-accessibility, .setup-personalize, .ai-wizard-model-step)
   > h2:not(:has(+ p)) {
   margin-bottom: 24px;
+}
+
+/* The project's name has nothing to do over the setup. */
+body:has(.ai-wizard-overlay.first-time) .title-center {
+  visibility: hidden;
 }

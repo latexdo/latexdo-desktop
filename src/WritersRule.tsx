@@ -1,4 +1,5 @@
 import { useEffect, useState } from "react";
+import { Pause, Play } from "lucide-react";
 
 /** True of papers, and of a window that has to begin again. */
 export const writersRules = [
@@ -31,6 +32,9 @@ export function WritersRule() {
   const rule = writersRules[index];
   const [length, setLength] = useState(still ? rule.length : 0);
   const [erasing, setErasing] = useState(false);
+  const [paused, setPaused] = useState(false);
+  // It also waits for whoever is at it.
+  const [held, setHeld] = useState(false);
   const next = () => {
     const following = (index + 1) % writersRules.length;
     setIndex(following);
@@ -38,9 +42,9 @@ export function WritersRule() {
     setLength(still ? writersRules[following].length : 0);
   };
 
+  const written = length === rule.length;
   useEffect(() => {
-    if (still) return;
-    const written = length === rule.length;
+    if (still || paused || (held && written)) return;
     const timer = window.setTimeout(
       () => {
         if (erasing && length === 0) next();
@@ -54,23 +58,47 @@ export function WritersRule() {
     return () => window.clearTimeout(timer);
     // `next` only reads what is listed here.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [erasing, length, rule, still]);
+  }, [erasing, held, length, paused, rule, still]);
 
   return (
-    <button
-      type="button"
-      className="writers-rule"
-      aria-label={rule}
-      title="Another rule"
-      onClick={next}
-    >
-      <small>Rule no. {index + 1}</small>
-      {/* All of it is there from the start, so nothing moves as it is written. */}
-      <span data-writing={length < rule.length || undefined}>
-        {rule.slice(0, length)}
-        {still ? null : <i />}
-        <span>{rule.slice(length)}</span>
-      </span>
-    </button>
+    <div className="writers-rules">
+      <button
+        type="button"
+        className="writers-rule"
+        aria-label={rule}
+        title="Another rule"
+        onClick={next}
+        onPointerEnter={() => setHeld(true)}
+        onPointerLeave={() => setHeld(false)}
+        onFocus={() => setHeld(true)}
+        onBlur={() => setHeld(false)}
+      >
+        <small>Rule no. {index + 1}</small>
+        {/* All of it is there from the start, so nothing moves as it is written. */}
+        <span data-writing={length < rule.length || undefined}>
+          {rule.slice(0, length)}
+          {still ? null : <i />}
+          <span>{rule.slice(length)}</span>
+        </span>
+      </button>
+      {still ? null : (
+        <button
+          type="button"
+          className="writers-pause"
+          aria-label={paused ? "Go on with the rules" : "Pause the rules"}
+          title={paused ? "Go on" : "Pause"}
+          onClick={() => {
+            // What is being written is written to its end.
+            if (!paused) {
+              setErasing(false);
+              setLength(rule.length);
+            }
+            setPaused(!paused);
+          }}
+        >
+          {paused ? <Play size={16} /> : <Pause size={16} />}
+        </button>
+      )}
+    </div>
   );
 }

@@ -706,6 +706,8 @@ export interface AppSettings {
 
   // Accessibility: see features/accessibility.
   readPapersAloud: boolean;
+  /** The chat is beside every paper, with a large microphone. */
+  speakToWrite: boolean;
   easyReading: boolean;
   largeText: boolean;
   largePointer: boolean;
@@ -863,6 +865,7 @@ export const defaultSettings: AppSettings = {
   showRawLatex: true,
   featureTips: true,
   readPapersAloud: false,
+  speakToWrite: false,
   easyReading: false,
   largeText: false,
   largePointer: false,
@@ -1238,6 +1241,10 @@ export function loadSettings(): AppSettings {
   return migrateBuiltInTools(readSavedSettings());
 }
 
+/** What someone chose for the whole computer holds here, until they say otherwise. */
+const computerAsksFor = (query: string): boolean =>
+  Boolean(window.matchMedia?.(query)?.matches);
+
 function readSavedSettings(): AppSettings {
   try {
     const saved = JSON.parse(
@@ -1327,6 +1334,10 @@ function readSavedSettings(): AppSettings {
         typeof saved.readPapersAloud === "boolean"
           ? saved.readPapersAloud
           : defaultSettings.readPapersAloud,
+      speakToWrite:
+        typeof saved.speakToWrite === "boolean"
+          ? saved.speakToWrite
+          : defaultSettings.speakToWrite,
       easyReading:
         typeof saved.easyReading === "boolean"
           ? saved.easyReading
@@ -1350,11 +1361,11 @@ function readSavedSettings(): AppSettings {
       highContrast:
         typeof saved.highContrast === "boolean"
           ? saved.highContrast
-          : defaultSettings.highContrast,
+          : computerAsksFor("(prefers-contrast: more)"),
       reduceMotion:
         typeof saved.reduceMotion === "boolean"
           ? saved.reduceMotion
-          : defaultSettings.reduceMotion,
+          : computerAsksFor("(prefers-reduced-motion: reduce)"),
       screenReader:
         typeof saved.screenReader === "boolean"
           ? saved.screenReader

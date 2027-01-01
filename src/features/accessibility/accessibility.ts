@@ -3,6 +3,7 @@ import type { AppSettings } from "../settings/settings";
 /** Help for people who find it hard to read, see, focus or use a mouse. */
 export type AccessibilityKey =
   | "readPapersAloud"
+  | "speakToWrite"
   | "easyReading"
   | "largeText"
   | "largePointer"
@@ -43,7 +44,7 @@ export const accessibilityOptions: readonly {
     key: "highContrast",
     group: "vision",
     label: "Strong contrast",
-    description: "Darker text and clear borders, or brighter ones in a dark theme.",
+    description: "Text and borders are easier to tell from what is behind them.",
   },
   {
     key: "largePointer",
@@ -55,7 +56,7 @@ export const accessibilityOptions: readonly {
     key: "screenReader",
     group: "vision",
     label: "I use a screen reader",
-    description: "The editor works with VoiceOver, NVDA, JAWS and Orca.",
+    description: "The editor is made ready for VoiceOver, NVDA, JAWS and Orca.",
   },
   {
     key: "largeControls",
@@ -68,6 +69,13 @@ export const accessibilityOptions: readonly {
     group: "motor",
     label: "Show where the keyboard is",
     description: "A thick outline follows you when you move with the Tab key.",
+  },
+  {
+    key: "speakToWrite",
+    group: "motor",
+    label: "Speak instead of typing",
+    description:
+      "The chat opens beside your paper with a large microphone. It writes down what you say.",
   },
   {
     key: "readPapersAloud",

@@ -13,8 +13,8 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
-const written = () =>
-  screen.getByRole("button").querySelector(":scope > span")!.firstChild!.textContent;
+const rule = () => screen.getByTitle("Another rule");
+const written = () => rule().querySelector(":scope > span")!.firstChild!.textContent;
 const pass = (times: number) => {
   for (let i = 0; i < times; i++) act(() => vi.runOnlyPendingTimers());
 };
@@ -37,7 +37,25 @@ it("keeps still for who wants no motion, and changes on a click", () => {
   expect(written()).toBe(writersRules[0]);
   act(() => vi.advanceTimersByTime(60_000));
   expect(written()).toBe(writersRules[0]);
-  for (let i = 1; i <= writersRules.length; i++)
-    fireEvent.click(screen.getByRole("button"));
+  for (let i = 1; i <= writersRules.length; i++) fireEvent.click(rule());
   expect(written()).toBe(writersRules[0]);
+});
+
+it("waits for a slow reader: at the rule, and when it is paused", () => {
+  render(<WritersRule />);
+  pass(writersRules[0].length);
+  fireEvent.pointerEnter(rule());
+  act(() => vi.advanceTimersByTime(60_000));
+  expect(written()).toBe(writersRules[0]);
+  fireEvent.pointerLeave(rule());
+  pass(5);
+  expect(written()).not.toBe(writersRules[0]);
+
+  fireEvent.click(screen.getByRole("button", { name: "Pause the rules" }));
+  expect(written()).toBe(writersRules[0]);
+  act(() => vi.advanceTimersByTime(60_000));
+  expect(written()).toBe(writersRules[0]);
+  fireEvent.click(screen.getByRole("button", { name: "Go on with the rules" }));
+  pass(writersRules[0].length + 2 + writersRules[1].length);
+  expect(written()).toBe(writersRules[1]);
 });

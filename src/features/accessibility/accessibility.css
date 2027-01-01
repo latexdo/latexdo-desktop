@@ -51,16 +51,29 @@
 [data-large-controls] {
   .app-shell
     :is(button, select, summary, input:not([type="checkbox"], [type="radio"])) {
-    min-height: 36px;
+    min-height: 44px;
   }
 
   /* As wide as they are high: a round button stays round. */
   .app-shell button {
-    min-width: 36px;
+    min-width: 44px;
   }
 
   .app-shell .activity-button {
     min-height: 48px;
+  }
+
+  /* The title bar is as high as the window's own buttons need it. */
+  .app-shell .titlebar button:not([role^="menuitem"]) {
+    min-width: 36px;
+    min-height: 30px;
+  }
+
+  /* Round, so as wide as it is high. */
+  .app-shell
+    .titlebar
+    button[aria-label="Account and settings"]:not([role^="menuitem"]) {
+    min-width: 30px;
   }
 
   /* Rows that would no longer fit in their bar. */
@@ -125,20 +138,20 @@
 }
 
 .setup-accessibility {
-  max-width: 560px;
+  max-width: 740px;
   margin-inline: auto;
 }
 
 .setup-accessibility-choices {
   display: grid;
   gap: 12px;
-  grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(130px, 1fr));
 }
 
 .setup-accessibility-choice {
   position: relative;
   display: grid;
-  min-height: 112px;
+  min-height: 124px;
   box-sizing: border-box;
   align-content: center;
   padding: 16px 12px;
@@ -208,7 +221,103 @@
   border-color: var(--border-card);
 }
 
-.setup-accessibility-listen {
+/* Tied to the line that explains it. */
+.setup-accessibility-choice[data-shown]:not(:has(:checked)) {
+  border-color: color-mix(in srgb, var(--text-primary) 35%, transparent);
+}
+
+.setup-accessibility-about {
+  display: grid;
+  margin-top: 16px;
+}
+
+.ai-wizard .setup-accessibility-about p {
+  max-width: 560px;
+  margin: 0 auto;
+  color: var(--text-primary);
+  font-size: 16px;
+  grid-area: 1 / 1;
+  line-height: 1.45;
+  text-align: center;
+  text-wrap: balance;
+}
+
+.setup-accessibility-about p:not([data-shown]) {
+  visibility: hidden;
+}
+
+.read-page {
   display: flex;
-  margin: 14px auto 0;
+  min-height: 44px;
+  align-items: center;
+  padding: 0 20px;
+  border: 0;
+  border-radius: 999px;
+  margin: 16px auto 0;
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  gap: 9px;
+}
+
+.read-page:hover {
+  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+}
+
+.read-page:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+/* Who speaks instead of typing finds the microphone at once. */
+.voice-start-word {
+  display: none;
+}
+
+[data-speak-to-write] .voice-button.voice-start {
+  width: 100%;
+  height: 44px;
+  padding: 0 18px;
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  gap: 8px;
+}
+
+[data-speak-to-write] .voice-start-word {
+  display: inline;
+}
+
+/* A row of its own: as wide as it can be, and clear of the send button. */
+[data-speak-to-write] .ai-composer-box:has(.voice-control) {
+  grid-template-areas: "plus input send" "voice voice voice";
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  row-gap: 6px;
+}
+
+[data-speak-to-write] .ai-composer-box:has(.voice-control) .ai-composer-model,
+[data-speak-to-write] .ai-composer-box:has(.voice-control) .ai-composer-model-picker {
+  display: none !important;
+}
+
+[data-speak-to-write]
+  :is(
+    .ai-composer-voice-controls:has(.voice-start),
+    .voice-control:has(.voice-start),
+    .voice-start
+  ) {
+  width: 100%;
+  justify-content: center;
+}
+
+/* Larger text on a small screen: the choices come before the picture. */
+@media (max-height: 680px) {
+  .ai-wizard .setup-accessibility .setup-icon {
+    display: none;
+  }
 }

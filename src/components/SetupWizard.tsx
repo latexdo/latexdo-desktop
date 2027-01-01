@@ -36,6 +36,8 @@ import {
 } from "../features/settings/settings";
 import { ThemePicker, type ThemeAppearance } from "./ThemePicker";
 import type { ColorSettings } from "./ColorChoice";
+import { ReadPageButton } from "../features/accessibility/ReadPageButton";
+import { useAlone } from "../features/accessibility/useAlone";
 import { SetupAccessibilityStep } from "../features/accessibility/SetupAccessibilityStep";
 import type {
   AccessibilityKey,
@@ -405,6 +407,14 @@ function InstallRow({
   );
 }
 
+/** The first page, for who cannot read it. */
+const welcomeSaid = (productName: string) => [
+  `Welcome to ${productName}.`,
+  "To go on, tick the box. It says: I accept the Terms of Use and the Privacy Policy. Both are links that you can open first.",
+  "Then press the round button with the arrow, at the bottom right.",
+  "On the next page you can choose bigger text, bigger buttons, stronger contrast, and more.",
+];
+
 export const SetupWizard: React.FC<SetupWizardProps> = ({
   initialConfig,
   isDesktop,
@@ -426,6 +436,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   productName = defaultProductName,
   productSetupName = `${productName} Setup`,
 }) => {
+  const aloneRef = useAlone<HTMLDivElement>();
   const [stepIndex, setStepIndex] = React.useState(0);
   const [config, setConfig] = React.useState<AiConfig>(initialConfig);
   const [legalConsent, setLegalConsent] = React.useState(legalAccepted);
@@ -1297,7 +1308,10 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
       : "Finishing installation…";
 
   return (
-    <div className={`ai-wizard-overlay ${firstTime ? "first-time" : ""}`}>
+    <div
+      ref={aloneRef}
+      className={`ai-wizard-overlay ${firstTime ? "first-time" : ""}`}
+    >
       <div
         className="ai-wizard"
         role="dialog"
@@ -1362,6 +1376,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                     .
                   </span>
                 </label>
+                <ReadPageButton texts={welcomeSaid(productName)} />
               </div>
             )}
 
@@ -1952,7 +1967,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                 </span>
                 <h2 id="ai-wizard-title">
                   {step === "ready" ? (
-                    <span role="status">{productName} is ready</span>
+                    <span aria-live="polite">{productName} is ready</span>
                   ) : (
                     "Getting things ready…"
                   )}

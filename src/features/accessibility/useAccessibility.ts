@@ -11,6 +11,7 @@ export function useAccessibility(settings: AccessibilitySettings): void {
     largePointer,
     largeText,
     reduceMotion,
+    speakToWrite,
   } = settings;
 
   useEffect(() => {
@@ -21,6 +22,7 @@ export function useAccessibility(settings: AccessibilitySettings): void {
     root.toggleAttribute("data-large-controls", largeControls);
     root.toggleAttribute("data-clear-focus", clearFocus);
     root.toggleAttribute("data-large-pointer", largePointer);
+    root.toggleAttribute("data-speak-to-write", speakToWrite);
   }, [
     clearFocus,
     easyReading,
@@ -28,6 +30,7 @@ export function useAccessibility(settings: AccessibilitySettings): void {
     largeControls,
     largePointer,
     reduceMotion,
+    speakToWrite,
   ]);
 
   // Zoom In and Zoom Out in the View menu keep working: the size is only set

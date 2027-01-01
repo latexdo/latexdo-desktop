@@ -4806,6 +4806,12 @@ describe("App critical UI controls", () => {
       false,
     ],
     [
+      "setting speakToWrite: makes the microphone large",
+      "Speak instead of typing",
+      () => document.documentElement.hasAttribute("data-speak-to-write"),
+      false,
+    ],
+    [
       "setting largePointer: makes the pointer bigger",
       "Bigger pointer",
       () => document.documentElement.hasAttribute("data-large-pointer"),
@@ -5403,6 +5409,7 @@ describe("App critical UI controls", () => {
           "I use a screen reader",
           "Bigger buttons",
           "Show where the keyboard is",
+          "Speak instead of typing",
           "Read my paper aloud",
           "Easier reading",
           "Less motion",

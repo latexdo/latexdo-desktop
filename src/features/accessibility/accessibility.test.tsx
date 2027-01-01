@@ -1,8 +1,9 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { useState } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defaultSettings, monacoThemeFor } from "../settings/settings";
+import { defaultSettings, loadSettings, monacoThemeFor } from "../settings/settings";
 import { accessibilityOptions, type AccessibilitySettings } from "./accessibility";
+import { useAlone } from "./useAlone";
 import { SetupAccessibilityStep } from "./SetupAccessibilityStep";
 
 const speech = { cancel: vi.fn(), speak: vi.fn(), getVoices: vi.fn(() => []) };
@@ -38,15 +39,34 @@ afterEach(() => {
 });
 
 describe("Accessibility", () => {
+  it("keeps what is behind a page silent, and gives it back", () => {
+    const Alone = () => <div ref={useAlone<HTMLDivElement>()}>Page</div>;
+    const Window = ({ open }: { open: boolean }) => (
+      <>
+        <main>Behind</main>
+        <section inert>Was silent</section>
+        <div>{open ? <Alone /> : null}</div>
+      </>
+    );
+    const { rerender } = render(<Window open />);
+    expect(screen.getByText("Behind")).toHaveAttribute("inert");
+    expect(screen.getByText("Page").closest("[inert]")).toBeNull();
+    rerender(<Window open={false} />);
+    expect(screen.getByText("Behind")).not.toHaveAttribute("inert");
+    expect(screen.getByText("Was silent")).toHaveAttribute("inert");
+  });
+
   it("starts with everything off and turns each choice on by itself", () => {
     const onChange = vi.fn();
     render(<Page onChange={onChange} />);
     expect(screen.getAllByRole("checkbox")).toHaveLength(accessibilityOptions.length);
     for (const { key, label, description } of accessibilityOptions) {
-      // In few words to look at, and in full for a screen reader.
       const box = screen.getByRole("checkbox", { name: label });
-      expect(box).toHaveAttribute("aria-description", description);
-      expect(screen.queryByText(description)).toBeNull();
+      expect(box).toHaveAccessibleDescription(description);
+      // Explained to the eye as well, one at a time.
+      fireEvent.focus(box);
+      expect(document.querySelectorAll("p[data-shown]")).toHaveLength(1);
+      expect(screen.getByText(description)).toHaveAttribute("data-shown");
       expect(box).not.toBeChecked();
       fireEvent.click(box);
       expect(box).toBeChecked();
@@ -79,6 +99,20 @@ describe("Accessibility", () => {
     expect(screen.queryByRole("button", { name: "Read this page to me" })).toBeNull();
     expect(screen.queryByRole("checkbox", { name: /^Larger text/ })).toBeNull();
     expect(screen.getByRole("checkbox", { name: /^Strong contrast/ })).toBeVisible();
+  });
+
+  it("starts as the computer is set, and then as chosen here", () => {
+    localStorage.clear();
+    vi.stubGlobal("matchMedia", (query: string) => ({
+      matches: /reduced-motion: reduce|contrast: more/.test(query),
+    }));
+    expect(loadSettings()).toMatchObject({ reduceMotion: true, highContrast: true });
+    localStorage.setItem(
+      "latexdo.settings",
+      JSON.stringify({ reduceMotion: false, highContrast: false }),
+    );
+    expect(loadSettings()).toMatchObject({ reduceMotion: false, highContrast: false });
+    localStorage.clear();
   });
 
   it("gives the editor a high-contrast theme that follows light and dark", () => {

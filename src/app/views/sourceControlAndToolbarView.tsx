@@ -282,6 +282,7 @@ export function renderSourceToolbar(ctx: AppCtx) {
         <span className="control-label">ROOT</span>
         <div className="select-wrap">
           <select
+            aria-label="Main file"
             value={rootFile}
             onChange={(event) => setRootFile(event.target.value)}
           >
