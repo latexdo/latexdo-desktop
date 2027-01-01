@@ -54,6 +54,7 @@ it("compares numbers as a reader does", () => {
 });
 
 it("shows the assistant math and citations", () => {
+  expect(withKeys("It works~\\cite{a}.")).toBe("It works [a].");
   expect(withKeys("As \\citet[p.~3]{a,b}\nshow, $x = 3$.")).toBe(
     "As [a, b] show, $x = 3$.",
   );

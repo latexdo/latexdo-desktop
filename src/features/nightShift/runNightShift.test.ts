@@ -139,7 +139,13 @@ describe("sentences with a citation", () => {
   );
 
   it.each([
-    ["an invented quote", [claim("contradicted", "we only reach 12% accuracy there")]],
+    [
+      "invented quotes",
+      [
+        claim("contradicted", "we only reach 12% accuracy there"),
+        claim("contradicted", "we only reach 13% accuracy there"),
+      ],
+    ],
     [
       "two readings that disagree",
       [claim("contradicted", real), claim("supported", real)],
@@ -189,6 +195,36 @@ describe("sentences with a citation", () => {
       kind: "look",
       title: "Not in the cited paper",
     });
+  });
+
+  it("reports what both readings miss, also when one says what stands there instead", async () => {
+    const replies = [claim("not-found"), claim("contradicted", real)];
+    const whole = await shift(["citations"], { replies: [...replies] });
+    expect(whole.cards[0]).toMatchObject({
+      kind: "look",
+      title: "Not in the cited paper",
+      quote: real,
+    });
+    // One part of a long paper says less than the paper.
+    const part = await shift(["citations"], {
+      sourceLimit: 9000,
+      readSource: async () => ({
+        ...cited,
+        text: `${cited.text} ${"Nothing else of interest. ".repeat(500)}`,
+      }),
+      replies: [...replies, claim("not-found")],
+    });
+    expect(part.cards).toEqual([]);
+    expect(part.gaps).toHaveLength(1);
+  });
+
+  it("asks once more about a sentence that got no usable answer", async () => {
+    const { cards, gaps, night } = await shift(["citations"], {
+      body: sentence.replace("97", "94.2"),
+      replies: [claim("supported", "made up words here"), claim("supported", real)],
+    });
+    expect([...cards, ...gaps]).toEqual([]);
+    expect(night.tasks.citations!.right).toBe(2);
   });
 
   it("holds nothing against a sentence from an abstract alone", async () => {
