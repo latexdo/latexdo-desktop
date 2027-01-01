@@ -51,6 +51,8 @@ import {
   elementFromNode,
   jumpToAnchor,
   normalizedText,
+  pageInView,
+  wholePage,
 } from "./pdfSelection";
 import {
   createAnnotationFromSelection,
@@ -186,6 +188,14 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
   const [question, setQuestion] = React.useState("");
   const [noteDraft, setNoteDraft] = React.useState("");
   const [noteAt, setNoteAt] = React.useState<ToolbarState | null>(null);
+  const pageNoteRef = React.useRef<HTMLButtonElement | null>(null);
+  // Back to where the keyboard was, once the note is written.
+  const onPage = noteAt?.selection.text === "";
+  React.useEffect(() => {
+    if (!onPage) return;
+    const button = pageNoteRef.current;
+    return () => button?.focus();
+  }, [onPage]);
   const [focusedAnnotationId, setFocusedAnnotationId] = React.useState<string | null>(
     null,
   );
@@ -633,6 +643,9 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
         <div
           className="research-pdf-scroll"
           ref={scrollRef}
+          tabIndex={0}
+          role="region"
+          aria-label="PDF"
           data-settled={settled || undefined}
           onScroll={() => {
             if (toolbar) setToolbar(null);
@@ -699,6 +712,27 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
           hidden={pane !== "notes"}
         >
           <section className="research-annotation-list" aria-label="Annotations">
+            <button
+              ref={pageNoteRef}
+              type="button"
+              className="research-page-note"
+              onClick={(event) => {
+                const { top, left, bottom } =
+                  event.currentTarget.getBoundingClientRect();
+                const page = scrollRef.current ? pageInView(scrollRef.current) : 1;
+                setToolbar(null);
+                setNoteDraft("");
+                setNoteAt({
+                  selection: wholePage(document.id, page),
+                  top,
+                  left,
+                  bottom,
+                });
+              }}
+            >
+              <StickyNote size={15} aria-hidden="true" />
+              Note on this page
+            </button>
             {annotations.length === 0 ? (
               <div className="research-assistant-empty">
                 <StickyNote size={34} strokeWidth={1.4} aria-hidden="true" />
@@ -719,7 +753,9 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
                       {placeText(annotation.pageNumber, places[annotation.id])}
                     </span>
                     {annotation.comment ? <em>{annotation.comment}</em> : null}
-                    <q>{annotation.anchor.quote.exact.slice(0, 120)}</q>
+                    {annotation.anchor.quote.exact ? (
+                      <q>{annotation.anchor.quote.exact.slice(0, 120)}</q>
+                    ) : null}
                   </button>
                   <button
                     type="button"
@@ -997,7 +1033,10 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
             saveNote();
           }}
         >
-          <q>{noteAt.selection.text.slice(0, 90)}</q>
+          <q>
+            {noteAt.selection.text.slice(0, 90) ||
+              `Page ${noteAt.selection.pageNumber}`}
+          </q>
           <textarea
             value={noteDraft}
             onChange={(event) => setNoteDraft(event.target.value)}

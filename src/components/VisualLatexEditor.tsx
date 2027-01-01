@@ -749,15 +749,21 @@ export function VisualLatexEditor({
       }
       commit("typing");
     };
+    let leaving = false;
     const onKeyDown = (event: KeyboardEvent) => {
       if (inIsland(event.target)) return;
       const mod = event.metaKey || event.ctrlKey;
+      // Only a list has a use for Tab, until Escape. Otherwise it goes on to what
+      // is beside the page, or who has no mouse could never leave it.
+      if (event.key === "Escape") leaving = true;
+      else if (event.key !== "Tab" && event.key !== "Shift") leaving = false;
       if (event.key === "Tab") {
-        event.preventDefault();
         const block = currentBlock();
-        if (block && (block.tagName === "UL" || block.tagName === "OL")) {
+        if (!leaving && block && (block.tagName === "UL" || block.tagName === "OL")) {
+          event.preventDefault();
           exec(event.shiftKey ? "outdent" : "indent");
         }
+        leaving = false;
         return;
       }
       const key = event.key.toLowerCase();

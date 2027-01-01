@@ -217,8 +217,8 @@ export function PaperDictation({
         </p>
         {listening ? (
           <small>
-            Say “new paragraph”, “new section …”, “go to the end”, “undo that”, “make
-            the PDF” or “stop listening”.
+            Say “new paragraph”, “new section …”, “math x squared”, “new equation …”,
+            “go to the end”, “undo that”, “make the PDF” or “stop listening”.
           </small>
         ) : null}
       </div>

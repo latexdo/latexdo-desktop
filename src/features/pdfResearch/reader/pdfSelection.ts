@@ -124,6 +124,34 @@ export function createPdfSelection(
   };
 }
 
+/** The page in the middle of what is seen. */
+export function pageInView(surface: HTMLElement): number {
+  const bounds = surface.getBoundingClientRect();
+  const middle = bounds.top + bounds.height / 2;
+  let seen = 1;
+  for (const page of surface.querySelectorAll<HTMLElement>(
+    ".pdf-page[data-page-number]",
+  )) {
+    if (page.getBoundingClientRect().top > middle) break;
+    seen = Number(page.dataset.pageNumber) || seen;
+  }
+  return seen;
+}
+
+/** A whole page, for who cannot drag over its words. */
+export function wholePage(documentId: string, pageNumber: number): PdfSelection {
+  return {
+    id: makeSelectionId(),
+    documentId,
+    pageNumber,
+    text: "",
+    ranges: [],
+    boundingRects: [],
+    anchor: { pageNumber, quote: { exact: "" }, geometry: [] },
+    createdAt: Date.now(),
+  };
+}
+
 export function jumpToAnchor(pageNumber: number, rects: PdfRect[]) {
   const page = window.document.querySelector<HTMLElement>(
     `.pdf-page[data-page-number="${pageNumber}"]`,

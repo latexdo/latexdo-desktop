@@ -164,6 +164,8 @@ export async function placesOf(
     const pages = new Map<number, PageText>();
     const places: Record<string, NotePlace> = {};
     for (const { id, pageNumber, anchor } of annotations) {
+      // About the whole page, not about a line of it.
+      if (!anchor.geometry.length) continue;
       let text = pages.get(pageNumber);
       if (!text) {
         const page = await document.getPage(pageNumber);

@@ -1,3 +1,5 @@
+import { spokenMath } from "./spokenMath";
+
 /** What was said, as something to do with the paper. */
 export type Spoken =
   | { do: "write"; text: string }
@@ -19,6 +21,13 @@ const special: Record<string, string> = {
 /** Said "50%": without the backslash, TeX would skip the rest of the line. */
 const plain = (text: string) =>
   text.replace(/[\\~^%&#$_{}]/g, (sign) => special[sign] ?? `\\${sign}`);
+
+/** "We take math x squared end math as…", with the formula as one. */
+const withMath = (text: string) =>
+  text
+    .split(/(?<=^|\s)maths?[,:.]? (.+?)[,.]? end maths?(?=[\s.,;:!?]|$)/i)
+    .map((part, index) => (index % 2 ? `$${spokenMath(part)}$` : plain(part)))
+    .join("");
 
 /**
  * Commands count only when nothing else is said with them, and "new
@@ -48,11 +57,23 @@ export function spokenLatex(heard: string): Spoken {
       text: `\n\n\\${heading[1] ? "sub" : ""}section{${plain(name[0]!.toUpperCase() + name.slice(1))}}\n\n`,
     };
   }
+  const equation = /^new equation[,:.]? (.+)$/i.exec(text);
+  if (equation)
+    return {
+      do: "write",
+      text: `\n\\begin{equation}\n  ${spokenMath(equation[1]!)}\n\\end{equation}\n`,
+    };
+  // A whole sentence of it, but not one about it.
+  const math = /^maths?[,:.]? (?!is |are |was |has |and |for |in |of )(.+)$/i.exec(
+    text,
+  );
+  if (math && !/\bend maths?\b/i.test(text))
+    return { do: "write", text: `$${spokenMath(math[1]!)}$` };
   return {
     do: "write",
     text: text
       .split(/(?<=^|[.!?] )new paragraph[.,:!]?(?: |$)/i)
-      .map((part) => plain(part.trim()))
+      .map((part) => withMath(part.trim()))
       .join("\n\n"),
   };
 }

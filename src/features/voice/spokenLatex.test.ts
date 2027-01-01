@@ -8,6 +8,16 @@ it.each([
   ["A new paragraph begins here.", "A new paragraph begins here."],
   ["New section, related work.", "\n\n\\section{Related work}\n\n"],
   ["New subsection data & code", "\n\n\\subsection{Data \\& code}\n\n"],
+  ["Math, X squared over two.", "$\\frac{x^{2}}{2}$"],
+  ["Math is hard.", "Math is hard."],
+  [
+    "We take math x sub i end math, which is 5% of all.",
+    "We take $x_{i}$, which is 5\\% of all.",
+  ],
+  [
+    "New equation, E equals m c squared.",
+    "\n\\begin{equation}\n  E = mc^{2}\n\\end{equation}\n",
+  ],
   ["We could undo that later.", "We could undo that later."],
 ])("writes %j", (heard, text) => {
   expect(spokenLatex(heard)).toEqual({ do: "write", text });

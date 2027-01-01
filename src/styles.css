@@ -29640,3 +29640,29 @@ select:not([multiple]) {
 .research-ai-messages:empty {
   display: none;
 }
+
+.research-page-note {
+  display: flex;
+  width: 100%;
+  min-height: 40px;
+  align-items: center;
+  justify-content: center;
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  gap: 8px;
+}
+
+.research-page-note:hover {
+  background: color-mix(in srgb, var(--text-primary) 13%, transparent);
+}
+
+.research-page-note:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}

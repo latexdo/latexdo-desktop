@@ -39,7 +39,7 @@ export function buildPdfReviewText(
     return [
       `${index + 1}. ${where[0].toUpperCase()}${where.slice(1)}`,
       place?.section ? `   Section: ${place.section}` : "",
-      `   Text: "${anchor.quote.exact}"`,
+      anchor.quote.exact ? `   Text: "${anchor.quote.exact}"` : "",
       comment?.trim()
         ? `   Comment: ${comment.trim().replace(/\n/g, "\n   ")}`
         : "   (highlighted)",

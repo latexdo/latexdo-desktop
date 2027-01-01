@@ -236,6 +236,23 @@ describe("ResearchPdfReader", () => {
     ).toBe(true);
   });
 
+  it("takes a note on the page without a mouse, and gives the keyboard back", () => {
+    renderReader();
+    fireEvent.click(screen.getByRole("button", { name: /^Notes and review/ }));
+    const button = screen.getByRole("button", { name: "Note on this page" });
+    fireEvent.click(button);
+    const note = screen.getByRole("form", { name: "Note on page 1" });
+    expect(within(note).getByLabelText("Your comment")).toHaveFocus();
+    fireEvent.change(within(note).getByLabelText("Your comment"), {
+      target: { value: "The method is clear." },
+    });
+    fireEvent.click(within(note).getByRole("button", { name: "Save" }));
+    const list = within(screen.getByRole("region", { name: "Annotations" }));
+    expect(list.getByText("The method is clear.")).toBeVisible();
+    expect(document.querySelector(".research-annotation-body q")).toBeNull();
+    expect(button).toHaveFocus();
+  });
+
   it("shows the comment while the pointer is on its passage", async () => {
     renderReader();
     selectPdfText();
