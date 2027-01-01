@@ -1164,8 +1164,8 @@ describe("SetupWizard", () => {
     advanceToModelStep();
     startSelectedInstall();
 
-    // Said without opening the details: why something is downloading.
-    expect(await screen.findByText(/There is no TeX on this computer/)).toBeVisible();
+    // A screen reader hears what the bar stands for.
+    expect(await screen.findByText(/Downloading TeX/)).toHaveClass("sr-only");
     await act(async () => finishTex());
 
     expect(await screen.findByText("LatexDo is ready")).toBeVisible();

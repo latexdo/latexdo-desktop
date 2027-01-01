@@ -1933,8 +1933,10 @@ button {
   flex-shrink: 0;
   min-width: 0;
   overflow-x: auto;
+  padding: 3px 6px;
   border-bottom: 1px solid var(--editor-border);
   background: var(--editor-chrome-bg);
+  gap: 3px;
 }
 
 .workspace-tab-shell {
@@ -1950,7 +1952,7 @@ button {
 .workspace-tab-close {
   position: absolute;
   right: 7px;
-  top: 9px;
+  top: 6px;
   padding: 0;
   border: 0;
   background: transparent;
@@ -2013,17 +2015,25 @@ button {
   display: flex;
   min-width: 112px;
   max-width: 190px;
-  height: 34px;
+  height: 28px;
   align-items: center;
   gap: 7px;
-  padding: 0 8px 0 11px;
+  padding: 0 8px 0 10px;
   border: 0;
-  border-right: 1px solid var(--editor-border);
-  border-top: 1px solid transparent;
-  background: var(--editor-control-bg);
+  border-radius: 8px;
+  background: none;
   color: var(--text-muted);
   cursor: pointer;
-  font-size: 11px;
+  font-size: 12px;
+}
+
+.document-tab:hover {
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.document-tab:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
 }
 
 .document-tab > span:nth-child(2) {
@@ -2034,8 +2044,7 @@ button {
 }
 
 .document-tab.active {
-  border-top-color: var(--accent);
-  background: var(--editor-bg);
+  background: color-mix(in srgb, var(--text-primary) 11%, transparent);
   color: var(--text-primary);
 }
 
@@ -2096,8 +2105,6 @@ button {
 
 .tabs-fill {
   flex: 1;
-  background: var(--editor-chrome-bg);
-  border-bottom: 1px solid var(--editor-border);
 }
 
 .welcome-tab-mark {

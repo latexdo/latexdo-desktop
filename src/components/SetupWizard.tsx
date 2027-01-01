@@ -1973,22 +1973,19 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   )}
                 </h2>
                 {step === "install" && !installFailed && (
-                  <p className="ai-wizard-lead" role="status">
+                  // The bar says enough to the eye; a screen reader needs the words.
+                  <p className="sr-only" role="status">
                     {parts.tex === "running"
-                      ? "There is no TeX on this computer, so LatexDo is downloading it for you. TeX turns your papers into PDFs."
+                      ? "Downloading TeX, which turns your papers into PDFs."
                       : parts.speech === "running"
-                        ? "Downloading speech-to-text, so you can speak instead of type."
+                        ? "Downloading speech-to-text."
                         : parts.ai === "running"
-                          ? "Downloading your assistant. It works on this computer."
+                          ? "Downloading your assistant."
                           : "Checking what this computer already has."}
                   </p>
                 )}
                 {step === "install" && (
-                  <div
-                    className="ai-wizard-install-overall"
-                    role="status"
-                    aria-live="polite"
-                  >
+                  <div className="ai-wizard-install-overall">
                     <div
                       className={`ai-wizard-progress-bar ${
                         installPercent === null ? "indeterminate" : ""
@@ -2005,21 +2002,25 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                       />
                     </div>
                     <div className="ai-wizard-install-overall-meta">
-                      <span>{installTimeLabel}</span>
-                      {installPercent !== null ? <span>{installPercent}%</span> : null}
+                      {installFailed ? (
+                        <span role="alert">{installTimeLabel}</span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="setup-details-button"
+                          aria-label={detailsShown ? "Hide details" : "Show details"}
+                          aria-expanded={detailsShown}
+                          onClick={() => setDetailsWanted((shown) => !shown)}
+                        >
+                          {installTimeLabel}
+                          <ChevronDown size={14} aria-hidden="true" />
+                        </button>
+                      )}
+                      {installPercent !== null && !installFailed ? (
+                        <span>{installPercent}%</span>
+                      ) : null}
                     </div>
                   </div>
-                )}
-                {step === "install" && !installFailed && (
-                  <button
-                    type="button"
-                    className="setup-link setup-details-button"
-                    aria-expanded={detailsShown}
-                    onClick={() => setDetailsWanted((shown) => !shown)}
-                  >
-                    {detailsShown ? "Hide details" : "Show details"}
-                    <ChevronDown size={15} aria-hidden="true" />
-                  </button>
                 )}
                 {step === "install" && detailsShown && (
                   <div

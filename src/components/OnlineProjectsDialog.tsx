@@ -1,10 +1,8 @@
 import { useEscape } from "../useEscape";
 import { uiLocale } from "../uiLocale";
 import { Fragment, useEffect, useRef, useState } from "react";
-import type { CSSProperties } from "react";
 import {
   Cloud,
-  ChevronDown,
   FolderOpen,
   Folders,
   HardDrive,
@@ -235,6 +233,13 @@ export function OnlineProjectsDialog({
       : filter === "local"
         ? "Local projects"
         : "Online projects";
+  const none =
+    query.trim() || filter === "all"
+      ? query.trim()
+        ? "No matching projects"
+        : "No projects yet"
+      : `No ${title.toLowerCase()}`;
+  const inviteShown = inviteExpanded || joining || Boolean(joinError);
   const fetching =
     filter === "local"
       ? localLoading
@@ -243,14 +248,7 @@ export function OnlineProjectsDialog({
         : loading || localLoading;
 
   return (
-    <div
-      className="settings-backdrop online-projects-backdrop"
-      style={
-        {
-          "--project-library-height": `${Math.min(620, 380 + Math.max(0, rows.length - 1) * 48 + (inviteExpanded || joining || joinError ? 52 : 0))}px`,
-        } as CSSProperties
-      }
-    >
+    <div className="settings-backdrop online-projects-backdrop">
       <section
         ref={dialogRef}
         tabIndex={-1}
@@ -260,29 +258,47 @@ export function OnlineProjectsDialog({
         aria-labelledby="online-projects-title"
       >
         <header className="settings-header">
-          <div className="dialog-icon">
-            <Folders size={20} />
-          </div>
-          <div className="dialog-copy">
-            <h2 id="online-projects-title">My projects</h2>
-          </div>
+          <h2 id="online-projects-title">My projects</h2>
+          <label className="project-library-search">
+            <Search size={14} aria-hidden="true" />
+            <input
+              type="search"
+              aria-label="Search projects"
+              placeholder="Search"
+              value={query}
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          </label>
           <button
             type="button"
-            className="settings-close"
+            className="project-library-icon"
+            aria-label="Refresh"
+            title="Refresh"
+            disabled={loading || localLoading || busy}
+            onClick={() => setRefresh((value) => value + 1)}
+          >
+            <RefreshCw
+              size={15}
+              className={fetching ? "spin" : ""}
+              aria-hidden="true"
+            />
+          </button>
+          <button
+            type="button"
+            className="project-library-icon"
             aria-label="Close"
             title="Close (Esc)"
             disabled={opening !== null || deleting !== null}
             onClick={onClose}
           >
-            <X size={16} />
+            <X size={16} aria-hidden="true" />
           </button>
         </header>
         <div className="project-library-layout">
           <nav className="project-library-nav" aria-label="Project locations">
-            <span className="project-library-nav-label">LIBRARY</span>
             {(
               [
-                ["all", "All projects", Folders, rows.length],
+                ["all", "All", Folders, rows.length],
                 ["local", "Local", HardDrive, localProjects.length],
                 ["online", "Online", Cloud, projects.length],
               ] as const
@@ -295,47 +311,16 @@ export function OnlineProjectsDialog({
               >
                 <Icon size={17} aria-hidden="true" />
                 <span>{label}</span>
-                <small>{count}</small>
+                {count ? <small>{count}</small> : null}
               </button>
             ))}
           </nav>
           <div className="online-projects-content">
-            <div className="online-projects-heading">
-              <div className="project-library-section-title">
-                <h3>{title}</h3>
-                <p>{visibleRows.length}</p>
-              </div>
-              <button
-                className="project-library-primary"
-                type="button"
-                disabled={busy}
-                onClick={() => void reopen("browse", () => onOpenLocal())}
-              >
-                <FolderOpen size={15} /> Open folder…
-              </button>
-            </div>
-            <div className="project-library-toolbar">
-              <div className="project-library-search">
-                <Search size={16} aria-hidden="true" />
-                <input
-                  type="search"
-                  aria-label="Search projects"
-                  placeholder="Search your projects…"
-                  value={query}
-                  onChange={(event) => setQuery(event.target.value)}
-                />
-              </div>
-              <button
-                type="button"
-                aria-label="Refresh"
-                title="Refresh projects"
-                disabled={loading || localLoading || busy}
-                onClick={() => setRefresh((value) => value + 1)}
-              >
-                <RefreshCw size={15} aria-hidden="true" />
-              </button>
-            </div>
-            {fetching && <p role="status">Loading projects…</p>}
+            {fetching && (
+              <p className="project-library-sr-only" role="status">
+                Loading projects…
+              </p>
+            )}
             {error && filter !== "local" && (
               <p className="online-projects-error" role="alert">
                 Online: {error}
@@ -352,7 +337,11 @@ export function OnlineProjectsDialog({
               </p>
             )}
             <div className="project-library-table-wrap">
-              <table className="project-library-table" aria-label={title}>
+              <table
+                className="project-library-table"
+                aria-label={title}
+                hidden={!visibleRows.length}
+              >
                 <thead>
                   <tr>
                     <th
@@ -363,17 +352,15 @@ export function OnlineProjectsDialog({
                         type="button"
                         onClick={() => setSort(sort === "az" ? "za" : "az")}
                       >
-                        Title{" "}
-                        <span aria-hidden="true">{sort === "az" ? "↑" : "↓"}</span>
+                        Name <span aria-hidden="true">{sort === "az" ? "↑" : "↓"}</span>
                       </button>
                     </th>
-                    <th scope="col">Location</th>
                     <th scope="col">
                       {filter === "local"
                         ? "Last opened"
                         : filter === "online"
                           ? "Expires"
-                          : "Last opened / expires"}
+                          : "Date"}
                     </th>
                     <th scope="col">
                       <span className="project-library-sr-only">Actions</span>
@@ -400,11 +387,6 @@ export function OnlineProjectsDialog({
                               <small title={row.detail}>{row.detail}</small>
                             </div>
                           </div>
-                        </td>
-                        <td>
-                          <span className={`project-library-badge ${row.kind}`}>
-                            {row.kind === "local" ? "Local" : "Online"}
-                          </span>
                         </td>
                         <td className="project-library-date">
                           {row.blocked ? (
@@ -478,7 +460,7 @@ export function OnlineProjectsDialog({
                       </tr>
                       {row.onlineId && confirmDelete === row.onlineId && (
                         <tr className="project-library-delete-row">
-                          <td colSpan={4}>
+                          <td colSpan={3}>
                             <div
                               className="project-library-delete-confirm"
                               role="group"
@@ -520,77 +502,82 @@ export function OnlineProjectsDialog({
               </table>
               {!fetching && visibleRows.length === 0 && (
                 <div className="online-projects-empty">
-                  <Folders size={28} />
-                  <strong>
-                    {query.trim() ? "No matching projects" : "No saved projects"}
-                  </strong>
-                  <p>
-                    {query.trim()
-                      ? "Try a different search."
-                      : filter === "local"
-                        ? "Open a folder to add it to your library."
-                        : "Open a local folder or use a shared invite below."}
-                  </p>
+                  {filter === "online" ? (
+                    <Cloud size={44} strokeWidth={1.2} aria-hidden="true" />
+                  ) : (
+                    <Folders size={44} strokeWidth={1.2} aria-hidden="true" />
+                  )}
+                  <strong>{none}</strong>
                 </div>
               )}
             </div>
-            <div className="project-library-invite-section">
-              <button
-                type="button"
-                className="project-library-invite-toggle"
-                aria-expanded={inviteExpanded || joining || Boolean(joinError)}
-                aria-controls="project-library-invite-form"
-                onClick={() => setInviteExpanded((value) => !value)}
-              >
-                <Link2 size={15} /> Open with an invite <ChevronDown size={14} />
-              </button>
-              {(inviteExpanded || joining || joinError) && (
-                <form
-                  id="project-library-invite-form"
-                  className="online-projects-invite"
-                  onSubmit={(event) => {
-                    event.preventDefault();
-                    if (!busy && invite.trim()) void onJoin(invite.trim());
-                  }}
-                >
-                  <label
-                    className="project-library-sr-only"
-                    htmlFor="online-project-invite"
-                  >
-                    Project link or invite
-                  </label>
-                  <div>
-                    <input
-                      id="online-project-invite"
-                      type="password"
-                      autoComplete="off"
-                      spellCheck={false}
-                      placeholder="Paste your link or invite"
-                      value={invite}
-                      disabled={busy}
-                      onChange={(event) => setInvite(event.target.value)}
-                    />
-                    <button type="submit" disabled={busy || !invite.trim()}>
-                      {joining ? "Opening…" : "Open"}
-                    </button>
-                  </div>
-                  {waitingMessage && <p role="status">{waitingMessage}</p>}
-                  {joining && (
-                    <button type="button" onClick={onCancelJoin}>
-                      Cancel
-                    </button>
-                  )}
-                  {joinError && (
-                    <p className="online-projects-error" role="alert">
-                      {joinError}
-                    </p>
-                  )}
-                </form>
-              )}
+            {filter !== "local" && projects.length > 0 && (
               <p className="online-projects-retention">
                 Online copies expire 1 year after creation. Keep a local copy.
               </p>
-            </div>
+            )}
+            {inviteShown && (
+              <form
+                id="project-library-invite-form"
+                className="online-projects-invite"
+                onSubmit={(event) => {
+                  event.preventDefault();
+                  if (!busy && invite.trim()) void onJoin(invite.trim());
+                }}
+              >
+                <label
+                  className="project-library-sr-only"
+                  htmlFor="online-project-invite"
+                >
+                  Project link or invite
+                </label>
+                <div>
+                  <input
+                    id="online-project-invite"
+                    type="password"
+                    autoComplete="off"
+                    spellCheck={false}
+                    placeholder="Paste your link or invite"
+                    value={invite}
+                    disabled={busy}
+                    onChange={(event) => setInvite(event.target.value)}
+                  />
+                  <button type="submit" disabled={busy || !invite.trim()}>
+                    {joining ? "Opening…" : "Open"}
+                  </button>
+                </div>
+                {waitingMessage && <p role="status">{waitingMessage}</p>}
+                {joining && (
+                  <button type="button" onClick={onCancelJoin}>
+                    Cancel
+                  </button>
+                )}
+                {joinError && (
+                  <p className="online-projects-error" role="alert">
+                    {joinError}
+                  </p>
+                )}
+              </form>
+            )}
+            <footer className="project-library-footer">
+              <button
+                type="button"
+                aria-expanded={inviteShown}
+                aria-controls="project-library-invite-form"
+                disabled={busy}
+                onClick={() => setInviteExpanded((value) => !value)}
+              >
+                <Link2 size={15} aria-hidden="true" /> Open with an invite
+              </button>
+              <button
+                className="project-library-primary"
+                type="button"
+                disabled={busy}
+                onClick={() => void reopen("browse", () => onOpenLocal())}
+              >
+                <FolderOpen size={15} aria-hidden="true" /> Open folder…
+              </button>
+            </footer>
           </div>
         </div>
       </section>

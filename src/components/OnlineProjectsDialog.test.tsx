@@ -155,7 +155,7 @@ describe("desktop online recovery", () => {
     list.mockResolvedValue([]);
     const p = props();
     render(<OnlineProjectsDialog {...p} />);
-    expect(await screen.findByText(/No saved projects/)).toBeVisible();
+    expect(await screen.findByText("No projects yet")).toBeVisible();
     expect(screen.queryByLabelText("Project link or invite")).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Open with an invite" }));
     const input = screen.getByLabelText("Project link or invite");

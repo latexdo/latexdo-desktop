@@ -166,17 +166,26 @@
   font-weight: 500;
 }
 
-.ai-wizard .setup-link.setup-details-button {
-  display: flex;
+.ai-wizard .ai-wizard-install-overall-meta {
   align-items: center;
-  margin: 14px auto;
-  font-size: 13px;
-  gap: 3px;
 }
 
-.ai-wizard .setup-link.setup-details-button:hover {
-  text-decoration: none;
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
+/* The time left, which opens what is being downloaded. */
+.ai-wizard .setup-details-button {
+  display: inline-flex;
+  min-height: 24px;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  gap: 4px;
+}
+
+.ai-wizard .setup-details-button:hover {
+  color: var(--text-primary);
 }
 
 .setup-details-button svg {
@@ -205,7 +214,7 @@
   box-sizing: border-box;
   padding: 0;
   border: 0;
-  margin-top: 0;
+  margin-top: 14px;
   background: color-mix(in srgb, var(--text-primary) 5%, transparent);
   gap: 0;
 }
