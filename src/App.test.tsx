@@ -3232,10 +3232,7 @@ describe("App critical UI controls", () => {
     expect(composer).toHaveFocus();
     // Research is on here, and it is about no tab.
     expect(within(place).queryByLabelText("AI target tab")).toBeNull();
-    expect(within(place).getByRole("button", { name: "Research" })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
+    expect(within(place).getByRole("button", { name: "Research" })).toBeVisible();
     fireEvent.change(composer, { target: { value: "Half a question" } });
 
     // Beside the paper it is the very same one.

@@ -79,6 +79,15 @@ function makeConfig(overrides: AiConfigOverrides = {}): AiConfig {
   };
 }
 
+/** As a person does: `@`, then the name in the list. */
+function chooseWithAt(name: string) {
+  const box = document.querySelector("textarea")!;
+  fireEvent.change(box, { target: { value: "@" } });
+  fireEvent.mouseDown(screen.getByRole("option", { name: new RegExp(`^${name}`) }));
+  expect(screen.getByRole("button", { name })).toBeVisible();
+  expect(box).toHaveValue("");
+}
+
 function resetAgent(overrides: Partial<typeof agentMock.state> = {}) {
   agentMock.state.messages = [];
   agentMock.state.isRunning = false;
@@ -224,9 +233,7 @@ describe("AiSidebar", () => {
     renderSidebar(
       makeConfig({ provider: "cloud", cloud: { credentialConfigured: true } }),
     );
-    const toggle = screen.getByRole("button", { name: "Research" });
-    fireEvent.click(toggle);
-    expect(toggle).toHaveAttribute("aria-pressed", "true");
+    chooseWithAt("Research");
     const input = screen.getByPlaceholderText("Ask a research question…");
     fireEvent.change(input, { target: { value: "Does sleep help memory?" } });
     fireEvent.keyDown(input, { key: "Enter" });
@@ -256,9 +263,9 @@ describe("AiSidebar", () => {
       />
     );
     const { rerender } = render(sidebar());
-    fireEvent.click(screen.getByRole("button", { name: "Deep research" }));
-    const input = screen.getByPlaceholderText("What should the report answer?");
     const ask = () => {
+      chooseWithAt("Deep research");
+      const input = screen.getByPlaceholderText("What should the report answer?");
       fireEvent.change(input, { target: { value: "Does sleep help?" } });
       fireEvent.keyDown(input, { key: "Enter" });
     };
@@ -276,6 +283,8 @@ describe("AiSidebar", () => {
       },
     );
     expect(getWaiting()[0]).toMatchObject({ state: "running", kind: "research" });
+    // For that question only.
+    expect(screen.queryByRole("button", { name: "Deep research" })).toBeNull();
     const answer = (text: string): UiMessage[] => [
       { id: "a", role: "assistant", text, activity: [] },
     ];
@@ -302,6 +311,29 @@ describe("AiSidebar", () => {
     renderSidebar(
       makeConfig({ access: { ...defaultAiConfig.access, onlineResearch: false } }),
     );
+    fireEvent.change(screen.getByPlaceholderText(/Ask the AI/), {
+      target: { value: "@" },
+    });
+    expect(screen.queryByRole("option", { name: /research/i })).toBeNull();
+  });
+
+  it("holds research as a tag in the box, and takes it away again", () => {
+    renderSidebar(
+      makeConfig({ provider: "cloud", cloud: { credentialConfigured: true } }),
+    );
+    const box = screen.getByPlaceholderText<HTMLTextAreaElement>(/Ask the AI/);
+    fireEvent.change(box, { target: { value: "Sleep and memory @deep" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(box).toHaveValue("Sleep and memory ");
+    expect(screen.getByRole("button", { name: "Deep research" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "All sources" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Deep research" }));
+    expect(screen.queryByRole("button", { name: "Deep research" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "All sources" })).toBeNull();
+
+    fireEvent.change(box, { target: { value: "" } });
+    chooseWithAt("Research");
+    fireEvent.keyDown(box, { key: "Backspace" });
     expect(screen.queryByRole("button", { name: "Research" })).toBeNull();
   });
 
@@ -347,7 +379,7 @@ describe("AiSidebar", () => {
     expect(onToggleExpanded).toHaveBeenCalledTimes(1);
 
     expect(screen.queryByTitle("New chat")).not.toBeInTheDocument();
-    expect(screen.getByTitle("Clear chat")).toBeDisabled();
+    expect(screen.queryByTitle("Clear chat")).toBeNull();
 
     expect(
       screen.queryByRole("button", { name: /Autonomous/i }),
@@ -361,38 +393,6 @@ describe("AiSidebar", () => {
 
     expect(agentMock.state.send).toHaveBeenCalledWith("Fix the compile errors");
     expect(input).toHaveValue("");
-  });
-
-  it("clears the current AI chat from the trash button", () => {
-    resetAgent({
-      messages: [
-        {
-          id: "user-1",
-          role: "user",
-          text: "Can you fix this?",
-          activity: [],
-        },
-        {
-          id: "assistant-1",
-          role: "assistant",
-          text: "Yes.",
-          activity: [],
-        },
-      ],
-    });
-    renderSidebar(
-      makeConfig({
-        provider: "ollama",
-        ollamaModel: "qwen2.5-coder:3b",
-      }),
-    );
-
-    const clearButton = screen.getByRole("button", { name: "Clear chat" });
-    expect(clearButton).toBeEnabled();
-
-    fireEvent.click(clearButton);
-
-    expect(agentMock.state.reset).toHaveBeenCalledTimes(1);
   });
 
   it("offers quick command suggestions and accepts them from the keyboard", () => {
@@ -457,7 +457,7 @@ describe("AiSidebar", () => {
     typeInAiInput("@ma");
 
     expect(screen.getByRole("listbox")).toBeVisible();
-    expect(screen.getByText("Attach a project file")).toBeVisible();
+    expect(screen.getByText("Add to your question")).toBeVisible();
     const mainOption = screen.getByRole("option", { name: /@main\.tex/i });
 
     fireEvent.mouseEnter(mainOption);

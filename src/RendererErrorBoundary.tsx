@@ -60,8 +60,7 @@ export class RendererErrorBoundary extends Component<
           whole
           picture={<img src={appIconUrl} alt="" />}
           lead={<WritersQuote />}
-          title="LatexDo needs a fresh start"
-          text="Your saved files are safe."
+          title="Let’s start again."
           error={this.state.error}
         >
           <button

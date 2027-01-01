@@ -26,7 +26,7 @@ export function ResearchPlacesButton() {
     if (!open) return;
     // It opens upwards: as high as there is room, and scrolls beyond that.
     const top = ref.current!.closest(".ai-sidebar")?.getBoundingClientRect().top ?? 0;
-    const room = ref.current!.getBoundingClientRect().top - top - 12;
+    const room = ref.current!.getBoundingClientRect().top - top - 24;
     listRef.current!.style.maxHeight = `${Math.max(160, Math.min(520, room))}px`;
   }, [open]);
   useEffect(() => {

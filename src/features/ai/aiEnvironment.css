@@ -108,15 +108,6 @@
   color: var(--text-primary);
 }
 
-.ai-research-toggles {
-  position: relative;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  justify-content: space-between;
-  gap: 6px;
-}
-
 /* The box is a shape of its own: no line above it. */
 .ai-environment .ai-sidebar-input {
   border-top: 0;

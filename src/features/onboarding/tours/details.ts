@@ -240,11 +240,6 @@ export const detailTours: Record<string, DetailTour> = {
         title: "Just say it",
         body: "Press the microphone and speak.",
       },
-      {
-        targetId: "ai-clear",
-        title: "Start fresh",
-        body: "Clear empties this chat.",
-      },
     ],
   ),
 };

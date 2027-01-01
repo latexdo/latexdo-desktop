@@ -263,12 +263,12 @@ describe("AiSidebar voice dictation integration", () => {
       screen.getByRole("button", { name: "Cancel voice dictation" }),
     ).toBeEnabled();
     expect(screen.getByRole("button", { name: "Transcribe and send" })).toBeEnabled();
-    expect(screen.queryByRole("button", { name: "Attach a project file" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Add a file or research" })).toBeNull();
 
     fireEvent.click(screen.getByRole("button", { name: "Cancel voice dictation" }));
     await waitFor(() =>
       expect(
-        screen.getByRole("button", { name: "Attach a project file" }),
+        screen.getByRole("button", { name: "Add a file or research" }),
       ).toBeVisible(),
     );
     expect(composer().value).toBe("");

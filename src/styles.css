@@ -4720,15 +4720,6 @@ button {
   color: var(--text-primary);
 }
 
-.ai-sidebar-actions .ai-clear-chat-button {
-  display: inline-flex;
-  width: auto;
-  align-items: center;
-  gap: 4px;
-  padding: 0 6px;
-  font-size: 11px;
-}
-
 .ai-chat-navigation {
   display: flex;
   flex: 0 0 auto;

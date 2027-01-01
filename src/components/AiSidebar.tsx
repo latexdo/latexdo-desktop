@@ -15,7 +15,6 @@ import {
   ShieldCheck,
   AlertTriangle,
   CircleSlash,
-  Trash2,
   Shapes,
   ChevronDown,
   CircleX,
@@ -94,6 +93,8 @@ interface Suggestion {
   value: string;
   /** Secondary line (command hint or file directory). */
   hint?: string;
+  /** Not a file: how the question is looked into. */
+  research?: "quick" | "deep";
 }
 
 interface SuggestState {
@@ -170,6 +171,22 @@ interface AiSidebarProps {
   compileResult?: CompileResult | null;
   compiling?: boolean;
 }
+
+/** Chosen with `@`, like a file. They then stand in the box as a tag. */
+const researchKinds = [
+  {
+    value: "deep",
+    label: "Deep research",
+    hint: "A report from many papers, in minutes",
+    icon: Telescope,
+  },
+  {
+    value: "quick",
+    label: "Research",
+    hint: "Looks it up before it answers",
+    icon: Search,
+  },
+] as const;
 
 /** Ways to begin where the chat is for research; each waits for the topic. */
 const researchStarts = [
@@ -272,7 +289,6 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
     status,
     send,
     abort,
-    reset,
     pendingApproval,
     resolveApproval,
     proposeEdit,
@@ -288,8 +304,6 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
   const followsRef = React.useRef(true);
   const inputRef = React.useRef<HTMLTextAreaElement>(null);
   const configured = isAiConfigured(config, isDesktop);
-  const canClearChat =
-    messages.length > 0 || isRunning || Boolean(status) || Boolean(pendingApproval);
   const cloudProvider =
     config.provider === "cloud" ? findCloudProvider(config.cloud.providerId) : null;
 
@@ -340,7 +354,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
   // Set when the person tries to send before an AI is set up; the message
   // stays in the composer and a gentle note explains what is missing.
   const [sendBlocked, setSendBlocked] = React.useState(false);
-  /** They stopped it themselves, or began a new chat. */
+  /** They stopped it themselves. */
   const stoppedRef = React.useRef(false);
   /** The next question is researched online first. */
   const [researchChoice, setResearchChoice] = React.useState<
@@ -349,6 +363,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
   const depth = researchChoice ?? (research ? "quick" : "off");
   const researching = depth !== "off";
   const canResearch = config.access.onlineResearch && !topic;
+  const kind = canResearch ? researchKinds.find(({ value }) => value === depth) : null;
   const [suggest, setSuggest] = React.useState<SuggestState | null>(null);
   const [highlight, setHighlight] = React.useState(0);
 
@@ -507,6 +522,21 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
         return;
       }
       let items: Suggestion[];
+      const offered = (query: string): Suggestion[] => {
+        const files = filterFileSuggestions(filesRef.current, query).map((path) => ({
+          value: path,
+        }));
+        const kinds = researchKinds
+          .filter(
+            ({ value, label }) =>
+              canResearch &&
+              value !== depth &&
+              label.toLowerCase().includes(query.toLowerCase()),
+          )
+          .map(({ value, label, hint }) => ({ value: label, hint, research: value }));
+        // Who types a name most likely means a file.
+        return query ? [...files, ...kinds] : [...kinds, ...files];
+      };
       if (trigger.kind === "file") {
         if (filesRef.current.length === 0) {
           // The first `@` lands before the file list does: reopen the popup
@@ -516,16 +546,12 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
             if (!ta || document.activeElement !== ta) return;
             const current = detectTrigger(ta.value, ta.selectionStart ?? 0);
             if (current?.kind !== "file") return;
-            const loaded = filterFileSuggestions(filesRef.current, current.query).map(
-              (path) => ({ value: path }),
-            );
+            const loaded = offered(current.query);
             setSuggest(loaded.length ? { trigger: current, items: loaded } : null);
             setHighlight(0);
           });
         }
-        items = filterFileSuggestions(filesRef.current, trigger.query).map((path) => ({
-          value: path,
-        }));
+        items = offered(trigger.query);
       } else {
         items = filterCommandSuggestions(trigger.query).map((c) => ({
           value: c.name,
@@ -535,7 +561,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
       setSuggest(items.length ? { trigger, items } : null);
       setHighlight(0);
     },
-    [refreshFiles],
+    [canResearch, depth, refreshFiles],
   );
 
   // "+" starts an @ mention so the file picker opens at the caret.
@@ -559,14 +585,19 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
   const acceptSuggestion = React.useCallback(
     (item: Suggestion, trigger: MentionTrigger) => {
       const mark = trigger.kind === "file" ? "@" : "\\";
-      const prefix = `${input.slice(0, trigger.start)}${mark}${item.value} `;
+      // Research becomes a tag in the box; what was typed for it goes.
+      const prefix = `${input.slice(0, trigger.start)}${
+        item.research ? "" : `${mark}${item.value} `
+      }`;
       setInput(prefix + input.slice(trigger.end));
       setSuggest(null);
-      emitProductEvent(
-        trigger.kind === "file"
-          ? { type: "ai:file-context-attached", path: item.value }
-          : { type: "ai:command-selected", command: item.value },
-      );
+      if (item.research) setResearchChoice(item.research);
+      else
+        emitProductEvent(
+          trigger.kind === "file"
+            ? { type: "ai:file-context-attached", path: item.value }
+            : { type: "ai:command-selected", command: item.value },
+        );
       requestAnimationFrame(() => {
         const ta = inputRef.current;
         if (!ta) return;
@@ -631,10 +662,6 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
   const stop = () => {
     stoppedRef.current = true;
     abort();
-  };
-  const clearChat = () => {
-    stoppedRef.current = true;
-    reset();
   };
   // Deep research takes minutes: the time left is shown beside the bell.
   const waitingRef = React.useRef<Waiting | null>(null);
@@ -760,6 +787,8 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
           deep: true,
         },
       );
+      // For this question only, as a file would be: the next one is a short one.
+      setResearchChoice(null);
     } else if (researching && canResearch && text && !isSmallTalk(text))
       void send(`${researchPrompt}\n\nMy question: ${fullMessage}`, {
         displayText: fullMessage,
@@ -786,6 +815,12 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
         setSuggest(null);
         return;
       }
+    }
+    // Backspace at the very start takes the tag away, as with any other.
+    const { selectionStart, selectionEnd } = e.currentTarget;
+    if (e.key === "Backspace" && kind && !selectionStart && !selectionEnd) {
+      e.preventDefault();
+      setResearchChoice("off");
     }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
@@ -896,18 +931,6 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
             {expanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
           </button>
           <button
-            type="button"
-            className="small-icon ai-clear-chat-button"
-            data-tour-id="ai-clear"
-            title="Clear chat"
-            aria-label="Clear chat"
-            onClick={clearChat}
-            disabled={!canClearChat}
-          >
-            <Trash2 size={14} aria-hidden="true" />
-            <span>Clear</span>
-          </button>
-          <button
             className="small-icon"
             title={`AI settings\n\n${privacy}`}
             aria-label="AI settings"
@@ -978,8 +1001,8 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                 </div>
               ) : null}
               <p className="ai-sidebar-hints-tip" hidden={research}>
-                Type <code>@</code> to attach a project file, or <code>\</code> for
-                quick commands.
+                Type <code>@</code> for files{canResearch ? " and deep research" : ""},{" "}
+                <code>\</code> for commands.
               </p>
               {!research && starters.length > 0 && (
                 <div
@@ -1187,7 +1210,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
             >
               <div className="ai-mention-popup-title">
                 {suggest.trigger.kind === "file"
-                  ? "Attach a project file"
+                  ? "Add to your question"
                   : "Quick commands"}
               </div>
               {suggest.items.map((item, i) => (
@@ -1203,10 +1226,21 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                     acceptSuggestion(item, suggest.trigger);
                   }}
                 >
-                  <span className="ai-mention-value">
-                    {suggest.trigger.kind === "file" ? "@" : "\\"}
-                    {item.value}
-                  </span>
+                  {item.research ? (
+                    <span className="ai-mention-research">
+                      {item.research === "deep" ? (
+                        <Telescope size={15} aria-hidden="true" />
+                      ) : (
+                        <Search size={15} aria-hidden="true" />
+                      )}
+                      {item.value}
+                    </span>
+                  ) : (
+                    <span className="ai-mention-value">
+                      {suggest.trigger.kind === "file" ? "@" : "\\"}
+                      {item.value}
+                    </span>
+                  )}
                   {item.hint && <span className="ai-mention-hint">{item.hint}</span>}
                 </button>
               ))}
@@ -1240,39 +1274,29 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
               </span>
             </div>
           ) : null}
-          {canResearch && !voiceBarVisible ? (
-            <div
-              className="ai-research-toggles"
-              data-tour-id="ai-research"
-              role="group"
-              aria-label="Research"
-            >
-              <div className="ai-research-kinds">
-                <button
-                  type="button"
-                  className="ai-research-toggle"
-                  aria-pressed={depth === "quick"}
-                  onClick={() => setResearchChoice(depth === "quick" ? "off" : "quick")}
-                  title="Research: search papers and open sources online first"
-                >
-                  <Search size={15} strokeWidth={1.9} aria-hidden="true" />
-                  Research
-                </button>
-                <button
-                  type="button"
-                  className="ai-research-toggle"
-                  aria-pressed={depth === "deep"}
-                  onClick={() => setResearchChoice(depth === "deep" ? null : "deep")}
-                  title="Deep research: many papers and a report. It takes minutes; you are told when it is ready."
-                >
-                  <Telescope size={15} strokeWidth={1.9} aria-hidden="true" />
-                  Deep research
-                </button>
-              </div>
-              <ResearchPlacesButton />
-            </div>
-          ) : null}
           <div className={`ai-composer-box${voiceBarVisible ? " is-voice" : ""}`}>
+            {kind && !voiceBarVisible ? (
+              <div className="ai-composer-tags" data-tour-id="ai-research">
+                <span className="ai-composer-tag">
+                  <button type="button" onClick={attachFile} title={kind.hint}>
+                    <kind.icon size={14} strokeWidth={2} aria-hidden="true" />
+                    {kind.label}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${kind.label}`}
+                    title="Remove"
+                    onClick={() => {
+                      setResearchChoice("off");
+                      inputRef.current?.focus();
+                    }}
+                  >
+                    <X size={13} strokeWidth={2.2} aria-hidden="true" />
+                  </button>
+                </span>
+                <ResearchPlacesButton />
+              </div>
+            ) : null}
             <textarea
               ref={inputRef}
               value={input}
@@ -1326,8 +1350,8 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                   className="ai-composer-plus"
                   data-tour-id="ai-attach"
                   onClick={attachFile}
-                  title="Attach a project file (@)"
-                  aria-label="Attach a project file"
+                  title={canResearch ? "Add a file or research (@)" : "Add a file (@)"}
+                  aria-label={canResearch ? "Add a file or research" : "Add a file"}
                 >
                   <Plus size={17} />
                 </button>

@@ -1,43 +1,87 @@
-/* Research or deep research: one control, as in the system. Beside it, where. */
-.ai-research-kinds {
-  display: flex;
-  padding: 2px;
-  border-radius: 999px;
-  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+/* Research is a tag in the box, like a file named with @. Beside it, where. */
+.ai-composer-box {
+  position: relative;
 }
 
-.ai-research-toggles .ai-research-toggle {
-  height: 30px;
-  padding: 0 13px;
+.ai-composer-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 2px 2px 6px;
+  gap: 4px;
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+
+/* The rest is one row further down. */
+.ai-composer-box:has(> .ai-composer-tags) {
+  grid-template-areas: "tags tags tags tags" "plus input voice send";
+}
+
+@container (min-width: 420px) {
+  .ai-composer-box:has(> .ai-composer-tags) {
+    grid-template-areas: "tags tags tags tags tags" "plus input model voice send";
+  }
+}
+
+.ai-composer-tag {
+  display: inline-flex;
+  height: 28px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.ai-composer-tags button:is(.ai-composer-tag > *, .ai-research-toggle) {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  padding: 0 10px;
   border: 0;
   border-radius: 999px;
   margin: 0;
-  align-self: center;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
   font-size: 13px;
   font-weight: 500;
   gap: 6px;
   white-space: nowrap;
 }
 
-.ai-research-toggles .ai-research-toggle[aria-pressed="true"] {
-  background: var(--accent-bg);
-  color: var(--text-on-accent);
+.ai-composer-tags .ai-composer-tag > button:first-child {
+  padding-right: 2px;
 }
 
+.ai-composer-tags .ai-composer-tag > button:last-child {
+  padding: 0 8px 0 5px;
+  opacity: 0.7;
+}
+
+.ai-composer-tags .ai-composer-tag > button:last-child:hover {
+  opacity: 1;
+}
+
+.ai-composer-tags .ai-research-toggle {
+  color: var(--text-secondary);
+}
+
+.ai-composer-tags .ai-research-toggle:hover {
+  color: var(--text-primary);
+}
+
+.ai-composer-tag > button:focus-visible,
 .ai-research-toggle:focus-visible {
   outline: 2px solid var(--border-focus);
   outline-offset: 2px;
 }
 
-.research-places {
-  position: relative;
-}
-
 .research-places-list {
   position: absolute;
   z-index: 30;
-  bottom: calc(100% + 4px);
-  right: 0;
+  bottom: calc(100% + 6px);
+  left: 0;
   width: min(300px, 86cqw);
   box-sizing: border-box;
   padding: 14px;
@@ -143,4 +187,15 @@
   .research-places-list label:nth-of-type(even) {
     border-left: 1px solid var(--border-subtle);
   }
+}
+
+.ai-mention-item .ai-mention-research {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 500;
+  gap: 8px;
+}
+
+.ai-mention-item:has(.ai-mention-research) {
+  align-items: center;
 }

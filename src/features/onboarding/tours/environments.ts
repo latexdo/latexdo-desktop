@@ -72,7 +72,7 @@ export const environmentTours: Record<Exclude<Environment, "write">, TourDefinit
     [
       "ai-research",
       "Go deeper",
-      "The telescope reads many papers and writes you a report.",
+      "Type @ and choose Deep research: it reads many papers and writes you a report.",
       "ai-composer",
     ],
     [

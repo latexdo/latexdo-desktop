@@ -16,7 +16,7 @@ export function ProblemScreen({
   /** Something kinder than the problem, said first. */
   lead?: ReactNode;
   title: string;
-  text: string;
+  text?: string;
   error: Error;
   /** The whole window failed, not one part of it. */
   whole?: boolean;
@@ -33,7 +33,7 @@ export function ProblemScreen({
       </div>
       {lead}
       <Heading>{title}</Heading>
-      <p>{text}</p>
+      {text ? <p>{text}</p> : null}
       {children}
       <details>
         <summary>
