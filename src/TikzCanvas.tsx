@@ -1841,7 +1841,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
       <div className="tikz-draw-area">
         {/* Toolbar */}
         <div className="tikz-toolbar tikz-toolbar-single" ref={toolbarRef}>
-          <div className="tikz-toolbar-tools">
+          <div className="tikz-toolbar-tools" data-tour-id="drawing-shapes">
             {primaryTools.map((t) => (
               <button
                 key={t.id}
@@ -1906,6 +1906,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
               className={`tikz-tool-btn tikz-color-btn ${openMenu === "stroke" ? "open" : ""}`}
               onClick={() => setOpenMenu(openMenu === "stroke" ? null : "stroke")}
               aria-label="Stroke color"
+              data-tour-id="drawing-color"
               aria-haspopup="true"
               aria-expanded={openMenu === "stroke"}
               data-tip="Stroke color"
@@ -2082,7 +2083,13 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
         </div>
 
         {/* SVG Canvas */}
-        <div className="tikz-svg-container">
+        <div
+          className="tikz-svg-container"
+          data-tour-id="drawing-page"
+          data-detail-tour={
+            shapes.length && !drawing && !textPrompt ? "tools-drawing" : undefined
+          }
+        >
           <svg
             ref={svgRef}
             className="tikz-svg"
@@ -2282,6 +2289,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 className="tikz-code-action-btn tikz-insert-btn"
                 onClick={() => onInsertCode(editableCode)}
                 aria-label="Insert into editor"
+                data-tour-id="tools-insert"
                 data-tip="Insert into editor"
               >
                 <Plus size={14} />
@@ -2291,6 +2299,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
               className="tikz-code-action-btn tikz-apply-btn"
               onClick={() => void handleApplyCode()}
               aria-label="Run: render the code with LaTeX"
+              data-tour-id="drawing-run"
               data-tip="Run: render the code with LaTeX"
               disabled={render?.status === "running"}
             >

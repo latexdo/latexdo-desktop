@@ -3,10 +3,16 @@ import { useId } from "react";
 import "./PrivateNote.css";
 
 /** A small lock; what it means pops out when it is pointed at or pressed. */
-export function PrivateNote({ text = "Kept on this computer" }: { text?: string }) {
+export function PrivateNote({
+  text = "Kept on this computer",
+  tourId,
+}: {
+  text?: string;
+  tourId?: string;
+}) {
   const id = useId();
   return (
-    <span className="private-note">
+    <span className="private-note" data-tour-id={tourId}>
       <button
         type="button"
         aria-label="Private"

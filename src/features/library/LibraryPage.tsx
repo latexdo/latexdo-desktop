@@ -687,6 +687,7 @@ export function LibraryPage({
                   <IconButton
                     icon={Sparkles}
                     label="Ask AI"
+                    data-tour-id="library-ask"
                     hint="Opens the AI chat: it finds papers, adds them and sorts them for you"
                     onClick={onAskAi}
                   />
@@ -736,7 +737,7 @@ export function LibraryPage({
         </div>
         {view.kind === "duplicates" ? null : (
           <div className="reflib-list-controls">
-            <label className="reflib-search">
+            <label className="reflib-search" data-tour-id="library-search">
               <Search size={14} aria-hidden="true" />
               <span className="reflib-sr-only">Search</span>
               <input
@@ -1046,6 +1047,8 @@ export function LibraryPage({
             {!snapshot ? null : list.length ? (
               <ul
                 className="reflib-item-list"
+                data-tour-id="library-items"
+                data-detail-tour={trash ? undefined : "library-items"}
                 role="listbox"
                 aria-multiselectable="true"
                 aria-label="Items"

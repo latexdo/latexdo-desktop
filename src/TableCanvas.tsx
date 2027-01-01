@@ -446,7 +446,12 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
   return (
     <div className="tikz-canvas-root table-canvas">
       <div className="tikz-draw-area">
-        <div className="table-format-bar" role="toolbar" aria-label="Table tools">
+        <div
+          className="table-format-bar"
+          data-tour-id="table-bar"
+          role="toolbar"
+          aria-label="Table tools"
+        >
           <button
             className="table-tool"
             onClick={undo}
@@ -559,7 +564,15 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
           </button>
         </div>
 
-        <div className="table-grid-scroll">
+        <div
+          className="table-grid-scroll"
+          data-tour-id="table-cells"
+          data-detail-tour={
+            cells.flat().filter((cell) => cell.trim()).length > 2
+              ? "tools-table"
+              : undefined
+          }
+        >
           <div className="table-grid-wrap">
             <table ref={gridRef} className={`table-grid table-grid-${borders}`}>
               <thead>
@@ -730,7 +743,7 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
 
       <CodePanelHandle />
       <div className="tikz-code-panel">
-        <section className="table-look" aria-label="Look">
+        <section className="table-look" data-tour-id="table-look" aria-label="Look">
           <div className="table-borders" role="radiogroup" aria-label="Lines">
             {BORDER_STYLES.map(({ value, label: name, title, lines }) => (
               <button
@@ -819,6 +832,7 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
                 className="tikz-code-action-btn tikz-insert-btn"
                 onClick={() => onInsertCode(code)}
                 title="Insert into editor"
+                data-tour-id="tools-insert"
               >
                 <Plus size={13} />
                 Insert

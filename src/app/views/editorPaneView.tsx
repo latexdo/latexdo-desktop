@@ -457,6 +457,7 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
         ref={paneRef}
         className={`preview-pane ${listening ? "has-read-aloud" : ""}`}
         data-tour-id="pdf-preview"
+        data-detail-tour={compileResult?.ok ? "write-pdf" : undefined}
       >
         <div className="preview-header">
           <div>
@@ -483,6 +484,7 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
             />
             <button
               className={listening ? "is-active" : undefined}
+              data-tour-id="pdf-listen"
               onClick={() => {
                 if (!listening) emitProductEvent({ type: "pdf:listen-opened" });
                 setListening((open) => !open);
@@ -539,6 +541,7 @@ function PdfPreviewPane({ ctx }: { ctx: AppCtx }) {
             <button
               onClick={() => openPdfDiff({ kind: "picker" })}
               title="Compare PDF versions"
+              data-tour-id="pdf-compare"
               aria-label="Compare PDF versions"
             >
               <FileDiff size={15} />

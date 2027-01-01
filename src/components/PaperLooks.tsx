@@ -29,7 +29,12 @@ export function PaperLooks({
   withList?: boolean;
 }) {
   return (
-    <div className="reflib-looks" role="group" aria-label="Show as">
+    <div
+      className="reflib-looks"
+      data-tour-id="library-looks"
+      role="group"
+      aria-label="Show as"
+    >
       {looks
         .filter(({ id }) => withList || id !== "list")
         .map(({ id, label, title, icon: Icon }) => (

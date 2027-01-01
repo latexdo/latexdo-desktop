@@ -39,7 +39,7 @@ export function ResearchPlacesButton() {
   }, [open]);
   const label = off.size ? `Where to search, ${off.size} off` : "Where to search";
   return (
-    <div ref={ref} className="research-places">
+    <div ref={ref} className="research-places" data-tour-id="ai-places">
       <button
         type="button"
         className="ai-research-toggle"

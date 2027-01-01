@@ -286,7 +286,10 @@ export function ReviewEnvironment(props: ReviewEnvironmentProps) {
                 },
               ]}
             >
-              <PrivateNote text="Kept on this computer. The title is searched on the web and the links to its code are opened. The AI reads the paper only when you ask." />
+              <PrivateNote
+                tourId="review-private"
+                text="Kept on this computer. The title is searched on the web and the links to its code are opened. The AI reads the paper only when you ask."
+              />
             </StartScreen>
           )}
         </div>

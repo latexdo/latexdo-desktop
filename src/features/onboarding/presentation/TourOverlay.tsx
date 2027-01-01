@@ -94,6 +94,35 @@ function scrollStepIntoView(step: TourStep): void {
   });
 }
 
+/** Presses what has to be open for the step, such as its tab. */
+function openStep(step: TourStep): void {
+  for (const id of step.opens ?? []) {
+    const button = Array.from(
+      document.querySelectorAll<HTMLElement>(`[data-tour-id="${id}"]`),
+    ).find((element) => !element.closest("[inert]"));
+    const on =
+      button?.getAttribute("aria-selected") ?? button?.getAttribute("aria-pressed");
+    if (on !== "true") button?.click();
+  }
+}
+
+/** The part that offers a closer look and is on screen, by the name of its tour. */
+export function shownDetail(): string | undefined {
+  return Array.from(document.querySelectorAll<HTMLElement>("[data-detail-tour]")).find(
+    isOnScreen,
+  )?.dataset.detailTour;
+}
+
+/** Without the steps about something this window does not have. */
+export function possibleSteps<T extends TourDefinition>(tour: T): T {
+  return {
+    ...tour,
+    steps: tour.steps.filter((step) =>
+      targetElements(step).some(({ length }) => length),
+    ),
+  };
+}
+
 function stepMatchesEvent(step: TourStep, event: ProductEvent): boolean {
   return step.expectedEvent === event.type;
 }
@@ -136,6 +165,7 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
   React.useEffect(() => {
     if (paused || !visible || runtimeState !== "waiting-for-user" || !currentStep)
       return;
+    openStep(currentStep);
     revealRef.current?.(currentStep);
     // Once the revealed panel has rendered, bring the control on screen.
     const timer = window.setTimeout(() => {

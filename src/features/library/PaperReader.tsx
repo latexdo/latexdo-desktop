@@ -441,6 +441,7 @@ export function PaperReader({
         <IconButton
           icon={MessageSquareText}
           label="Comments"
+          data-tour-id="reader-comments"
           hint={panel ? "Hides them" : "Shows your highlights and comments"}
           badge={annotations.length}
           aria-pressed={panel}
@@ -449,7 +450,7 @@ export function PaperReader({
       </header>
 
       {pages ? (
-        <div className="reflib-reader-progress">
+        <div className="reflib-reader-progress" data-tour-id="reader-progress">
           <PageTrail
             pages={pages}
             page={place.page}
@@ -518,6 +519,8 @@ export function PaperReader({
         <div
           ref={scrollRef}
           className="reflib-reader-pages"
+          data-tour-id="reader-pages"
+          data-detail-tour={data ? "library-reader" : undefined}
           tabIndex={0}
           aria-label="PDF"
           onScroll={track}

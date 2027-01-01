@@ -17,6 +17,8 @@ export interface TourStep {
   targetId: string;
   /** Area to highlight when the target control is not rendered. */
   fallbackTargetId?: string;
+  /** Pressed before it is shown, by tour id, unless they are on already. */
+  opens?: string[];
   title: string;
   body: string;
   mode: TourMode;

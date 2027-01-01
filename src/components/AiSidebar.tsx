@@ -903,6 +903,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
           <button
             type="button"
             className="small-icon ai-clear-chat-button"
+            data-tour-id="ai-clear"
             title="Clear chat"
             aria-label="Clear chat"
             onClick={clearChat}
@@ -926,6 +927,12 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
       <>
         <div
           className="ai-sidebar-messages"
+          data-detail-tour={
+            !isRunning &&
+            messages.some(({ role, text }) => role === "assistant" && text)
+              ? "ai-chat"
+              : undefined
+          }
           ref={scrollRef}
           onScroll={({ currentTarget: place }) => {
             followsRef.current =
@@ -1323,6 +1330,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                 <button
                   type="button"
                   className="ai-composer-plus"
+                  data-tour-id="ai-attach"
                   onClick={attachFile}
                   title="Attach a project file (@)"
                   aria-label="Attach a project file"
@@ -1351,7 +1359,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                     <ChevronDown size={13} aria-hidden="true" />
                   </button>
                 )}
-                <div className="ai-composer-voice-controls">
+                <div className="ai-composer-voice-controls" data-tour-id="ai-voice">
                   <VoiceDictationButton
                     status={voice.status}
                     error={speechPromptOpen ? null : voice.error}

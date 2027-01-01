@@ -121,15 +121,21 @@ export function StatisticsPanel({ onOpenAccount }: { onOpenAccount: () => void }
           </button>
         )}
 
-        <OwnPapersCard />
-        {own?.papers.length ? null : (
-          <>
-            <h2>Your papers</h2>
-            <button type="button" className="statistics-start" onClick={onOpenAccount}>
-              <UserRound size={18} aria-hidden="true" /> Add your ORCID iD
-            </button>
-          </>
-        )}
+        <div data-tour-id="statistics-papers">
+          <OwnPapersCard />
+          {own?.papers.length ? null : (
+            <>
+              <h2>Your papers</h2>
+              <button
+                type="button"
+                className="statistics-start"
+                onClick={onOpenAccount}
+              >
+                <UserRound size={18} aria-hidden="true" /> Add your ORCID iD
+              </button>
+            </>
+          )}
+        </div>
       </div>
     </div>
   );

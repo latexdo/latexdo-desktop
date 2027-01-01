@@ -497,7 +497,11 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
   // Full screen shows the reader alone, so it brings its own bar then.
   const hasOwnBar = toolsInto === undefined || fullScreen;
   const tools = (
-    <div className="research-review-actions" aria-label="Review tools">
+    <div
+      className="research-review-actions"
+      aria-label="Review tools"
+      data-tour-id="review-view"
+    >
       <div className="reader-zoom" role="group" aria-label="Zoom">
         <button
           type="button"
@@ -566,6 +570,7 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
       <button
         type="button"
         className="reader-side-button"
+        data-tour-id="review-side-button"
         aria-pressed={sideOpen}
         title="Notes and review"
         aria-label={`Notes and review, ${annotations.length} ${
@@ -619,7 +624,12 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
         </aside>
       ) : null}
 
-      <main className="research-pdf-stage" aria-label={`${document.name} reader`}>
+      <main
+        className="research-pdf-stage"
+        data-tour-id="review-pages"
+        data-detail-tour="review-paper"
+        aria-label={`${document.name} reader`}
+      >
         <div
           className="research-pdf-scroll"
           ref={scrollRef}
@@ -642,6 +652,7 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
 
       <aside
         className="research-assistant"
+        data-tour-id="review-side"
         aria-label="Notes and review"
         hidden={!sideOpen}
       >
@@ -655,6 +666,7 @@ export const ResearchPdfReader: React.FC<ResearchPdfReaderProps> = ({
               type="button"
               role="tab"
               id={`reader-tab-${id}`}
+              data-tour-id={`review-tab-${id}`}
               aria-selected={pane === id}
               aria-controls={`reader-pane-${id}`}
               onClick={() => setPane(id)}
