@@ -5,6 +5,7 @@ import "./problemScreen.css";
 /** What the window, or one part of it, shows once it has failed. */
 export function ProblemScreen({
   picture,
+  lead,
   title,
   text,
   error,
@@ -12,6 +13,8 @@ export function ProblemScreen({
   children,
 }: {
   picture: ReactNode;
+  /** Something kinder than the problem, said first. */
+  lead?: ReactNode;
   title: string;
   text: string;
   error: Error;
@@ -28,6 +31,7 @@ export function ProblemScreen({
       <div className="problem-picture" aria-hidden="true">
         {picture}
       </div>
+      {lead}
       <Heading>{title}</Heading>
       <p>{text}</p>
       {children}

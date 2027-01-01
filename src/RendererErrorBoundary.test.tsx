@@ -33,7 +33,7 @@ describe("RendererErrorBoundary", () => {
     );
 
     expect(
-      screen.getByRole("heading", { name: "Something went wrong" }),
+      screen.getByRole("heading", { name: "LatexDo needs a fresh start" }),
     ).toBeInTheDocument();
     expect(screen.getByRole("button", { name: "Reload LatexDo" })).toHaveFocus();
     // What failed is there for who wants it, and out of the way.
