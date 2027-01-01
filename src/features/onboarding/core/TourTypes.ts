@@ -19,10 +19,8 @@ export interface TourStep {
   title: string;
   body: string;
   mode: TourMode;
-  /** Button label for steps without an expected event. */
-  cta?: string;
+  /** Doing it goes on to the next step, like the button. */
   expectedEvent?: ProductEvent["type"];
-  success: string;
 }
 
 export type TourRuntimeState =
@@ -30,7 +28,4 @@ export type TourRuntimeState =
   | "preparing"
   | "showing"
   | "waiting-for-user"
-  | "success"
-  | "transitioning"
-  | "paused"
   | "completed";

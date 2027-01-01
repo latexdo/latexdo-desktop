@@ -2563,9 +2563,9 @@ describe("App critical UI controls", () => {
     const editor = await screen.findByRole("textbox", { name: "mock editor" });
     const original = (editor as HTMLTextAreaElement).value;
     fireEvent.change(editor, { target: { value: original + "% unsaved before tour" } });
-    fireEvent.click(await screen.findByRole("button", { name: "Start the tour" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Skip step" })).toBeEnabled(),
+      expect(screen.getByRole("button", { name: "Next" })).toBeEnabled(),
     );
     expect(screen.getByRole("textbox", { name: "mock editor" })).toHaveValue(
       original + "% unsaved before tour",
@@ -2573,7 +2573,7 @@ describe("App critical UI controls", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "mock editor" }), {
       target: { value: original + "% edited during tour" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Skip tour" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close tour" }));
     expect(screen.getByRole("textbox", { name: "mock editor" })).toHaveValue(
       original + "% edited during tour",
     );

@@ -20,13 +20,10 @@ import {
   Loader2,
   MemoryStick,
   Package,
-  PenLine,
-  Quote,
   RefreshCw,
   Rocket,
   Sparkles,
   Star,
-  Wrench,
   X,
   Zap,
   type LucideIcon,
@@ -1392,15 +1389,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   <p className="ai-wizard-lead" role="alert">
                     {pictureProblem}
                   </p>
-                ) : (
-                  <p className="ai-wizard-lead">
-                    {invented
-                      ? "An invented name, shown when you share."
-                      : canFindPeople()
-                        ? "Shown when you share, and used to find your papers."
-                        : "People you share a paper with will see it."}
-                  </p>
-                )}
+                ) : null}
                 <div className="setup-name-fields">
                   <label>
                     <span>First name</span>
@@ -1439,7 +1428,6 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
             {step === "theme" && (
               <div className="ai-wizard-section setup-personalize setup-theme">
                 <h2 id="ai-wizard-title">Choose your theme</h2>
-                <p className="ai-wizard-lead">You can change it later in Settings.</p>
                 <ThemePicker
                   colorTheme={colorTheme}
                   appearance={appearance}
@@ -1458,17 +1446,6 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                   <Sparkles size="1em" strokeWidth={1.4} />
                 </span>
                 <h2 id="ai-wizard-title">Want an AI assistant?</h2>
-                <ul className="setup-gains">
-                  <li>
-                    <Wrench aria-hidden="true" /> Fix errors
-                  </li>
-                  <li>
-                    <PenLine aria-hidden="true" /> Write better
-                  </li>
-                  <li>
-                    <Quote aria-hidden="true" /> Find citations
-                  </li>
-                </ul>
 
                 {isDesktop &&
                 systemCapabilitiesState === "loading" &&

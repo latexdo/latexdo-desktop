@@ -9,7 +9,6 @@ describe("editorActivationTour", () => {
       "compile",
       "pdf-navigation",
       "ask-ai",
-      "workspace",
     ]);
   });
 });

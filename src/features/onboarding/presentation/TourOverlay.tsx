@@ -1,5 +1,5 @@
 import React from "react";
-import { Check, Play } from "lucide-react";
+import { Sparkles, X } from "lucide-react";
 import {
   getTourProgress,
   markFeatureDiscovery,
@@ -8,6 +8,8 @@ import {
 } from "../core/DiscoveryStore";
 import { subscribeProductEvents, type ProductEvent } from "../core/ProductEvents";
 import type { TourDefinition, TourRuntimeState, TourStep } from "../core/TourTypes";
+import { useEscape } from "../../../useEscape";
+import { placeBubble, type TargetRect } from "./placeBubble";
 import "./TourOverlay.css";
 
 interface TourOverlayProps {
@@ -16,13 +18,6 @@ interface TourOverlayProps {
   onPrepare: () => void;
   onRevealStep?: (step: TourStep) => void;
   onRestore: () => void;
-}
-
-interface TargetRect {
-  top: number;
-  left: number;
-  width: number;
-  height: number;
 }
 
 function targetElements(step: TourStep): HTMLElement[][] {
@@ -110,13 +105,15 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
   const [visible, setVisible] = React.useState(false);
   const [currentStepIndex, setCurrentStepIndex] = React.useState(0);
   const [targetRect, setTargetRect] = React.useState<TargetRect | null>(null);
-  const [successMessage, setSuccessMessage] = React.useState("");
   const [startedAt, setStartedAt] = React.useState(0);
   const [attemptCount, setAttemptCount] = React.useState(0);
   const shownStepRef = React.useRef<string | null>(null);
   const currentStep = tour.steps[currentStepIndex];
   const transitionTimerRef = React.useRef<number | undefined>(undefined);
-  const stepCompletedRef = React.useRef(false);
+  /** The last step that was left: an event can arrive twice. */
+  const leftStepRef = React.useRef(-1);
+  const bubbleRef = React.useRef<HTMLElement>(null);
+  const [bubbleSize, setBubbleSize] = React.useState({ width: 280, height: 140 });
   const revealRef = React.useRef(onRevealStep);
   revealRef.current = onRevealStep;
 
@@ -143,7 +140,16 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
       setTargetRect(null);
       return;
     }
-    setTargetRect(rectForStep(currentStep));
+    const next = rectForStep(currentStep);
+    setTargetRect((current) =>
+      current &&
+      next &&
+      (["top", "left", "width", "height"] as const).every(
+        (side) => current[side] === next[side],
+      )
+        ? current
+        : next,
+    );
   }, [currentStep]);
 
   React.useEffect(() => {
@@ -211,10 +217,9 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
     onPrepare();
     shownStepRef.current = null;
     setCurrentStepIndex(0);
-    setSuccessMessage("");
     setStartedAt(Date.now());
     setAttemptCount(1);
-    stepCompletedRef.current = false;
+    leftStepRef.current = -1;
     transitionTimerRef.current = window.setTimeout(() => {
       setRuntimeState("waiting-for-user");
       updateTargetRect();
@@ -231,7 +236,6 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
 
   const completeTour = (completionMethod: "manual" | "skip") => {
     window.clearTimeout(transitionTimerRef.current);
-    stepCompletedRef.current = true;
     const progress = getTourProgress(tour.id, tour.version);
     updateTourProgress({
       ...progress,
@@ -246,67 +250,57 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
     });
     setRuntimeState("completed");
     setVisible(false);
-    setSuccessMessage("");
     onRestore();
   };
 
-  const completeStep = (completionMethod: "event" | "skip" | "manual") => {
-    if (!currentStep || stepCompletedRef.current || runtimeState !== "waiting-for-user")
+  const completeStep = (completionMethod: "event" | "manual") => {
+    if (runtimeState !== "waiting-for-user") return;
+    if (leftStepRef.current >= currentStepIndex) return;
+    leftStepRef.current = currentStepIndex;
+    if (currentStep) {
+      const progress = getTourProgress(tour.id, tour.version);
+      updateTourProgress({
+        ...progress,
+        state: "started",
+        completedSteps: Array.from(
+          new Set([...progress.completedSteps, currentStep.id]),
+        ),
+      });
+      markFeatureDiscovery(
+        currentStep.featureId,
+        completionMethod === "event" ? "mastered" : "tried",
+      );
+      recordOnboardingAnalytics({
+        type: "tour_step_succeeded",
+        tourId: tour.id,
+        tourVersion: tour.version,
+        stepId: currentStep.id,
+        featureId: currentStep.featureId,
+        elapsedMs: Date.now() - startedAt,
+        attemptCount,
+        completionMethod,
+      });
+    }
+    if (currentStepIndex >= tour.steps.length - 1) {
+      completeTour("manual");
       return;
-    stepCompletedRef.current = true;
-    const progress = getTourProgress(tour.id, tour.version);
-    const completedSteps =
-      completionMethod === "skip"
-        ? progress.completedSteps
-        : Array.from(new Set([...progress.completedSteps, currentStep.id]));
-    const skippedSteps =
-      completionMethod === "skip"
-        ? Array.from(new Set([...progress.skippedSteps, currentStep.id]))
-        : progress.skippedSteps;
-    updateTourProgress({
-      ...progress,
-      state: "started",
-      completedSteps,
-      skippedSteps,
-    });
-    markFeatureDiscovery(
-      currentStep.featureId,
-      completionMethod === "skip"
-        ? "dismissed"
-        : completionMethod === "event"
-          ? "mastered"
-          : "tried",
-    );
-    recordOnboardingAnalytics({
-      type: completionMethod === "skip" ? "tour_step_skipped" : "tour_step_succeeded",
-      tourId: tour.id,
-      tourVersion: tour.version,
-      stepId: currentStep.id,
-      featureId: currentStep.featureId,
-      elapsedMs: Date.now() - startedAt,
-      attemptCount,
-      completionMethod,
-    });
-    setSuccessMessage(completionMethod === "skip" ? "Skipped." : currentStep.success);
-    setRuntimeState("success");
-    transitionTimerRef.current = window.setTimeout(
-      () => {
-        if (currentStepIndex >= tour.steps.length - 1) {
-          completeTour("manual");
-          return;
-        }
-        stepCompletedRef.current = false;
-        setTargetRect(null);
-        setCurrentStepIndex((index) => index + 1);
-        setAttemptCount((count) => count + 1);
-        setSuccessMessage("");
-        setRuntimeState("waiting-for-user");
-      },
-      completionMethod === "skip" ? 180 : 650,
-    );
+    }
+    setCurrentStepIndex(currentStepIndex + 1);
+    setAttemptCount((count) => count + 1);
   };
 
   const abandonTour = () => completeTour("skip");
+
+  useEscape(visible && abandonTour, { shared: true });
+
+  React.useLayoutEffect(() => {
+    const bubble = bubbleRef.current;
+    if (!bubble?.offsetHeight) return;
+    const { offsetWidth: width, offsetHeight: height } = bubble;
+    setBubbleSize((size) =>
+      size.width === width && size.height === height ? size : { width, height },
+    );
+  }, [currentStep, runtimeState]);
 
   if (!visible) return null;
 
@@ -319,17 +313,20 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
           aria-modal="true"
           aria-labelledby="tour-prompt-title"
         >
-          <div className="tour-prompt-icon">
-            <Play size={24} aria-hidden="true" />
-          </div>
+          <Sparkles size={44} strokeWidth={1.4} aria-hidden="true" />
           <h2 id="tour-prompt-title">{tour.title}</h2>
           <p>{tour.intro}</p>
           <div className="tour-prompt-actions">
-            <button type="button" className="tour-primary" onClick={startTour}>
-              Start the tour
+            <button
+              type="button"
+              className="tour-primary"
+              autoFocus
+              onClick={startTour}
+            >
+              Continue
             </button>
             <button type="button" className="tour-secondary" onClick={abandonTour}>
-              Skip for now
+              Not Now
             </button>
           </div>
         </section>
@@ -337,65 +334,82 @@ export const TourOverlay: React.FC<TourOverlayProps> = ({
     );
   }
 
+  if (runtimeState !== "waiting-for-user")
+    return (
+      <div className="tour-layer" role="presentation">
+        <div className="tour-scrim" />
+      </div>
+    );
+
+  // A button needs some air around it; a whole part of the window has its own.
+  const room = targetRect && targetRect.height < 120 ? 4 : 0;
+  const last = currentStepIndex >= tour.steps.length - 1;
+  const place = placeBubble(targetRect, bubbleSize, {
+    width: window.innerWidth,
+    height: window.innerHeight,
+  });
   return (
     <div className="tour-layer" role="presentation">
-      {!targetRect && <div className="tour-scrim" />}
       {targetRect ? (
         <div
           className="tour-spotlight"
           style={{
-            top: targetRect.top - 8,
-            left: targetRect.left - 8,
-            width: targetRect.width + 16,
-            height: targetRect.height + 16,
+            top: targetRect.top - room,
+            left: targetRect.left - room,
+            width: targetRect.width + room * 2,
+            height: targetRect.height + room * 2,
           }}
         />
-      ) : null}
+      ) : (
+        <div className="tour-scrim" />
+      )}
       <section
-        className={`tour-coachmark ${targetRect && targetRect.left + targetRect.width / 2 > window.innerWidth / 2 ? "tour-coachmark-left" : ""}`}
+        ref={bubbleRef}
+        className="tour-bubble"
+        data-side={place.side}
+        style={
+          {
+            top: place.top,
+            left: place.left,
+            "--tour-arrow": `${place.arrow}px`,
+          } as React.CSSProperties
+        }
         role="dialog"
         aria-modal="false"
         aria-labelledby="tour-step-title"
+        aria-describedby="tour-step-body"
       >
-        <div className="tour-progress" aria-label="Tour progress">
-          <i
-            style={{
-              width: `${((currentStepIndex + 1) / tour.steps.length) * 100}%`,
-            }}
-          />
+        <button
+          type="button"
+          className="tour-close"
+          onClick={abandonTour}
+          title="Close (Escape)"
+          aria-label="Close tour"
+        >
+          <X size={15} />
+        </button>
+        <div aria-live="polite">
+          <h2 id="tour-step-title">{currentStep?.title}</h2>
+          <p id="tour-step-body">{currentStep?.body}</p>
         </div>
-        <span className="tour-step-count">
-          Step {currentStepIndex + 1} of {tour.steps.length}
-        </span>
-        <h2 id="tour-step-title">{currentStep?.title}</h2>
-        {successMessage ? (
-          <div className="tour-success" role="status">
-            <Check size={14} /> {successMessage}
-          </div>
-        ) : (
-          <p>{currentStep?.body}</p>
-        )}
-        <div className="tour-actions">
-          <button type="button" className="tour-ghost" onClick={abandonTour}>
-            Skip tour
-          </button>
-          <button
-            type="button"
-            className="tour-ghost"
-            disabled={runtimeState !== "waiting-for-user"}
-            onClick={() => completeStep("skip")}
+        <footer>
+          <span
+            className="tour-dots"
+            role="img"
+            aria-label={`${currentStepIndex + 1} of ${tour.steps.length}`}
           >
-            Skip step
-          </button>
+            {tour.steps.map((step, index) => (
+              <i key={step.id} className={index === currentStepIndex ? "now" : ""} />
+            ))}
+          </span>
           <button
             type="button"
             className="tour-primary"
-            disabled={runtimeState !== "waiting-for-user"}
             onClick={() => completeStep("manual")}
           >
-            {(currentStep?.expectedEvent ? undefined : currentStep?.cta) ?? "Next"}
+            {last ? "Done" : "Next"}
           </button>
-        </div>
+        </footer>
       </section>
     </div>
   );

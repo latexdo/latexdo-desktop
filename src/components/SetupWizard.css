@@ -706,18 +706,6 @@
 }
 
 /* What it is good for, in three glances. */
-.setup-gains {
-  display: flex;
-  flex-wrap: wrap;
-  justify-content: center;
-  padding: 0;
-  margin: 10px 0 26px;
-  color: var(--text-secondary);
-  font-size: 14px;
-  gap: 6px 20px;
-  list-style: none;
-}
-
 /* The three answers: a picture each, and as few words as possible. */
 .ai-wizard .ai-wizard-model-step .ai-choice-list.simple {
   overflow: visible;
@@ -776,17 +764,11 @@
 }
 
 /* An icon in a line of text is as tall as the text. */
-.setup-gains svg,
 .ai-wizard .ai-wizard-model-step .ai-choice-meta svg {
   width: 1.15em;
   height: 1.15em;
   flex: none;
   vertical-align: -0.2em;
-}
-
-.setup-gains svg {
-  margin-right: 3px;
-  color: var(--accent);
 }
 
 @media (max-width: 560px) {
@@ -949,6 +931,8 @@
   }
 }
 
-.ai-wizard .setup-accessibility > h2:has(+ .setup-accessibility-list) {
+.ai-wizard
+  :is(.setup-accessibility, .setup-personalize, .ai-wizard-model-step)
+  > h2:not(:has(+ p)) {
   margin-bottom: 24px;
 }

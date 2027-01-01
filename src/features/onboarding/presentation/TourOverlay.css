@@ -1,104 +1,246 @@
+.tour-prompt-backdrop,
+.tour-layer {
+  position: fixed;
+  z-index: 1100;
+  inset: 0;
+}
+
+/* The app under it keeps working: what a stop shows can be tried at once. */
+.tour-layer {
+  pointer-events: none;
+}
+
+.tour-prompt-backdrop {
+  display: grid;
+  background: rgb(0 0 0 / 45%);
+  place-items: center;
+}
+
 /* The invitation: one thing to say, one button, and a quiet way out. */
-.tour-prompt-backdrop .tour-prompt {
-  width: min(400px, calc(100vw - 40px));
+.tour-prompt {
+  display: grid;
+  width: min(340px, calc(100vw - 40px));
   box-sizing: border-box;
-  padding: 32px 32px 20px;
-  border-radius: 18px;
-  gap: 8px;
+  padding: 32px 28px 16px;
+  border: 1px solid var(--border-dialog);
+  border-radius: 20px;
+  background: var(--bg-dialog);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 40%);
+  gap: 6px;
   justify-items: center;
   text-align: center;
 }
 
-.tour-prompt .tour-prompt-icon {
-  width: 60px;
-  height: 60px;
-  border-radius: 50%;
-  margin-bottom: 8px;
+.tour-prompt > svg {
+  margin-bottom: 10px;
+  color: var(--accent);
 }
 
-/* A triangle looks centered a little to the right of the middle. */
-.tour-prompt .tour-prompt-icon svg {
-  fill: currentcolor;
-  transform: translateX(2px);
-}
-
-.tour-prompt-backdrop .tour-prompt h2 {
+.tour-prompt h2 {
+  margin: 0;
+  color: var(--text-primary);
   font-size: 22px;
   font-weight: 700;
   letter-spacing: -0.02em;
 }
 
-.tour-prompt-backdrop .tour-prompt p {
+.tour-prompt p {
+  margin: 0;
+  color: var(--text-secondary);
   font-size: 14px;
+  line-height: 1.45;
   text-wrap: balance;
 }
 
-.tour-prompt .tour-prompt-actions {
+.tour-prompt-actions {
+  display: grid;
   width: 100%;
-  flex-direction: column;
-  align-items: center;
-  margin-top: 16px;
+  margin-top: 20px;
   gap: 4px;
 }
 
-.tour-prompt .tour-primary,
-.tour-prompt .tour-secondary {
+.tour-primary,
+.tour-secondary {
+  height: 40px;
+  padding: 0 18px;
   border: 0;
   border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+  cursor: pointer;
+  font: inherit;
   font-size: 14px;
-}
-
-.tour-prompt .tour-primary {
-  width: 100%;
-  min-height: 40px;
   font-weight: 600;
 }
 
-.tour-prompt .tour-secondary {
-  min-height: 36px;
-  padding: 0 16px;
+.tour-secondary {
   background: none;
   color: var(--accent);
   font-weight: 500;
 }
 
-.tour-prompt .tour-secondary:hover {
-  background: color-mix(in srgb, var(--accent) 9%, transparent);
-  color: var(--accent);
+.tour-primary:hover {
+  filter: brightness(1.08);
 }
 
 .tour-prompt button:focus-visible,
-.tour-coachmark button:focus-visible {
+.tour-bubble button:focus-visible {
   outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
   outline-offset: 2px;
 }
 
-/* Each stop: the way out on the left, the way forward on the right. */
-.tour-layer .tour-coachmark {
-  padding: 16px 18px;
-  border-radius: 14px;
+/* What a stop talks about stays lit; the rest steps back. */
+.tour-scrim {
+  position: absolute;
+  background: rgb(0 0 0 / 42%);
+  inset: 0;
 }
 
-.tour-coachmark .tour-step-count {
-  font-weight: 500;
+.tour-spotlight {
+  position: absolute;
+  border-radius: 10px;
+  box-shadow: 0 0 0 9999px rgb(0 0 0 / 42%);
+  transition: 320ms cubic-bezier(0.3, 0.7, 0.2, 1);
+  transition-property: top, left, width, height;
 }
 
-.tour-coachmark .tour-actions {
-  align-items: center;
-  margin-top: 4px;
-  gap: 4px;
+.tour-bubble {
+  position: absolute;
+  width: min(280px, calc(100vw - 24px));
+  box-sizing: border-box;
+  padding: 16px;
+  border-radius: 16px;
+  animation: tour-bubble-in 260ms ease-out;
+  background: var(--bg-dialog);
+  filter: drop-shadow(0 0 0.5px rgb(0 0 0 / 60%))
+    drop-shadow(0 10px 26px rgb(0 0 0 / 35%));
+  pointer-events: auto;
+  transition: 320ms cubic-bezier(0.3, 0.7, 0.2, 1);
+  transition-property: top, left;
 }
 
-.tour-coachmark .tour-actions > .tour-ghost {
-  padding: 0 10px;
+@keyframes tour-bubble-in {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The arrow, on the edge that faces what the bubble talks about. */
+.tour-bubble:is(
+    [data-side="below"],
+    [data-side="above"],
+    [data-side="right"],
+    [data-side="left"]
+  )::before {
+  position: absolute;
+  width: 14px;
+  height: 14px;
+  border-radius: 3px;
+  background: inherit;
+  content: "";
+  rotate: 45deg;
+  translate: -50% -50%;
+}
+
+.tour-bubble[data-side="below"]::before {
+  top: 1px;
+  left: var(--tour-arrow);
+}
+
+.tour-bubble[data-side="above"]::before {
+  top: calc(100% - 1px);
+  left: var(--tour-arrow);
+}
+
+.tour-bubble[data-side="right"]::before {
+  top: var(--tour-arrow);
+  left: 1px;
+}
+
+.tour-bubble[data-side="left"]::before {
+  top: var(--tour-arrow);
+  left: calc(100% - 1px);
+}
+
+.tour-bubble h2 {
+  padding-right: 28px;
+  margin: 0;
+  color: var(--text-primary);
+  font-size: 16px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.tour-bubble p {
+  margin: 4px 0 0;
   color: var(--text-secondary);
+  font-size: 13.5px;
+  line-height: 1.45;
 }
 
-.tour-coachmark .tour-actions > .tour-ghost:hover {
-  border-color: transparent;
-  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+.tour-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  color: var(--text-muted);
+  cursor: pointer;
+  place-items: center;
 }
 
-.tour-coachmark .tour-actions > .tour-ghost:first-child {
-  margin-inline: -10px auto;
+.tour-close:hover {
+  color: var(--text-primary);
+}
+
+.tour-bubble footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-top: 16px;
+}
+
+.tour-bubble .tour-primary {
+  height: 32px;
+  font-size: 13px;
+}
+
+.tour-dots {
+  display: flex;
+  gap: 6px;
+}
+
+.tour-dots i {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-primary) 22%, transparent);
+}
+
+.tour-dots i.now {
+  background: var(--text-primary);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .tour-spotlight,
+  .tour-bubble {
+    animation: none;
+    transition: none;
+  }
+}
+
+/* Two arrows that the tour shows as one thing. */
+.preview-action-pair {
+  display: flex;
+  gap: inherit;
+}
+
+/* One voice at a time. What came meanwhile waits under the bell. */
+body:has(.tour-layer, .tour-prompt-backdrop) .notification-toasts {
+  visibility: hidden;
 }
