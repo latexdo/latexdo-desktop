@@ -37,28 +37,61 @@ async function fromZip(data: Uint8Array, wanted: string): Promise<Uint8Array | n
   return null;
 }
 
-/** The paragraphs of a Word document; its headings become Markdown ones. */
+const xmlEntities: Record<string, string> = {
+  lt: "<",
+  gt: ">",
+  amp: "&",
+  quot: '"',
+  apos: "'",
+};
+
+/** In one pass: "&amp;lt;" is the text "&lt;". */
+function decodeXml(value: string): string {
+  return value.replace(
+    /&(?:(lt|gt|amp|quot|apos)|#x([0-9a-f]{1,6})|#([0-9]{1,7}));/gi,
+    (entity, name?: string, hex?: string, decimal?: string) => {
+      if (name) return xmlEntities[name] ?? entity;
+      const code = hex ? Number.parseInt(hex, 16) : Number.parseInt(decimal!, 10);
+      return code <= 0x10ffff ? String.fromCodePoint(code) : entity;
+    },
+  );
+}
+
+/**
+ * The paragraphs of a Word document; its headings become Markdown ones. Only the
+ * text is taken out: the file can come from anyone, so it never becomes a page.
+ */
 export function wordText(xml: string): string {
-  const parsed = new DOMParser().parseFromString(xml, "application/xml");
-  const named = (parent: Document | Element, name: string) => [
-    ...parent.getElementsByTagName(name),
-  ];
-  return named(parsed, "w:p")
-    .map((paragraph) => {
-      const text = named(paragraph, "w:t")
-        .map((run) => run.textContent ?? "")
-        .join("")
-        .trim();
-      const style = named(paragraph, "w:pStyle")[0]?.getAttribute("w:val") ?? "";
-      return text && /^(?:heading|titre|title)/i.test(style) ? `## ${text}` : text;
-    })
+  const paragraphs: { text: string; heading: boolean }[] = [];
+  // A text box has paragraphs of its own inside the one that holds it.
+  const open: typeof paragraphs = [];
+  for (const [, closing, name, rest = "", text] of xml.matchAll(
+    /<(\/?)w:(p|t|pStyle)([\s/][^<>]*)?>([^<]*)/g,
+  )) {
+    if (name === "p" && closing) open.pop();
+    else if (name === "p") {
+      const paragraph = { text: "", heading: false };
+      paragraphs.push(paragraph);
+      if (!rest.endsWith("/")) open.push(paragraph);
+    } else if (!closing) {
+      const paragraph = open.at(-1);
+      if (!paragraph) continue;
+      if (name === "pStyle")
+        paragraph.heading = /\sw:val=["'](?:heading|titre|title)/i.test(rest);
+      else if (!rest.endsWith("/")) paragraph.text += decodeXml(text);
+    }
+  }
+  return paragraphs
+    .map(({ text, heading }) =>
+      heading && text.trim() ? `## ${text.trim()}` : text.trim(),
+    )
     .join("\n");
 }
 
 export async function readFormFile(file: File): Promise<string> {
   const data = new Uint8Array(await file.arrayBuffer());
   const start = new TextDecoder("latin1").decode(data.subarray(0, 1024));
-  let text = "";
+  let text: string;
   if (start.includes("%PDF-")) text = (await readPdfText(data)).pages.join("\n");
   else if (start.startsWith("PK")) {
     const xml = await fromZip(data, "word/document.xml");

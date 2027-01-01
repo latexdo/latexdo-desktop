@@ -1,6 +1,6 @@
 import { deflateRawSync } from "node:zlib";
 import { expect, it, vi } from "vitest";
-import { readFormFile } from "./formFile";
+import { readFormFile, wordText } from "./formFile";
 import { readForm } from "./reviewTemplate";
 
 vi.mock("../../paperAgents/pdfText", () => ({
@@ -53,4 +53,20 @@ it("opens a PDF and plain text, and says when it cannot", async () => {
     /Word \(.docx\)/,
   );
   await expect(readFormFile(file("PK\x03\x04", "x.zip"))).rejects.toThrow(/not a Word/);
+});
+
+it("reads only the text of a Word document", () => {
+  const p = (inside: string) => `<w:p w:rsidR="1">${inside}</w:p>`;
+  const t = (text: string) => `<w:r><w:t xml:space="preserve">${text}</w:t></w:r>`;
+  expect(
+    wordText(
+      p(t("R&amp;D &amp;lt; &#233;&#xE9; &#9999999;") + "<w:r><w:tab/><w:t/></w:r>") +
+        "<w:p/>" +
+        p(
+          t("Around ") + `<w:txbxContent>${p(t("In a box"))}</w:txbxContent>` + t("it"),
+        ) +
+        p(`<w:pPr><w:pStyle w:val='Titre2'/></w:pPr>${t("Forces")}`) +
+        p(`<w:pPr><w:pStyle w:val="Normal"/></w:pPr>${t("&lt;img src=x&gt;")}`),
+    ),
+  ).toBe("R&D &lt; éé &#9999999;\n\nAround it\nIn a box\n## Forces\n<img src=x>");
 });
