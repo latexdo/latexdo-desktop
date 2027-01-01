@@ -6,8 +6,9 @@
 
 import { useEscape } from "../useEscape";
 import { uiLocale } from "../uiLocale";
-import { messageClues, unwanted } from "../features/needs/clues";
-import { learned, learnFrom, leaning } from "../features/needs/learner";
+import { messageClues } from "../features/needs/clues";
+import { checkGuess, learnFrom } from "../features/needs/learner";
+import { isQuiet, mayPopUpAgain, poppedUp } from "../features/needs/quiet";
 import { news, readAllNews } from "../features/wellbeing/news";
 import { NewsList } from "../features/wellbeing/NewsList";
 import { useWaiting } from "../features/waiting/waiting";
@@ -69,16 +70,22 @@ function allowsToast(mode: NotificationMode, severity: NotificationSeverity) {
 }
 
 /**
- * Warnings someone keeps sending away stop popping up; they are still listed.
+ * Warnings someone keeps sending away stop popping up, but for a try once a
+ * week; they are still listed.
  * Errors, and answers to what someone asked for, always come.
  */
 const isWanted = (entry: AppNotification) =>
   entry.severity === "error" ||
   Boolean(entry.popup || entry.action) ||
-  leaning(messageClues(entry), learned.get()) > unwanted;
+  mayPopUpAgain(entry);
 
 const learnFromMessage = (entry: AppNotification, liked: boolean) => {
-  if (entry.severity !== "error" && !entry.popup) learnFrom(messageClues(entry), liked);
+  if (entry.severity === "error" || entry.popup) return;
+  const clues = messageClues(entry);
+  // Going to what had gone quiet says more than one more click.
+  const weight = liked && isQuiet(entry) ? 3 : 1;
+  checkGuess(clues, liked);
+  learnFrom(clues, liked, weight);
 };
 
 const toastLifetimeMs = 8_000;
@@ -282,6 +289,8 @@ export function NotificationCenter() {
     );
     for (const entry of notifications) seen.current.add(entry.id);
     if (!fresh.length || open) return;
+    for (const entry of fresh)
+      if (entry.severity === "warning" && !entry.popup) poppedUp(entry);
     setToastIds((current) => {
       // The same thing going wrong again replaces its popup, not stacks on it.
       const said = new Set<string>();
@@ -494,6 +503,7 @@ export function NotificationCenter() {
                 }}
                 onDelete={() => {
                   learnFromMessage(entry, false);
+                  entry.onDismiss?.();
                   deleteNotification(entry.id);
                 }}
               />

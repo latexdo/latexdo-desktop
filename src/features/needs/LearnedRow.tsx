@@ -1,6 +1,8 @@
 import { BellOff, Brain, ThumbsDown, ThumbsUp, X, type LucideIcon } from "lucide-react";
 import {
   forgetLearned,
+  guesses,
+  howRight,
   learned,
   learnedSize,
   leaningWords,
@@ -46,6 +48,7 @@ export function LearnedRow() {
   const from = learned.use();
   const { more, less } = leaningWords(from);
   const quiet = quietSources(from, unwanted);
+  const right = howRight(guesses.use());
   const size = Math.max(1, Math.round(learnedSize(from) / 1024));
   return (
     <div className="settings-row settings-row-stack">
@@ -59,6 +62,11 @@ export function LearnedRow() {
             ? `${size} KB, only on this computer`
             : "Open, save or send away a paper, and it learns."}
         </small>
+        {right ? (
+          <small>
+            {`Right ${right.right} of ${right.of} times, ${right.without} without learning`}
+          </small>
+        ) : null}
       </span>
       <Words icon={ThumbsUp} name="More" words={more} />
       <Words icon={ThumbsDown} name="Less" words={less} />

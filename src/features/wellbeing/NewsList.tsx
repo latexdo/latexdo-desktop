@@ -10,7 +10,7 @@ import {
 import { useState } from "react";
 import { notify } from "../notifications/notifications";
 import { learned } from "../needs/learner";
-import { byNeed, deleteNews, learnKind, markPaper, type NewsItem } from "./news";
+import { byNeed, deleteNews, markPaper, type NewsItem } from "./news";
 import type { NewPaper } from "./paperAlerts";
 
 const icons = { papers: Newspaper, citations: Quote };
@@ -109,11 +109,8 @@ export function NewsList({ items }: { items: readonly NewsItem[] }) {
               className="notification-delete"
               aria-label={`Remove: ${item.title}`}
               title="Remove"
-              onClick={() => {
-                // Papers speak for themselves.
-                if (item.kind !== "papers" && !item.read) learnKind(item.kind, false);
-                deleteNews(item.id);
-              }}
+              // Read and tidied away: that says nothing about the next news.
+              onClick={() => deleteNews(item.id)}
             >
               <X size={12} strokeWidth={2.4} aria-hidden="true" />
             </button>

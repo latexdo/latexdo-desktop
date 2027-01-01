@@ -3,7 +3,7 @@
  * is read, also over a restart, and listed under the bell.
  */
 import { paperClues } from "../needs/clues";
-import { learned, learnFrom, leaning } from "../needs/learner";
+import { checkGuess, learned, learnFrom, leaning } from "../needs/learner";
 import type { NewPaper } from "./paperAlerts";
 import { saved } from "./saved";
 
@@ -74,7 +74,11 @@ export const shownPapers = saved<readonly string[]>(
 
 /** What someone did with a paper: LatexDo remembers what it says about them. */
 export function markPaper(paper: NewPaper, sign: "opened" | "saved" | "not-for-me") {
-  learnFrom(paperClues(paper), sign !== "not-for-me", sign === "opened" ? 1 : 2);
+  const clues = paperClues(paper);
+  const liked = sign !== "not-for-me";
+  // The first sign only: after it, the answer is known.
+  if (!paper.used) checkGuess(clues, liked);
+  learnFrom(clues, liked, sign === "opened" ? 1 : 2);
   news.set((current) =>
     current.flatMap((item) => {
       if (!item.papers?.some(({ id }) => id === paper.id)) return [item];
@@ -96,7 +100,7 @@ export function passedOver(items: readonly NewsItem[] = news.get()): void {
 
 const kindClue = (kind: NewsItem["kind"]) => [`n:${kind}`];
 
-/** The person went to it, or sent it away. */
+/** The person went to it from its popup, or sent the popup away. */
 export const learnKind = (kind: NewsItem["kind"], liked: boolean) =>
   learnFrom(kindClue(kind), liked, liked ? 1 : 0.5);
 

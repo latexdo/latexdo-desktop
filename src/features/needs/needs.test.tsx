@@ -1,5 +1,5 @@
 import { act, fireEvent, render, screen } from "@testing-library/react";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { NotificationCenter } from "../../components/NotificationCenter";
 import { defaultAiConfig } from "../ai/aiConfig";
 import { conversationOf } from "../ai/useAiAgent";
@@ -20,7 +20,8 @@ import { choosePapers, type NewPaper } from "../wellbeing/paperAlerts";
 import { wellbeingSettings } from "../wellbeing/wellbeingSettings";
 import { paperClues } from "./clues";
 import { LearnedRow } from "./LearnedRow";
-import { learned, learnFrom, leaning } from "./learner";
+import { guesses, howRight, learned, learnFrom, leaning } from "./learner";
+import { lastPopups } from "./quiet";
 import { changeNeeds, describeNeeds } from "./needs";
 
 const paper = (id: string, title: string, because = "code review"): NewPaper => ({
@@ -36,7 +37,14 @@ const paper = (id: string, title: string, because = "code review"): NewPaper => 
 
 beforeEach(() => {
   localStorage.clear();
-  for (const store of [learned, news, wellbeingSettings, foundInterests])
+  for (const store of [
+    learned,
+    guesses,
+    lastPopups,
+    news,
+    wellbeingSettings,
+    foundInterests,
+  ])
     store.forget();
   clearNotifications();
   saveNotificationMode("reviewing");
@@ -268,6 +276,18 @@ describe("papers", () => {
     ]);
   });
 
+  it("checks its guess once per paper, before it learns", () => {
+    const one = paper("1", "One study");
+    addNews({ kind: "papers", title: "A new paper for you", at: 1, papers: [one] });
+    markPaper(one, "opened");
+    markPaper(news.get()[0]!.papers![0]!, "saved");
+    expect(guesses.get()).toEqual([{ foreseen: true, liked: true }]);
+    for (let n = 0; n < 19; n += 1) markPaper(paper(`${n}`, "Bad study"), "not-for-me");
+    const result = howRight(guesses.get())!;
+    expect(result).toMatchObject({ of: 20, without: 1 });
+    expect(result.right).toBeGreaterThan(10);
+  });
+
   it("puts what is waited for longest first", () => {
     const item = (kind: "papers" | "citations", at: number) => ({
       id: kind,
@@ -282,6 +302,7 @@ describe("papers", () => {
 });
 
 describe("messages", () => {
+  afterEach(() => void vi.restoreAllMocks());
   const say = (message: string, source: string, severity: "warning" | "error") =>
     act(() => void notify(message, { source, severity }));
   const bin = (message: string) =>
@@ -309,5 +330,29 @@ describe("messages", () => {
     fireEvent.click(screen.getByLabelText("Forget Git"));
     say("Again", "Git", "warning");
     expect(bin("Again")).toBeVisible();
+  });
+  it("gives what went quiet another chance after a week", () => {
+    const week = 7 * 24 * 60 * 60 * 1000;
+    let now = Date.now();
+    vi.spyOn(Date, "now").mockImplementation(() => now);
+    render(<NotificationCenter />);
+    for (let n = 0; n < 8; n += 1) {
+      say(`Warning ${n}`, "Git", "warning");
+      const button = bin(`Warning ${n}`);
+      if (button) fireEvent.click(button);
+    }
+    say("Too soon", "Git", "warning");
+    expect(bin("Too soon")).toBeNull();
+    now += week;
+    say("A try", "Git", "warning");
+    fireEvent.click(bin("A try")!);
+    say("Quiet again", "Git", "warning");
+    expect(bin("Quiet again")).toBeNull();
+    now += week;
+    say("Wanted", "Git", "warning");
+    fireEvent.click(screen.getByText("Wanted"));
+    fireEvent.click(screen.getByLabelText("Close notifications"));
+    say("Back", "Git", "warning");
+    expect(bin("Back")).toBeVisible();
   });
 });

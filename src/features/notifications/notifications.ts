@@ -75,6 +75,8 @@ export interface AppNotification {
   popup?: boolean;
   /** Something the person can do about it, offered on the notification. */
   action?: { label: string; run: () => void };
+  /** The person sent the popup away; not when it left by itself. */
+  onDismiss?: () => void;
   /** A second, quieter line. */
   detail?: string;
   /** Says what it is about, in place of the sign for its severity. */
@@ -148,6 +150,7 @@ export function notify(
     quiet?: boolean;
     popup?: boolean;
     action?: AppNotification["action"];
+    onDismiss?: () => void;
     detail?: string;
     icon?: LucideIcon;
     unlisted?: boolean;
@@ -173,6 +176,7 @@ export function notify(
     ...(options.quiet ? { quiet: true } : {}),
     ...(options.popup ? { popup: true } : {}),
     ...(options.action ? { action: options.action } : {}),
+    ...(options.onDismiss ? { onDismiss: options.onDismiss } : {}),
     ...(options.detail ? { detail: options.detail } : {}),
     ...(options.icon ? { icon: options.icon } : {}),
     ...(options.unlisted ? { unlisted: true } : {}),

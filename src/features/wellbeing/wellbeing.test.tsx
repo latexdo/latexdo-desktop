@@ -19,6 +19,7 @@ import { addNews, news } from "./news";
 import { candidates, choosePapers, newPapersUrl, tellingWeight } from "./paperAlerts";
 import { WellbeingHost } from "./WellbeingHost";
 import { ownPapers } from "./ownPapers";
+import { learned } from "../needs/learner";
 import { NewsSettingsPage } from "./NewsSettingsPage";
 import { WellbeingSettingsPage } from "./WellbeingSettingsPage";
 import { changeWellbeing, readWellbeing, wellbeingSettings } from "./wellbeingSettings";
@@ -207,6 +208,22 @@ describe("its notifications", () => {
     expect(screen.getByRole("dialog", { name: "Notifications" })).toBeInTheDocument();
     expect(screen.getAllByText("2 new citations")).toHaveLength(1);
     expect(news.get()).toMatchObject([{ read: true }]);
+  });
+
+  it("learns which news is gone to and which is sent away", () => {
+    learned.forget();
+    render(host());
+    act(() => void vi.advanceTimersByTime(12_000));
+    const signs = () =>
+      learned.get().examples.map(({ clues, liked }) => [clues[0], liked]);
+    act(() => addNews({ kind: "citations", title: "2 new citations", at: 1 }));
+    act(() => void vi.advanceTimersByTime(1_000));
+    fireEvent.click(screen.getByLabelText("Delete notification: 2 new citations"));
+    expect(signs()).toEqual([["n:citations", false]]);
+    act(() => addNews({ kind: "papers", title: "3 new papers for you", at: 2 }));
+    act(() => void vi.advanceTimersByTime(1_000));
+    fireEvent.click(screen.getByRole("button", { name: "See" }));
+    expect(signs().at(-1)).toEqual(["n:papers", true]);
   });
 
   it("puts waiting news into the hello, not beside it", () => {

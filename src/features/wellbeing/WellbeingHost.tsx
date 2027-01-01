@@ -8,7 +8,7 @@ import {
 import { recordWork } from "../statistics/days";
 import { dailyLook, type Person } from "./dailyLook";
 import { dayOf, dayPart, firstName } from "./dayTime";
-import { news, type NewsItem } from "./news";
+import { learnKind, news, type NewsItem } from "./news";
 import { saved } from "./saved";
 import { wellbeingSettings } from "./wellbeingSettings";
 import { breakIsDue, howLong, tick, workClock } from "./workClock";
@@ -35,7 +35,14 @@ const tellNews = (item: NewsItem) =>
     popup: mayPopUp(),
     unlisted: true,
     icon: newsIcons[item.kind],
-    action: see,
+    action: {
+      ...see,
+      run: () => {
+        learnKind(item.kind, true);
+        see.run();
+      },
+    },
+    onDismiss: () => learnKind(item.kind, false),
   });
 
 /**

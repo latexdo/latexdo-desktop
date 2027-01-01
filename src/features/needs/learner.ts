@@ -180,6 +180,47 @@ export function leaning(clues: readonly string[], from = learned.get()): number 
   return (chance(sum(from.weights, clues) * 2) * 2 - 1) * sure;
 }
 
+/** What was foreseen and what happened, latest last. */
+export interface Guess {
+  foreseen: boolean;
+  liked: boolean;
+}
+const maxGuesses = 100;
+/** Fewer say nothing. */
+const enoughGuesses = 20;
+
+export const guesses = saved<readonly Guess[]>("latexdo.learnedGuesses.v1", (stored) =>
+  Array.isArray(stored)
+    ? stored
+        .filter(
+          (item): item is Guess =>
+            typeof item?.foreseen === "boolean" && typeof item.liked === "boolean",
+        )
+        .slice(-maxGuesses)
+    : [],
+);
+
+/** Call it before learning from the same sign, or the answer is known already. */
+export function checkGuess(clues: readonly string[], liked: boolean): void {
+  const foreseen = leaning(clues) >= 0;
+  guesses.set((current) => [...current, { foreseen, liked }].slice(-maxGuesses));
+}
+
+/**
+ * How often it was right, and how often showing everything would have been.
+ * Null while there is too little to tell.
+ */
+export function howRight(
+  from: readonly Guess[],
+): { of: number; right: number; without: number } | null {
+  if (from.length < enoughGuesses) return null;
+  return {
+    of: from.length,
+    right: from.filter(({ foreseen, liked }) => foreseen === liked).length,
+    without: from.filter(({ liked }) => liked).length,
+  };
+}
+
 /** The words that say most, to show what was learned. */
 export function leaningWords(
   from: Learned,
@@ -252,4 +293,5 @@ export const learnedSize = (from: Learned) => JSON.stringify(from).length;
 export const forgetLearned = () => {
   const { weights, seen, examples } = nothing();
   learned.set(new Kept(weights, seen, examples));
+  guesses.set([]);
 };
