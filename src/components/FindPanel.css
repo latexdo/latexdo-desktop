@@ -1,0 +1,273 @@
+/* Find: one line to type in, and what it found. Everything else is an option. */
+.find-panel {
+  position: fixed;
+  z-index: 900;
+  top: 116px;
+  right: 18px;
+  display: flex;
+  overflow: hidden;
+  width: min(440px, calc(100vw - 36px));
+  max-height: min(70vh, 620px);
+  border: 1px solid var(--border-card);
+  border-radius: 14px;
+  background: var(--bg-sidebar);
+  box-shadow: var(--shadow-lg);
+}
+
+.project-search-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+.project-search-line {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 48px;
+  padding: 0 10px 0 16px;
+  color: var(--text-muted);
+}
+
+.project-search-line > svg {
+  flex: none;
+}
+
+.project-search-line input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 16px;
+}
+
+.project-search-line input::placeholder {
+  color: var(--text-dim);
+}
+
+.project-search-line button {
+  display: grid;
+  flex: none;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  place-items: center;
+}
+
+.project-search-line button:hover,
+.project-search-line button[aria-expanded="true"] {
+  background: var(--bg-row-hover);
+  color: var(--text-primary);
+}
+
+.project-search-line button.changed {
+  color: var(--accent);
+}
+
+.project-search-position {
+  flex: none;
+  margin-right: 6px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+.find-panel-scope {
+  display: flex;
+  flex: none;
+  gap: 2px;
+  padding: 0 10px 10px;
+}
+
+.find-panel-scope button {
+  height: 26px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--text-muted);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+}
+
+.find-panel-scope button:hover {
+  color: var(--text-primary);
+}
+
+.find-panel-scope button[aria-checked="true"] {
+  background: color-mix(in srgb, var(--text-primary) 11%, transparent);
+  color: var(--text-primary);
+}
+
+.find-panel button:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+}
+
+.project-search-options {
+  flex: 0 1 auto;
+  overflow-y: auto;
+  min-height: 78px;
+  border-radius: 10px;
+  margin: 0 12px 12px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+
+.project-search-options > * {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  width: 100%;
+  min-height: 38px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 0;
+  background: transparent;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 13px;
+}
+
+.project-search-options > * + * {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.project-search-options > button {
+  color: var(--accent);
+  cursor: pointer;
+}
+
+.project-search-options input:not(.switch-input),
+.project-search-options select {
+  min-width: 0;
+  border: 0;
+  outline: none;
+  background: transparent;
+  color: var(--text-muted);
+  font: inherit;
+  text-align: right;
+}
+
+.project-search-options input:not(.switch-input) {
+  flex: 1;
+}
+
+.project-search-options :is(input:not(.switch-input), select):focus {
+  color: var(--text-primary);
+}
+
+.project-search-options select:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--border-focus);
+}
+
+.project-search-problem {
+  flex: none;
+  padding: 0 16px 14px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+  line-height: 1.4;
+}
+
+.project-search-results {
+  flex: 1;
+  overflow-y: auto;
+  min-height: 0;
+  padding: 6px;
+  border-top: 1px solid var(--border-subtle);
+}
+
+.project-search-results h3 {
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 10px 10px 4px;
+  margin: 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.project-search-results h3 span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-search-results h3 small {
+  font: inherit;
+  font-weight: 400;
+}
+
+.project-search-match {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 7px 10px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12.5px;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.project-search-match:hover {
+  background: var(--bg-row-hover);
+}
+
+.project-search-match.current {
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
+}
+
+.project-search-match > span {
+  display: flex;
+  gap: 10px;
+}
+
+.project-search-match b {
+  flex: none;
+  min-width: 22px;
+  color: var(--text-dim);
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.project-search-match > span > span {
+  overflow: hidden;
+  min-width: 0;
+  text-overflow: ellipsis;
+  white-space: pre;
+}
+
+.project-search-context-line {
+  color: var(--text-dim);
+}
+
+.project-search-match mark {
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--accent) 30%, transparent);
+  color: inherit;
+  font-weight: 600;
+}

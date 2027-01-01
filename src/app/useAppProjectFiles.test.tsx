@@ -45,7 +45,6 @@ function setup(overrides: Record<string, unknown> = {}) {
     projectIdRef: { current: "p" },
     projectPath: "/p",
     projectPathRef: { current: "" },
-    projectSearchRefreshNonce: 0,
     rebuttalItems: [],
     reviewChats: [],
     reviewDataReadyRef: { current: true },

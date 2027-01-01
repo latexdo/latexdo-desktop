@@ -1,4 +1,5 @@
 import {
+  type ReactNode,
   useCallback,
   useDeferredValue,
   useEffect,
@@ -6,14 +7,7 @@ import {
   useRef,
   useState,
 } from "react";
-import {
-  AlertTriangle,
-  Copy,
-  RefreshCw,
-  Search,
-  SlidersHorizontal,
-  X,
-} from "lucide-react";
+import { ChevronDown, ChevronUp, Search, SlidersHorizontal, X } from "lucide-react";
 import {
   defaultProjectSearchOptions,
   formatProjectSearchResults,
@@ -23,6 +17,7 @@ import {
   type ProjectSearchOptions,
 } from "../search/projectSearch";
 import { fileNameForDisplay, pathForDisplay } from "../pathDisplay";
+import "./switch.css";
 
 interface ProjectSearchPanelProps {
   files: ProjectSearchFile[];
@@ -30,16 +25,26 @@ interface ProjectSearchPanelProps {
   error?: string;
   activePath?: string;
   onOpenMatch: (match: ProjectSearchMatch) => void;
-  onRefresh?: () => void;
   /** Query to start with (e.g. the editor selection when opened by Cmd/Ctrl+F). */
   initialQuery?: string;
-  autoFocus?: boolean;
-  /** Find-panel layout: no title, filters behind a toggle. */
-  compact?: boolean;
-  placeholder?: string;
-  /** Escape in the query field. */
-  onClose?: () => void;
+  /** One file only: its name and the choice of files would say nothing. */
+  singleFile?: boolean;
+  /** Shown under the search line: where to search. */
+  children?: ReactNode;
+  onClose: () => void;
 }
+
+/** One line for each result; more of the text around it is an option. */
+const usualOptions: ProjectSearchOptions = {
+  ...defaultProjectSearchOptions,
+  contextLines: 0,
+};
+
+const switches = [
+  ["matchCase", "Match case"],
+  ["wholeWord", "Whole words"],
+  ["useRegex", "Regular expression"],
+] as const;
 
 function updateOption<K extends keyof ProjectSearchOptions>(
   options: ProjectSearchOptions,
@@ -61,41 +66,38 @@ function HighlightedLine({ match }: { match: ProjectSearchMatch }) {
   );
 }
 
-function fileName(filePath: string): string {
-  return fileNameForDisplay(filePath);
-}
-
 export function ProjectSearchPanel({
   files,
   loading = false,
   error = "",
   activePath,
   onOpenMatch,
-  onRefresh,
   initialQuery = "",
-  autoFocus = false,
-  compact = false,
-  placeholder = "Search every project file",
+  singleFile = false,
+  children,
   onClose,
 }: ProjectSearchPanelProps) {
   const [options, setOptions] = useState<ProjectSearchOptions>(() => ({
-    ...defaultProjectSearchOptions,
+    ...usualOptions,
     query: initialQuery,
   }));
-  const [filtersOpen, setFiltersOpen] = useState(!compact);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [currentIndex, setCurrentIndex] = useState(-1);
   const queryRef = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    if (!autoFocus) return;
     queryRef.current?.focus();
     queryRef.current?.select();
-  }, [autoFocus]);
+  }, []);
   const [copied, setCopied] = useState(false);
   const deferredQuery = useDeferredValue(options.query);
 
   const searchOptions = useMemo(
-    () => ({ ...options, query: deferredQuery }),
-    [deferredQuery, options],
+    () => ({
+      ...options,
+      query: deferredQuery,
+      ...(singleFile ? { include: "", exclude: "" } : null),
+    }),
+    [deferredQuery, options, singleFile],
   );
   const result = useMemo(
     () => searchProjectFiles(files, searchOptions),
@@ -107,6 +109,12 @@ export function ProjectSearchPanel({
   );
   const queryPending = options.query !== deferredQuery;
   useEffect(() => setCurrentIndex(-1), [result]);
+  const resultsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    resultsRef.current
+      ?.querySelector(".project-search-match.current")
+      ?.scrollIntoView?.({ block: "nearest" });
+  }, [currentIndex]);
 
   /** Enter steps to the next match, Shift+Enter to the previous one. */
   const step = (direction: 1 | -1) => {
@@ -139,211 +147,175 @@ export function ProjectSearchPanel({
     window.setTimeout(() => setCopied(false), 1500);
   }, [result]);
 
-  return (
-    <div className={`project-search-panel ${compact ? "compact" : ""}`}>
-      {compact ? null : (
-        <div className="project-search-hero">
-          <div className="project-search-title">
-            <Search size={15} />
-            <span>Project Search</span>
-          </div>
-          <button
-            type="button"
-            className="project-search-icon-button"
-            onClick={onRefresh}
-            disabled={!onRefresh || loading}
-            title="Rescan project files"
-            aria-label="Rescan project files"
-          >
-            <RefreshCw size={14} />
-          </button>
-        </div>
-      )}
+  const problem = error || result.error;
+  const changed = (Object.keys(usualOptions) as (keyof ProjectSearchOptions)[]).some(
+    (key) => key !== "query" && searchOptions[key] !== usualOptions[key],
+  );
+  const position =
+    loading || queryPending
+      ? "Searching…"
+      : allMatches.length
+        ? `${currentIndex >= 0 ? currentIndex + 1 : 0} of ${allMatches.length}${result.truncated ? "+" : ""}`
+        : "No results";
 
-      <div className="project-search-query-row">
-        <label className="project-search-input">
-          <Search size={14} />
-          <input
-            ref={queryRef}
-            aria-label="Find"
-            value={options.query}
-            onChange={(event) => setOption("query", event.target.value)}
-            onKeyDown={(event) => {
-              if (event.key === "Enter") {
-                event.preventDefault();
-                step(event.shiftKey ? -1 : 1);
-              } else if (event.key === "Escape" && onClose) {
-                event.preventDefault();
-                onClose();
-              }
-            }}
-            placeholder={placeholder}
-            autoCapitalize="off"
-            autoCorrect="off"
-            spellCheck={false}
-          />
-        </label>
-        {options.query ? (
-          <button
-            type="button"
-            className="project-search-icon-button"
-            onClick={() => setOption("query", "")}
-            title="Clear search"
-            aria-label="Clear search"
-          >
-            <X size={14} />
-          </button>
-        ) : null}
-        {options.query ? (
+  return (
+    <div className="project-search-panel">
+      <div className="project-search-line">
+        <Search size={17} aria-hidden="true" />
+        <input
+          ref={queryRef}
+          aria-label="Find"
+          value={options.query}
+          onChange={(event) => setOption("query", event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key === "Enter") {
+              event.preventDefault();
+              step(event.shiftKey ? -1 : 1);
+            } else if (event.key === "Escape") {
+              event.preventDefault();
+              onClose();
+            }
+          }}
+          placeholder="Find"
+          autoCapitalize="off"
+          autoCorrect="off"
+          spellCheck={false}
+        />
+        {options.query && !problem ? (
           <span className="project-search-position" aria-live="polite">
-            {allMatches.length
-              ? `${currentIndex >= 0 ? currentIndex + 1 : 0} of ${allMatches.length}`
-              : "No results"}
+            {position}
           </span>
         ) : null}
-      </div>
-
-      <div className="project-search-toggles" aria-label="Search options">
-        <button
-          type="button"
-          className={options.matchCase ? "active" : ""}
-          onClick={() => setOption("matchCase", !options.matchCase)}
-          title="Match case"
-        >
-          Aa
-        </button>
-        <button
-          type="button"
-          className={options.wholeWord ? "active" : ""}
-          onClick={() => setOption("wholeWord", !options.wholeWord)}
-          title="Match whole word"
-        >
-          Word
-        </button>
-        <button
-          type="button"
-          className={options.useRegex ? "active" : ""}
-          onClick={() => setOption("useRegex", !options.useRegex)}
-          title="Use regular expression"
-        >
-          .*
-        </button>
-        {compact ? (
-          <button
-            type="button"
-            className={filtersOpen ? "active" : ""}
-            onClick={() => setFiltersOpen((open) => !open)}
-            title="Include, exclude and result options"
-            aria-label="Search filters"
-            aria-pressed={filtersOpen}
-          >
-            <SlidersHorizontal size={12} />
-          </button>
+        {allMatches.length ? (
+          <>
+            <button
+              type="button"
+              onClick={() => step(-1)}
+              title="Previous (Shift+Enter)"
+              aria-label="Previous result"
+            >
+              <ChevronUp size={16} />
+            </button>
+            <button
+              type="button"
+              onClick={() => step(1)}
+              title="Next (Enter)"
+              aria-label="Next result"
+            >
+              <ChevronDown size={16} />
+            </button>
+          </>
         ) : null}
-      </div>
-
-      {filtersOpen ? (
-        <div className="project-search-filters">
-          <label>
-            <span>Include</span>
-            <input
-              value={options.include}
-              onChange={(event) => setOption("include", event.target.value)}
-              placeholder="*.tex, chapters/**"
-            />
-          </label>
-          <label>
-            <span>Exclude</span>
-            <input
-              value={options.exclude}
-              onChange={(event) => setOption("exclude", event.target.value)}
-              placeholder="*.log, draft/**"
-            />
-          </label>
-          <div className="project-search-selects">
-            <label>
-              <span>Context</span>
-              <select
-                value={options.contextLines}
-                onChange={(event) =>
-                  setOption("contextLines", Number(event.target.value))
-                }
-              >
-                <option value={0}>0 lines</option>
-                <option value={1}>1 line</option>
-                <option value={2}>2 lines</option>
-                <option value={3}>3 lines</option>
-              </select>
-            </label>
-            <label>
-              <span>Limit</span>
-              <select
-                value={options.maxResults}
-                onChange={(event) =>
-                  setOption("maxResults", Number(event.target.value))
-                }
-              >
-                <option value={100}>100</option>
-                <option value={500}>500</option>
-                <option value={1000}>1,000</option>
-                <option value={5000}>5,000</option>
-              </select>
-            </label>
-          </div>
-        </div>
-      ) : null}
-
-      <div className="project-search-summary">
-        <span>
-          {loading || queryPending
-            ? "Searching..."
-            : options.query
-              ? `${result.totalMatches} matches in ${result.files.length} files`
-              : `${files.length} searchable files`}
-        </span>
         <button
           type="button"
-          className="project-search-copy"
-          onClick={() => void copyResults()}
-          disabled={!result.totalMatches || Boolean(result.error)}
+          className={changed ? "changed" : undefined}
+          onClick={() => setOptionsOpen((open) => !open)}
+          title="Options"
+          aria-label="Search options"
+          aria-expanded={optionsOpen}
         >
-          <Copy size={12} />
-          {copied ? "Copied" : "Copy"}
+          <SlidersHorizontal size={15} />
+        </button>
+        <button
+          type="button"
+          onClick={onClose}
+          title="Close (Escape)"
+          aria-label="Close find"
+        >
+          <X size={16} />
         </button>
       </div>
 
-      {error || result.error ? (
-        <div className="project-search-alert">
-          <AlertTriangle size={14} />
-          <span>{error || result.error}</span>
+      {children}
+
+      {optionsOpen ? (
+        <div className="project-search-options" role="group" aria-label="Options">
+          {switches.map(([key, label]) => (
+            <label key={key}>
+              <span>{label}</span>
+              <input
+                type="checkbox"
+                role="switch"
+                className="switch-input"
+                checked={options[key]}
+                onChange={(event) => setOption(key, event.target.checked)}
+              />
+            </label>
+          ))}
+          {singleFile ? null : (
+            <>
+              <label>
+                <span>Only in</span>
+                <input
+                  value={options.include}
+                  onChange={(event) => setOption("include", event.target.value)}
+                  placeholder="chapters/**"
+                  spellCheck={false}
+                />
+              </label>
+              <label>
+                <span>Leave out</span>
+                <input
+                  value={options.exclude}
+                  onChange={(event) => setOption("exclude", event.target.value)}
+                  placeholder="*.log"
+                  spellCheck={false}
+                />
+              </label>
+            </>
+          )}
+          <label>
+            <span>Lines around</span>
+            <select
+              value={options.contextLines}
+              onChange={(event) =>
+                setOption("contextLines", Number(event.target.value))
+              }
+            >
+              {[0, 1, 2, 3].map((count) => (
+                <option key={count} value={count}>
+                  {count || "None"}
+                </option>
+              ))}
+            </select>
+          </label>
+          <label>
+            <span>Most results</span>
+            <select
+              value={options.maxResults}
+              onChange={(event) => setOption("maxResults", Number(event.target.value))}
+            >
+              {[100, 500, 1000, 5000].map((count) => (
+                <option key={count} value={count}>
+                  {count.toLocaleString("en")}
+                </option>
+              ))}
+            </select>
+          </label>
+          {result.totalMatches ? (
+            <button type="button" onClick={() => void copyResults()}>
+              {copied ? "Copied" : "Copy results"}
+            </button>
+          ) : null}
         </div>
       ) : null}
 
-      {result.truncated ? (
-        <div className="project-search-alert subtle">
-          Results stopped at {result.totalMatches}. Refine the query or increase the
-          limit.
-        </div>
+      {problem ? (
+        <p className="project-search-problem" role="alert">
+          {problem}
+        </p>
       ) : null}
 
-      <div className="project-search-results">
-        {!options.query ? (
-          <div className="project-search-empty">
-            Search supports regex, case sensitivity, whole-word matching,
-            include/exclude globs, and exact source navigation.
-          </div>
-        ) : result.error ? (
-          <div className="project-search-empty">Fix the query to search again.</div>
-        ) : result.files.length ? (
-          result.files.map((file) => (
-            <section key={file.path} className="project-search-file-group">
-              <div className="project-search-file-heading">
-                <div>
-                  <strong>{fileName(file.path)}</strong>
-                  <span>{pathForDisplay(file.path)}</span>
-                </div>
-                <b>{file.matches.length}</b>
-              </div>
+      {result.files.length ? (
+        <div className="project-search-results" ref={resultsRef}>
+          {result.files.map((file) => (
+            <section key={file.path}>
+              {singleFile ? null : (
+                <h3 title={pathForDisplay(file.path)}>
+                  <span>{fileNameForDisplay(file.path)}</span>
+                  <small>{file.matches.length}</small>
+                </h3>
+              )}
               {file.matches.map((match) => (
                 <button
                   key={match.id}
@@ -359,38 +331,34 @@ export function ProjectSearchPanel({
                 >
                   {match.before.map((line, index) => (
                     <span
-                      key={`before-${match.id}-${index}`}
+                      key={`before-${index}`}
                       className="project-search-context-line"
                     >
-                      {match.line - match.before.length + index}: {line || " "}
+                      <b>{match.line - match.before.length + index}</b>
+                      <span>{line || " "}</span>
                     </span>
                   ))}
                   <span className="project-search-hit-line">
-                    <b>
-                      {match.line}:{match.column}
-                    </b>
+                    <b>{match.line}</b>
                     <span>
                       <HighlightedLine match={match} />
                     </span>
                   </span>
                   {match.after.map((line, index) => (
                     <span
-                      key={`after-${match.id}-${index}`}
+                      key={`after-${index}`}
                       className="project-search-context-line"
                     >
-                      {match.line + index + 1}: {line || " "}
+                      <b>{match.line + index + 1}</b>
+                      <span>{line || " "}</span>
                     </span>
                   ))}
                 </button>
               ))}
             </section>
-          ))
-        ) : (
-          <div className="project-search-empty">
-            No matches. Try clearing filters or disabling whole-word matching.
-          </div>
-        )}
-      </div>
+          ))}
+        </div>
+      ) : null}
     </div>
   );
 }

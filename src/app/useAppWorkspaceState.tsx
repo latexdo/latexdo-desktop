@@ -794,7 +794,6 @@ export function useAppWorkspaceState() {
     settingsTab,
   ]);
   const [projectSearchError, setProjectSearchError] = useState("");
-  const [projectSearchRefreshNonce, setProjectSearchRefreshNonce] = useState(0);
 
   return {
     collaboration,
@@ -967,7 +966,5 @@ export function useAppWorkspaceState() {
     setProjectSearchLoading,
     projectSearchError,
     setProjectSearchError,
-    projectSearchRefreshNonce,
-    setProjectSearchRefreshNonce,
   };
 }

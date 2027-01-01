@@ -63,7 +63,6 @@ export function useAppProjectFiles(ctx: AppCtx02) {
     projectIdRef,
     projectPath,
     projectPathRef,
-    projectSearchRefreshNonce,
     rebuttalItems,
     reviewChats,
     reviewDataReadyRef,
@@ -295,13 +294,7 @@ export function useAppProjectFiles(ctx: AppCtx02) {
       cancelled = true;
       window.clearTimeout(timer);
     };
-  }, [
-    allProjectEntries,
-    documents,
-    hideProjectEntries,
-    projectId,
-    projectSearchRefreshNonce,
-  ]);
+  }, [allProjectEntries, documents, hideProjectEntries, projectId]);
 
   const refreshProject = useCallback(async (id = projectIdRef.current) => {
     if (!id) {

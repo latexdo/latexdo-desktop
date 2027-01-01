@@ -311,7 +311,6 @@ export default function App() {
     setExtensionCategoryFilter,
     setExtensionQuery,
     setProfileOpen,
-    setProjectSearchRefreshNonce,
     setSettings,
     setSettingsOpen,
     setSettingsTab,
@@ -1261,7 +1260,6 @@ export default function App() {
           onOpenMatch={(match) => {
             void handleOpenProjectSearchMatch(match, { focus: false });
           }}
-          onRefresh={() => setProjectSearchRefreshNonce((value) => value + 1)}
           onClosed={() => editorRef.current?.focus()}
         />
       ) : null}
