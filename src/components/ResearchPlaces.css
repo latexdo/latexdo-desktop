@@ -1,19 +1,27 @@
-/* Research, deep research and where to search: three round line icons. */
+/* Research or deep research: one control, as in the system. Beside it, where. */
+.ai-research-kinds {
+  display: flex;
+  padding: 2px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+}
+
 .ai-research-toggles .ai-research-toggle {
-  position: relative;
-  display: grid;
-  width: 34px;
-  height: 34px;
-  padding: 0;
-  border-color: transparent;
-  border-radius: 50%;
-  place-items: center;
+  height: 30px;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  margin: 0;
+  align-self: center;
+  font-size: 13px;
+  font-weight: 500;
+  gap: 6px;
+  white-space: nowrap;
 }
 
 .ai-research-toggles .ai-research-toggle[aria-pressed="true"] {
-  border-color: transparent;
-  background: var(--text-primary);
-  color: var(--bg-root);
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
 }
 
 .ai-research-toggle:focus-visible {
@@ -25,25 +33,14 @@
   position: relative;
 }
 
-/* Not everything is searched. */
-.research-places-some {
-  position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 6px;
-  height: 6px;
-  border-radius: 50%;
-  background: currentcolor;
-}
-
 .research-places-list {
   position: absolute;
   z-index: 30;
   bottom: calc(100% + 4px);
-  left: -78px;
-  width: 280px;
+  right: 0;
+  width: min(300px, 86cqw);
   box-sizing: border-box;
-  padding: 14px 16px;
+  padding: 14px;
   border-radius: 14px;
   background: var(--bg-dialog);
   box-shadow:
@@ -72,18 +69,33 @@
 }
 
 .research-places-list h3 {
-  margin: 10px 0 2px;
+  margin: 12px 12px 5px;
   color: var(--text-muted);
   font-size: 11px;
   font-weight: 600;
 }
 
+/* Rows in a group with fine lines, as in the system's settings. */
 .research-places-list label {
   display: flex;
-  min-height: 30px;
+  min-height: 38px;
   align-items: center;
+  padding: 0 12px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
   cursor: pointer;
   gap: 8px;
+}
+
+.research-places-list label + label {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.research-places-list h3 + label {
+  border-radius: 10px 10px 0 0;
+}
+
+.research-places-list label:last-child {
+  border-radius: 0 0 10px 10px;
 }
 
 .research-places-list small {
@@ -94,4 +106,41 @@
   font-size: 11.5px;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+/* With room, two beside each other: all of them are seen without scrolling. */
+@container (min-width: 560px) {
+  .research-places-list {
+    width: 520px;
+  }
+
+  .research-places-list section {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .research-places-list h3 {
+    grid-column: 1 / -1;
+  }
+
+  .research-places-list section h3 + label {
+    border-radius: 10px 0 0;
+  }
+
+  .research-places-list section h3 + label + label {
+    border-top: 0;
+    border-radius: 0 10px 0 0;
+  }
+
+  .research-places-list section label:nth-last-child(2) {
+    border-radius: 0 0 0 10px;
+  }
+
+  .research-places-list section label:last-child {
+    border-radius: 0 0 10px;
+  }
+
+  .research-places-list label:nth-of-type(even) {
+    border-left: 1px solid var(--border-subtle);
+  }
 }

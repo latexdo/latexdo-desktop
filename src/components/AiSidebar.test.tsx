@@ -165,7 +165,6 @@ describe("AiSidebar", () => {
     );
 
     expect(screen.getByRole("button", { name: "Start voice dictation" })).toBeEnabled();
-    expect(screen.getByText(/Dictation needs no assistant/)).toBeVisible();
     const input = screen.getByPlaceholderText("Ask the AI anything");
     fireEvent.change(input, { target: { value: "Fix my abstract" } });
     fireEvent.keyDown(input, { key: "Enter" });
@@ -691,7 +690,8 @@ describe("AiSidebar", () => {
             group: "LatexDo AI · on this computer",
             label: "LatexDo AI",
             available: false,
-            reason: "Download it in AI settings",
+            reason: "1.0 GB to download",
+            download: true,
             active: false,
           },
           {
@@ -716,25 +716,20 @@ describe("AiSidebar", () => {
       screen.getByRole("button", { name: "AI settings", description: /sent only to/ }),
     ).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: /Change model/ })[0]!);
-    const menu = screen.getByRole("menu", { name: "Choose a model" });
+    const menu = screen.getByRole("dialog", { name: "Choose a model" });
     expect(
-      within(menu).getByRole("menuitemradio", { name: /claude-opus-5-5/ }),
+      within(menu).getByRole("radio", { name: /claude-opus-5-5/ }),
     ).toHaveAttribute("aria-checked", "true");
-    expect(
-      within(menu).getByRole("menuitemradio", { name: /LatexDo AI/ }),
-    ).toBeDisabled();
-    expect(within(menu).getByText("Download it in AI settings")).toBeVisible();
+    expect(within(menu).getByText("1.0 GB to download")).toBeVisible();
 
-    fireEvent.click(
-      within(menu).getByRole("menuitemradio", { name: /claude-sonnet-5-5/ }),
-    );
+    fireEvent.click(within(menu).getByRole("radio", { name: /claude-sonnet-5-5/ }));
     expect(onSelectModel).toHaveBeenCalledWith("cloud:claude-sonnet-5-5");
     expect(
-      screen.queryByRole("menu", { name: "Choose a model" }),
+      screen.queryByRole("dialog", { name: "Choose a model" }),
     ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole("button", { name: /Change model/ })[0]!);
-    fireEvent.click(screen.getByRole("menuitem", { name: /Manage models/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Manage models" }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
   });
 });

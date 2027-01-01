@@ -16,6 +16,8 @@ export interface ChatModelOption {
   available: boolean;
   /** Why an unavailable model cannot be chosen yet. */
   reason?: string;
+  /** It only has to be downloaded. */
+  download?: boolean;
   active: boolean;
 }
 
@@ -24,6 +26,7 @@ export interface TierChoice {
   /** Downloaded and able to run on this computer now. */
   ready: boolean;
   reason?: string;
+  download?: boolean;
 }
 
 export function buildChatModelOptions(input: {
@@ -36,13 +39,14 @@ export function buildChatModelOptions(input: {
   const options: ChatModelOption[] = [];
 
   if (isDesktop) {
-    for (const { tier, ready, reason } of input.tiers) {
+    for (const { tier, ready, reason, download } of input.tiers) {
       options.push({
         id: `tier:${tier.id}`,
         group: "LatexDo AI · on this computer",
         label: tier.name,
         available: ready,
         reason: ready ? undefined : reason,
+        ...(!ready && download ? { download } : {}),
         active:
           config.provider === "local" &&
           config.selection.mode === "latexdo" &&

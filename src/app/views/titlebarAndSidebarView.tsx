@@ -400,7 +400,12 @@ export function renderAiChat(ctx: AppCtx) {
         ctx.downloadedLatexDoAiModelFiles.has(tier.runtime.fileName) ||
         (aiConfig.modelId === tier.runtime.modelId && aiConfig.modelDownloaded);
       if (!downloaded) {
-        return { tier, ready: false, reason: "Download it in AI settings" };
+        return {
+          tier,
+          ready: false,
+          reason: `${(tier.runtime.downloadBytes / 1e9).toFixed(1)} GB to download`,
+          download: true,
+        };
       }
       const availability = ctx.localTierRuntimeAvailability(tier);
       return availability.state === "available"

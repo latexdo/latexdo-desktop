@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Square, Volume2 } from "lucide-react";
 import { pickVoice } from "../readAloud/voices";
+import "./accessibility.css";
 
 /** Says what is on a page of the setup, for who cannot read it. */
 export function ReadPageButton({ texts }: { texts: readonly string[] }) {
@@ -27,14 +28,20 @@ export function ReadPageButton({ texts }: { texts: readonly string[] }) {
     setSpeaking(true);
   };
 
+  const name = speaking ? "Stop reading" : "Read this page to me";
   return (
-    <button type="button" className="read-page" onClick={toggle}>
+    <button
+      type="button"
+      className="read-page"
+      aria-label={name}
+      title={name}
+      onClick={toggle}
+    >
       {speaking ? (
-        <Square size={16} aria-hidden="true" />
+        <Square size={15} fill="currentcolor" aria-hidden="true" />
       ) : (
-        <Volume2 size={18} aria-hidden="true" />
+        <Volume2 size={19} aria-hidden="true" />
       )}
-      {speaking ? "Stop reading" : "Read this page to me"}
     </button>
   );
 }

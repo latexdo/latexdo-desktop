@@ -1657,10 +1657,9 @@ describe("App critical UI controls", () => {
     render(<App />);
 
     openFromPicture(/^Settings/);
-    const ignoredNames = screen.getByLabelText("Ignored project tree names");
-    fireEvent.change(ignoredNames, {
-      target: { value: "vendor\nbuild-cache" },
-    });
+    const box = screen.getByLabelText("Hide a name in the project tree");
+    fireEvent.change(box, { target: { value: "vendor, build-cache" } });
+    fireEvent.keyDown(box, { key: "Enter" });
     fireEvent.click(screen.getByRole("button", { name: /open folder/i }));
 
     await waitFor(() => {
@@ -1669,7 +1668,7 @@ describe("App critical UI controls", () => {
     expect(api.listProject).toHaveBeenLastCalledWith(
       "project-1",
       expect.objectContaining({
-        ignoredNames: ["vendor", "build-cache"],
+        ignoredNames: expect.arrayContaining(["dist", "vendor", "build-cache"]),
         maxDepth: 8,
         maxEntries: 5000,
       }),
@@ -5019,21 +5018,21 @@ describe("App critical UI controls", () => {
   it.each([
     [
       "setting projectTreeMaxDepth: limits the tree's depth",
-      /^Folders shown inside folders/,
+      /^Folder depth/,
       "maxDepth",
-      3,
+      4,
     ],
     [
       "setting projectTreeMaxEntries: limits the tree's size",
-      /^Files shown at most/,
+      /^File limit/,
       "maxEntries",
-      700,
+      1000,
     ],
     [
       "setting projectTreeIgnoredNames: leaves files out of the tree",
-      "Ignored project tree names",
+      "Hide a name in the project tree",
       "ignoredNames",
-      "drafts\nold",
+      "drafts",
     ],
   ] as const)("%s", async (_title, label, option, value) => {
     const api = installLatexDoMock();
@@ -5041,17 +5040,17 @@ describe("App critical UI controls", () => {
     await openProjectFromWelcome();
     await openSettingsPage("General");
     api.listProject.mockClear();
-    await act(
-      async () =>
-        void fireEvent.change(screen.getByLabelText(label), {
-          target: { value: String(value) },
-        }),
-    );
+    await act(async () => {
+      const field = screen.getByLabelText(label);
+      fireEvent.change(field, { target: { value: String(value) } });
+      fireEvent.blur(field);
+    });
     await waitFor(() =>
       expect(api.listProject).toHaveBeenLastCalledWith(
         project.id,
         expect.objectContaining({
-          [option]: typeof value === "string" ? value.split("\n") : value,
+          [option]:
+            typeof value === "string" ? expect.arrayContaining(["dist", value]) : value,
         }),
       ),
     );
@@ -5472,9 +5471,9 @@ describe("App critical UI controls", () => {
           "Minimap",
           "Inline Git blame",
           "Show raw LaTeX source",
-          "Ignored folders and files",
-          "Folders shown inside folders",
-          "Files shown at most",
+          "Hidden items",
+          "Folder depth",
+          "File limit",
         ],
         "Language": [
           "Check spelling while typing",

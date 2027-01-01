@@ -799,8 +799,8 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
       ? {
           title: "Set up your assistant",
           text: isDesktop
-            ? "Use a free, private model that runs on this computer, or connect an online provider with your own key."
-            : "Connect an online provider with your own key.",
+            ? "Free and private on this computer, or online with your own key."
+            : "Online, with your own key.",
           action: "Choose an assistant",
         }
       : config.provider === "cloud"
@@ -936,16 +936,13 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
         >
           {!configured && messages.length === 0 ? (
             <div className="ai-sidebar-empty">
-              <AiIcon size={30} />
+              <AiIcon size={44} />
               <h2>{setup.title}</h2>
               <p className="sub-text">{setup.text}</p>
               <button className="ai-wizard-primary" onClick={onOpenSettings}>
                 {setup.action}
               </button>
               {getApiKeyButton}
-              <p className="sub-text">
-                Dictation needs no assistant: press the microphone and speak.
-              </p>
             </div>
           ) : null}
           {configured && messages.length === 0 && (
@@ -1250,26 +1247,28 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
               role="group"
               aria-label="Research"
             >
-              <button
-                type="button"
-                className="ai-research-toggle"
-                aria-pressed={depth === "quick"}
-                onClick={() => setResearchChoice(depth === "quick" ? "off" : "quick")}
-                aria-label="Research"
-                title="Research: search papers and open sources online first"
-              >
-                <Search size={17} strokeWidth={1.8} aria-hidden="true" />
-              </button>
-              <button
-                type="button"
-                className="ai-research-toggle"
-                aria-pressed={depth === "deep"}
-                onClick={() => setResearchChoice(depth === "deep" ? null : "deep")}
-                aria-label="Deep research"
-                title="Deep research: many papers and a report. It takes minutes; you are told when it is ready."
-              >
-                <Telescope size={17} strokeWidth={1.8} aria-hidden="true" />
-              </button>
+              <div className="ai-research-kinds">
+                <button
+                  type="button"
+                  className="ai-research-toggle"
+                  aria-pressed={depth === "quick"}
+                  onClick={() => setResearchChoice(depth === "quick" ? "off" : "quick")}
+                  title="Research: search papers and open sources online first"
+                >
+                  <Search size={15} strokeWidth={1.9} aria-hidden="true" />
+                  Research
+                </button>
+                <button
+                  type="button"
+                  className="ai-research-toggle"
+                  aria-pressed={depth === "deep"}
+                  onClick={() => setResearchChoice(depth === "deep" ? null : "deep")}
+                  title="Deep research: many papers and a report. It takes minutes; you are told when it is ready."
+                >
+                  <Telescope size={15} strokeWidth={1.9} aria-hidden="true" />
+                  Deep research
+                </button>
+              </div>
               <ResearchPlacesButton />
             </div>
           ) : null}

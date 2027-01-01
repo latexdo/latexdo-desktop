@@ -109,7 +109,27 @@
 }
 
 .ai-research-toggles {
+  position: relative;
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
   gap: 6px;
+}
+
+/* The box is a shape of its own: no line above it. */
+.ai-environment .ai-sidebar-input {
+  border-top: 0;
+}
+
+.ai-sidebar .ai-sidebar-empty {
+  gap: 10px;
+}
+
+.ai-sidebar .ai-sidebar-empty .ai-wizard-primary {
+  height: 40px;
+  padding: 0 22px;
+  border-radius: 999px;
+  margin-top: 14px;
+  font-size: 14px;
 }

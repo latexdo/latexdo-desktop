@@ -985,3 +985,23 @@ body:has(.ai-wizard-overlay.first-time) .title-center {
     margin-top: 8px;
   }
 }
+
+/* The wallpaper page is always seen whole: the picture takes the room that the
+   rest leaves, so there is nothing to scroll. */
+.ai-wizard .ai-wizard-body.step-sky {
+  container-type: size;
+  scrollbar-width: none;
+}
+
+.ai-wizard .ai-wizard-body.step-sky::-webkit-scrollbar {
+  display: none;
+}
+
+.ai-wizard .setup-sky .setup-sky-window {
+  width: min(100%, 500px, max(140px, (100cqh - 322px) * 16 / 9));
+}
+
+/* What is in its corner is in the corner of the card, not of the window. */
+.ai-wizard {
+  position: relative;
+}

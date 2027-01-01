@@ -85,7 +85,7 @@
 }
 
 /* The rule is the picture of this screen: large, as in a printed book. */
-.problem-screen .writers-rule {
+.problem-screen .writers-quote {
   display: grid;
   width: 100%;
   box-sizing: border-box;
@@ -97,7 +97,7 @@
   justify-items: center;
 }
 
-.writers-rules {
+.writers-quotes {
   display: grid;
   width: 100%;
   margin-bottom: 24px;
@@ -119,13 +119,12 @@
   background: color-mix(in srgb, currentcolor 11%, transparent);
 }
 
-.writers-rule small {
-  color: var(--accent, light-dark(#3f6fd6, #7ea2f5));
-  font-size: 13px;
-  font-weight: 600;
+.writers-quote small {
+  color: var(--text-secondary, light-dark(#5b6270, #a7adba));
+  font-size: 15px;
 }
 
-.writers-rule > span {
+.writers-quote > span {
   display: block;
   min-height: 2.5em;
   font-family: "New York", ui-serif, Georgia, "Times New Roman", serif;
@@ -135,11 +134,11 @@
   text-wrap: balance;
 }
 
-.writers-rule > span > span {
+.writers-quote > span > span {
   visibility: hidden;
 }
 
-.writers-rule i {
+.writers-quote i {
   display: inline-block;
   width: 2px;
   height: 0.95em;
@@ -151,7 +150,7 @@
 }
 
 /* It blinks only while it waits. */
-.writers-rule [data-writing] i {
+.writers-quote [data-writing] i {
   animation: none;
 }
 

@@ -1,6 +1,6 @@
 import { keepChosenAppearance } from "../../features/wellbeing/dayTime";
-import { NumberField } from "../../components/NumberField";
 import { IgnoredNamesInput } from "./IgnoredNamesInput";
+import { NumberChoice } from "./NumberChoice";
 import { pdfReadingThemes } from "../../features/pdf/readingThemes";
 import { Check, CircleAlert, ExternalLink, LoaderCircle, Plus, X } from "lucide-react";
 import { LayoutOptions } from "../../components/LayoutOptions";
@@ -8,8 +8,6 @@ import type { Engine } from "../../types";
 import {
   maxProjectTreeDepth,
   maxProjectTreeEntries,
-  minProjectTreeDepth,
-  minProjectTreeEntries,
 } from "../../features/settings/settings";
 import { PdfStampPicture } from "../../features/settings/PdfStampPicture";
 import { supportsProofreading } from "../../features/proofreading/proofreading";
@@ -509,8 +507,7 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
 
       <div className="settings-row settings-row-stack">
         <span>
-          <strong>Ignored folders and files</strong>
-          <small>One name per line. Names apply anywhere in the project tree.</small>
+          <strong>Hidden items</strong>
         </span>
         <IgnoredNamesInput
           names={settings.projectTreeIgnoredNames}
@@ -522,15 +519,12 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
 
       <label className="settings-row">
         <span>
-          <strong>Folders shown inside folders</strong>
-          <small>How deep the project tree goes.</small>
+          <strong>Folder depth</strong>
         </span>
-        <NumberField
-          className="settings-number-input"
-          min={minProjectTreeDepth}
-          max={maxProjectTreeDepth}
+        <NumberChoice
+          choices={[2, 4, 8, 12, 20, maxProjectTreeDepth]}
           value={settings.projectTreeMaxDepth}
-          onCommit={(projectTreeMaxDepth) =>
+          onChange={(projectTreeMaxDepth) =>
             setSettings((current) => ({ ...current, projectTreeMaxDepth }))
           }
         />
@@ -538,16 +532,12 @@ export function renderSettingsSectionHeading(ctx: AppCtx) {
 
       <label className="settings-row">
         <span>
-          <strong>Files shown at most</strong>
-          <small>So a huge folder cannot slow the project down.</small>
+          <strong>File limit</strong>
         </span>
-        <NumberField
-          className="settings-number-input settings-wide-number-input"
-          min={minProjectTreeEntries}
-          max={maxProjectTreeEntries}
-          step={100}
+        <NumberChoice
+          choices={[1_000, 5_000, 20_000, 50_000, maxProjectTreeEntries]}
           value={settings.projectTreeMaxEntries}
-          onCommit={(projectTreeMaxEntries) =>
+          onChange={(projectTreeMaxEntries) =>
             setSettings((current) => ({ ...current, projectTreeMaxEntries }))
           }
         />

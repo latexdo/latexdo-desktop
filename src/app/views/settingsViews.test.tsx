@@ -291,15 +291,15 @@ describe("editor and provider settings", () => {
       target: { value: "18" },
     });
     expect(current.editorFontSize).toBe(18);
-    fireEvent.change(screen.getByLabelText("Ignored project tree names"), {
-      target: { value: "generated\ncache\ngenerated" },
-    });
-    expect(current.projectTreeIgnoredNames).toEqual(["generated", "cache"]);
-    fireEvent.change(screen.getByLabelText(/^Folders shown inside folders/), {
+    const hide = screen.getByLabelText("Hide a name in the project tree");
+    fireEvent.change(hide, { target: { value: "generated, cache, generated" } });
+    fireEvent.keyDown(hide, { key: "Enter" });
+    expect(current.projectTreeIgnoredNames.slice(-2)).toEqual(["generated", "cache"]);
+    fireEvent.change(screen.getByLabelText(/^Folder depth/), {
       target: { value: "12" },
     });
     expect(current.projectTreeMaxDepth).toBe(12);
-    fireEvent.change(screen.getByLabelText(/^Files shown at most/), {
+    fireEvent.change(screen.getByLabelText(/^File limit/), {
       target: { value: "5000" },
     });
     expect(current.projectTreeMaxEntries).toBe(5000);

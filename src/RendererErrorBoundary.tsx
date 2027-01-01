@@ -2,7 +2,7 @@ import { Component, type ErrorInfo, type ReactNode } from "react";
 import { RotateCw } from "lucide-react";
 import appIconUrl from "../build/icon.svg";
 import { ProblemScreen } from "./ProblemScreen";
-import { WritersRule } from "./WritersRule";
+import { WritersQuote } from "./WritersQuote";
 import { reportRendererIssue } from "./rendererDiagnostics";
 
 interface RendererErrorBoundaryProps {
@@ -59,7 +59,7 @@ export class RendererErrorBoundary extends Component<
         <ProblemScreen
           whole
           picture={<img src={appIconUrl} alt="" />}
-          lead={<WritersRule />}
+          lead={<WritersQuote />}
           title="LatexDo needs a fresh start"
           text="Your saved files are safe."
           error={this.state.error}

@@ -16,12 +16,12 @@ beforeEach(() => {
 
 it("turns a place off, remembers it, and turns all on again", () => {
   render(<ResearchPlacesButton />);
-  fireEvent.click(screen.getByRole("button", { name: "Where to search" }));
+  fireEvent.click(screen.getByRole("button", { name: "All sources" }));
   fireEvent.click(screen.getByRole("switch", { name: "arXiv" }));
   forgetPlaces();
   expect([...placesOff()]).toEqual(["arXiv"]);
   expect(screen.getByRole("switch", { name: "arXiv" })).not.toBeChecked();
-  expect(screen.getByRole("button", { name: "Where to search, 1 off" })).toBeVisible();
+  expect(screen.getByRole("button", { name: "11 of 12 sources" })).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "All on" }));
   expect(placesOff().size).toBe(0);
   fireEvent.keyDown(document.body, { key: "Escape" });
@@ -35,7 +35,7 @@ it("keeps one place for papers", () => {
     false,
   );
   render(<ResearchPlacesButton />);
-  fireEvent.click(screen.getByRole("button", { name: /^Where to search/ }));
+  fireEvent.click(screen.getByRole("button", { name: /sources$/ }));
   expect(screen.getByRole("switch", { name: "OpenAlex" })).toBeDisabled();
   setPlaces(["OpenAlex"], false);
   expect(placesOff().has("OpenAlex")).toBe(false);

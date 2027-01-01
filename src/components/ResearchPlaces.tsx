@@ -1,4 +1,4 @@
-import { ListFilter } from "lucide-react";
+import { ChevronDown, Globe } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import {
   isLastPaperPlace,
@@ -37,20 +37,20 @@ export function ResearchPlacesButton() {
     window.addEventListener("pointerdown", outside, true);
     return () => window.removeEventListener("pointerdown", outside, true);
   }, [open]);
-  const label = off.size ? `Where to search, ${off.size} off` : "Where to search";
+  const on = researchPlaces.length - off.size;
   return (
     <div ref={ref} className="research-places" data-tour-id="ai-places">
       <button
         type="button"
         className="ai-research-toggle"
-        aria-label={label}
         aria-haspopup="dialog"
         aria-expanded={open}
-        title={off.size ? `Not searched: ${[...off].join(", ")}` : label}
+        title={off.size ? `Not searched: ${[...off].join(", ")}` : "Where to search"}
         onClick={() => setOpen(!open)}
       >
-        <ListFilter size={17} strokeWidth={1.8} aria-hidden="true" />
-        {off.size ? <i className="research-places-some" aria-hidden="true" /> : null}
+        <Globe size={15} strokeWidth={1.9} aria-hidden="true" />
+        {off.size ? `${on} of ${researchPlaces.length} sources` : "All sources"}
+        <ChevronDown size={13} aria-hidden="true" />
       </button>
       {open ? (
         <div

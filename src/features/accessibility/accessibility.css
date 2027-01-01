@@ -246,30 +246,32 @@
   visibility: hidden;
 }
 
+/* In the corner of the setup, on the line of its steps. */
 .read-page {
-  display: flex;
-  min-height: 44px;
-  align-items: center;
-  padding: 0 20px;
+  position: absolute;
+  z-index: 1;
+  top: 0;
+  right: 14px;
+  display: grid;
+  width: 44px;
+  height: 44px;
+  padding: 0;
   border: 0;
-  border-radius: 999px;
-  margin: 16px auto 0;
-  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
-  color: var(--text-primary);
+  border-radius: 50%;
+  background: none;
+  color: var(--text-secondary);
   cursor: pointer;
-  font: inherit;
-  font-size: 15px;
-  font-weight: 600;
-  gap: 9px;
+  place-items: center;
 }
 
 .read-page:hover {
-  background: color-mix(in srgb, var(--text-primary) 14%, transparent);
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  color: var(--text-primary);
 }
 
 .read-page:focus-visible {
   outline: 3px solid var(--accent);
-  outline-offset: 3px;
+  outline-offset: -3px;
 }
 
 /* Who speaks instead of typing finds the microphone at once. */
