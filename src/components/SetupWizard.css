@@ -259,7 +259,7 @@
 
 /* Your name: the circle fills in with your initials while you type. */
 .ai-wizard .setup-name {
-  padding-top: 18px;
+  padding-top: 0;
   gap: 14px;
   justify-items: center;
 }
@@ -276,9 +276,9 @@
 }
 
 .ai-wizard .setup-name .account-avatar {
-  width: 104px;
-  height: 104px;
-  font-size: 40px;
+  width: 80px;
+  height: 80px;
+  font-size: 31px;
 }
 
 .ai-wizard .setup-name h2 + .ai-wizard-lead {

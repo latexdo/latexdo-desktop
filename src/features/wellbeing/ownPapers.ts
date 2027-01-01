@@ -58,12 +58,28 @@ export async function fetchOwnPapers(
   options: ScholarlyFetchOptions = {},
 ): Promise<OwnPaper[]> {
   const id = /\d{4}-\d{4}-\d{4}-\d{3}[\dX]/i.exec(orcid)?.[0].toUpperCase();
-  if (!id) return [];
+  return id ? fetchPapers(`author.orcid:${id}`, options) : [];
+}
+
+/** Of someone found by name, who may have no ORCID iD. */
+export function fetchAuthorPapers(
+  person: { id: string; orcid: string },
+  options: ScholarlyFetchOptions = {},
+): Promise<OwnPaper[]> {
+  return /^A\d+$/.test(person.id)
+    ? fetchPapers(`author.id:${person.id}`, options)
+    : fetchOwnPapers(person.orcid, options);
+}
+
+async function fetchPapers(
+  filter: string,
+  options: ScholarlyFetchOptions,
+): Promise<OwnPaper[]> {
   const papers: OwnPaper[] = [];
   for (let page = 1; page <= pages; page += 1) {
     const url = new URL("https://api.openalex.org/works");
     url.search = new URLSearchParams({
-      filter: `author.orcid:${id}`,
+      filter,
       sort: "cited_by_count:desc",
       "per-page": String(perPage),
       page: String(page),

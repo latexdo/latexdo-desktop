@@ -79,6 +79,13 @@ import type {
 import { CloudProviderForm } from "./CloudProviderForm";
 import { HelloScreen } from "./hello/HelloScreen";
 import { AppIcon } from "../app/appShared";
+import { SetupTopics } from "../features/wellbeing/SetupTopics";
+import {
+  forgetPerson,
+  keepTopics,
+  nobodyYet,
+  type AboutYou,
+} from "../features/wellbeing/aboutYou";
 import { ProfilePicturePicker } from "./ProfilePicturePicker";
 import "./ProfileDialog.css";
 import "./SetupWizard.css";
@@ -568,10 +575,26 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
     });
   };
 
+  const [about, setAbout] = React.useState<AboutYou>(nobodyYet);
+  /** For answers that come later: the rest may have changed meanwhile. */
+  const patchProfile = (part: Partial<ResearcherProfile>) => {
+    setPendingCompleteConfig(null);
+    setReadyConfig(null);
+    setConfig((c) => ({ ...c, profile: { ...c.profile, ...part } }));
+  };
+  /** What the profile said before someone was chosen here. */
+  const profileBefore = () => {
+    if (!about.person) return {};
+    const { orcidId, papers, papersFetchedAt } = initialConfig.profile;
+    return { orcidId, papers, papersFetchedAt };
+  };
+
   const updateProfileName = (part: Partial<ProfileNameParts>) => {
+    const before = profileBefore();
+    setAbout(forgetPerson);
     setProfileNameParts((current) => {
       const next = { ...current, ...part };
-      updateKnownProfile({ displayName: displayNameFromParts(next) });
+      updateKnownProfile({ ...before, displayName: displayNameFromParts(next) });
       return next;
     });
   };
@@ -584,7 +607,8 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   /** No name and no picture: others see a guest. */
   const stayAnonymous = () => {
     setProfileNameParts({ firstName: "", lastName: "" });
-    updateKnownProfile({ displayName: "", picture: undefined });
+    updateKnownProfile({ ...profileBefore(), displayName: "", picture: undefined });
+    setAbout(forgetPerson);
     setPictureProblem("");
     goNext();
   };
@@ -1044,6 +1068,7 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
   const failedParts = installParts.filter((part) => parts[part] === "failed");
 
   const completeReady = () => {
+    keepTopics(about);
     onComplete(readyConfig ?? pendingCompleteConfig ?? finalConfigForInstall(config));
   };
 
@@ -1395,6 +1420,25 @@ export const SetupWizard: React.FC<SetupWizardProps> = ({
                       />
                     </label>
                   </div>
+                  <SetupTopics
+                    key={displayNameFromParts(profileNameParts)}
+                    name={displayNameFromParts(profileNameParts)}
+                    about={about}
+                    onChange={setAbout}
+                    onPerson={({ orcid }) =>
+                      patchProfile({ orcidId: orcid, papers: [], papersFetchedAt: 0 })
+                    }
+                    onPapers={(papers) =>
+                      patchProfile({
+                        papers: papers.slice(0, 200).map(({ title, year, doi }) => ({
+                          title,
+                          ...(year ? { year: String(year) } : {}),
+                          ...(doi ? { doi } : {}),
+                        })),
+                        papersFetchedAt: Date.now(),
+                      })
+                    }
+                  />
                   <button type="button" className="setup-link" onClick={stayAnonymous}>
                     Stay anonymous
                   </button>

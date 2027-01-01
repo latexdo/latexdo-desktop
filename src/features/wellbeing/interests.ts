@@ -7,7 +7,7 @@ import { saved } from "./saved";
 import type { WellbeingSettings } from "./wellbeingSettings";
 
 const glue = new Set(
-  "a an and are as at based be beyond by can do does for from how in into is it its new not of on or our over that the their this through to toward towards under using via vs we what when where which why with within without".split(
+  "a all an and are as at based be beyond by can do does for from how in into is it its new not of on or our over that the their this through to toward towards under using via vs we what when where which why with within without".split(
     " ",
   ),
 );

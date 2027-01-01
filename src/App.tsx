@@ -446,7 +446,10 @@ export default function App() {
           onComplete={(config) => {
             completeAiSetup(config);
             if (findAuthorPapers)
-              offerAuthorPapers(config.profile.displayName, findAuthorPapers);
+              offerAuthorPapers(config.profile.displayName, (name) =>
+                // Who said which one they are is not asked again.
+                findAuthorPapers(config.profile.orcidId || name),
+              );
           }}
           systemCapabilities={aiSystemCapabilities}
           systemCapabilitiesState={aiSystemCapabilitiesState}
