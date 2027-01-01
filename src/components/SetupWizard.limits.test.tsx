@@ -98,7 +98,6 @@ describe("opening the privacy page", () => {
     const browser = vi.spyOn(window, "open").mockReturnValue(null);
     Object.assign(window, { latexdo: api });
     open({ legalAccepted: false } as never);
-    fireEvent.click(screen.getByRole("button", { name: "Get Started" }));
     link();
     await waitFor(() =>
       expect((api as Record<string, unknown>)[used]).toHaveBeenCalledWith(
@@ -115,7 +114,6 @@ describe("opening the privacy page", () => {
     });
     Object.assign(window, { latexdo: { openExternalUrl: fail, openExternal: fail } });
     open({ legalAccepted: false } as never);
-    fireEvent.click(screen.getByRole("button", { name: "Get Started" }));
     link();
     await waitFor(() =>
       expect(browser).toHaveBeenCalledWith(

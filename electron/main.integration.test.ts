@@ -207,10 +207,6 @@ beforeAll(async () => {
   root = await mkdtemp(path.join(os.tmpdir(), "latexdo-main-"));
   native.path = path.join(root, "profile");
   await mkdir(native.path);
-  await writeFile(
-    path.join(native.path, "privacy-consent.json"),
-    JSON.stringify({ schemaVersion: 1, accepted: true }),
-  );
   for (const emitter of [
     process,
     process.stdout,

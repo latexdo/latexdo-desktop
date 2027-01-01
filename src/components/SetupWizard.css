@@ -1,3 +1,9 @@
+/* On the first launch there is nothing behind it to show. */
+.ai-wizard-overlay.first-time {
+  background: var(--bg-root);
+  backdrop-filter: none;
+}
+
 /* Setup: one thing per page, in the middle, with room around it. */
 .ai-wizard-overlay .ai-wizard {
   border-radius: 20px;

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   fallbackExtensionCatalog,
   fetchExtensionCatalog,
@@ -103,15 +103,24 @@ export function useSettings(onStatusMessage: (message: string) => void) {
     ],
   );
 
+  // The catalog can answer after the window that asked is gone.
+  const mounted = useRef(true);
+  useEffect(() => {
+    mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
   const refreshExtensionCatalog = useCallback(async () => {
     setExtensionCatalogLoading(true);
     try {
       const result = await fetchExtensionCatalog();
+      if (!mounted.current) return;
       setExtensionCatalog(result.catalog);
       setExtensionCatalogSource(result.source);
       setExtensionCatalogError(result.error ?? "");
     } finally {
-      setExtensionCatalogLoading(false);
+      if (mounted.current) setExtensionCatalogLoading(false);
     }
   }, []);
 

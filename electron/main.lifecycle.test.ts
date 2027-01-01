@@ -99,41 +99,16 @@ afterAll(async () => {
 const crashed = (reason: string, exitCode = 1) => ({ reason, exitCode });
 
 describe("main process startup", () => {
-  it("boots a sandboxed window and asks for privacy consent until accepted", async () => {
-    const boot = await bootMain({
-      consent: false,
-      before: () => {
-        H.message
-          .mockResolvedValueOnce({ response: 1 })
-          .mockResolvedValueOnce({ response: 0 });
-      },
-    });
-    await vi.waitFor(() => expect(H.message).toHaveBeenCalledTimes(2));
-    expect(H.external).toHaveBeenCalledWith("https://www.latexdo.org/privacy");
-    await vi.waitFor(async () =>
-      expect(
-        JSON.parse(
-          await readFile(path.join(boot.profile, "privacy-consent.json"), "utf8"),
-        ),
-      ).toMatchObject({ schemaVersion: 1, appVersion: "0.3.0" }),
-    );
+  it("boots a sandboxed window and leaves the questions to the setup in it", async () => {
+    const boot = await bootMain();
+    await vi.waitFor(() => expect(H.appEvents.has("activate")).toBe(true));
+    expect(H.message).not.toHaveBeenCalled();
     expect(boot.window.options.webPreferences).toMatchObject({ sandbox: true });
     expect(boot.window.options.title).toBe("LatexDo");
     expect(H.dockSetIcon).toHaveBeenCalled();
     expect(H.protocol).toHaveBeenCalledWith("latexdo", expect.any(Function));
     expect(H.quit).not.toHaveBeenCalled();
     expect(boot.window.webContents.windowOpenHandler?.()).toEqual({ action: "deny" });
-  });
-
-  it("quits when privacy consent is declined", async () => {
-    await bootMain({
-      consent: false,
-      before: () => {
-        H.message.mockResolvedValueOnce({ response: 2 });
-      },
-    });
-    await vi.waitFor(() => expect(H.quit).toHaveBeenCalledOnce());
-    expect(H.appEvents.has("activate")).toBe(false);
   });
 
   it("reopens a window on activate only when none is left", async () => {
@@ -537,7 +512,6 @@ describe("renderer windows", () => {
 
   it("forces a hung window closed but leaves a responsive one alone", async () => {
     const boot = await bootMain();
-    // Window creation precedes the asynchronous privacy-consent check.
     // Wait for startup to finish before destroying and reactivating windows.
     await vi.waitFor(() => expect(H.appEvents.has("activate")).toBe(true));
     const window = boot.window;

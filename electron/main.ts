@@ -352,10 +352,8 @@ const updateRedirectHosts = new Set([
 ]);
 const spellCheckerSettingsFile = "spellchecker-settings.json";
 const proofreadingSettingsFile = "proofreading-settings.json";
-const privacyConsentFile = "privacy-consent.json";
 const trustedWorkspacesFile = "trusted-workspaces.json";
 const updateFeedStateFile = "update-feed-state.json";
-const privacyConsentSchemaVersion = 1;
 const trustedWorkspacesSchemaVersion = 1;
 const updateFeedStateSchemaVersion = 1;
 let lastUpdateResolution: UpdateAttemptResolution | null = null;
@@ -668,13 +666,6 @@ interface ResolvedWebsiteUpdate {
   result: UpdateCheckResult;
   files: WebsiteUpdateFile[];
   automaticInstallTrusted: boolean;
-}
-
-interface StoredPrivacyConsent {
-  schemaVersion?: unknown;
-  acceptedAt?: unknown;
-  appVersion?: unknown;
-  privacyInfoUrl?: unknown;
 }
 
 interface StoredTrustedWorkspaces {
@@ -1536,73 +1527,6 @@ async function readUserDataJson<T>(fileName: string): Promise<T | null> {
     return JSON.parse(content) as T;
   } catch {
     return null;
-  }
-}
-
-async function hasStoredPrivacyConsent(): Promise<boolean> {
-  const stored = await readUserDataJson<StoredPrivacyConsent>(privacyConsentFile);
-  return (
-    isRecord(stored) &&
-    stored.schemaVersion === privacyConsentSchemaVersion &&
-    typeof stored.acceptedAt === "string"
-  );
-}
-
-async function writePrivacyConsent(): Promise<void> {
-  await atomicWriteUtf8(
-    userDataFilePath(privacyConsentFile),
-    JSON.stringify(
-      {
-        schemaVersion: privacyConsentSchemaVersion,
-        acceptedAt: new Date().toISOString(),
-        appVersion: app.getVersion(),
-        privacyInfoUrl,
-      },
-      null,
-      2,
-    ),
-    { backup: true },
-  );
-}
-
-async function ensurePrivacyConsent(
-  targetWindow: BrowserWindow | null,
-): Promise<boolean> {
-  if (await hasStoredPrivacyConsent()) {
-    return true;
-  }
-
-  const options = {
-    type: "question" as const,
-    buttons: ["Agree and Continue", "View Privacy Info", "Quit"],
-    defaultId: 0,
-    cancelId: 2,
-    noLink: true,
-    title: `${productName} Privacy and Consent`,
-    message: `Review ${productName} privacy and consent`,
-    detail:
-      `${productName} does not currently collect personal analytics, sell user data, or track your documents.\n\n` +
-      `${productName} stores app settings, trusted folder choices, editor preferences, spell checker settings, proofreading settings, and extension choices on this device. Project files and PDFs stay on your device unless you choose a feature or external service that sends a request.\n\n` +
-      `${productName} reads and writes files only in folders you create, open, or trust. Update checks, the extension catalog, external links, downloads, and optional proofreading can contact ${productName} services or the provider you configure.\n\n` +
-      "Choose Agree and Continue to consent to this use.",
-  } satisfies Electron.MessageBoxOptions;
-
-  while (true) {
-    const result = targetWindow
-      ? await dialog.showMessageBox(targetWindow, options)
-      : await dialog.showMessageBox(options);
-
-    if (result.response === 0) {
-      await writePrivacyConsent();
-      return true;
-    }
-
-    if (result.response === 1) {
-      await shell.openExternal(privacyInfoUrl);
-      continue;
-    }
-
-    return false;
   }
 }
 
@@ -6614,11 +6538,23 @@ function waitForRendererLoad(window: BrowserWindow): Promise<void> {
   });
 }
 
+/**
+ * For a script run in the window: the page is loaded before React has drawn in
+ * it, because the app itself is fetched after the first script.
+ */
+const untilDrawn = (condition = "true") => `
+  for (const end = Date.now() + ${startupSmokeTimeoutMs}; Date.now() < end; ) {
+    if (document.getElementById("root")?.childElementCount && (${condition})) break;
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  }
+`;
+
 async function runStartupSmokeTest(window: BrowserWindow): Promise<void> {
   await waitForRendererLoad(window);
 
   const result = (await window.webContents.executeJavaScript(`
-    (() => {
+    (async () => {
+      ${untilDrawn(`document.body.innerText.includes(${JSON.stringify(productName)})`)}
       const root = document.getElementById("root");
       return {
         title: document.title,
@@ -6824,6 +6760,7 @@ async function runRendererPackagedE2eWorkflows(
       };
 
       await step("renderer-root-rendered", async () => {
+        ${untilDrawn()}
         const root = document.getElementById("root");
         assert(document.title === params.productName, "unexpected document title");
         assert((root?.childElementCount ?? 0) > 0, "React root is empty");
@@ -7004,11 +6941,14 @@ async function runRendererCrashRecoveryE2e(
     window.webContents.forcefullyCrashRenderer();
     await waitForE2eRendererCrashRecovery();
     const result = (await window.webContents.executeJavaScript(`
-      (() => ({
-        title: document.title,
-        rootChildCount: document.getElementById("root")?.childElementCount ?? 0,
-        origin: window.location.origin,
-      }))()
+      (async () => {
+        ${untilDrawn()}
+        return {
+          title: document.title,
+          rootChildCount: document.getElementById("root")?.childElementCount ?? 0,
+          origin: window.location.origin,
+        };
+      })()
     `)) as { title?: string; rootChildCount?: number; origin?: string };
 
     if (
@@ -9545,10 +9485,6 @@ async function startApp(): Promise<void> {
         console.error("[latexdo] packaged E2E test failed", error);
         app.exit(1);
       });
-    return;
-  }
-  if (!(await ensurePrivacyConsent(window))) {
-    app.quit();
     return;
   }
 
