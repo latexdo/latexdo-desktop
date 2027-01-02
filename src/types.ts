@@ -428,6 +428,7 @@ export interface ReleaseNotesDocument {
 export interface WhatsNewResult {
   fromVersion: string | null;
   toVersion: string;
+  currentCommit?: string | null;
   releases: ReleaseNotesDocument[];
   shouldPresent: boolean;
   notesAvailable: boolean;
@@ -577,6 +578,7 @@ export interface RebuttalItem {
 }
 
 export type ConferenceTemplate =
+  | "auto"
   | "ieee"
   | "acm"
   | "springer"

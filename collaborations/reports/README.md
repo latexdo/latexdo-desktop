@@ -23,6 +23,8 @@ validates each report.
    normalized message (numbers, ids, paths and quoted values removed) and top
    stack frames (without line numbers or build hashes). Repeats of a bug add
    to one report's count instead of asking again.
+   `electron/crashReportContract.test.ts` sends every kind the app reports
+   through this server's parser, so the two cannot drift apart.
 4. **Scrubbing:** before anything is shown or sent, the report loses the home
    folder, user name, project paths and document names, email addresses, API
    keys, share tokens, bearer tokens, and URL paths and queries. Context fields
@@ -32,7 +34,8 @@ validates each report.
    issue** (a pre-filled `latexdo/latexdo-desktop` issue) and dismiss. The
    person can add a note and see the exact JSON first. A crash that closes the
    app stays queued on disk and is offered at the next start.
-6. The app asks about a problem once per app version, and about at most five
+6. The app asks about a problem once per app version (a sent one again from a
+   new build), and about at most five
    new problems per session. Settings → About → _Crash and bug reports_:
    _Ask me each time_ (default), _Send automatically_, or _Never send_.
 
@@ -42,7 +45,7 @@ validates each report.
 | ------- | -------------------------- | ----- | --------------------------------------------------------------------------------------------- |
 | `GET`   | `/api/health`              | all   | Health check                                                                                  |
 | `POST`  | `/api/reports`             | app   | `{ report, reporter }`. Returns `201 { id, known, occurrences, reporters, status, fixedIn? }` |
-| `GET`   | `/api/issues`              | admin | `?status=open\|fixed\|ignored\|regressed&limit=50`                                            |
+| `GET`   | `/api/issues`              | admin | `?status=open\|fixed\|ignored\|regressed&limit=50&offset=0`. Returns `{ issues, total }`      |
 | `GET`   | `/api/issues/:fingerprint` | admin | One problem and its newest 20 samples                                                         |
 | `PATCH` | `/api/issues/:fingerprint` | admin | `{ status?, fixedIn?, githubIssue? }`                                                         |
 | `GET`   | `/api/stats`               | admin | `?days=30` (1–365): exact report counts per day, version, platform and category, top problems |
@@ -50,8 +53,9 @@ validates each report.
 Admin calls send `Authorization: Bearer $ADMIN_TOKEN`. Until that secret is
 set, the admin routes return 404. If an issue is marked
 `{ "status": "fixed", "fixedIn": "1.4.0" }`, people who report it again are
-told that updating fixes it. A report from `1.4.0` or later marks the issue
-`regressed`.
+told that updating fixes it. A report from a later version marks the issue
+`regressed`. Builds can share a version, so a report from `1.4.0` itself counts
+only if its build is newer than the fix (or does not say when it was built).
 
 ## Protections
 

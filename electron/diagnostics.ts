@@ -11,6 +11,8 @@ export type DiagnosticKind =
   | "fatal-startup"
   | "uncaught-exception"
   | "unhandled-rejection"
+  | "request-error"
+  | "previous-session-crash"
   | "renderer-load-failure"
   | "renderer-process-gone"
   | "renderer-unresponsive"

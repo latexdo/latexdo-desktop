@@ -288,3 +288,17 @@ describe("model download edge cases", () => {
     ).rejects.toThrow("network dropped");
   });
 });
+
+describe("downloads cut off by closing the app", () => {
+  it("are removed when the same model is downloaded again", async () => {
+    await listModelFiles();
+    await writeFile(path.join(modelsDir(), "a.gguf.old.part"), "half");
+    await writeFile(path.join(modelsDir(), "b.gguf.old.part"), "half");
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => new Response("model")),
+    );
+    await downloadModelFile("https://example.org/a", "a.gguf", { onProgress: vi.fn() });
+    expect((await readdir(modelsDir())).sort()).toEqual(["a.gguf", "b.gguf.old.part"]);
+  });
+});

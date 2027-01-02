@@ -1,6 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { RebuttalSidebar } from "./RebuttalSidebar";
+import { feedbackSubject } from "../features/paperAgents/rebuttalFeedback";
 import type { RebuttalItem } from "../types";
 
 const item: RebuttalItem = {
@@ -188,5 +189,56 @@ describe("RebuttalSidebar fallbacks", () => {
     expect((screen.getByLabelText(/Revised text/) as HTMLTextAreaElement).value).toBe(
       "Legacy change.",
     );
+  });
+
+  it("shows feedback on a response, and undoes a suggested one", () => {
+    const onUpdateItem = vi.fn();
+    const feedbackTools = {
+      feedback: {
+        "item-1": {
+          about: feedbackSubject(item),
+          addressed: "partly" as const,
+          missing: ["The second question"],
+          confidence: "low" as const,
+          confidenceReason: "It names no place in the paper.",
+          tone: "",
+          changes: [{ claim: "Added an explanation", quote: "" }],
+          betterAnswer: "We explain this in Section 3.",
+        },
+      },
+      checking: null,
+      error: "",
+      onCheck: vi.fn(),
+      onCheckAll: vi.fn(),
+      onStop: vi.fn(),
+    };
+    const view = renderSidebar({ onUpdateItem, feedbackTools });
+    fireEvent.click(screen.getByRole("button", { name: "Check this response" }));
+    expect(feedbackTools.onCheck).toHaveBeenCalledWith("item-1");
+    fireEvent.click(screen.getByRole("button", { name: "Check responses with AI" }));
+    expect(feedbackTools.onCheckAll).toHaveBeenCalled();
+    screen.getByText("The second question");
+    screen.getByText("Not seen in the paper");
+    expect(screen.queryByText(/You changed this item/)).toBeNull();
+
+    fireEvent.click(screen.getByText("Use This Response"));
+    expect(onUpdateItem).toHaveBeenLastCalledWith("item-1", {
+      authorComment: "We explain this in Section 3.",
+    });
+    view.rerender(
+      <RebuttalSidebar
+        items={[{ ...item, authorComment: "We explain this in Section 3." }]}
+        onAddItem={vi.fn()}
+        onAddRebuttalToSource={vi.fn()}
+        onUpdateItem={onUpdateItem}
+        onDeleteItem={vi.fn()}
+        feedbackTools={feedbackTools}
+      />,
+    );
+    screen.getByText(/You changed this item/);
+    fireEvent.click(screen.getByText("Undo"));
+    expect(onUpdateItem).toHaveBeenLastCalledWith("item-1", {
+      authorComment: item.authorComment,
+    });
   });
 });

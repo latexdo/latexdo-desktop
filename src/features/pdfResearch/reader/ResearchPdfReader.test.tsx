@@ -38,6 +38,14 @@ vi.mock("../../../PdfPreview", () => ({
   },
 }));
 
+const outlineMock = vi.hoisted(() => ({ load: vi.fn(async () => [] as unknown[]) }));
+vi.mock("./pdfOutline", () => ({
+  loadPdfOutline: outlineMock.load,
+  openPdf: async () => {
+    throw new Error("no PDF");
+  },
+}));
+
 const ctx: AgentContext = {
   projectName: () => "Paper",
   activeFilePath: () => "main.tex",
@@ -144,11 +152,29 @@ beforeEach(() => {
 });
 
 describe("ResearchPdfReader", () => {
+  it("lists the sections of this PDF and goes to them", async () => {
+    outlineMock.load.mockResolvedValueOnce([{ title: "Attention", pageNumber: 1 }]);
+    renderReader();
+    const scrolled = vi.fn();
+    document.querySelector<HTMLElement>(".pdf-page")!.scrollIntoView = scrolled;
+    // The paper comes first: the contents wait until they are asked for.
+    const contents = await screen.findByRole("button", { name: "Contents" });
+    expect(screen.queryByRole("button", { name: "Attention" })).toBeNull();
+    fireEvent.click(contents);
+    fireEvent.click(screen.getByRole("button", { name: "Attention" }));
+    expect(scrolled).toHaveBeenCalledOnce();
+  });
+
+  it("shows no outline when the PDF has none", async () => {
+    outlineMock.load.mockRejectedValueOnce(new Error("damaged"));
+    renderReader();
+    await waitFor(() => expect(outlineMock.load).toHaveBeenCalled());
+    expect(screen.queryByRole("button", { name: "Contents" })).toBeNull();
+  });
+
   it("shows a selection toolbar after selecting text in the PDF", async () => {
     renderReader();
-    expect(
-      screen.getByPlaceholderText(/Select source text first/i),
-    ).toBeInTheDocument();
+    expect(document.querySelector(".research-assistant")).not.toBeVisible();
 
     selectPdfText();
 
@@ -156,8 +182,8 @@ describe("ResearchPdfReader", () => {
       name: /PDF selection actions/i,
     });
     expect(toolbar).toBeVisible();
-    expect(within(toolbar).getByRole("button", { name: /^Ask$/ })).toBeVisible();
-    expect(within(toolbar).getByRole("button", { name: /^Explain$/ })).toBeVisible();
+    expect(within(toolbar).getByRole("button", { name: "Ask AI" })).toBeVisible();
+    expect(within(toolbar).queryByRole("button", { name: /Explain/ })).toBeNull();
     expect(within(toolbar).getByRole("button", { name: /^Highlight$/ })).toBeVisible();
     expect(within(toolbar).getByRole("button", { name: /^Note$/ })).toBeVisible();
     expect(within(toolbar).getByRole("button", { name: /^Copy$/ })).toBeVisible();
@@ -177,7 +203,9 @@ describe("ResearchPdfReader", () => {
         overlay.className?.includes("pdf-annotation-highlight"),
       ),
     ).toBe(true);
-    expect(screen.getByText(/Highlight · p\.1/i)).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Notes and review, 1 note" }),
+    ).toBeVisible();
     const stored = window.localStorage.getItem(pdfAnnotationStorageKey);
     expect(stored).not.toBeNull();
     expect(JSON.parse(stored ?? "{}").annotations).toBeDefined();
@@ -191,11 +219,12 @@ describe("ResearchPdfReader", () => {
     });
     fireEvent.click(within(toolbar).getByRole("button", { name: /^Note$/ }));
 
-    expect(screen.getByText(/Note on p\.1/i)).toBeVisible();
-    fireEvent.change(screen.getByPlaceholderText(/Write your interpretation/i), {
+    const note = screen.getByRole("form", { name: "Note on page 1" });
+    expect(within(note).getByRole("button", { name: "Save" })).toBeDisabled();
+    fireEvent.change(within(note).getByLabelText("Your comment"), {
       target: { value: "This passage is the central claim." },
     });
-    fireEvent.click(screen.getByRole("button", { name: /^Save note$/ }));
+    fireEvent.click(within(note).getByRole("button", { name: "Save" }));
 
     expect(
       screen.getAllByText("This passage is the central claim.").length,
@@ -207,7 +236,62 @@ describe("ResearchPdfReader", () => {
     ).toBe(true);
   });
 
-  it("generates a local TXT review from saved annotations without AI", async () => {
+  it("takes a note on the page without a mouse, and gives the keyboard back", () => {
+    renderReader();
+    fireEvent.click(screen.getByRole("button", { name: /^Notes and review/ }));
+    const button = screen.getByRole("button", { name: "Note on this page" });
+    fireEvent.click(button);
+    const note = screen.getByRole("form", { name: "Note on page 1" });
+    expect(within(note).getByLabelText("Your comment")).toHaveFocus();
+    fireEvent.change(within(note).getByLabelText("Your comment"), {
+      target: { value: "The method is clear." },
+    });
+    fireEvent.click(within(note).getByRole("button", { name: "Save" }));
+    const list = within(screen.getByRole("region", { name: "Annotations" }));
+    expect(list.getByText("The method is clear.")).toBeVisible();
+    expect(document.querySelector(".research-annotation-body q")).toBeNull();
+    expect(button).toHaveFocus();
+  });
+
+  it("shows the comment while the pointer is on its passage", async () => {
+    renderReader();
+    selectPdfText();
+    fireEvent.click(await screen.findByRole("button", { name: /^Note$/ }));
+    fireEvent.change(screen.getByLabelText("Your comment"), {
+      target: { value: "Say which models." },
+    });
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+
+    const text = screen.getByTestId("pdf-text-layer");
+    const point = (clientX: number, clientY: number, buttons = 0) =>
+      fireEvent(
+        text,
+        new MouseEvent("pointermove", { bubbles: true, clientX, clientY, buttons }),
+      );
+    point(200, 300);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    point(200, 70);
+    expect(screen.getByRole("tooltip")).toHaveTextContent("Say which models.");
+    // There is time to reach the comment, and it stays while one is on it.
+    point(200, 90);
+    fireEvent.pointerEnter(screen.getByRole("tooltip"));
+    await new Promise((done) => setTimeout(done, 250));
+    fireEvent.pointerLeave(screen.getByRole("tooltip"));
+    // Even while the pointer keeps moving elsewhere.
+    for (let step = 0; step < 6; step += 1) {
+      point(200, 300 + step);
+      await new Promise((done) => setTimeout(done, 50));
+    }
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    // Not in the way of selecting text.
+    point(200, 70, 1);
+    expect(screen.queryByRole("tooltip")).toBeNull();
+    point(200, 70);
+    fireEvent.keyUp(text, { key: "Escape" });
+    expect(screen.queryByRole("tooltip")).toBeNull();
+  });
+
+  it("saves the notes as a text file", async () => {
     const createObjectURL = vi.fn((_blob: Blob) => "blob:latexdo-review");
     const revokeObjectURL = vi.fn();
     const click = vi
@@ -223,29 +307,29 @@ describe("ResearchPdfReader", () => {
     });
 
     renderReader();
-    expect(screen.getByRole("button", { name: /Generate Review/i })).toBeDisabled();
+    expect(screen.queryByRole("button", { name: "Save as text" })).toBeNull();
 
     selectPdfText();
     const toolbar = await screen.findByRole("toolbar", {
       name: /PDF selection actions/i,
     });
     fireEvent.click(within(toolbar).getByRole("button", { name: /^Note$/ }));
-    fireEvent.change(screen.getByPlaceholderText(/Write your interpretation/i), {
+    fireEvent.change(screen.getByLabelText("Your comment"), {
       target: { value: "This is my reviewer note." },
     });
-    fireEvent.click(screen.getByRole("button", { name: /^Save note$/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
 
-    fireEvent.click(screen.getByRole("button", { name: /Generate Review/i }));
+    fireEvent.click(screen.getByRole("button", { name: /^Notes and review/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Save as text" }));
 
-    expect(click).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(click).toHaveBeenCalledTimes(1));
     expect(createObjectURL).toHaveBeenCalledTimes(1);
     const blob = createObjectURL.mock.calls[0]?.[0];
     expect(blob).toBeInstanceOf(Blob);
     const reviewText = await blob.text();
     expect(reviewText).toContain("This is my reviewer note.");
-    expect(reviewText).toContain("AI used: No");
+    expect(reviewText).toContain("1. Page 1");
     expect(reviewText).toContain("Attention is all you need.");
-    expect(screen.getByText(/Generated Attention-Paper-review\.txt/i)).toBeVisible();
   });
 
   it("attaches the selected passage to the research assistant as context", async () => {
@@ -254,7 +338,7 @@ describe("ResearchPdfReader", () => {
     const toolbar = await screen.findByRole("toolbar", {
       name: /PDF selection actions/i,
     });
-    fireEvent.click(within(toolbar).getByRole("button", { name: /^Ask$/ }));
+    fireEvent.click(within(toolbar).getByRole("button", { name: "Ask AI" }));
 
     const chip = await waitFor(() => {
       const element = document.querySelector(".research-context-chip");
@@ -264,6 +348,6 @@ describe("ResearchPdfReader", () => {
     expect(chip.querySelector("q")?.textContent).toContain(
       "Attention is all you need.",
     );
-    expect(chip.querySelector("span")?.textContent).toContain("paper.pdf · p.1");
+    expect(chip.querySelector("span")?.textContent).toBe("Page 1");
   });
 });

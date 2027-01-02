@@ -6,6 +6,7 @@
  * Everything here is pure, so the panel and the notifications agree.
  */
 
+import { uiLocale } from "../../uiLocale";
 import { presenceState, type PresenceState } from "../../collaboration/presence";
 import type {
   CollaboratorPermission,
@@ -316,9 +317,9 @@ export function dayLabel(at: number, now = Date.now()): string {
   if (days === 0) return "Today";
   if (days === 1) return "Yesterday";
   if (days > 1 && days < 7) {
-    return day.toLocaleDateString(undefined, { weekday: "long" });
+    return day.toLocaleDateString(uiLocale(), { weekday: "long" });
   }
-  return day.toLocaleDateString(undefined, {
+  return day.toLocaleDateString(uiLocale(), {
     day: "numeric",
     month: "long",
     ...(day.getFullYear() === today.getFullYear() ? {} : { year: "numeric" }),
@@ -326,7 +327,10 @@ export function dayLabel(at: number, now = Date.now()): string {
 }
 
 export function timeLabel(at: number): string {
-  return new Date(at).toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
+  return new Date(at).toLocaleTimeString(uiLocale(), {
+    hour: "2-digit",
+    minute: "2-digit",
+  });
 }
 
 /**
@@ -509,22 +513,19 @@ export function mentionsInText(
   text: string,
   chosen: ReadonlyMap<string, string>,
 ): string[] {
-  const ids: string[] = [];
-  for (const [clientId, name] of chosen) {
-    const token = `@${name}`;
-    let from = 0;
-    while (from <= text.length) {
-      const found = text.indexOf(token, from);
-      if (found < 0) break;
-      const boundary = found === 0 || /\s|[([{"']/.test(text[found - 1] ?? "");
-      if (boundary) {
-        ids.push(clientId);
-        break;
-      }
-      from = found + 1;
-    }
+  // Longest first, as in bodySegments: "@Ann Lee" does not mention "Ann".
+  const names = [...new Set(chosen.values())]
+    .filter(Boolean)
+    .sort((left, right) => right.length - left.length);
+  const mentioned = new Set<string>();
+  for (let at = text.indexOf("@"); at >= 0; at = text.indexOf("@", at + 1)) {
+    if (at > 0 && !/\s|[([{"']/.test(text[at - 1]!)) continue;
+    const name = names.find((item) => text.startsWith(item, at + 1));
+    // "@Anna" is somebody else than "Ann".
+    if (name && !/^[\p{Script=Latin}\d]/u.test(text.slice(at + 1 + name.length)))
+      mentioned.add(name);
   }
-  return ids;
+  return [...chosen].filter(([, name]) => mentioned.has(name)).map(([id]) => id);
 }
 
 /** A message id the server accepts: 8–64 of A–Z, a–z, 0–9, "_" and "-". */

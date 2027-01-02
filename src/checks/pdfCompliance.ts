@@ -1,214 +1,105 @@
-import { countLatexWords } from "../latex/wordCount";
 import type { Diagnostic, PdfComplianceSettings } from "../types";
+import { findUncitedBibItems } from "./citationAssistant";
+import {
+  citedKeys,
+  countWords,
+  finding,
+  findUnreferencedFloats,
+  viewPaper,
+  type PaperView,
+} from "./paperView";
 
-function findLine(content: string, index: number): number {
-  return content.substring(0, index).split("\n").length;
+const source: Diagnostic["source"] = "pdf-compliance";
+
+const journalClass =
+  /^(?:sn-jnl|svjour3?|elsarticle|cas-[sd]c|mdpi|WileyNJD.*|interact)$/i;
+const defaultPageLimit = 8;
+
+/** What the abstract is measured in: words the reader sees. */
+export function abstractWords(view: PaperView): number {
+  return view.abstract
+    ? countWords(view.prose.slice(view.abstract.start, view.abstract.end))
+    : 0;
 }
 
-function makeDiagnostic(
-  line: number,
-  message: string,
-  detail: string,
-  suggestion?: string,
-  severity: "error" | "warning" = "warning",
-): Diagnostic {
-  return {
-    file: "check",
-    line,
-    column: 1,
-    severity,
-    source: "pdf-compliance" as Diagnostic["source"],
-    message,
-    detail,
-    suggestion,
-  };
-}
-
-function checkPageCount(
-  compileOutput: string,
-  content: string,
-  maxPages: number,
+export function abstractTooLong(
+  view: PaperView,
+  limit: number,
+  from: Diagnostic["source"],
 ): Diagnostic[] {
-  const diag: Diagnostic[] = [];
-  const pageMatch = compileOutput.match(/Output written on .+ \((\d+) pages?/);
-  if (!pageMatch) return diag;
-
-  const pageCount = parseInt(pageMatch[1], 10);
-  if (pageCount > maxPages) {
-    diag.push(
-      makeDiagnostic(
-        1,
-        `Paper is ${pageCount} pages (limit: ${maxPages})`,
-        `Your compiled PDF is ${pageCount} pages, which exceeds the ${maxPages}-page limit. This may cause submission rejection.`,
-        `Consider tightening figures, reducing margins (\\usepackage[margin=1in]{geometry}), or condensing text to fit within ${maxPages} pages.`,
-        "error",
-      ),
-    );
-  }
-  return diag;
+  const words = abstractWords(view);
+  if (!view.abstract || words <= limit) return [];
+  return [
+    finding(
+      from,
+      view.abstract.line,
+      `Abstract is ${words} words (limit: ${limit})`,
+      "Submission systems often refuse an abstract over the venue's limit.",
+      `Cut about ${words - limit} words, or check that your venue allows more.`,
+    ),
+  ];
 }
 
-function checkUnreferencedFigures(content: string): Diagnostic[] {
-  const diag: Diagnostic[] = [];
-
-  const figureLabels: { label: string; line: number }[] = [];
-  const labelRegex = /\\label\s*\{([^}]*fig[^}]*)\}/gi;
-  let match: RegExpExecArray | null;
-  while ((match = labelRegex.exec(content)) !== null) {
-    figureLabels.push({ label: match[1], line: findLine(content, match.index) });
-  }
-
-  const figureRefs: { label: string; line: number }[] = [];
-  const refRegex = /\\ref\s*\{([^}]*fig[^}]*)\}/gi;
-  while ((match = refRegex.exec(content)) !== null) {
-    figureRefs.push({ label: match[1], line: findLine(content, match.index) });
-  }
-
-  const refdLabels = new Set(figureRefs.map((r) => r.label));
-  for (const fl of figureLabels) {
-    if (!refdLabels.has(fl.label)) {
-      diag.push(
-        makeDiagnostic(
-          fl.line,
-          `Figure "${fl.label}" is never referenced`,
-          `Label "${fl.label}" is defined (\\label{${fl.label}}) but never referenced with \\ref{} in the text.`,
-          `Either add \\ref{${fl.label}} in the text describing this figure, or remove the figure if it is unnecessary.`,
-        ),
-      );
-    }
-  }
-
-  if (figureLabels.length === 0) {
-    const figureEnvs = content.match(/\\begin\s*\{figure\}/g);
-    if (figureEnvs && figureEnvs.length > 0) {
-      diag.push(
-        makeDiagnostic(
-          1,
-          `${figureEnvs.length} figure(s) found but no \\label{fig:...} detected`,
-          `${figureEnvs.length} \\begin{figure} environments exist, but none have a \\label{fig:...} for referencing.`,
-          "Add \\label{fig:description} inside each figure environment so you can reference it with \\ref{fig:description}.",
-        ),
-      );
-    }
-  }
-
-  return diag;
+function checkPageCount(compileOutput: string, maxPages: number): Diagnostic[] {
+  // TeX wraps its log at 79 characters, sometimes in the middle of this line,
+  // and a rebuild writes it several times; the last one is the final PDF.
+  const matches = [
+    ...compileOutput.matchAll(/Output written on [\s\S]{1,400}?\((\d+)\s+pages?/g),
+  ];
+  const pages = Number(matches.at(-1)?.[1] ?? 0);
+  if (pages <= maxPages) return [];
+  return [
+    finding(
+      source,
+      1,
+      `The PDF has ${pages} pages (your limit: ${maxPages})`,
+      "The count includes references and appendices, which many venues do not count.",
+      "Shorten the paper, or change the page limit in Settings to match your venue.",
+    ),
+  ];
 }
 
-function checkUncitedCitations(content: string): Diagnostic[] {
-  const diag: Diagnostic[] = [];
-
-  const bibKeys: string[] = [];
-  const bibitemRegex = /\\bibitem\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/g;
-  let match: RegExpExecArray | null;
-  while ((match = bibitemRegex.exec(content)) !== null) {
-    bibKeys.push(match[1].trim());
-  }
-
-  const citedKeys = new Set<string>();
-  const citeRegex = /\\cite(?:[tp]?\*?)?\{([^}]+)\}/g;
-  while ((match = citeRegex.exec(content)) !== null) {
-    for (const k of match[1].split(",").map((s) => s.trim())) {
-      citedKeys.add(k);
-    }
-  }
-
-  if (bibKeys.length === 0) return diag;
-
-  for (const key of bibKeys) {
-    if (!citedKeys.has(key)) {
-      const line = findLine(content, content.indexOf(`\\bibitem`));
-      diag.push(
-        makeDiagnostic(
-          line,
-          `Citation "${key}" is in bibliography but never cited`,
-          `Bibliography entry "${key}" is defined (\\bibitem{${key}}) but never referenced with \\cite{${key}} in the text.`,
-          `Either cite \\cite{${key}} in the relevant section, or remove the unused bibliography entry.`,
+function checkSectionsWithNoCitations(view: PaperView): Diagnostic[] {
+  if (view.kind !== "paper") return [];
+  // Only these sections are about other people's work. Any other section may
+  // rightly cite nothing.
+  return view.sections
+    .filter(
+      (section) =>
+        section.level === 2 &&
+        /^(?:introduction|related works?|background|state of the art|literature review|(?:background|motivation) and .*|related works? and .*)$/i.test(
+          section.title,
         ),
-      );
-    }
-  }
-
-  return diag;
-}
-
-function checkSectionsWithNoCitations(content: string): Diagnostic[] {
-  const diag: Diagnostic[] = [];
-
-  const sectionRegex =
-    /\\section\s*\{([^}]+)\}\s*([\s\S]*?)(?=\\section\s*\{|\\bibliography|\\end\s*\{document\}|\\appendix)/g;
-  let match: RegExpExecArray | null;
-  while ((match = sectionRegex.exec(content)) !== null) {
-    const sectionName = match[1];
-    const sectionBody = match[2];
-    const line = findLine(content, match.index);
-
-    // Sections that report the paper's own work rarely cite anyone.
-    if (
-      /abstract|result|discussion|conclusion|summary|acknowledg|references|appendix|limitation|threats|future work|availability|declaration|evaluation/i.test(
-        sectionName,
-      )
     )
-      continue;
-
-    const citeCount = (sectionBody.match(/\\cite(?:[tp]?\*?)?\{[^}]*\}/g) || []).length;
-    if (citeCount === 0) {
-      diag.push(
-        makeDiagnostic(
-          line,
-          `Section "${sectionName}" has no citations`,
-          `"${sectionName}" has no \\cite{} at all.`,
-          `Review the section and add \\cite{...} references to support claims, methods, or related approaches.`,
-        ),
-      );
-    }
-  }
-
-  return diag;
-}
-
-function checkAbstractWordCount(content: string, maxWords: number): Diagnostic[] {
-  const diag: Diagnostic[] = [];
-
-  const counts = countLatexWords(content);
-  const abstract = counts.sections.find((section) => section.kind === "abstract");
-  if (!abstract) return diag;
-  const abstractLine = abstract.line;
-  const wordCount = counts.abstract;
-
-  if (wordCount > maxWords) {
-    diag.push(
-      makeDiagnostic(
-        abstractLine,
-        `Abstract is ${wordCount} words (recommended max: ${maxWords})`,
-        `The abstract contains ${wordCount} words, exceeding the recommended maximum of ${maxWords}. Many conferences enforce strict word limits.`,
-        `Trim the abstract to ${maxWords} words or fewer. Focus on problem, method, key result, and contribution. Omit citations, equations, and detailed descriptions.`,
-        "warning",
+    .filter(
+      (section) =>
+        countWords(view.prose.slice(section.bodyStart, section.end)) >= 100 &&
+        citedKeys(view, section.bodyStart, section.end).size === 0,
+    )
+    .map((section) =>
+      finding(
+        source,
+        view.lineAt(section.start),
+        `"${section.title}" cites nothing`,
+        "Readers expect this section to point to existing work.",
+        "Cite the work it builds on or compares with.",
       ),
     );
-  }
-
-  return diag;
 }
 
 function checkType3Fonts(compileOutput: string): Diagnostic[] {
-  const diag: Diagnostic[] = [];
-
-  const type3Match = compileOutput.match(/Type\s*3/i);
-  if (type3Match) {
-    const line = findLine(compileOutput, type3Match.index!);
-    diag.push(
-      makeDiagnostic(
-        line,
-        "PDF contains Type 3 fonts",
-        "Type 3 fonts (bitmap fonts) were detected in the compiled PDF. Many publishers/conferences require Type 1 or TrueType fonts. Type 3 fonts appear blurry when zoomed.",
-        `Add \\usepackage{cmbright} or \\usepackage{lmodern} to your preamble, or ensure all packages use outline fonts. Use \\usepackage[T1]{fontenc} and check with \\usepackage{type1ec}.`,
-        "error",
-      ),
-    );
-  }
-
-  return diag;
+  // pdfTeX lists the fonts it embeds; a .pk file is a bitmap (Type 3) font.
+  const bitmap = /[<{/]([\w-]+)\.\d+pk\b/.exec(compileOutput);
+  if (!bitmap) return [];
+  return [
+    finding(
+      source,
+      1,
+      "The PDF contains bitmap (Type 3) fonts",
+      `"${bitmap[1]}" was embedded as a bitmap. IEEE and some other publishers refuse Type 3 fonts, and they look blurred when enlarged.`,
+      "Add \\usepackage{lmodern}, or install the cm-super fonts, and compile again.",
+    ),
+  ];
 }
 
 export function runPdfComplianceChecks(
@@ -216,33 +107,31 @@ export function runPdfComplianceChecks(
   compileOutput: string,
   settings: PdfComplianceSettings,
 ): Diagnostic[] {
+  if (!settings.enabled || !content) return [];
+  const view = viewPaper(content);
   const diagnostics: Diagnostic[] = [];
-
-  if (!settings.enabled || !content) return diagnostics;
-
-  if (settings.checkPageCount && compileOutput) {
-    diagnostics.push(...checkPageCount(compileOutput, content, settings.maxPages));
-  }
-
-  if (settings.checkUnreferencedFigures) {
-    diagnostics.push(...checkUnreferencedFigures(content));
-  }
-
-  if (settings.checkUncitedCitations) {
-    diagnostics.push(...checkUncitedCitations(content));
-  }
-
-  if (settings.checkSectionsWithNoCitations) {
-    diagnostics.push(...checkSectionsWithNoCitations(content));
-  }
-
-  if (settings.checkType3Fonts && compileOutput) {
+  // Page and abstract limits belong to papers, not to a thesis or a talk.
+  // The built-in limit is a conference's: a journal paper is only measured
+  // against a limit the person set.
+  const journal =
+    journalClass.test(view.documentClass?.name ?? "") ||
+    Boolean(view.documentClass?.options.includes("journal"));
+  if (
+    settings.checkPageCount &&
+    compileOutput &&
+    view.kind === "paper" &&
+    !(journal && settings.maxPages === defaultPageLimit)
+  )
+    diagnostics.push(...checkPageCount(compileOutput, settings.maxPages));
+  if (settings.checkUnreferencedFigures)
+    diagnostics.push(...findUnreferencedFloats(view, "figure", source));
+  if (settings.checkUncitedCitations)
+    diagnostics.push(...findUncitedBibItems(view, source));
+  if (settings.checkSectionsWithNoCitations)
+    diagnostics.push(...checkSectionsWithNoCitations(view));
+  if (settings.checkType3Fonts && compileOutput)
     diagnostics.push(...checkType3Fonts(compileOutput));
-  }
-
-  if (settings.checkAbstractWordCount) {
-    diagnostics.push(...checkAbstractWordCount(content, settings.maxAbstractWords));
-  }
-
+  if (settings.checkAbstractWordCount && view.kind === "paper")
+    diagnostics.push(...abstractTooLong(view, settings.maxAbstractWords, source));
   return diagnostics;
 }

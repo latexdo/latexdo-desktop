@@ -98,7 +98,16 @@ describe("loadPaperSource path handling", () => {
       requested.push(path);
       return tree[path] ?? null;
     });
-    expect(requested).toEqual(["paper/main.tex", "intro.tex", "fig.tikz", "gone.tex"]);
+    // Next to the root file first, as TeX does, then from the project folder.
+    expect(requested).toEqual([
+      "paper/main.tex",
+      "paper/intro.tex",
+      "intro.tex",
+      "paper/fig.tikz",
+      "fig.tikz",
+      "paper/gone.tex",
+      "gone.tex",
+    ]);
     expect(source.text).toBe(
       "\\input{./sections\\..\\intro}\nHello\n\\input{fig.tikz}\\input{gone}\ntikz",
     );
@@ -108,5 +117,29 @@ describe("loadPaperSource path handling", () => {
     const source = await loadPaperSource("missing.tex", async () => null);
     expect(source).toEqual({ text: "", origins: [] });
     expect(paperLineOrigin(source, 1)).toBeNull();
+  });
+
+  it("finds files next to the root, by import, and in chapters that name them", async () => {
+    const tree: Record<string, string> = {
+      "paper/main.tex":
+        "\\input{sections/a}\n\\import{parts/}{b}\n\\input c\n\\newcommand{\\x}[1]{\\input{#1}}",
+      "paper/sections/a.tex": "A \\subfile{deep}",
+      "paper/sections/deep.tex": "Deep",
+      "paper/parts/b.tex": "B",
+      "paper/c.tex": "C",
+    };
+    const source = await loadPaperSource(
+      "paper/main.tex",
+      async (path) => tree[path] ?? null,
+    );
+    expect([...new Set(source.origins.map((origin) => origin.file))].sort()).toEqual(
+      Object.keys(tree).sort(),
+    );
+  });
+
+  it("keeps a percent sign inside an address", async () => {
+    const line = "See \\url{https://a.org/b%20c} now % a comment";
+    const source = await loadPaperSource("m.tex", async () => line);
+    expect(source.text).toBe("See \\url{https://a.org/b%20c} now ");
   });
 });

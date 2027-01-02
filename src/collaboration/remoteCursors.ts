@@ -1,7 +1,7 @@
 /*
  * Where the other people are in the open file: their cursor, read from Yjs
  * awareness, turned into a line and column. Each person is marked with their
- * emoji in the gutter and with their color on the scrollbar, so you can see
+ * initials in the gutter and with their color on the scrollbar, so you can see
  * where they are even when their cursor is off screen, and jump there.
  */
 
@@ -15,7 +15,6 @@ export interface RemoteCursorPosition {
   /** The LatexDo client id, as presence lists it; empty from older apps. */
   clientId: string;
   name: string;
-  emoji: string;
   color: string;
   /** Offset of their cursor in the text. */
   index: number;
@@ -23,7 +22,6 @@ export interface RemoteCursorPosition {
 
 interface AwarenessUser {
   name?: unknown;
-  emoji?: unknown;
   color?: unknown;
   clientId?: unknown;
 }
@@ -62,7 +60,6 @@ export function remoteCursorPositions(
       clientID,
       clientId: typeof user.clientId === "string" ? user.clientId : "",
       name: typeof user.name === "string" ? user.name : "",
-      emoji: typeof user.emoji === "string" ? user.emoji : "",
       color: typeof user.color === "string" ? user.color : "",
       index: absolute.index,
     });
@@ -80,7 +77,7 @@ function markdownText(text: string): string {
 }
 
 /**
- * One gutter emoji per line (several people on a line share it), and a mark
+ * One person's initials per line (several people on a line share it), and a mark
  * in each person's color on the scrollbar and minimap.
  */
 export function remoteCursorDecorations(
@@ -112,7 +109,7 @@ export function remoteCursorDecorations(
         }`,
         glyphMargin: { position: glyphLaneRight },
         glyphMarginHoverMessage: people.map((person) => ({
-          value: `${person.emoji} **${markdownText(person.name || "Guest")}** is here`,
+          value: `**${markdownText(person.name || "Guest")}** is here`,
         })),
       },
     });

@@ -12,6 +12,7 @@ import {
 } from "lucide-react";
 import type { Diagnostic, DiagnosticFix } from "../types";
 import { diagnosticHeadline } from "../features/editor/diagnostics";
+import { alwaysOn, checkFor } from "../features/checks/checkProblems";
 import { pathForDisplay } from "../pathDisplay";
 
 interface ProblemsPanelProps {
@@ -20,6 +21,14 @@ interface ProblemsPanelProps {
   onOpen(diagnostic: Diagnostic): void;
   onApplyFix(diagnostic: Diagnostic, fix: DiagnosticFix): void;
   onApplyReplacement(diagnostic: Diagnostic): void;
+  /** Hides one problem for good; it can be brought back in Warnings. */
+  onDismiss?(diagnostic: Diagnostic): void;
+  dismissed?: number;
+  onShowDismissed?(): void;
+  /** What the list is about. */
+  name?: "Problems" | "Warnings";
+  /** Without the words of the compiler: outside Developer Mode. */
+  plain?: boolean;
 }
 
 export function diagnosticCategory(diagnostic: Diagnostic): string {
@@ -64,6 +73,11 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
   onOpen,
   onApplyFix,
   onApplyReplacement,
+  onDismiss,
+  dismissed = 0,
+  onShowDismissed,
+  name = "Problems",
+  plain = false,
 }) => {
   const [query, setQuery] = React.useState("");
   const [severity, setSeverity] = React.useState<SeverityFilter>("all");
@@ -117,11 +131,19 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
     });
   }, [diagnostics, query, severity, category, rootFile]);
 
+  const dismissedLink =
+    dismissed && onShowDismissed ? (
+      <button type="button" className="problems-dismissed" onClick={onShowDismissed}>
+        {dismissed} dismissed
+      </button>
+    ) : null;
+
   if (!diagnostics.length) {
     return (
       <div className="panel-empty">
         <CircleCheck size={16} />
-        No problems found
+        No {name.toLowerCase()} found
+        {dismissedLink}
       </div>
     );
   }
@@ -136,55 +158,64 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
 
   return (
     <div className="problems">
-      <div className="problems-toolbar">
-        <input
-          type="search"
-          className="problems-filter"
-          placeholder="Filter"
-          aria-label="Filter problems"
-          value={query}
-          onChange={(event) => setQuery(event.target.value)}
-        />
-        <div className="problems-severity" role="group" aria-label="Severity">
-          <button
-            type="button"
-            className={severity === "error" ? "active" : ""}
-            aria-pressed={severity === "error"}
-            onClick={() => setSeverity((s) => (s === "error" ? "all" : "error"))}
-          >
-            <CircleX size={13} className="error-icon" />
-            {errors}
-          </button>
-          <button
-            type="button"
-            className={severity === "warning" ? "active" : ""}
-            aria-pressed={severity === "warning"}
-            onClick={() => setSeverity((s) => (s === "warning" ? "all" : "warning"))}
-          >
-            <CircleAlert size={13} className="warning-icon" />
-            {warnings}
-          </button>
+      {plain ? null : (
+        <div className="problems-toolbar">
+          <input
+            type="search"
+            className="problems-filter"
+            placeholder="Filter"
+            aria-label={`Filter ${name.toLowerCase()}`}
+            value={query}
+            onChange={(event) => setQuery(event.target.value)}
+          />
+          {name === "Problems" ? (
+            <div className="problems-severity" role="group" aria-label="Severity">
+              <button
+                type="button"
+                className={severity === "error" ? "active" : ""}
+                aria-pressed={severity === "error"}
+                onClick={() => setSeverity((s) => (s === "error" ? "all" : "error"))}
+              >
+                <CircleX size={13} className="error-icon" />
+                {errors}
+              </button>
+              <button
+                type="button"
+                className={severity === "warning" ? "active" : ""}
+                aria-pressed={severity === "warning"}
+                onClick={() =>
+                  setSeverity((s) => (s === "warning" ? "all" : "warning"))
+                }
+              >
+                <CircleAlert size={13} className="warning-icon" />
+                {warnings}
+              </button>
+            </div>
+          ) : null}
+          {categories.length > 1 ? (
+            <select
+              className="problems-category"
+              aria-label="Check"
+              value={category}
+              onChange={(event) => setCategory(event.target.value)}
+            >
+              <option value="all">All checks</option>
+              {categories.map((name) => (
+                <option key={name} value={name}>
+                  {name}
+                </option>
+              ))}
+            </select>
+          ) : null}
+          {dismissedLink}
         </div>
-        {categories.length > 1 ? (
-          <select
-            className="problems-category"
-            aria-label="Check"
-            value={category}
-            onChange={(event) => setCategory(event.target.value)}
-          >
-            <option value="all">All checks</option>
-            {categories.map((name) => (
-              <option key={name} value={name}>
-                {name}
-              </option>
-            ))}
-          </select>
-        ) : null}
-      </div>
+      )}
 
-      <div className="problems-list" role="tree" aria-label="Problems">
+      <div className="problems-list" role="tree" aria-label={name}>
         {groups.length === 0 ? (
-          <div className="problems-none">No problems match this filter.</div>
+          <div className="problems-none">
+            No {name.toLowerCase()} match this filter.
+          </div>
         ) : null}
         {groups.map(([file, items]) => {
           const open = !collapsed.has(file);
@@ -210,6 +241,7 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
                     const fixes = diagnostic.fixes ?? [];
                     const replacement = diagnostic.replacements?.[0];
                     const summary = diagnosticSummary(diagnostic);
+                    const dismissable = onDismiss && !alwaysOn(checkFor(diagnostic));
                     const showMessage =
                       summary !== diagnostic.message &&
                       diagnosticCategory(diagnostic) === "LaTeX";
@@ -235,19 +267,23 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
                             <CircleAlert size={14} className="warning-icon" />
                           )}
                           <span className="problems-message">{summary}</span>
-                          {diagnostic.isPrimary ? (
+                          {diagnostic.isPrimary && !plain ? (
                             <span className="problems-tag root">Root cause</span>
                           ) : null}
-                          <span className="problems-source">
-                            {diagnosticCategory(diagnostic)}
-                          </span>
+                          {plain ? null : (
+                            <span className="problems-source">
+                              {diagnosticCategory(diagnostic)}
+                            </span>
+                          )}
                           <span className="problems-position">
-                            Ln {diagnostic.line}, Col {Math.max(1, diagnostic.column)}
+                            {plain
+                              ? `Line ${diagnostic.line}`
+                              : `Ln ${diagnostic.line}, Col ${Math.max(1, diagnostic.column)}`}
                           </span>
                         </button>
                         {isSelected ? (
                           <div className="problems-detail">
-                            {showMessage ? (
+                            {showMessage && !plain ? (
                               <code className="problems-raw">{diagnostic.message}</code>
                             ) : null}
                             {diagnostic.detail ? <p>{diagnostic.detail}</p> : null}
@@ -258,7 +294,7 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
                                 cause is here.
                               </p>
                             ) : null}
-                            {diagnostic.compilerExcerpt ? (
+                            {diagnostic.compilerExcerpt && !plain ? (
                               <pre className="problems-excerpt">
                                 {diagnostic.compilerExcerpt}
                               </pre>
@@ -268,7 +304,7 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
                                 {diagnostic.suggestion}
                               </p>
                             ) : null}
-                            {replacement || fixes.length ? (
+                            {replacement || fixes.length || dismissable ? (
                               <div className="problems-actions">
                                 {fixes.map((fix) => (
                                   <button
@@ -287,6 +323,15 @@ export const ProblemsPanel: React.FC<ProblemsPanelProps> = ({
                                     onClick={() => onApplyReplacement(diagnostic)}
                                   >
                                     Replace with “{replacement}”
+                                  </button>
+                                ) : null}
+                                {dismissable ? (
+                                  <button
+                                    type="button"
+                                    className="sidebar-mini-action"
+                                    onClick={() => onDismiss(diagnostic)}
+                                  >
+                                    Dismiss
                                   </button>
                                 ) : null}
                               </div>

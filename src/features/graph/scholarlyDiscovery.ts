@@ -327,7 +327,12 @@ function buildBibtexKey(paper: ScholarlyPaper, usedKeys: Set<string>): string {
 function buildBibtex(paper: ScholarlyPaper, key: string): string {
   const fields: Array<[string, string | undefined]> = [
     ["title", paper.title],
-    ["author", paper.authors.length ? paper.authors.join(" and ") : undefined],
+    [
+      "author",
+      paper.authors.length
+        ? [...paper.authors, ...(paper.moreAuthors ? ["others"] : [])].join(" and ")
+        : undefined,
+    ],
     ["year", paper.year ? String(paper.year) : undefined],
     [bibtexType(paper) === "inproceedings" ? "booktitle" : "journal", paper.venue],
     ["doi", normalizeDoi(paper.doi) || undefined],

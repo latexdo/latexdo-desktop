@@ -101,6 +101,8 @@ export function createEditorHarness(
         .match(/[A-Za-z0-9_-]+$/) ?? [""])[0];
       return { word, startColumn: p.column - word.length, endColumn: p.column };
     },
+    getWordAtPosition: (p: { lineNumber: number; column: number }) =>
+      model.getWordUntilPosition(p),
     getDecorationRange: (id: string) => decorations.get(id) ?? null,
     validatePosition: (p: unknown) => p,
     validateRange: (r: unknown) => r,
@@ -141,6 +143,14 @@ export function createEditorHarness(
       return disposable();
     }),
     addCommand: vi.fn(),
+    createContextKey: vi.fn((_key: string, initial: unknown) => {
+      let value = initial;
+      return {
+        get: () => value,
+        set: (next: unknown) => void (value = next),
+        reset: () => void (value = initial),
+      };
+    }),
     deltaDecorations: vi.fn((old: string[], next: any[]) => {
       old.forEach((id) => decorations.delete(id));
       return next.map((item, i) => {
@@ -180,12 +190,22 @@ export function createEditorHarness(
     "onDidChangeCursorPosition",
     "onDidChangeCursorSelection",
     "onDidChangeModelContent",
+    "onDidBlurEditorText",
     "onDidChangeModel",
+    "onDidPaste",
+    "onKeyDown",
     "onMouseDown",
+    "onMouseMove",
+    "onMouseLeave",
     "onDidScrollChange",
   ])
     editor[name] = vi.fn((fn: (...args: any[]) => void) => {
-      listeners.set(name, fn);
+      // Several features may listen to the same event, as in Monaco.
+      const earlier = listeners.get(name);
+      listeners.set(name, (...args) => {
+        earlier?.(...args);
+        fn(...args);
+      });
       return disposable();
     });
   const languages: any = {
@@ -194,11 +214,13 @@ export function createEditorHarness(
     setMonarchTokensProvider: vi.fn(),
     setLanguageConfiguration: vi.fn(),
     FoldingRangeKind: { Comment: "comment", Region: "region" },
+    SymbolKind: { Module: 1, Object: 18 },
     CompletionItemKind: { Snippet: 1, Reference: 2, Operator: 3 },
     CompletionItemInsertTextRule: { InsertAsSnippet: 4 },
   };
   for (const kind of [
     "FoldingRange",
+    "DocumentSymbol",
     "Link",
     "CompletionItem",
     "Hover",
@@ -222,6 +244,11 @@ export function createEditorHarness(
       KeyA: 31,
       KeyF: 36,
       Enter: 3,
+      Space: 10,
+      PageUp: 11,
+      PageDown: 12,
+      UpArrow: 16,
+      DownArrow: 18,
       F2: 60,
       RightArrow: 17,
       LeftArrow: 15,

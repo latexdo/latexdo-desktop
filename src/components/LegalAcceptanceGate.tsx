@@ -1,6 +1,7 @@
 import React from "react";
-import { Check, ExternalLink, Lock } from "lucide-react";
+import { ExternalLink } from "lucide-react";
 import { legalPrivacyUrl, legalTermsUrl } from "../features/settings/settings";
+import { Sheet } from "./Sheet";
 
 interface LegalAcceptanceGateProps {
   onAccept: () => void;
@@ -23,83 +24,71 @@ export const LegalAcceptanceGate: React.FC<LegalAcceptanceGateProps> = ({
   };
 
   return (
-    <div className="legal-acceptance-overlay">
-      <section
-        className="legal-acceptance-dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-labelledby="legal-acceptance-title"
-      >
-        <div className="legal-acceptance-header">
-          <div className="dialog-icon">
-            <Lock size={20} />
-          </div>
-          <div className="dialog-copy">
-            <h2 id="legal-acceptance-title">Terms and Privacy</h2>
-            <p>Accept both policies before using {productName}.</p>
-          </div>
-        </div>
-
-        <form
-          className="legal-acceptance-form"
-          onSubmit={(event) => {
-            event.preventDefault();
-            if (canContinue) {
-              onAccept();
-            }
-          }}
+    <Sheet
+      title="Terms and Privacy"
+      subtitle={`Accept both policies before using ${productName}.`}
+      className="legal-acceptance"
+      footer={
+        <button
+          type="submit"
+          form="legal-acceptance-form"
+          className="sheet-main"
+          disabled={!canContinue}
         >
-          <label className="legal-acceptance-check">
-            <input
-              type="checkbox"
-              aria-label="Accept Terms of Use"
-              checked={termsAccepted}
-              onChange={(event) => setTermsAccepted(event.target.checked)}
-            />
-            <span>
-              I accept the{" "}
-              <a
-                href={legalTermsUrl}
-                target="_blank"
-                rel="noreferrer"
-                onClick={(event) => openPolicy(event, legalTermsUrl)}
-              >
-                Terms of Use <ExternalLink size={12} />
-              </a>
-              .
-            </span>
-          </label>
+          Continue
+        </button>
+      }
+    >
+      <form
+        id="legal-acceptance-form"
+        className="sheet-rows"
+        onSubmit={(event) => {
+          event.preventDefault();
+          if (canContinue) onAccept();
+        }}
+      >
+        <label className="sheet-row">
+          <input
+            type="checkbox"
+            aria-label="Accept Terms of Use"
+            checked={termsAccepted}
+            onChange={(event) => setTermsAccepted(event.target.checked)}
+          />
+          <span>
+            I accept the{" "}
+            <a
+              href={legalTermsUrl}
+              target="_blank"
+              rel="noreferrer"
+              onClick={(event) => openPolicy(event, legalTermsUrl)}
+            >
+              Terms of Use <ExternalLink size={12} />
+            </a>
+            .
+          </span>
+        </label>
 
-          <label className="legal-acceptance-check">
-            <input
-              type="checkbox"
-              aria-label="Accept Privacy Policy"
-              checked={privacyAccepted}
-              onChange={(event) => setPrivacyAccepted(event.target.checked)}
-            />
-            <span>
-              I accept the{" "}
-              <a
-                href={legalPrivacyUrl}
-                target="_blank"
-                rel="noreferrer"
-                onClick={(event) => openPolicy(event, legalPrivacyUrl)}
-              >
-                Privacy Policy <ExternalLink size={12} />
-              </a>
-              .
-            </span>
-          </label>
-
-          <button
-            type="submit"
-            className="dialog-submit legal-acceptance-submit"
-            disabled={!canContinue}
-          >
-            Continue <Check size={14} />
-          </button>
-        </form>
-      </section>
-    </div>
+        <label className="sheet-row">
+          <input
+            type="checkbox"
+            aria-label="Accept Privacy Policy"
+            checked={privacyAccepted}
+            onChange={(event) => setPrivacyAccepted(event.target.checked)}
+          />
+          <span>
+            I accept the{" "}
+            <a
+              href={legalPrivacyUrl}
+              target="_blank"
+              rel="noreferrer"
+              onClick={(event) => openPolicy(event, legalPrivacyUrl)}
+            >
+              Privacy Policy <ExternalLink size={12} />
+            </a>
+            .
+          </span>
+        </label>
+      </form>
+    </Sheet>
   );
 };

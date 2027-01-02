@@ -11,7 +11,15 @@
 // to plaintext-on-disk.
 
 import { app, safeStorage } from "electron";
-import { chmod, mkdir, readFile, rename, unlink, writeFile } from "node:fs/promises";
+import {
+  chmod,
+  copyFile,
+  mkdir,
+  readFile,
+  rename,
+  unlink,
+  writeFile,
+} from "node:fs/promises";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
 
@@ -25,7 +33,7 @@ function mutateCredentials(
   change: (entries: Map<string, CredentialEntry>) => void,
 ): Promise<void> {
   const operation = credentialMutation.then(async () => {
-    const entries = await readCredentialEntries();
+    const entries = await readCredentialEntriesForChange();
     change(entries);
     await writeCredentialEntries(entries);
   });
@@ -47,28 +55,58 @@ function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);
 }
 
+/** The stored entries, or null when the text is not a credentials file. */
+function parseCredentialEntries(raw: string): Map<string, CredentialEntry> | null {
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!isRecord(parsed) || !isRecord(parsed.entries)) return null;
+  const entries = new Map<string, CredentialEntry>();
+  for (const [id, entry] of Object.entries(parsed.entries)) {
+    if (
+      credentialIdPattern.test(id) &&
+      isRecord(entry) &&
+      typeof entry.ciphertext === "string" &&
+      typeof entry.createdAt === "string"
+    ) {
+      entries.set(id, entry as unknown as CredentialEntry);
+    }
+  }
+  return entries;
+}
+
 async function readCredentialEntries(): Promise<Map<string, CredentialEntry>> {
   try {
-    const raw = await readFile(credentialsFilePath(), "utf8");
-    const parsed = JSON.parse(raw) as unknown;
-    if (!isRecord(parsed) || !isRecord(parsed.entries)) {
-      return new Map();
-    }
-    const entries = new Map<string, CredentialEntry>();
-    for (const [id, entry] of Object.entries(parsed.entries)) {
-      if (
-        credentialIdPattern.test(id) &&
-        isRecord(entry) &&
-        typeof entry.ciphertext === "string" &&
-        typeof entry.createdAt === "string"
-      ) {
-        entries.set(id, entry as unknown as CredentialEntry);
-      }
-    }
-    return entries;
+    return (
+      parseCredentialEntries(await readFile(credentialsFilePath(), "utf8")) ?? new Map()
+    );
   } catch {
     return new Map();
   }
+}
+
+/**
+ * The entries a change is written on top of. A file that cannot be read now
+ * must not pass for an empty one: the change would erase every other key.
+ */
+async function readCredentialEntriesForChange(): Promise<Map<string, CredentialEntry>> {
+  const file = credentialsFilePath();
+  let raw: string;
+  try {
+    raw = await readFile(file, "utf8");
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code === "ENOENT") return new Map();
+    throw error;
+  }
+  const entries = parseCredentialEntries(raw);
+  if (entries) return entries;
+  // Damaged: start again, and keep what was there.
+  await copyFile(file, `${file}.damaged`);
+  await chmod(`${file}.damaged`, 0o600);
+  return new Map();
 }
 
 async function writeCredentialEntries(

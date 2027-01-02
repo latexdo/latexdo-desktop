@@ -56,6 +56,7 @@ interface FakeServer {
   handlers: E2eeSocketHandlers;
   path: string;
   sent: Uint8Array[];
+  pings: number;
   close: ReturnType<typeof vi.fn<() => void>>;
 }
 
@@ -72,10 +73,13 @@ function setup(handler: Handler, keys = memoryKeys()) {
   const transport: RawTransport = {
     request,
     openSocket: vi.fn(async (path: string, handlers: E2eeSocketHandlers) => {
-      const server: FakeServer = { handlers, path, sent: [], close: vi.fn() };
+      const server: FakeServer = { handlers, path, sent: [], pings: 0, close: vi.fn() };
       sockets.push(server);
       const socket: E2eeSocket = {
         send: (data) => server.sent.push(data),
+        sendText: () => {
+          server.pings += 1;
+        },
         close: server.close,
       };
       return socket;
@@ -106,6 +110,30 @@ describe("projectIdFromShareToken", () => {
 });
 
 describe("invite keys", () => {
+  it("permits owner-authorized project deletion without a decryption key, but still blocks file access", async () => {
+    const { e2ee, request } = setup(() => ok({ deleted: true }));
+    const headers = { "x-latexdo-session": "owner-session" };
+    expect((await e2ee.request(base, "DELETE", headers, undefined, 1000)).status).toBe(
+      200,
+    );
+    expect(request).toHaveBeenCalledWith(base, "DELETE", headers, undefined, 1000);
+    expect(
+      (
+        await e2ee.request(
+          `${base}/files/content?path=main.tex`,
+          "GET",
+          headers,
+          undefined,
+          1000,
+        )
+      ).status,
+    ).toBe(403);
+    expect(request).toHaveBeenCalledTimes(1);
+    const denied = setup(() => ok({ error: "Only the owner" }, 403));
+    expect(
+      (await denied.e2ee.request(base, "DELETE", headers, undefined, 1000)).status,
+    ).toBe(403);
+  });
   it("remembers and returns keys only for valid tokens with a key", async () => {
     const { e2ee, keys } = setup(() => ok({}));
     await e2ee.rememberInviteKey("bad", "k");
@@ -652,13 +680,14 @@ function frame(write: (encoder: encoding.Encoder) => void): Uint8Array {
   return encoding.toUint8Array(encoder);
 }
 
-function logFrame(seq: number, sealed: Uint8Array[], role?: string) {
+function logFrame(seq: number, sealed: Uint8Array[], role?: string, features?: number) {
   return frame((e) => {
     encoding.writeVarUint(e, 11);
     encoding.writeVarUint(e, seq);
     encoding.writeVarUint(e, sealed.length);
     for (const s of sealed) encoding.writeVarUint8Array(e, s);
     if (role !== undefined) encoding.writeVarString(e, role);
+    if (features !== undefined) encoding.writeVarUint(e, features);
   });
 }
 
@@ -1088,10 +1117,15 @@ describe("live sockets", () => {
     );
     live.server.handlers.onError();
     expect(live.handlers.onError).toHaveBeenCalled();
+    live.server.close.mockImplementation(() => {
+      // A closed connection sends nothing more: the edit has to be out by now.
+      expect(live.server.sent).toHaveLength(1);
+    });
     live.socket.close();
-    expect(live.server.close).toHaveBeenCalledWith(undefined, undefined);
     expect(live.handlers.onClose).toHaveBeenCalledWith(1000, "");
-    await vi.waitFor(() => expect(live.server.sent).toHaveLength(1));
+    await vi.waitFor(() =>
+      expect(live.server.close).toHaveBeenCalledWith(undefined, undefined),
+    );
     // A second close (from the server) is ignored.
     live.server.handlers.onClose(1006, "gone");
     expect(live.handlers.onClose).toHaveBeenCalledTimes(1);
@@ -1114,6 +1148,94 @@ describe("live sockets", () => {
         )
       ).status,
     ).toBe(404);
+  });
+
+  const edit = (text: string) =>
+    frame((e) => {
+      encoding.writeVarUint(e, 0);
+      syncProtocol.writeUpdate(e, textUpdate(text));
+    });
+  const askSaved = frame((e) => {
+    encoding.writeVarUint(e, 0);
+    syncProtocol.writeSyncStep1(e, new Y.Doc());
+  });
+  const stored = (id: number) =>
+    frame((e) => {
+      encoding.writeVarUint(e, 13);
+      encoding.writeVarUint(e, id);
+    });
+  const types = (messages: Uint8Array[]) => messages.map((message) => message[0]);
+
+  it("calls edits saved only once the server has stored them", async () => {
+    const live = await openLive();
+    live.server.handlers.onMessage(logFrame(0, [], "editor", 1));
+    await opened(live);
+    live.handlers.onMessage.mockClear();
+    // Nothing was typed: nothing to wait for.
+    live.socket.send(askSaved);
+    expect(live.handlers.onMessage).toHaveBeenCalledTimes(1);
+
+    live.socket.send(edit("typed"));
+    live.socket.send(askSaved);
+    await vi.waitFor(() => expect(types(live.server.sent)).toEqual([10, 13]));
+    // Asked again while waiting: it has to wait as well.
+    live.socket.send(askSaved);
+    await vi.waitFor(() => expect(types(live.server.sent)).toEqual([10, 13, 13]));
+    expect(live.handlers.onMessage).toHaveBeenCalledTimes(1);
+    live.server.handlers.onMessage(stored(1));
+    expect(live.handlers.onMessage).toHaveBeenCalledTimes(2);
+    live.server.handlers.onMessage(stored(2));
+    expect(live.handlers.onMessage).toHaveBeenCalledTimes(3);
+  });
+
+  it("does not wait for a server that confirms nothing", async () => {
+    const live = await openLive();
+    live.server.handlers.onMessage(logFrame(0, [], "editor"));
+    await opened(live);
+    live.handlers.onMessage.mockClear();
+    live.socket.send(edit("typed"));
+    live.socket.send(askSaved);
+    expect(live.handlers.onMessage).toHaveBeenCalledTimes(1);
+    live.socket.close();
+    await vi.waitFor(() => expect(types(live.server.sent)).toEqual([10]));
+  });
+
+  it("sends an edit that is still being sealed before closing", async () => {
+    const live = await openLive();
+    live.server.handlers.onMessage(logFrame(0, [], "editor", 1));
+    await opened(live);
+    live.socket.send(edit("typed"));
+    live.socket.send(askSaved);
+    await Promise.resolve();
+    live.server.close.mockImplementation(() => {
+      expect(types(live.server.sent)).toContain(10);
+    });
+    live.socket.close();
+    await vi.waitFor(() => expect(live.server.close).toHaveBeenCalled());
+  });
+
+  it("ends a connection that no longer answers", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] });
+    const live = await openLive();
+    live.server.handlers.onMessage(logFrame(0, [], "viewer", 1));
+    await opened(live);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(live.server.pings).toBe(1);
+    live.server.handlers.onText?.();
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(live.handlers.onClose).not.toHaveBeenCalled();
+    // Traffic is an answer too: no ping is needed soon after some.
+    await vi.advanceTimersByTimeAsync(25_000);
+    live.server.handlers.onMessage(stored(9));
+    await vi.advanceTimersByTimeAsync(5_000);
+    expect(live.server.pings).toBe(1);
+    await vi.advanceTimersByTimeAsync(30_000);
+    expect(live.server.pings).toBe(2);
+    await vi.advanceTimersByTimeAsync(15_000);
+    expect(live.handlers.onClose).toHaveBeenCalledWith(1006, "");
+    expect(live.server.close).toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(120_000);
+    expect(live.server.pings).toBe(2);
   });
 
   it("closes from the server side with its code and reason", async () => {
@@ -1519,5 +1641,60 @@ describe("discussion", () => {
         signal,
       ),
     );
+  });
+});
+
+describe("bad connections", () => {
+  const put = (e2ee: CloudE2ee, content: string) =>
+    e2ee.request(
+      `${base}/files/content?path=main.tex`,
+      "PUT",
+      {},
+      JSON.stringify({ content }),
+      1,
+    );
+
+  it("never writes a file whose history the server could not send", async () => {
+    // It would be added to the text already there, repeating the document.
+    const key = newProjectKey();
+    let status = 503;
+    const { e2ee, request } = setup(
+      (_path, method) =>
+        method === "GET" ? ok({ error: "busy" }, status) : ok({ seq: 1 }),
+      memoryKeys({ [projectId]: key }),
+    );
+    expect((await put(e2ee, "whole text")).status).toBe(503);
+    expect(request).toHaveBeenCalledTimes(1);
+    status = 404;
+    expect((await put(e2ee, "whole text")).status).toBe(204);
+  });
+
+  it("does not keep a document whose connection ended while it was read", async () => {
+    const live = await openLive("editor", [textUpdate("doc")]);
+    live.server.handlers.onMessage(logFrame(1, live.sealed, "editor"));
+    live.server.handlers.onClose(1006, "");
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(live.handlers.onOpen).not.toHaveBeenCalled();
+    // The save goes to the server, not into the document that is over.
+    live.request.mockImplementation(async (_path, method) =>
+      method === "GET" ? ok({ entries: [] }) : ok({ seq: 2 }),
+    );
+    expect((await put(live.e2ee, "saved")).status).toBe(204);
+    expect(live.request.mock.calls.map((call) => call[1])).toEqual(["GET", "POST"]);
+  });
+
+  it("never replaces entries it could not read with a snapshot", async () => {
+    const entries = Array.from({ length: 41 }, (_, i) => textUpdate(`${i}`));
+    const live = await openLive("editor", entries);
+    const foreign = await encryptBytes(
+      newProjectKey(),
+      projectId,
+      "text",
+      textUpdate("x"),
+    );
+    live.server.handlers.onMessage(logFrame(42, [...live.sealed, foreign], "editor"));
+    await opened(live);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(live.request).not.toHaveBeenCalled();
   });
 });

@@ -4,7 +4,8 @@ import { getLatexListEnterEdit } from "../listContinuation";
 function applyEnter(textWithCursor: string): string {
   const cursorOffset = textWithCursor.indexOf("|");
   expect(cursorOffset).toBeGreaterThanOrEqual(0);
-  const text = textWithCursor.replace("|", "");
+  const text =
+    textWithCursor.slice(0, cursorOffset) + textWithCursor.slice(cursorOffset + 1);
   const edit = getLatexListEnterEdit(text, cursorOffset);
   expect(edit).not.toBeNull();
   if (!edit) return textWithCursor;
@@ -12,7 +13,7 @@ function applyEnter(textWithCursor: string): string {
 }
 
 it("returns no edit outside a list environment", () => {
-  expect(getLatexListEnterEdit("Plain text|".replace("|", ""), 10)).toBeNull();
+  expect(getLatexListEnterEdit("Plain text", 10)).toBeNull();
 });
 
 describe("getLatexListEnterEdit", () => {
@@ -70,7 +71,7 @@ describe("getLatexListEnterEdit", () => {
   it("ignores list commands inside comments", () => {
     expect(
       getLatexListEnterEdit(
-        "% \\begin{itemize}\nStill normal".replace("|", ""),
+        "% \\begin{itemize}\nStill normal",
         "% \\begin{itemize}\nStill normal".length,
       ),
     ).toBeNull();

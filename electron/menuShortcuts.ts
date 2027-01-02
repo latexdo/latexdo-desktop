@@ -165,16 +165,20 @@ const codeKeys: Record<string, string> = {
 };
 
 /**
- * Turns a key press into an accelerator. Uses the physical key (`code`) so
- * Alt+letter on a Mac records the letter, not the symbol it types. Returns
- * null while only modifiers are held.
+ * Turns a key press into an accelerator. Returns null while only modifiers are
+ * held.
  */
 export function acceleratorFromInput(
   input: RecordedKeyInput,
   mac: boolean,
 ): string | null {
   let key: string | undefined;
-  if (/^Key[A-Z]$/.test(input.code)) key = input.code.slice(3);
+  // The letter printed on the key, which other layouts put elsewhere: on AZERTY
+  // the key at KeyQ types A, and the menu listens for A. Alt+letter types a
+  // symbol on a Mac, so there only the position is known.
+  if (/^[A-Za-z]$/.test(input.key)) key = input.key.toUpperCase();
+  else if (punctuationKeys.has(input.key)) key = input.key;
+  else if (/^Key[A-Z]$/.test(input.code)) key = input.code.slice(3);
   else if (/^Digit[0-9]$/.test(input.code)) key = input.code.slice(5);
   else if (/^F([1-9]|1[0-9]|2[0-4])$/.test(input.code)) key = input.code;
   else key = codeKeys[input.code];

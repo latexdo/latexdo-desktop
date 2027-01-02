@@ -46,10 +46,13 @@ export interface PeerSocketHandlers {
   onMessage: (data: Uint8Array) => void;
   onClose: (code: number, reason: string) => void;
   onError: () => void;
+  /** A text message, which only answers a ping. */
+  onText?: () => void;
 }
 
 export interface PeerSocket {
   send: (data: Uint8Array) => void;
+  sendText?: (text: string) => void;
   close: (code?: number, reason?: string) => void;
 }
 
@@ -97,6 +100,8 @@ export interface FolderFile {
 
 type ServerBind = "loopback" | "lan";
 
+/** A lost network never confirms a close, so it is only waited for this long. */
+const socketCloseTimeoutMs = 3_000;
 /** How long to wait for the hosted server process to exit when stopping it. */
 const serverExitTimeoutMs = 3_000;
 
@@ -201,6 +206,9 @@ export class PeerCollabService {
   private knownPeers: Set<string> | null = null;
   private hostedProjects: Record<string, HostedProject> | null = null;
   private disposed = false;
+  private readonly openSockets = new Set<WebSocket>();
+  /** Ends each connection at once, without waiting for the other side. */
+  private readonly socketEnders = new Set<() => void>();
 
   constructor(private readonly deps: PeerCollabDeps) {}
 
@@ -687,11 +695,13 @@ export class PeerCollabService {
       // Raw network errors (ECONNREFUSED, net::ERR_…) mean nothing to a user.
       const timedOut = error instanceof Error && error.name === "TimeoutError";
       throw new Error(
-        target.hostKey
-          ? "Sharing is not running on this computer. Try again."
-          : timedOut
-            ? "The host did not answer in time. Check both internet connections."
-            : "Could not reach the host. They may have stopped sharing or closed LatexDo.",
+        target.base === this.cloudOrigin
+          ? "Could not reach the sharing service. Check your internet connection and try again."
+          : target.hostKey
+            ? "Sharing is not running on this computer. Try again."
+            : timedOut
+              ? "The host did not answer in time. Check both internet connections."
+              : "Could not reach the host. They may have stopped sharing or closed LatexDo.",
       );
     }
     return {
@@ -730,19 +740,38 @@ export class PeerCollabService {
     const socket = new WebSocket(url);
     socket.binaryType = "arraybuffer";
     let closed = false;
+    this.openSockets.add(socket);
     socket.addEventListener("open", () => handlers.onOpen());
     socket.addEventListener("message", (event) => {
+      if (closed) return;
       const data: unknown = event.data;
+      if (typeof data === "string") handlers.onText?.();
       if (data instanceof ArrayBuffer && data.byteLength <= maxPeerSocketFrameBytes) {
         handlers.onMessage(new Uint8Array(data));
       }
     });
-    socket.addEventListener("error", () => handlers.onError());
-    socket.addEventListener("close", (event) => {
+    socket.addEventListener("error", () => {
+      if (!closed) handlers.onError();
+    });
+    let closeTimer: NodeJS.Timeout | undefined;
+    const ended = (code: number, reason: string) => {
+      clearTimeout(closeTimer);
+      this.openSockets.delete(socket);
+      this.socketEnders.delete(end);
       if (closed) return;
       closed = true;
-      handlers.onClose(event.code, event.reason);
-    });
+      handlers.onClose(code, reason);
+    };
+    const end = () => {
+      try {
+        socket.close();
+      } catch {
+        // It never opened.
+      }
+      ended(1006, "");
+    };
+    this.socketEnders.add(end);
+    socket.addEventListener("close", (event) => ended(event.code, event.reason));
     return {
       send: (data) => {
         if (
@@ -752,8 +781,12 @@ export class PeerCollabService {
           socket.send(data);
         }
       },
+      sendText: (text) => {
+        if (socket.readyState === WebSocket.OPEN) socket.send(text);
+      },
       close: (code, reason) => {
         if (socket.readyState === WebSocket.CLOSED) return;
+        closeTimer ??= setTimeout(() => ended(1006, ""), socketCloseTimeoutMs);
         try {
           socket.close(code, reason);
         } catch {
@@ -761,6 +794,34 @@ export class PeerCollabService {
         }
       },
     };
+  }
+
+  /**
+   * Ends every connection so that the editors connect again. After sleep a
+   * connection can look open for many minutes though nothing arrives.
+   */
+  reconnectSockets(): void {
+    for (const end of [...this.socketEnders]) end();
+  }
+
+  /**
+   * Null when no connection is open; otherwise resolves once all have closed. A
+   * closed connection has delivered everything sent before, so a dead network
+   * is the only reason to stop waiting.
+   */
+  socketsClosed(timeoutMs = 2_000): Promise<void> | null {
+    if (!this.openSockets.size) return null;
+    return new Promise((resolve) => {
+      const finish = () => {
+        clearInterval(check);
+        clearTimeout(limit);
+        resolve();
+      };
+      const check = setInterval(() => {
+        if (!this.openSockets.size) finish();
+      }, 25);
+      const limit = setTimeout(finish, timeoutMs);
+    });
   }
 
   // --- Hosted project bookkeeping --------------------------------------------

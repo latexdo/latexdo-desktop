@@ -36,6 +36,12 @@ export interface FontDescriptor {
   glyphScale: number;
 }
 
+/**
+ * Smallest gap between two letters, in ems, that is a space between words. A line
+ * that TeX squeezed to fit goes down to about 0.17 in fonts with narrow spaces.
+ */
+export const wordGap = 0.15;
+
 export interface Glyph {
   /** Unicode text for the glyph, already repaired and de-ligatured. */
   text: string;
@@ -50,6 +56,8 @@ export interface Glyph {
   rise: number;
   space: boolean;
   pageIndex: number;
+  /** Drawn height in points of a large bracket. */
+  tall?: number;
 }
 
 export interface RuleSegment {

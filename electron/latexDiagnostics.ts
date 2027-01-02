@@ -35,8 +35,10 @@ const mathCommands =
   /\\(?:alpha|beta|gamma|delta|epsilon|theta|lambda|mu|pi|rho|sigma|tau|phi|chi|psi|omega|frac|sqrt|sum|prod|int|lim|left|right|mathrm|mathbf|mathit|mathcal)\b/;
 
 const commonCommands = [
+  "appendix",
   "author",
   "begin",
+  "bibliography",
   "caption",
   "chapter",
   "cite",
@@ -81,6 +83,192 @@ const commonEnvironments = [
   "verbatim",
 ] as const;
 
+/** The package behind commands and environments papers use most. */
+const packageOfCommand: Record<string, string> = {
+  includegraphics: "graphicx",
+  graphicspath: "graphicx",
+  resizebox: "graphicx",
+  scalebox: "graphicx",
+  rotatebox: "graphicx",
+  url: "hyperref",
+  href: "hyperref",
+  autoref: "hyperref",
+  hypersetup: "hyperref",
+  texorpdfstring: "hyperref",
+  cref: "cleveref",
+  Cref: "cleveref",
+  crefrange: "cleveref",
+  citep: "natbib",
+  citet: "natbib",
+  citeauthor: "natbib",
+  citeyear: "natbib",
+  toprule: "booktabs",
+  midrule: "booktabs",
+  bottomrule: "booktabs",
+  cmidrule: "booktabs",
+  multirow: "multirow",
+  textcolor: "xcolor",
+  color: "xcolor",
+  definecolor: "xcolor",
+  colorbox: "xcolor",
+  cellcolor: "colortbl",
+  rowcolor: "colortbl",
+  text: "amsmath",
+  dfrac: "amsmath",
+  tfrac: "amsmath",
+  eqref: "amsmath",
+  DeclareMathOperator: "amsmath",
+  operatorname: "amsmath",
+  mathbb: "amssymb",
+  mathfrak: "amssymb",
+  leqslant: "amssymb",
+  geqslant: "amssymb",
+  lesssim: "amssymb",
+  checkmark: "amssymb",
+  mathscr: "mathrsfs",
+  bm: "bm",
+  theoremstyle: "amsthm",
+  SI: "siunitx",
+  si: "siunitx",
+  qty: "siunitx",
+  num: "siunitx",
+  unit: "siunitx",
+  subcaptionbox: "subcaption",
+  captionof: "caption",
+  captionsetup: "caption",
+  lstinputlisting: "listings",
+  lstset: "listings",
+  lstinline: "listings",
+  mintinline: "minted",
+  tikz: "tikz",
+  usetikzlibrary: "tikz",
+  addplot: "pgfplots",
+  pgfplotsset: "pgfplots",
+  xspace: "xspace",
+  enquote: "csquotes",
+  sout: "ulem",
+  uline: "ulem",
+  todo: "todonotes",
+  lipsum: "lipsum",
+  onehalfspacing: "setspace",
+  doublespacing: "setspace",
+  setlist: "enumitem",
+  FloatBarrier: "placeins",
+  euro: "eurosym",
+  geometry: "geometry",
+};
+const packageOfEnvironment: Record<string, string> = {
+  appendices: "appendix",
+  align: "amsmath",
+  "align*": "amsmath",
+  "equation*": "amsmath",
+  gather: "amsmath",
+  "gather*": "amsmath",
+  multline: "amsmath",
+  cases: "amsmath",
+  aligned: "amsmath",
+  split: "amsmath",
+  pmatrix: "amsmath",
+  bmatrix: "amsmath",
+  proof: "amsthm",
+  tikzpicture: "tikz",
+  axis: "pgfplots",
+  tikzcd: "tikz-cd",
+  circuitikz: "circuitikz",
+  tabularx: "tabularx",
+  longtable: "longtable",
+  tabulary: "tabulary",
+  threeparttable: "threeparttable",
+  subfigure: "subcaption",
+  subtable: "subcaption",
+  wrapfigure: "wrapfig",
+  lstlisting: "listings",
+  minted: "minted",
+  multicols: "multicol",
+  landscape: "pdflscape",
+  sidewaystable: "rotating",
+  sidewaysfigure: "rotating",
+  algorithm: "algorithm",
+  algorithmic: "algpseudocode",
+  comment: "comment",
+};
+
+function missingPackage(message: string, tokenText: string | undefined): string | null {
+  const own = (map: Record<string, string>, name: string | null | undefined) =>
+    name && Object.hasOwn(map, name) ? map[name] : null;
+  if (/undefined control sequence/i.test(message))
+    return own(packageOfCommand, tokenText?.replace(/^\\/, ""));
+  if (/environment.*undefined/i.test(message))
+    return own(packageOfEnvironment, environmentName(message));
+  return null;
+}
+
+/** Loads a package just before \begin{document}, when this file has one. */
+function loadPackageFix(name: string, lines: string[]): DiagnosticFix | null {
+  const start = "\\begin{document}";
+  const index = lines.findIndex((line) => codeBeforeComment(line).includes(start));
+  if (index < 0) return null;
+  const column = lines[index].indexOf(start) + 1;
+  return {
+    title: `Add \\usepackage{${name}}`,
+    expectedText: start,
+    replacement: `\\usepackage{${name}}\n${start}`,
+    line: index + 1,
+    column,
+    endLine: index + 1,
+    endColumn: column + start.length,
+    confidence: 95,
+  };
+}
+
+/** Where the paper stops when nobody wrote \end{document}. */
+function missingDocumentEnd(message: string, lines: string[]): LocatedToken | null {
+  if (!/emergency stop|no legal \\end found|job aborted/i.test(message)) return null;
+  const code = lines.map(codeBeforeComment);
+  if (
+    !code.some((line) => line.includes("\\begin{document}")) ||
+    code.some((line) => line.includes("\\end{document}"))
+  )
+    return null;
+  let last = lines.length - 1;
+  while (last > 0 && !lines[last].trim()) last -= 1;
+  return {
+    line: last + 1,
+    start: 0,
+    end: lines[last].length,
+    text: lines[last],
+    accuracy: "exact",
+    confidence: 98,
+    reason: "The file ends here without \\end{document}.",
+  };
+}
+
+/** The second place that uses a label: the one to rename. */
+function repeatedLabel(message: string, lines: string[]): LocatedToken | null {
+  const label = /^(?:LaTeX Warning: )?Label [`']([^']+)' multiply defined/i.exec(
+    message,
+  )?.[1];
+  if (!label) return null;
+  const text = `\\label{${label}}`;
+  let seen = 0;
+  for (const [index, line] of lines.entries()) {
+    const code = codeBeforeComment(line);
+    for (let at = code.indexOf(text); at >= 0; at = code.indexOf(text, at + 1)) {
+      seen += 1;
+      if (seen === 2)
+        return {
+          line: index + 1,
+          start: at,
+          end: at + text.length,
+          text,
+          accuracy: "exact",
+          confidence: 95,
+        };
+    }
+  }
+  return null;
+}
+
 const unicodeReplacements: Record<string, { replacement: string; label: string }> = {
   "\u00a0": { replacement: "~", label: "Replace with a non-breaking LaTeX space" },
   "\u2013": { replacement: "--", label: "Replace with a LaTeX en dash" },
@@ -114,7 +302,8 @@ function uniqueNearMatch(value: string, candidates: readonly string[]): string |
   const ranked = candidates
     .map((candidate) => ({ candidate, distance: editDistance(value, candidate) }))
     .sort((left, right) => left.distance - right.distance);
-  if (!ranked.length || ranked[0].distance > 1) {
+  // Distance 0 is the right spelling already: something else is missing.
+  if (!ranked.length || ranked[0].distance > 1 || ranked[0].distance === 0) {
     return null;
   }
   return ranked[1]?.distance === ranked[0].distance ? null : ranked[0].candidate;
@@ -770,6 +959,7 @@ function locateToken(
 function buildQuickFixes(
   diagnostic: Diagnostic,
   token: LocatedToken | null,
+  lines: string[],
 ): DiagnosticFix[] | undefined {
   if (!token || (token.line === undefined && diagnostic.line < 1)) {
     return undefined;
@@ -784,6 +974,20 @@ function buildQuickFixes(
     endColumn: token.end + 1,
   };
   const fixes: DiagnosticFix[] = [];
+
+  const packageName = missingPackage(diagnostic.message, token.text);
+  const packageFix = packageName ? loadPackageFix(packageName, lines) : null;
+  if (packageFix) fixes.push(packageFix);
+
+  if (missingDocumentEnd(diagnostic.message, lines)) {
+    fixes.push({
+      title: "Add \\end{document}",
+      expectedText: token.text,
+      replacement: `${token.text}\n\\end{document}`,
+      ...range,
+      confidence: 98,
+    });
+  }
 
   if (
     normalized.includes("undefined control sequence") &&
@@ -855,7 +1059,11 @@ function buildQuickFixes(
       fixes.push({
         title: `Close the open ${mismatch[1]} environment`,
         expectedText: token.text,
-        replacement: `\\end{${mismatch[1]}}`,
+        // \end{document} is right where it is: the other end goes before it.
+        replacement:
+          mismatch[2] === "document"
+            ? `\\end{${mismatch[1]}}\n${token.text}`
+            : `\\end{${mismatch[1]}}`,
         ...range,
         confidence: 100,
       });
@@ -905,6 +1113,16 @@ function explainDiagnostic(
   const normalized = diagnostic.message.toLowerCase();
   const location = locationText(diagnostic);
   const tokenText = token?.text;
+
+  const packageName = missingPackage(diagnostic.message, tokenText);
+  if (packageName) {
+    const name = environmentName(diagnostic.message) ?? tokenText;
+    return {
+      title: `The package "${packageName}" is not loaded`,
+      detail: `${name} at ${location} comes from the package ${packageName}, which this paper does not load.`,
+      suggestion: `Add \\usepackage{${packageName}} before \\begin{document}.`,
+    };
+  }
 
   if (normalized.includes("undefined control sequence")) {
     return {
@@ -1182,6 +1400,87 @@ function explainDiagnostic(
     };
   }
 
+  if (token?.reason?.includes("without \\end{document}")) {
+    return {
+      title: "\\end{document} is missing",
+      detail: `LaTeX reached the end of the file at ${location} and was still inside the document.`,
+      suggestion: "Add \\end{document} as the last line.",
+    };
+  }
+
+  if (normalized.includes("multiply defined")) {
+    return {
+      title: "Two places share one label",
+      detail: tokenText
+        ? `${tokenText} at ${location} was already used earlier, so references to it may point to the wrong place.`
+        : "The same \\label is used twice, so references to it may point to the wrong place.",
+      suggestion: "Give one of the two its own name, and update the references to it.",
+    };
+  }
+
+  const tooWide = /^overfull \\hbox \(([\d.]+)pt too wide\)/.exec(normalized);
+  if (tooWide) {
+    const millimetres = Number(tooWide[1]) * 0.3515;
+    return {
+      title: "Something sticks out into the margin",
+      detail: `The text at ${location} is ${millimetres < 0.1 ? "less than 0.1" : millimetres.toFixed(1)} mm too wide.${millimetres < 1 ? " That is hardly visible." : ""}`,
+      suggestion:
+        "Rephrase the sentence, allow a long word to break, or make the table or figure narrower, for example with width=\\linewidth.",
+    };
+  }
+
+  if (/^(?:under|over)full/.test(normalized)) {
+    return {
+      title: normalized.startsWith("under") ? "Loose spacing" : "A page is too full",
+      detail: `LaTeX could not space the text at ${location} evenly. The PDF is complete; only the look is affected.`,
+      suggestion:
+        "Leave it until the text is final. A forced line break (\\\\) at the end of a paragraph is a common cause.",
+    };
+  }
+
+  const clash = /option clash for package ([\w-]+)/.exec(normalized)?.[1];
+  if (clash) {
+    return {
+      title: `The package "${clash}" is loaded twice`,
+      detail: `${clash} is loaded again at ${location} with other options, or the document class already loads it.`,
+      suggestion: `Keep a single \\usepackage line for ${clash} with all its options.`,
+    };
+  }
+
+  if (/missing \\right|extra \\right/.test(normalized)) {
+    return {
+      title: "\\left and \\right do not match",
+      detail: `The formula at ${location} has a \\left without its \\right, or the other way round.`,
+      suggestion:
+        "Every \\left( needs a \\right) in the same formula. Use \\right. when nothing should show.",
+    };
+  }
+
+  if (normalized.includes("extra alignment tab")) {
+    return {
+      title: "A table row has too many columns",
+      detail: `The row at ${location} has more & than the table has columns.`,
+      suggestion:
+        "Add a column to the table's definition, such as {lll} instead of {ll}, or remove an &. A forgotten \\\\ on the row above does this too.",
+    };
+  }
+
+  if (normalized.includes("\\verb") && normalized.includes("illegal")) {
+    return {
+      title: "\\verb cannot be used here",
+      detail: `\\verb at ${location} is inside a title, a caption or another command.`,
+      suggestion: "Use \\texttt{...} instead.",
+    };
+  }
+
+  if (normalized.includes("forget a semicolon")) {
+    return {
+      title: "A TikZ line has no semicolon",
+      detail: `TikZ gave up on a path near ${location}. The line above it probably ends without a semicolon.`,
+      suggestion: "End every \\draw, \\node and \\path with a semicolon (;).",
+    };
+  }
+
   return {
     title:
       diagnostic.severity === "warning" ? "LaTeX warning" : "LaTeX compilation error",
@@ -1207,9 +1506,11 @@ export function analyzeLatexDiagnostic(
   // The reported line may be blank (e.g. errors triggered by a paragraph
   // break), so only skip token location when there is no content at all.
   const token =
-    sourceLine !== undefined
+    missingDocumentEnd(effectiveDiagnostic.message, lines) ??
+    repeatedLabel(effectiveDiagnostic.message, lines) ??
+    (sourceLine !== undefined
       ? locateToken(effectiveDiagnostic, sourceLine, lines, output)
-      : null;
+      : null);
   const analyzedLine = token?.line ?? effectiveDiagnostic.line;
   const analyzedSourceLine = lines[analyzedLine - 1] ?? sourceLine;
   const analyzedDiagnostic = {
@@ -1244,7 +1545,7 @@ export function analyzeLatexDiagnostic(
       token?.confidence ??
       diagnostic.locationConfidence ??
       (diagnostic.column > 1 ? 95 : 45),
-    fixes: buildQuickFixes(analyzedDiagnostic, token),
+    fixes: buildQuickFixes(analyzedDiagnostic, token, lines),
   };
 }
 

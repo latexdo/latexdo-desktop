@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   buildResearchPrompt,
+  readingInstructions,
   resolvePdfSelectionContext,
 } from "./ResearchContextService";
 import type { PdfSelection } from "../domain/PdfSelection";
@@ -42,17 +43,17 @@ describe("ResearchContextService", () => {
     expect(context.relatedEvidence[0].anchor.documentId).toBe(document.id);
   });
 
-  it("builds prompts that preserve the reader-mode boundary", () => {
-    const prompt = buildResearchPrompt(
-      resolvePdfSelectionContext(document, selection),
-      "explain",
-      "Why?",
-    );
-
-    expect(prompt).toContain("external PDF");
-    expect(prompt).toContain("Do not rewrite or modify the paper");
-    expect(prompt).toContain("SOURCE_1");
-    expect(prompt).toContain("Page: 30");
+  it("asks about the passage, and never speaks of files or edits", () => {
+    const context = resolvePdfSelectionContext(document, selection);
+    const ask = buildResearchPrompt(context, "ask", "I do not understand");
+    expect(ask).toContain(`"""${selection.text}"""`);
+    expect(ask).toContain("page 30");
+    expect(ask).toMatch(/My question about the passage: I do not understand$/);
+    const explain = buildResearchPrompt(context, "explain");
+    expect(explain).toMatch(/Explain the passage to me/);
+    expect(explain).not.toContain("My question");
+    expect(ask + explain).not.toMatch(/SOURCE_1|modify|rewrite|project/i);
+    expect(readingInstructions).toMatch(/do not understand.*explain it from the start/);
   });
 
   it("falls back to the selection id, file name and quote when details are missing", () => {
@@ -68,20 +69,14 @@ describe("ResearchContextService", () => {
     expect(context.relatedEvidence[0].id).toBe("evidence:sel-1");
     expect(context.surroundingText).toBe(selection.text);
 
-    const summary = buildResearchPrompt(
+    const bareText = buildResearchPrompt(
       { ...context, selectedText: undefined, surroundingText: "" },
-      "summarize",
+      "explain",
     );
-    expect(summary).toContain("Summarize the selected passage");
-    expect(summary).toContain("PDF: paper.pdf");
-    expect(summary).toContain(`"""${selection.text}"""`);
-    expect(summary).not.toContain("Section:");
-    expect(summary).not.toContain("Nearby context");
-    expect(summary).not.toContain("User question");
-
-    const ask = buildResearchPrompt(context, "ask");
-    expect(ask).toContain("Answer the user's question");
-    expect(ask).toContain("Nearby context");
+    expect(bareText).toContain("Paper: paper.pdf, page 30");
+    expect(bareText).toContain(`"""${selection.text}"""`);
+    expect(bareText).not.toContain("section");
+    expect(bareText).not.toContain("The text around it");
   });
 
   it("names the section and truncates long anchor quotes", () => {
@@ -94,6 +89,6 @@ describe("ResearchContextService", () => {
     });
     expect(context.primarySource.anchorId).toBe(`${document.id}:p30:${"x".repeat(32)}`);
     expect(context.primarySource.sectionId).toBe("s2");
-    expect(buildResearchPrompt(context, "explain")).toContain("Section: Main results");
+    expect(buildResearchPrompt(context, "explain")).toContain('section "Main results"');
   });
 });

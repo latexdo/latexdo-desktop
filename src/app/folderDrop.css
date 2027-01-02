@@ -1,0 +1,98 @@
+/* The same sheet as the invitation to the tour: one question, in the middle. */
+.folder-drop-dialog {
+  width: min(340px, calc(100vw - 40px));
+  box-sizing: border-box;
+  padding: 32px 28px 16px;
+  border: 1px solid var(--border-dialog);
+  border-radius: 20px;
+  background: var(--bg-dialog);
+  box-shadow: 0 24px 60px rgb(0 0 0 / 40%);
+  color: var(--text-primary);
+  text-align: center;
+}
+
+.folder-drop-dialog::backdrop {
+  background: rgb(0 0 0 / 45%);
+}
+
+.folder-drop-dialog[open] {
+  animation: folder-drop-in 260ms cubic-bezier(0.3, 0.7, 0.2, 1);
+}
+
+@keyframes folder-drop-in {
+  from {
+    opacity: 0;
+    scale: 0.94;
+  }
+}
+
+.folder-drop-dialog > svg {
+  margin-bottom: 10px;
+  color: var(--accent);
+}
+
+.folder-drop-dialog h2 {
+  margin: 0;
+  font-size: 20px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  overflow-wrap: anywhere;
+  text-wrap: balance;
+}
+
+.folder-drop-dialog p {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+
+.folder-drop-actions {
+  display: grid;
+  margin-top: 22px;
+  gap: 8px;
+}
+
+.folder-drop-actions button {
+  height: 40px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.folder-drop-actions .is-main {
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+}
+
+.folder-drop-actions .is-quiet {
+  background: none;
+  color: var(--accent);
+}
+
+.folder-drop-actions button:hover:not(:disabled) {
+  filter: brightness(1.12);
+}
+
+.folder-drop-actions button:focus-visible {
+  outline: 3px solid color-mix(in srgb, var(--accent) 45%, transparent);
+  outline-offset: 2px;
+}
+
+.folder-drop-actions button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .folder-drop-dialog[open] {
+    animation: none;
+  }
+}

@@ -16,7 +16,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const runtime = vi.hoisted(() => ({
   root: "",
   digest: "",
-  extract: "ok" as "ok" | "fail" | "error" | "empty",
+  extract: "ok" as "ok" | "fail" | "error" | "empty" | "hang",
   spawnCalls: [] as Array<{ command: string; args: string[] }>,
   receivedLength: 0,
 }));
@@ -47,8 +47,13 @@ vi.mock("node:stream/promises", () => ({
 vi.mock("node:child_process", () => ({
   spawn: (command: string, args: string[]) => {
     runtime.spawnCalls.push({ command, args });
-    const child = new EventEmitter() as EventEmitter & { stderr: EventEmitter };
+    const child = new EventEmitter() as EventEmitter & {
+      stderr: EventEmitter;
+      kill(): void;
+    };
     child.stderr = new EventEmitter();
+    child.kill = () => void child.emit("close", null);
+    if (runtime.extract === "hang") return child;
     const output = args[args.indexOf("-C") + 1];
     queueMicrotask(async () => {
       if (runtime.extract === "error") {
@@ -100,6 +105,8 @@ beforeEach(async () => {
   runtime.extract = "ok";
   runtime.spawnCalls = [];
   setPlatform("linux", "x64");
+  await writeFile(path.join(runtime.root, "xz"), "");
+  vi.stubEnv("PATH", runtime.root);
 });
 
 afterEach(async () => {
@@ -210,6 +217,16 @@ describe("installing the TeX runtime", () => {
     expect(await readdir(root)).not.toContain(".install");
   });
 
+  it("asks for xz before downloading when Linux does not have it", async () => {
+    vi.stubEnv("PATH", path.join(runtime.root, "missing"));
+    const fetcher = vi.fn();
+    vi.stubGlobal("fetch", fetcher);
+    await expect(installTexRuntime({ onProgress: vi.fn() })).rejects.toThrow(
+      "needs xz to be unpacked",
+    );
+    expect(fetcher).not.toHaveBeenCalled();
+  });
+
   it("uses the system tar on macOS", async () => {
     setPlatform("darwin", "arm64");
     runtime.digest = "9962e445b56f06feb2c28f73561e523e89d550e98abf910ba60b0ffb3856921f";
@@ -299,6 +316,21 @@ describe("installing the TeX runtime", () => {
     await expect(installTexRuntime({ onProgress: vi.fn() })).rejects.toThrow(
       "Could not unpack the PDF builder: tar missing",
     );
+  });
+
+  it("stops unpacking when cancelled and leaves nothing behind", async () => {
+    vi.stubGlobal("fetch", okFetch());
+    runtime.extract = "hang";
+    const controller = new AbortController();
+    const install = installTexRuntime({
+      signal: controller.signal,
+      onProgress: vi.fn(),
+    });
+    const outcome = expect(install).rejects.toThrow("cancelled");
+    await vi.waitFor(() => expect(runtime.spawnCalls).toHaveLength(1));
+    controller.abort();
+    await outcome;
+    expect(await readdir(installedTexRoot())).toEqual([]);
   });
 
   it("rejects an archive without latexmk", async () => {

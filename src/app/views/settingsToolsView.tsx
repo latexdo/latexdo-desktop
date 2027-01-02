@@ -5,10 +5,6 @@ export function renderSettingsSectionHeading3(ctx: AppCtx) {
   const { setSettings, settings } = ctx;
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>Conference / Journal Submission Checker</strong>
-      </div>
-
       <label className="settings-row settings-toggle">
         <span>
           <strong>Enable conference checker</strong>
@@ -44,6 +40,7 @@ export function renderSettingsSectionHeading3(ctx: AppCtx) {
             }))
           }
         >
+          <option value="auto">Detect from the paper</option>
           <option value="ieee">IEEE</option>
           <option value="acm">ACM</option>
           <option value="springer">Springer</option>
@@ -78,24 +75,25 @@ export function renderSettingsSectionHeading3(ctx: AppCtx) {
         </div>
       ) : null}
 
-      <div
-        className="settings-section-heading"
-        style={{ marginTop: 16, fontSize: 12, opacity: 0.7 }}
-      >
+      <div className="settings-section-heading">
         <strong>Checks to perform</strong>
       </div>
 
       {[
-        ["checkMargins", "Margins", "Check for incorrect margin settings."],
+        [
+          "checkMargins",
+          "Margins",
+          "Find settings that change the template's margins.",
+        ],
         [
           "checkFontSize",
           "Font size",
-          "Warn if font size does not match template requirements.",
+          "Find a text size other than 10pt in IEEE conference papers.",
         ],
         [
           "checkAbstractLength",
           "Abstract length",
-          "Flag abstracts that exceed the word limit.",
+          "Find a missing abstract, or one that is far too short or too long. PDF Compliance has its own word limit.",
         ],
         [
           "checkKeywords",
@@ -105,7 +103,7 @@ export function renderSettingsSectionHeading3(ctx: AppCtx) {
         [
           "checkFigureReferences",
           "Figure references",
-          "Find figures that are not referenced in the text.",
+          "Find figures that are not referenced in the text. PDF Compliance checks this too.",
         ],
         [
           "checkTableReferences",
@@ -115,28 +113,27 @@ export function renderSettingsSectionHeading3(ctx: AppCtx) {
         [
           "checkBibliographyStyle",
           "Bibliography style",
-          "Verify bibliography style matches the template.",
+          "Check the reference style of IEEE and ACM papers.",
         ],
-        ["checkPageLimit", "Page limit", "Rough check for going over the page limit."],
         [
           "checkAuthorInfo",
           "Author information",
-          "Check for missing author name, affiliation, or email.",
+          "Find missing authors or affiliations.",
         ],
         [
           "checkAnonymousReview",
           "Anonymous review",
-          "Detect potential author-identifying information for double-blind submissions.",
+          "In papers marked anonymous, find what may reveal the authors.",
         ],
         [
           "checkFigureResolution",
-          "Figure resolution",
-          "Check included image formats and warn about low-resolution formats.",
+          "Figure formats",
+          "Find image formats that LaTeX cannot include.",
         ],
         [
           "checkCompiler",
           "Compiler selection",
-          "Check if selected compiler is appropriate for used packages.",
+          "Find font packages that do not work with pdfLaTeX.",
         ],
       ].map(([key, label, desc]) => (
         <label key={key} className="settings-row settings-toggle">
@@ -161,10 +158,6 @@ export function renderSettingsSectionHeading4(ctx: AppCtx) {
   const { setSettings, settings } = ctx;
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>Smart Citation Assistant</strong>
-      </div>
-
       <label className="settings-row settings-toggle">
         <span>
           <strong>Enable citation assistant</strong>
@@ -186,32 +179,27 @@ export function renderSettingsSectionHeading4(ctx: AppCtx) {
         [
           "detectMissingCitations",
           "Detect missing citations",
-          "Find paragraphs that make technical claims but have no citations.",
+          "Find sentences about other people's work that cite nothing.",
         ],
         [
           "detectUnusedEntries",
           "Detect unused entries",
-          "Check for BibTeX entries that are never cited.",
+          "Find printed references that are never cited. PDF Compliance checks this too.",
         ],
         [
           "detectDuplicateReferences",
           "Detect duplicate references",
-          "Find the same paper cited under different keys.",
+          "Find the same work cited under two keys.",
         ],
         [
           "detectBrokenLinks",
           "Detect broken links",
-          "Check for malformed DOI, arXiv, and URL links.",
-        ],
-        [
-          "suggestCitationKeys",
-          "Suggest citation keys",
-          "Auto-suggest citations for sentences with factual claims.",
+          "Find mistyped, empty or placeholder addresses and DOIs. Nothing is opened.",
         ],
         [
           "warnOldCitations",
-          "Warn about old citations",
-          "Flag citations older than 5 years and suggest newer surveys.",
+          "No recent citations",
+          "Tell you when nothing cited is from the last five years.",
         ],
       ].map(([key, label, desc]) => (
         <label key={key} className="settings-row settings-toggle">
@@ -236,10 +224,6 @@ export function renderSettingsSectionHeading5(ctx: AppCtx) {
   const { setSettings, settings } = ctx;
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>Research Structure Assistant</strong>
-      </div>
-
       <label className="settings-row settings-toggle">
         <span>
           <strong>Enable structure assistant</strong>
@@ -261,32 +245,27 @@ export function renderSettingsSectionHeading5(ctx: AppCtx) {
         [
           "checkAbstractStructure",
           "Abstract structure",
-          "Check if abstract includes problem, method, result, and contribution.",
+          "Tell you when the abstract seems to lack a problem, an approach or a result.",
         ],
         [
           "checkIntroductionStructure",
           "Introduction structure",
-          "Check if introduction has motivation, gap, and contribution.",
+          "Tell you when the introduction seems to lack a gap or a contribution.",
         ],
         [
           "checkRelatedWorkLength",
           "Related work length",
-          "Warn if the related work section is too short.",
-        ],
-        [
-          "checkMethodReproducibility",
-          "Method reproducibility",
-          "Check for reproducibility details in the method section.",
+          "Find a related work section that is short and cites few works.",
         ],
         [
           "checkResultsDiscussion",
-          "Results discussion",
-          "Ensure results are accompanied by discussion and analysis.",
+          "Results without evidence",
+          "Find a results section that has no number, table or figure.",
         ],
         [
           "checkConclusionClaims",
-          "Conclusion claims",
-          "Warn if conclusion introduces new claims not supported earlier.",
+          "Numbers match the paper",
+          "Find numbers in the abstract or conclusion that appear nowhere else.",
         ],
       ].map(([key, label, desc]) => (
         <label key={key} className="settings-row settings-toggle">
@@ -311,10 +290,6 @@ export function renderSettingsSectionHeading6(ctx: AppCtx) {
   const { setSettings, settings } = ctx;
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>Reproducibility Checklist</strong>
-      </div>
-
       <label className="settings-row settings-toggle">
         <span>
           <strong>Enable reproducibility checks</strong>
@@ -393,10 +368,6 @@ export function renderSettingsSectionHeading7(ctx: AppCtx) {
   const { setSettings, settings } = ctx;
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>Acronym & Glossary Manager</strong>
-      </div>
-
       <label className="settings-row settings-toggle">
         <span>
           <strong>Enable acronym manager</strong>
@@ -458,10 +429,6 @@ export function renderSettingsSectionHeading8(ctx: AppCtx) {
   const { setSettings, settings } = ctx;
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>LaTeX Error Doctor</strong>
-      </div>
-
       <label className="settings-row settings-toggle">
         <span>
           <strong>Enable Error Doctor</strong>
@@ -485,17 +452,13 @@ export function renderSettingsSectionHeading8(ctx: AppCtx) {
         [
           "explainErrors",
           "Explain errors",
-          "Show human-readable explanations for LaTeX errors.",
+          "Say in plain words what each LaTeX error means.",
         ],
-        [
-          "suggestFixes",
-          "Suggest fixes",
-          "Provide actionable fix suggestions for common errors.",
-        ],
+        ["suggestFixes", "Suggest fixes", "Say how each LaTeX error can be fixed."],
         [
           "autoFixCommon",
-          "Auto-fix common errors",
-          "Automatically apply one-click fixes for simple errors (e.g., underscore escaping).",
+          "One-click fixes",
+          "Show a button in Problems that fixes simple errors, such as a missing $ or brace.",
         ],
       ].map(([key, label, desc]) => (
         <label key={key} className="settings-row settings-toggle">
@@ -520,14 +483,10 @@ export function renderSettingsSectionHeading9(ctx: AppCtx) {
   const { setSettings, settings } = ctx;
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>Figure → TikZ Converter</strong>
-      </div>
-
       <label className="settings-row settings-toggle">
         <span>
           <strong>Enable TikZ converter</strong>
-          <small>Show the Figure → TikZ converter button in the activity bar.</small>
+          <small>Show the Figure → TikZ converter in Tools.</small>
         </span>
         <input
           type="checkbox"
@@ -548,14 +507,10 @@ export function renderSettingsSectionHeading10(ctx: AppCtx) {
   const { setSettings, settings } = ctx;
   return (
     <>
-      <div className="settings-section-heading">
-        <strong>Notation Manager</strong>
-      </div>
-
       <label className="settings-row settings-toggle">
         <span>
           <strong>Enable notation manager</strong>
-          <small>Show the Notation Manager button in the activity bar.</small>
+          <small>Show the Notation Manager in Tools.</small>
         </span>
         <input
           type="checkbox"

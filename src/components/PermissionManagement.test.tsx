@@ -3,7 +3,7 @@ import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CollaboratorPermission } from "../types";
 import { PermissionManagement } from "./PermissionManagement";
-import { collaboratorLook } from "../collaboration/collaboratorLook";
+import { initials } from "../collaboration/collaboratorLook";
 
 const people: CollaboratorPermission[] = [
   { clientId: "me", name: "ada", role: "admin", isCurrent: true },
@@ -84,11 +84,11 @@ describe("PermissionManagement", () => {
         .map((o) => o.textContent),
     ).toEqual(["Admin (invite)", "Editor", "Viewer"]);
     expect(within(row("linus")).getByText("Active now")).toBeVisible();
-    // Everyone shows with their emoji, as on their cursor.
-    expect(within(row("linus")).getByText(collaboratorLook("c2").emoji)).toBeVisible();
+    // Everyone shows with their initials, as on their cursor.
+    expect(within(row("linus")).getByText(initials("linus"))).toBeVisible();
   });
 
-  it("goes to an online person when their emoji is clicked", () => {
+  it("goes to an online person when their initials are clicked", () => {
     const onGoTo = vi.fn();
     setup({
       onGoTo,

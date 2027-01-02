@@ -1,5 +1,6 @@
 import { useSyncExternalStore } from "react";
 import type { GitRevisionRef } from "../../types";
+import { emitProductEvent } from "../onboarding/core/ProductEvents";
 
 /** One side of a comparison: a PDF, or nothing when the version has none. */
 export interface PdfDiffSource {
@@ -53,6 +54,7 @@ function emit(): void {
 export function openPdfDiff(request: PdfDiffRequest): void {
   current = request;
   emit();
+  emitProductEvent({ type: "feature:used", featureId: "command.build.comparePdf" });
 }
 
 export function closePdfDiff(): void {

@@ -7,7 +7,6 @@ export const toolTabIds = {
   tableGenerator: "workspace:table-generator",
   notationManager: "workspace:notation-manager",
   citationManager: "workspace:citation-manager",
-  extensionDetails: "workspace:extension-details",
 } as const;
 
 export type ToolTabKey = keyof typeof toolTabIds;
@@ -31,5 +30,4 @@ export const toolTabLabels: Record<ToolTabKey, string> = {
   tableGenerator: "Table Generator",
   notationManager: "Notation Manager",
   citationManager: "Citation Manager",
-  extensionDetails: "Extension",
 };

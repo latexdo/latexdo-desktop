@@ -1,3 +1,6 @@
+import { useDeveloperState } from "../features/developer/developerParts";
+import { isHidden } from "../features/checks/checkProblems";
+import { useProjectChecks } from "../features/checks/checksStore";
 import { countLatexWords, type LatexWordCount } from "../latex/wordCount";
 import type * as Monaco from "monaco-editor";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -29,7 +32,7 @@ import type {
   UpdateDownloadProgress,
   WhatsNewResult,
 } from "../types";
-import type { ErrorDoctorResult } from "../checks/errorDoctor";
+import { applyErrorDoctorSettings } from "../checks/errorDoctor";
 import type { MonacoCollaborationBinding } from "../collaboration/MonacoCollaborationBinding";
 import { EditorMutationOrigin } from "../collaboration/editProvenance";
 import {
@@ -47,7 +50,6 @@ import {
   type GraphViewFilter,
 } from "../features/graph/graphWorkspace";
 import { isToolTab } from "../features/workspace/toolTabs";
-import { type LatexDoExtensionSnippet } from "../extensions";
 import type { CitationEntry } from "../latex/latexIndex";
 import { extractLatexOutline } from "../latex/editorFeatureSupport";
 import { type MonacoNextEditAdapter } from "../features/editor/nextEdit/monacoNextEditAdapter";
@@ -84,6 +86,9 @@ import {
   isTextDocument,
 } from "./appShared";
 import type { AppCtx01 } from "./appContext";
+import type { GraphCitation } from "./graphCitation";
+import { useEnvironment } from "../features/environments/environment";
+import { setPaperPage, usePaperPage } from "../features/library/paperPage";
 
 export function useAppPanelAndGitState(ctx: AppCtx01) {
   const {
@@ -97,7 +102,6 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     enterpriseState,
     hideProjectEntries,
     initialWorkspaceFlags,
-    installedExtensionSnippets,
     previewVisible,
     projectDisplayName,
     projectEntries,
@@ -120,6 +124,8 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     setCompileJobCount,
     compileProgress,
     setCompileProgress,
+    compilingInBackground,
+    setCompilingInBackground,
     compiling,
   } = useCompile();
   const [panelVisible, setPanelVisible] = useState(
@@ -127,6 +133,13 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
   );
   const [activePanel, setActivePanel] = useState<PanelKind>("problems");
   const [terminalStarted, setTerminalStarted] = useState(false);
+  // The terminal is a developer's tool: turning Developer Mode off closes it.
+  const terminalAllowed = useDeveloperState()?.enabled === true;
+  useEffect(() => {
+    if (terminalAllowed) return;
+    setTerminalStarted(false);
+    setActivePanel((panel) => (panel === "terminal" ? "problems" : panel));
+  }, [terminalAllowed]);
   const [panelHeight, setPanelHeight] = useState(DEFAULT_PANEL_HEIGHT);
   const {
     gitStatus,
@@ -201,7 +214,6 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     filteredSpellCheckerLanguages,
   } = useProofreading();
   const [assistantDiagnostics, setAssistantDiagnostics] = useState<Diagnostic[]>([]);
-  const [, setErrorDoctorResult] = useState<ErrorDoctorResult | null>(null);
   const [collaborationState, setCollaborationState] = useState<CollaborationState>({
     enabled: false,
     users: [],
@@ -374,7 +386,6 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
   const fileBlameDecorationsRef = useRef<string[]>([]);
   const editorBlameFetchSeqRef = useRef(0);
   const editorBlameDisposablesRef = useRef<Monaco.IDisposable[]>([]);
-  const blameHoverDisposablesRef = useRef<Monaco.IDisposable[]>([]);
   const collaborationBindingRef = useRef<MonacoCollaborationBinding | null>(null);
   const collaborationBindingRequestIdRef = useRef(0);
   const nextEditAdapterRef = useRef<MonacoNextEditAdapter | null>(null);
@@ -382,7 +393,6 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
   const realtimeBlockedDocumentsRef = useRef<Record<string, string>>({});
   const realtimeReadyDocumentsRef = useRef<Set<string>>(new Set());
   const scheduleGitRefreshRef = useRef<() => void>(() => {});
-  const installedExtensionSnippetsRef = useRef<LatexDoExtensionSnippet[]>([]);
   const runtime = (window.latexdo as typeof window.latexdo & { runtime?: string })
     .runtime;
   const collaborationAvailable = runtime === "cloud" || runtime === "desktop";
@@ -564,23 +574,45 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
       ? "Share project"
       : "Join shared project";
   const shareButtonDisabled = collaborationBusy || joinCollaborationBusy;
-  // One list for everything the app found. Error Doctor re-reads the same
-  // compiler log as compileResult (with less precise locations), so its
-  // findings would only duplicate compiler errors here.
-  const diagnostics = useMemo(
+  // The Error Doctor switches decide how much help each compiler error shows.
+  const compileDiagnostics = useMemo(
+    () =>
+      applyErrorDoctorSettings(compileResult?.diagnostics ?? [], {
+        enabled: settings.errorDoctorEnabled,
+        explainErrors: settings.explainErrors,
+        suggestFixes: settings.suggestFixes,
+        autoFixCommon: settings.autoFixCommon,
+      }),
+    [
+      compileResult?.diagnostics,
+      settings.errorDoctorEnabled,
+      settings.explainErrors,
+      settings.suggestFixes,
+      settings.autoFixCommon,
+    ],
+  );
+  // One list for everything the app found.
+  const allDiagnostics = useMemo(
     () => [
-      ...(compileResult?.diagnostics ?? []),
+      ...compileDiagnostics,
       ...(proofreadingResult?.diagnostics ?? []),
       ...assistantDiagnostics,
       ...pdfComplianceDiagnostics,
     ],
     [
-      compileResult?.diagnostics,
+      compileDiagnostics,
       proofreadingResult?.diagnostics,
       assistantDiagnostics,
       pdfComplianceDiagnostics,
     ],
   );
+  // What the author dismissed in Checks is gone everywhere.
+  const projectChecks = useProjectChecks(projectId);
+  const diagnostics = useMemo(
+    () => allDiagnostics.filter((item) => !isHidden(item, projectChecks)),
+    [allDiagnostics, projectChecks],
+  );
+  const dismissedProblems = allDiagnostics.length - diagnostics.length;
   const errors = diagnostics.filter(
     (diagnostic) => diagnostic.severity === "error",
   ).length;
@@ -589,12 +621,10 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
   ).length;
   const primaryDiagnostic = useMemo(
     () =>
-      compileResult?.diagnostics.find((diagnostic) => diagnostic.isPrimary) ??
-      compileResult?.diagnostics.find(
-        (diagnostic) => diagnostic.severity === "error",
-      ) ??
+      compileDiagnostics.find((diagnostic) => diagnostic.isPrimary) ??
+      compileDiagnostics.find((diagnostic) => diagnostic.severity === "error") ??
       null,
-    [compileResult?.diagnostics],
+    [compileDiagnostics],
   );
   const activeCompilerSetupIssue = useMemo(
     () => compilerSetupIssue(compileResult),
@@ -652,7 +682,8 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
   useEffect(() => {
     citationCitedKeysRef.current = new Set(citationAnalysis.citedKeys);
   }, [citationAnalysis.citedKeys]);
-  const [knowledgeGraphOpen, setKnowledgeGraphOpen] = useState(false);
+  /** As a tab beside the text; the library has a page of its own for it. */
+  const [graphTabOpen, setGraphTabOpen] = useState(false);
   const [graphFilter, setGraphFilter] = useState<GraphViewFilter>({
     keys: null,
     label: "All bibliography entries",
@@ -663,12 +694,7 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     graphViewStateRef.current = graphViewState;
   }, [graphViewState]);
   const [aiTabTargets, setAiTabTargets] = useState<Record<string, string>>({});
-  const pendingGraphCitationRef = useRef<{
-    path: string;
-    content: string;
-    key: string;
-    plan: CitationInsertionPlan;
-  } | null>(null);
+  const pendingGraphCitationRef = useRef<GraphCitation | null>(null);
   const graphReturnPathRef = useRef("");
   const graphOpenRef = useRef(false);
   const graphFilterRef = useRef(graphFilter);
@@ -681,9 +707,8 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     offset: number;
     selection: string;
   } | null>(null);
-  const openKnowledgeGraph = () => {
-    if (activePath && activePath !== knowledgeGraphTabId)
-      graphReturnPathRef.current = activePath;
+  /** Where a citation from the graph goes: the cursor in the paper. */
+  const rememberGraphSource = () => {
     const editor = editorRef.current;
     const model = editor?.getModel();
     const position = editor?.getPosition();
@@ -701,14 +726,35 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
         selection: selection ? model.getValueInRange(selection) : "",
       };
     }
+  };
+  const openKnowledgeGraph = () => {
+    if (!projectId) {
+      setStatusMessage("Open a project first.");
+      return;
+    }
+    if (activePath && activePath !== knowledgeGraphTabId)
+      graphReturnPathRef.current = activePath;
+    rememberGraphSource();
     graphOpenRef.current = true;
-    setKnowledgeGraphOpen(true);
+    setGraphTabOpen(true);
     setActivePath(knowledgeGraphTabId);
     activePathRef.current = knowledgeGraphTabId;
   };
+  // In the library the graph is open while it is the page on show.
+  const paperPage = usePaperPage();
+  const inLibrary = useEnvironment() === "library";
+  const graphInLibrary = inLibrary && paperPage === "graph" && Boolean(projectId);
+  const knowledgeGraphOpen = graphTabOpen || graphInLibrary;
+  const rememberSource = useRef(rememberGraphSource);
+  rememberSource.current = rememberGraphSource;
+  useEffect(() => {
+    if (graphInLibrary) rememberSource.current();
+  }, [graphInLibrary]);
+  useEffect(() => {
+    graphOpenRef.current = knowledgeGraphOpen;
+  }, [knowledgeGraphOpen]);
   const closeKnowledgeGraph = () => {
-    graphOpenRef.current = false;
-    setKnowledgeGraphOpen(false);
+    setGraphTabOpen(false);
     if (knowledgeGraphActive) {
       const next =
         documents.find((doc) => doc.path === graphReturnPathRef.current)?.path ??
@@ -723,7 +769,8 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     graphSourceRef.current = null;
     pendingGraphCitationRef.current = null;
     setGraphViewState(defaultGraphViewState);
-    setKnowledgeGraphOpen(false);
+    setGraphTabOpen(false);
+    setPaperPage(null);
     setGraphFilter({ keys: null, label: "All bibliography entries" });
     setAiTabTargets({});
   }, [projectId]);
@@ -750,10 +797,6 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
   }, [documents]);
 
   useEffect(() => {
-    installedExtensionSnippetsRef.current = installedExtensionSnippets;
-  }, [installedExtensionSnippets]);
-
-  useEffect(() => {
     projectEntriesRef.current = projectEntries;
   }, [projectEntries]);
 
@@ -775,11 +818,16 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     setCompileJobCount,
     compileProgress,
     setCompileProgress,
+    compilingInBackground,
+    setCompilingInBackground,
     compiling,
-    panelVisible,
+    // Problems, Output and Terminal are for developers; everyone else finds what
+    // went wrong in plain words, in the Warnings side panel.
+    panelVisible: terminalAllowed && panelVisible,
     setPanelVisible,
     activePanel,
     setActivePanel,
+    terminalAllowed,
     terminalStarted,
     setTerminalStarted,
     panelHeight,
@@ -859,7 +907,6 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     filteredSpellCheckerLanguages,
     assistantDiagnostics,
     setAssistantDiagnostics,
-    setErrorDoctorResult,
     collaborationState,
     setCollaborationState,
     collaborationPermissions,
@@ -983,7 +1030,6 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     fileBlameDecorationsRef,
     editorBlameFetchSeqRef,
     editorBlameDisposablesRef,
-    blameHoverDisposablesRef,
     collaborationBindingRef,
     collaborationBindingRequestIdRef,
     nextEditAdapterRef,
@@ -991,7 +1037,6 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     realtimeBlockedDocumentsRef,
     realtimeReadyDocumentsRef,
     scheduleGitRefreshRef,
-    installedExtensionSnippetsRef,
     collaborationAvailable,
     activeTextDocument,
     activeDocumentIsAssetPreview,
@@ -1019,6 +1064,7 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     shareButtonTitle,
     shareButtonDisabled,
     diagnostics,
+    dismissedProblems,
     errors,
     warnings,
     primaryDiagnostic,
@@ -1033,6 +1079,8 @@ export function useAppPanelAndGitState(ctx: AppCtx01) {
     citationEntriesByKey,
     citationCitedKeySet,
     knowledgeGraphOpen,
+    graphTabOpen,
+    graphInLibrary,
     graphFilter,
     setGraphFilter,
     graphViewState,

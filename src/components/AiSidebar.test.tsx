@@ -1,9 +1,18 @@
 import React from "react";
-import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { defaultAiConfig, type AiConfig } from "../features/ai/aiConfig";
 import type { AgentContext, EditProposal } from "../features/ai/aiTools";
 import type { UiMessage } from "../features/ai/useAiAgent";
+import { forgetWaiting, getWaiting } from "../features/waiting/waiting";
 import type { AiSidebarApi } from "./AiSidebar";
 
 const agentMock = vi.hoisted(() => ({
@@ -68,6 +77,15 @@ function makeConfig(overrides: AiConfigOverrides = {}): AiConfig {
       ...overrides.profile,
     },
   };
+}
+
+/** As a person does: `@`, then the name in the list. */
+function chooseWithAt(name: string) {
+  const box = document.querySelector("textarea")!;
+  fireEvent.change(box, { target: { value: "@" } });
+  fireEvent.mouseDown(screen.getByRole("option", { name: new RegExp(`^${name}`) }));
+  expect(screen.getByRole("button", { name })).toBeVisible();
+  expect(box).toHaveValue("");
 }
 
 function resetAgent(overrides: Partial<typeof agentMock.state> = {}) {
@@ -144,10 +162,9 @@ describe("AiSidebar", () => {
     );
 
     expect(screen.getAllByText("Cloud · claude-opus-5-5")[0]).toBeVisible();
-    expect(screen.getByText("AI isn't ready yet.")).toBeVisible();
-    expect(screen.getByText("Add your API key in AI settings.")).toBeVisible();
+    expect(screen.getByRole("heading", { name: "Add your API key" })).toBeVisible();
 
-    fireEvent.click(screen.getByRole("button", { name: /Open AI settings/i }));
+    fireEvent.click(screen.getByRole("button", { name: "Add the key" }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
   });
 
@@ -157,7 +174,6 @@ describe("AiSidebar", () => {
     );
 
     expect(screen.getByRole("button", { name: "Start voice dictation" })).toBeEnabled();
-    expect(screen.getByText(/Voice dictation works without an AI/)).toBeVisible();
     const input = screen.getByPlaceholderText("Ask the AI anything");
     fireEvent.change(input, { target: { value: "Fix my abstract" } });
     fireEvent.keyDown(input, { key: "Enter" });
@@ -165,16 +181,160 @@ describe("AiSidebar", () => {
     // Nothing is sent and nothing is lost: the text stays, with the reason.
     expect(input).toHaveValue("Fix my abstract");
     expect(screen.getByRole("status")).toHaveTextContent(
-      "Your message is kept here. To send it, please set up an AI first: add your API key in AI settings.",
+      /^Your message is saved here\. .* needs a key from your account/,
     );
     fireEvent.click(
       within(screen.getByRole("status")).getByRole("button", {
-        name: "Open AI settings",
+        name: "Add the key",
       }),
     );
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
     fireEvent.click(screen.getByRole("button", { name: "Dismiss" }));
-    expect(screen.queryByText(/Your message is kept here/)).not.toBeInTheDocument();
+    expect(screen.queryByText(/Your message is saved here/)).not.toBeInTheDocument();
+  });
+
+  it("says in one step what an assistant still needs", () => {
+    renderSidebar(makeConfig({ provider: "off" }));
+    expect(
+      screen.getByRole("heading", { name: "Set up your assistant" }),
+    ).toBeVisible();
+    expect(screen.getByRole("button", { name: "Choose an assistant" })).toBeVisible();
+    cleanup();
+    renderSidebar(makeConfig({ provider: "local", modelDownloaded: false }));
+    expect(screen.getByRole("heading", { name: "One download left" })).toBeVisible();
+  });
+
+  it("talks about the library until told to stop", () => {
+    const base = makeConfig({ provider: "ollama", ollamaModel: "llama" });
+    const apiRef = renderSidebarWithApi({
+      ...base,
+      access: { ...base.access, bibliography: false },
+    });
+    act(() => apiRef.current!.startAbout("library"));
+    expect(screen.getByText("About: your reference library")).toBeVisible();
+    expect(screen.getByText("What should I read next?")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Allow it in AI settings" }),
+    ).toBeVisible();
+    const input = screen.getByPlaceholderText(/code completion/);
+    fireEvent.change(input, { target: { value: "Find papers" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(agentMock.state.send).toHaveBeenCalledWith(
+      "About my reference library: Find papers",
+      { displayText: "Find papers" },
+    );
+    fireEvent.click(
+      screen.getByRole("button", { name: "Stop talking about the library" }),
+    );
+    expect(screen.queryByText("About: your reference library")).toBeNull();
+  });
+
+  it("researches a question online when asked, and shows only the question", () => {
+    renderSidebar(
+      makeConfig({ provider: "cloud", cloud: { credentialConfigured: true } }),
+    );
+    chooseWithAt("Research");
+    const input = screen.getByPlaceholderText("Ask a research question…");
+    fireEvent.change(input, { target: { value: "Does sleep help memory?" } });
+    fireEvent.keyDown(input, { key: "Enter" });
+    expect(agentMock.state.send).toHaveBeenCalledWith(
+      expect.stringMatching(/search_research[\s\S]*Does sleep help memory\?$/),
+      {
+        displayText: "Does sleep help memory?",
+        question: "Does sleep help memory?",
+      },
+    );
+  });
+
+  it("does a deep research, and says how long it takes until it is ready", () => {
+    forgetWaiting();
+    const config = makeConfig({
+      provider: "cloud",
+      cloud: { credentialConfigured: true },
+    });
+    const sidebar = () => (
+      <AiSidebar
+        config={config}
+        ctx={ctx}
+        isDesktop
+        expanded={false}
+        onToggleExpanded={vi.fn()}
+        onOpenSettings={vi.fn()}
+      />
+    );
+    const { rerender } = render(sidebar());
+    const ask = () => {
+      chooseWithAt("Deep research");
+      const input = screen.getByPlaceholderText("What should the report answer?");
+      fireEvent.change(input, { target: { value: "Does sleep help?" } });
+      fireEvent.keyDown(input, { key: "Enter" });
+    };
+    const run = (part: Partial<typeof agentMock.state>) => {
+      Object.assign(agentMock.state, part);
+      rerender(sidebar());
+    };
+    ask();
+    expect(agentMock.state.send).toHaveBeenCalledWith(
+      expect.stringMatching(/deep research[\s\S]*Does sleep help\?$/),
+      {
+        displayText: "Does sleep help?",
+        question: "Does sleep help?",
+        deep: true,
+      },
+    );
+    expect(getWaiting()[0]).toMatchObject({ state: "running", kind: "research" });
+    // For that question only.
+    expect(screen.queryByRole("button", { name: "Deep research" })).toBeNull();
+    const answer = (text: string): UiMessage[] => [
+      { id: "a", role: "assistant", text, activity: [] },
+    ];
+    run({ isRunning: true });
+    run({ isRunning: false, messages: answer("The report.") });
+    expect(getWaiting()[0]!.state).toBe("ready");
+
+    // Stopped by the person: nothing waits. An error: it says so.
+    forgetWaiting();
+    ask();
+    run({ isRunning: true });
+    fireEvent.click(screen.getByRole("button", { name: "Stop" }));
+    expect(agentMock.state.abort).toHaveBeenCalled();
+    run({ isRunning: false });
+    expect(getWaiting()).toEqual([]);
+    ask();
+    run({ isRunning: true });
+    run({ isRunning: false, messages: answer("\u26A0\uFE0E No connection") });
+    expect(getWaiting()[0]!.state).toBe("failed");
+    forgetWaiting();
+  });
+
+  it("offers no online research when it is off in the settings", () => {
+    renderSidebar(
+      makeConfig({ access: { ...defaultAiConfig.access, onlineResearch: false } }),
+    );
+    fireEvent.change(screen.getByPlaceholderText(/Ask the AI/), {
+      target: { value: "@" },
+    });
+    expect(screen.queryByRole("option", { name: /research/i })).toBeNull();
+  });
+
+  it("holds research as a tag in the box, and takes it away again", () => {
+    renderSidebar(
+      makeConfig({ provider: "cloud", cloud: { credentialConfigured: true } }),
+    );
+    const box = screen.getByPlaceholderText<HTMLTextAreaElement>(/Ask the AI/);
+    fireEvent.change(box, { target: { value: "Sleep and memory @deep" } });
+    fireEvent.keyDown(box, { key: "Enter" });
+    expect(box).toHaveValue("Sleep and memory ");
+    expect(screen.getByRole("button", { name: "Deep research" })).toBeVisible();
+    expect(screen.getByRole("button", { name: "All sources" })).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Remove Deep research" }));
+    expect(screen.queryByRole("button", { name: "Deep research" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "All sources" })).toBeNull();
+
+    fireEvent.change(box, { target: { value: "" } });
+    chooseWithAt("Research");
+    fireEvent.keyDown(box, { key: "Backspace" });
+    expect(screen.queryByRole("button", { name: "Research" })).toBeNull();
   });
 
   it("explains desktop-only local setup in the browser", () => {
@@ -182,9 +342,7 @@ describe("AiSidebar", () => {
 
     expect(screen.getAllByText("LatexDo AI Plus")[0]).toBeVisible();
     expect(
-      screen.getByText(
-        "Local models need the desktop app. Switch to a cloud provider for the browser.",
-      ),
+      screen.getByRole("heading", { name: "This model needs the desktop app" }),
     ).toBeVisible();
   });
 
@@ -206,20 +364,22 @@ describe("AiSidebar", () => {
       screen.getByRole("heading", { name: "What are we writing today?" }),
     ).toBeVisible();
     expect(
-      screen.getByRole("img", {
-        name: /Private and secure.*never leave this computer.*asks before it changes any file/,
+      screen.getByRole("button", {
+        name: "AI settings",
+        description:
+          /Private and secure.*never leave this computer.*asks before it changes any file/,
       }),
     ).toBeVisible();
     expect(screen.queryByText("Ask me to…")).not.toBeInTheDocument();
 
-    fireEvent.click(screen.getByTitle("AI settings"));
+    fireEvent.click(screen.getByRole("button", { name: "AI settings" }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
 
-    fireEvent.click(screen.getByTitle("Expand AI chat"));
+    fireEvent.click(screen.getByTitle("Open the chat in a tab"));
     expect(onToggleExpanded).toHaveBeenCalledTimes(1);
 
     expect(screen.queryByTitle("New chat")).not.toBeInTheDocument();
-    expect(screen.getByTitle("Clear chat")).toBeDisabled();
+    expect(screen.queryByTitle("Clear chat")).toBeNull();
 
     expect(
       screen.queryByRole("button", { name: /Autonomous/i }),
@@ -233,38 +393,6 @@ describe("AiSidebar", () => {
 
     expect(agentMock.state.send).toHaveBeenCalledWith("Fix the compile errors");
     expect(input).toHaveValue("");
-  });
-
-  it("clears the current AI chat from the trash button", () => {
-    resetAgent({
-      messages: [
-        {
-          id: "user-1",
-          role: "user",
-          text: "Can you fix this?",
-          activity: [],
-        },
-        {
-          id: "assistant-1",
-          role: "assistant",
-          text: "Yes.",
-          activity: [],
-        },
-      ],
-    });
-    renderSidebar(
-      makeConfig({
-        provider: "ollama",
-        ollamaModel: "qwen2.5-coder:3b",
-      }),
-    );
-
-    const clearButton = screen.getByRole("button", { name: "Clear chat" });
-    expect(clearButton).toBeEnabled();
-
-    fireEvent.click(clearButton);
-
-    expect(agentMock.state.reset).toHaveBeenCalledTimes(1);
   });
 
   it("offers quick command suggestions and accepts them from the keyboard", () => {
@@ -329,7 +457,7 @@ describe("AiSidebar", () => {
     typeInAiInput("@ma");
 
     expect(screen.getByRole("listbox")).toBeVisible();
-    expect(screen.getByText("Attach a project file")).toBeVisible();
+    expect(screen.getByText("Add to your question")).toBeVisible();
     const mainOption = screen.getByRole("option", { name: /@main\.tex/i });
 
     fireEvent.mouseEnter(mainOption);
@@ -399,6 +527,29 @@ describe("AiSidebar", () => {
     fireEvent.click(screen.getByRole("button", { name: /Decline/i }));
     expect(agentMock.state.resolveApproval).toHaveBeenNthCalledWith(1, true);
     expect(agentMock.state.resolveApproval).toHaveBeenNthCalledWith(2, false);
+  });
+
+  it("shows only the lines that a change to a whole file touches", () => {
+    const paper = (end: string) => `${"line\n".repeat(300)}${end}\n\\end{document}\n`;
+    const pendingApproval = (newText: string) => ({
+      path: "main.tex",
+      kind: "replace-file" as const,
+      oldText: paper("Old sentence."),
+      newText,
+    });
+    resetAgent({ pendingApproval: pendingApproval(paper("New sentence.")) });
+    renderSidebar(makeConfig({ provider: "local", modelDownloaded: true }));
+    expect(screen.getByText("Change file · main.tex, line 301")).toBeVisible();
+    expect(screen.getByText("Old sentence.")).toBeVisible();
+    expect(screen.getByText("New sentence.")).toBeVisible();
+    cleanup();
+    resetAgent({
+      pendingApproval: pendingApproval(
+        paper("Old sentence.").replace("Old sentence.\n", ""),
+      ),
+    });
+    renderSidebar(makeConfig({ provider: "local", modelDownloaded: true }));
+    expect(screen.getByText("These lines are removed.")).toBeVisible();
   });
 
   it("labels reformulate proposals distinctly from agent edits", () => {
@@ -539,7 +690,8 @@ describe("AiSidebar", () => {
             group: "LatexDo AI · on this computer",
             label: "LatexDo AI",
             available: false,
-            reason: "Download it in AI settings",
+            reason: "1.0 GB to download",
+            download: true,
             active: false,
           },
           {
@@ -560,27 +712,24 @@ describe("AiSidebar", () => {
       />,
     );
 
-    expect(screen.getByRole("img", { name: /sent only to/ })).toBeInTheDocument();
+    expect(
+      screen.getByRole("button", { name: "AI settings", description: /sent only to/ }),
+    ).toBeInTheDocument();
     fireEvent.click(screen.getAllByRole("button", { name: /Change model/ })[0]!);
-    const menu = screen.getByRole("menu", { name: "Choose a model" });
+    const menu = screen.getByRole("dialog", { name: "Choose a model" });
     expect(
-      within(menu).getByRole("menuitemradio", { name: /claude-opus-5-5/ }),
+      within(menu).getByRole("radio", { name: /claude-opus-5-5/ }),
     ).toHaveAttribute("aria-checked", "true");
-    expect(
-      within(menu).getByRole("menuitemradio", { name: /LatexDo AI/ }),
-    ).toBeDisabled();
-    expect(within(menu).getByText("Download it in AI settings")).toBeVisible();
+    expect(within(menu).getByText("1.0 GB to download")).toBeVisible();
 
-    fireEvent.click(
-      within(menu).getByRole("menuitemradio", { name: /claude-sonnet-5-5/ }),
-    );
+    fireEvent.click(within(menu).getByRole("radio", { name: /claude-sonnet-5-5/ }));
     expect(onSelectModel).toHaveBeenCalledWith("cloud:claude-sonnet-5-5");
     expect(
-      screen.queryByRole("menu", { name: "Choose a model" }),
+      screen.queryByRole("dialog", { name: "Choose a model" }),
     ).not.toBeInTheDocument();
 
     fireEvent.click(screen.getAllByRole("button", { name: /Change model/ })[0]!);
-    fireEvent.click(screen.getByRole("menuitem", { name: /Manage models/ }));
+    fireEvent.click(screen.getByRole("button", { name: "Manage models" }));
     expect(onOpenSettings).toHaveBeenCalledTimes(1);
   });
 });

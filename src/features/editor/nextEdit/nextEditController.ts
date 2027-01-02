@@ -27,6 +27,8 @@ export class NextEditController {
   >();
   private snapshot: DocumentSnapshot | null = null;
   private cursorOffset = 0;
+  /** Where the last typing ended: new text there is the grey suggestion's job. */
+  private typedUntil = -1;
   private suggestion: NextEditCandidate | null = null;
   private semanticTimer: ReturnType<typeof setTimeout> | null = null;
   private patternTimer: ReturnType<typeof setTimeout> | null = null;
@@ -59,6 +61,7 @@ export class NextEditController {
     }
 
     if (edit.origin === "user") {
+      this.typedUntil = edit.cursorOffsetAfter ?? -1;
       this.patternPredictor.observeEdit(edit, this.snapshot.language);
       if (this.patternDebounceMs > 0) {
         // While typing, a visible suggestion that no longer fits disappears
@@ -223,7 +226,7 @@ export class NextEditController {
         ),
       );
     const candidate = pickBestCandidate({
-      patternCandidates,
+      patternCandidates: patternCandidates.filter((item) => !this.isAtTyping(item)),
       semanticCandidates,
       session,
       cursorOffset: this.cursorOffset,
@@ -300,13 +303,17 @@ export class NextEditController {
       return;
     }
 
-    if (!semanticCandidate || !this.validateCandidate(semanticCandidate)) {
+    if (
+      !semanticCandidate ||
+      this.isAtTyping(semanticCandidate) ||
+      !this.validateCandidate(semanticCandidate)
+    ) {
       this.state = this.suggestion ? "showing" : "idle";
       return;
     }
 
     const best = pickBestCandidate({
-      patternCandidates,
+      patternCandidates: patternCandidates.filter((item) => !this.isAtTyping(item)),
       semanticCandidates: [semanticCandidate],
       session,
       cursorOffset: this.cursorOffset,
@@ -328,6 +335,14 @@ export class NextEditController {
       this.semanticAbort = null;
     }
     this.activeSemanticRequestId = null;
+  }
+
+  /** Only adds text right where the author is typing. */
+  private isAtTyping({
+    startOffset,
+    endOffset,
+  }: Pick<NextEditCandidate, "startOffset" | "endOffset">): boolean {
+    return startOffset === endOffset && startOffset === this.typedUntil;
   }
 
   private validateCandidate(candidate: NextEditCandidate): boolean {

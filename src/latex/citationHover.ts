@@ -7,7 +7,7 @@ export type CitationKeyAtPosition = {
 };
 
 const citationKeyPattern =
-  /\\(?:cite|citep|citet|citealp|parencite|textcite|autocite|footcite)\*?(?:\[[^\]]*\])*\{([^}]*)\}/g;
+  /\\[A-Za-z]*cite[A-Za-z]*\*?(?:\s*\[(?:[^[\]{}]|\{[^{}]*\})*\])*\s*\{([^}]*)\}/gi;
 
 export function citationKeyAtPosition(
   line: string,

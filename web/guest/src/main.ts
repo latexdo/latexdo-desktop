@@ -580,7 +580,7 @@ async function openWorkspace(
     readOnly: true,
     wordWrap: "on",
     minimap: { enabled: false },
-    // Other people's emoji show in the gutter on the line they are on.
+    // Other people's initials show in the gutter on the line they are on.
     glyphMargin: true,
     fontSize: 14,
     theme: dark.matches ? "vs-dark" : "vs",
@@ -620,7 +620,7 @@ async function openWorkspace(
     );
     peopleBar.replaceChildren(
       ...others.slice(0, 8).map((person) => {
-        const look = collaboratorLook(person.clientId);
+        const look = collaboratorLook(person.clientId, person.name);
         const cursor = cursors.find((item) => item.clientId === person.clientId);
         const line =
           cursor && editor.getModel()
@@ -638,7 +638,7 @@ async function openWorkspace(
             title: `${person.name} — ${where}`,
             "aria-label": `${person.name}, ${where}`,
           },
-          look.emoji,
+          look.initials,
         );
         if (person.currentFile) button.addEventListener("click", () => goTo(person));
         return button;
@@ -804,7 +804,6 @@ async function openWorkspace(
         labels.push({
           clientID,
           name: typeof user.name === "string" ? user.name : "",
-          emoji: typeof user.emoji === "string" ? user.emoji : "",
           color: typeof user.color === "string" ? user.color : "",
         });
       });
@@ -836,12 +835,12 @@ async function openWorkspace(
 function start(invite: WebInvite): void {
   const ids = guestIds();
   const begin = (name: string) => {
-    const look = collaboratorLook(ids.clientId);
+    const look = collaboratorLook(ids.clientId, name);
     const session = new GuestSession(location.origin, invite, {
       ...ids,
       name,
       color: look.color,
-      emoji: look.emoji,
+      emoji: look.initials,
     });
     let cancelled = false;
     let waiting = false;

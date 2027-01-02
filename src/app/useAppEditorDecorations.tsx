@@ -1,3 +1,5 @@
+import { leaveMenuKeysToMenu, menuOwnsKeys } from "../features/shortcuts/menuKeys";
+import { writeProjectFile } from "../collaboration/liveDocuments";
 import type * as Monaco from "monaco-editor";
 import { useCallback, useEffect, useRef } from "react";
 import type { Diagnostic, DiagnosticFix } from "../types";
@@ -153,11 +155,7 @@ export function useAppEditorDecorations(ctx: AppCtx05) {
         return;
       }
 
-      await window.latexdo.writeFile(
-        currentProject,
-        entry.relativePath,
-        updatedContent,
-      );
+      await writeProjectFile(currentProject, entry.relativePath, updatedContent);
 
       if (openDocumentState) {
         const nextDocuments = documentsRef.current.map((document) =>
@@ -192,13 +190,17 @@ export function useAppEditorDecorations(ctx: AppCtx05) {
     [compile, openDocument, revealPendingSource],
   );
 
+  // Only the newest check may show its result, and none once checking is off.
+  const proofreadingRunRef = useRef(0);
   const runProofreading = useCallback(async () => {
+    const run = ++proofreadingRunRef.current;
+    const isCurrent = () => proofreadingRunRef.current === run;
     const document = documentsRef.current.find(
       (item) => item.path === activePathRef.current,
     );
     if (!document || !supportsProofreading(document.name)) {
       setProofreadingResult(null);
-      return;
+      return "Open a LaTeX or text file to check its writing.";
     }
 
     setProofreadingLoading(true);
@@ -220,19 +222,23 @@ export function useAppEditorDecorations(ctx: AppCtx05) {
         request.content,
         request.options,
       );
+      if (!isCurrent()) return result.error || result.output;
       setProofreadingResult(result);
       if (result.error) {
         setProofreadingError(result.error);
       } else {
         setStatusMessage(result.output);
       }
+      return result.error || result.output;
     } catch (error) {
+      const message =
+        error instanceof Error ? error.message : "Proofreading request failed";
+      if (!isCurrent()) return message;
       setProofreadingResult(null);
-      setProofreadingError(
-        error instanceof Error ? error.message : "Proofreading request failed",
-      );
+      setProofreadingError(message);
+      return message;
     } finally {
-      setProofreadingLoading(false);
+      if (isCurrent()) setProofreadingLoading(false);
     }
   }, []);
 
@@ -242,6 +248,7 @@ export function useAppEditorDecorations(ctx: AppCtx05) {
       !supportsProofreading(activeTextDocument.name) ||
       !proofreadingSettings?.enabled
     ) {
+      proofreadingRunRef.current += 1;
       setProofreadingLoading(false);
       setProofreadingResult(null);
       return;
@@ -276,20 +283,23 @@ export function useAppEditorDecorations(ctx: AppCtx05) {
         }
         return;
       }
-      const modifier = event.metaKey || event.ctrlKey;
-      if (modifier && event.key.toLowerCase() === "s") {
-        event.preventDefault();
-        void saveActiveAndCompile();
-      }
-      if (modifier && event.key === "Enter") {
+      const modifier =
+        (event.metaKey || event.ctrlKey) && !event.altKey && !event.shiftKey;
+      if (modifier && event.key === "Enter" && !event.defaultPrevented) {
         event.preventDefault();
         void compile();
       }
-      if (modifier && event.key.toLowerCase() === "b" && !event.defaultPrevented) {
+      // The desktop menu runs these itself, with the keys the user chose.
+      const pageModifier = modifier && !menuOwnsKeys();
+      if (pageModifier && event.key.toLowerCase() === "s") {
+        event.preventDefault();
+        void saveActiveAndCompile();
+      }
+      if (pageModifier && event.key.toLowerCase() === "b" && !event.defaultPrevented) {
         event.preventDefault();
         setSidebarVisible((visible) => !visible);
       }
-      if (modifier && event.key.toLowerCase() === "n") {
+      if (pageModifier && event.key.toLowerCase() === "n") {
         event.preventDefault();
         setCreatePath(defaultCreateRelativePath("file"));
         setCreateError("");
@@ -332,10 +342,34 @@ export function useAppEditorDecorations(ctx: AppCtx05) {
     tableCanvasOpen,
   ]);
 
+  useEffect(() => leaveMenuKeysToMenu(), []);
+
+  // Monaco would add a line on Cmd/Ctrl+Enter before the page compiles.
+  useEffect(() => {
+    const handleEditorCompileKey = (event: KeyboardEvent) => {
+      if (
+        event.key !== "Enter" ||
+        !(event.metaKey || event.ctrlKey) ||
+        event.altKey ||
+        event.shiftKey ||
+        !(event.target instanceof Element) ||
+        !event.target.matches(".monaco-editor .inputarea, .native-edit-context")
+      ) {
+        return;
+      }
+      event.preventDefault();
+      event.stopPropagation();
+      void compile();
+    };
+    window.addEventListener("keydown", handleEditorCompileKey, true);
+    return () => window.removeEventListener("keydown", handleEditorCompileKey, true);
+  }, [compile]);
+
   useEffect(() => {
     const handleCloseTabKeyDown = (event: KeyboardEvent) => {
       const modifier = event.metaKey || event.ctrlKey;
       if (
+        menuOwnsKeys() ||
         !modifier ||
         event.altKey ||
         event.shiftKey ||

@@ -162,3 +162,32 @@ describe("retargetBibliographyCommands edge cases", () => {
     ).toBe("\\bibliography{merged}");
   });
 });
+
+it("keeps each file's own meaning of a @string name", () => {
+  const { content } = mergeBibliographies([
+    { path: "a.bib", content: "@string{v = {ICSE}}\n@misc{x, booktitle = v}" },
+    {
+      path: "b.bib",
+      content:
+        '@string{V = {ASE}}\n@string{w = v # { 2024}}\n@misc{y, booktitle = V # " v", v = {v}}',
+    },
+    { path: "c.bib", content: "@string{v = {ASE}}\n@misc{z, booktitle = v}" },
+  ]);
+  expect(content).toContain("@string{v-2 = {ASE}}");
+  expect(content).toContain("@misc{x, booktitle = v}");
+  expect(content).toContain("w = v-2 # { 2024}");
+  expect(content).toContain('@misc{y, booktitle = v-2 # " v", v = {v}}');
+  expect(content).toContain("@misc{z, booktitle = v-2}");
+  expect(content.match(/@string\{v-2/g)).toHaveLength(1);
+});
+
+it("points a paper in a subfolder at the merged file", () => {
+  expect(
+    retargetBibliographyCommands(
+      "\\bibliography{refs}",
+      ["paper/refs.bib"],
+      "references.bib",
+      "paper/main.tex",
+    ),
+  ).toBe("\\bibliography{../references}");
+});

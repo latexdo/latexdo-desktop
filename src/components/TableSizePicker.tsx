@@ -1,3 +1,4 @@
+import { useEscape } from "../useEscape";
 import React from "react";
 import { createPortal } from "react-dom";
 import { Table2 } from "lucide-react";
@@ -70,6 +71,8 @@ export const TableSizePicker: React.FC<TableSizePickerProps> = ({
     onInsert(rows, columns);
   };
 
+  useEscape(open && close);
+
   const onKeyDown = (event: React.KeyboardEvent) => {
     const moves: Record<string, [number, number]> = {
       ArrowUp: [-1, 0],
@@ -87,10 +90,6 @@ export const TableSizePicker: React.FC<TableSizePickerProps> = ({
     } else if (event.key === "Enter") {
       event.preventDefault();
       insert(size.rows, size.columns);
-    } else if (event.key === "Escape") {
-      event.preventDefault();
-      event.stopPropagation();
-      close();
     }
   };
 

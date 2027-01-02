@@ -1,0 +1,357 @@
+/* The news, under the bell. */
+.news-list button {
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+}
+
+.news-list button:focus-visible {
+  border-radius: 6px;
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+
+.news-list,
+.news-list ul {
+  padding: 0;
+  margin: 0;
+  list-style: none;
+}
+
+.news-item.news-item {
+  display: block;
+}
+
+.news-item + .news-item {
+  margin-top: 7px;
+}
+
+.news-head {
+  display: flex;
+  align-items: center;
+  gap: 11px;
+}
+
+.news-list .news-title {
+  min-width: 0;
+  flex: 1;
+  padding: 0;
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  text-align: start;
+}
+
+.news-list button.news-title:hover {
+  color: var(--accent);
+}
+
+.news-title > small {
+  display: block;
+  margin-top: 1px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 400;
+}
+
+.news-list .news-papers {
+  margin-top: 4px;
+}
+
+.news-paper {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.news-paper + .news-paper {
+  border-top: 1px solid color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+.news-list .news-paper-open {
+  display: block;
+  min-width: 0;
+  flex: 1;
+  padding: 9px 0;
+  text-align: start;
+}
+
+.news-paper-open strong {
+  display: -webkit-box;
+  overflow: hidden;
+  -webkit-box-orient: vertical;
+  font-size: 13px;
+  font-weight: 500;
+  -webkit-line-clamp: 2;
+  line-height: 1.35;
+}
+
+.news-paper-open:hover strong {
+  color: var(--accent);
+}
+
+.news-paper-open small {
+  display: block;
+  overflow: hidden;
+  margin-top: 2px;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.news-list .news-save {
+  display: grid;
+  width: 30px;
+  height: 30px;
+  flex: none;
+  padding: 0;
+  border-radius: 8px;
+  color: var(--text-secondary);
+  place-items: center;
+}
+
+.news-list .news-save:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--accent);
+}
+
+.news-list .news-save:disabled {
+  color: var(--accent);
+  cursor: default;
+}
+
+.notification-scroll > .news-list:not(:last-child) {
+  margin-bottom: 7px;
+}
+
+/* Settings. */
+.settings-row.wellbeing-row.wellbeing-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.settings-row.wellbeing-row > span {
+  flex: 1;
+}
+
+.settings-row.wellbeing-row.wellbeing-row > select {
+  width: auto;
+  min-width: 0;
+  flex: none;
+}
+
+.interests {
+  display: flex;
+  flex-wrap: wrap;
+  padding: 0;
+  margin: 0;
+  gap: 7px;
+  list-style: none;
+}
+
+.interests li {
+  display: inline-flex;
+  align-items: center;
+  height: 28px;
+  padding: 0 6px 0 12px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 13%, transparent);
+  color: var(--text-primary);
+  font-size: 12.5px;
+  gap: 4px;
+}
+
+.interests button {
+  display: grid;
+  width: 18px;
+  height: 18px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  place-items: center;
+}
+
+.interests button:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-primary) 12%, transparent);
+  color: var(--text-primary);
+}
+
+.interests button:disabled {
+  opacity: 0.35;
+}
+
+.interests .interests-new {
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.settings-row .interests .interests-new input {
+  width: 118px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: inherit;
+  font: inherit;
+  outline: none;
+}
+
+.interests-look {
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  font-size: 12px;
+  gap: 10px;
+}
+
+.interests-look button {
+  display: inline-flex;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-weight: 500;
+  gap: 5px;
+}
+
+.settings-hint.compact.wellbeing-hint {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.settings-row.evening-clock.evening-clock {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding-block: 18px;
+  gap: 44px;
+}
+
+.evening-clock > svg {
+  overflow: visible;
+  width: 230px;
+  height: 230px;
+  flex: none;
+  touch-action: none;
+}
+
+.evening-clock-track,
+.evening-clock-dark {
+  fill: none;
+  stroke-width: 34;
+}
+
+.evening-clock-track {
+  stroke: color-mix(in srgb, var(--text-primary) 8%, transparent);
+}
+
+.evening-clock-dark {
+  stroke: var(--accent-bg);
+  stroke-linecap: round;
+}
+
+.evening-clock line {
+  stroke: color-mix(in srgb, var(--text-primary) 28%, transparent);
+  stroke-width: 1.2;
+}
+
+.evening-clock line.is-quarter {
+  stroke: var(--text-primary);
+  stroke-width: 2;
+}
+
+.evening-clock text {
+  dominant-baseline: central;
+  fill: var(--text-secondary);
+  font-size: 13px;
+  font-weight: 600;
+  text-anchor: middle;
+}
+
+.evening-clock line.evening-clock-hand {
+  stroke: var(--text-primary);
+  stroke-linecap: round;
+  stroke-width: 3;
+}
+
+.evening-clock-pin {
+  fill: var(--text-primary);
+}
+
+.evening-clock-end {
+  color: #1d3f8a;
+  cursor: grab;
+  outline: none;
+}
+
+.evening-clock-end:active {
+  cursor: grabbing;
+}
+
+.evening-clock-end > circle {
+  fill: #ffffff;
+  filter: drop-shadow(0 1px 2px rgb(0 0 0 / 35%));
+}
+
+.evening-clock-end:focus-visible > circle {
+  stroke: var(--text-primary);
+  stroke-width: 3;
+}
+
+.evening-clock-times {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.evening-clock-times label {
+  display: grid;
+  align-items: center;
+  color: var(--text-secondary);
+  column-gap: 7px;
+  font-size: 13px;
+  grid-template-columns: auto 1fr;
+}
+
+.evening-clock-times label > svg {
+  color: var(--accent);
+}
+
+.evening-clock.evening-clock .evening-clock-times input {
+  width: auto;
+  height: auto;
+  padding: 2px 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 28px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  grid-column: 1 / -1;
+  letter-spacing: -0.02em;
+}
+
+.evening-clock-times input::-webkit-calendar-picker-indicator {
+  display: none;
+}
+
+.evening-clock-times small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+.needs-talk.news-talk {
+  margin: 14px 4px 0;
+}

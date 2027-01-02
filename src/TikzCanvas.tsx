@@ -1,3 +1,4 @@
+import { useEscape } from "./useEscape";
 import {
   ArrowDown,
   ArrowLeft,
@@ -45,6 +46,8 @@ import {
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { DrawShape, ShapeKind } from "./tikzGenerator";
 import {
+  asFullDocument,
+  asTikzOnly,
   generateFullDocument,
   generateTikzCode,
   parseTikzCodeWithReport,
@@ -52,18 +55,29 @@ import {
 import { TikzRenderedPreview } from "./components/TikzRenderedPreview";
 import React from "react";
 import type { ReactElement } from "react";
+import { CodePanelHandle } from "./components/CodePanelHandle";
+import { containsTikz } from "./features/tikz/tikzSnippet";
+import { inWords, moved, resized } from "./features/tikz/shapeKeys";
+import "./canvasTools.css";
+
+const isMac = typeof navigator !== "undefined" && /mac/i.test(navigator.platform);
 
 // ---------- constants ----------
 
 const GRID_SIZE = 25;
-const DEFAULT_STROKE = "#d6dae2";
+const DEFAULT_STROKE = "#000000";
+
+/** Black is drawn in the canvas's own ink, so it also shows on a dark canvas. */
+function ink(color: string): string {
+  return color === "#000000" ? "var(--tikz-ink)" : color;
+}
 const DEFAULT_FILL = "none";
 const DEFAULT_STROKE_WIDTH = 1.5;
 const DEFAULT_FONT_SIZE = 14;
 
 const COLORS = [
-  "#d6dae2",
   "#000000",
+  "#d6dae2",
   "#ef4444",
   "#f97316",
   "#eab308",
@@ -256,21 +270,20 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
     "shapes" | "stroke" | "fill" | "width" | null
   >(null);
   const toolbarRef = useRef<HTMLDivElement>(null);
+  useEscape(
+    openMenu &&
+      (() => {
+        setOpenMenu(null);
+        setTool("select");
+      }),
+  );
   useEffect(() => {
     if (!openMenu) return;
-    const close = (event: MouseEvent | KeyboardEvent) => {
-      if (event instanceof KeyboardEvent) {
-        if (event.key === "Escape") setOpenMenu(null);
-        return;
-      }
+    const close = (event: MouseEvent) => {
       if (!toolbarRef.current?.contains(event.target as Node)) setOpenMenu(null);
     };
     window.addEventListener("mousedown", close);
-    window.addEventListener("keydown", close);
-    return () => {
-      window.removeEventListener("mousedown", close);
-      window.removeEventListener("keydown", close);
-    };
+    return () => window.removeEventListener("mousedown", close);
   }, [openMenu]);
   const [stroke, setStroke] = useState(DEFAULT_STROKE);
   const [fill, setFill] = useState(DEFAULT_FILL);
@@ -289,8 +302,10 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
   const [parseError, setParseError] = useState<string | null>(null);
   const [render, setRender] = useState<TikzRenderState | null>(null);
   const renderRunRef = useRef(0);
+  const rootRef = useRef<HTMLDivElement>(null);
   const codeTextareaRef = useRef<HTMLTextAreaElement | null>(null);
   const [contextMenu, setContextMenu] = useState<ShapeContextMenu | null>(null);
+  useEscape(contextMenu && (() => setContextMenu(null)));
   const manualEditRef = useRef(false);
 
   const setShapes = useCallback((next: DrawShape[]) => {
@@ -776,6 +791,60 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
     }
   };
 
+  /** All that the mouse does on the page, for who has none. */
+  const handlePageKey = (e: React.KeyboardEvent) => {
+    if (e.metaKey || e.ctrlKey) return;
+    const all = shapesRef.current;
+    const index = all.findIndex(({ id }) => id === selected);
+    const arrow = {
+      ArrowLeft: [-1, 0],
+      ArrowRight: [1, 0],
+      ArrowUp: [0, -1],
+      ArrowDown: [0, 1],
+    }[e.key];
+    if (arrow) {
+      const shape = all[index];
+      if (!shape) return;
+      e.preventDefault();
+      const step = e.altKey ? 2 : 20;
+      const change = e.shiftKey ? resized : moved;
+      const next = change(shape, arrow[0]! * step, arrow[1]! * step);
+      commitShape(all.map((one) => (one === shape ? next : one)));
+    } else if (e.key.toLowerCase() === "n" && all.length) {
+      e.preventDefault();
+      const to = e.shiftKey ? (index < 0 ? all.length : index) - 1 : index + 1;
+      setTool("select");
+      setSelected(all[(to + all.length) % all.length]!.id);
+    } else if (e.key === "Enter") {
+      if (tool === "select" || tool === "pan" || tool === "freehand") return;
+      e.preventDefault();
+      // In the middle, and beside what was put there before.
+      const shift = (all.length % 8) * 20;
+      const x = snap(viewBox.x + viewBox.w / 2 - 80 + shift);
+      const y = snap(viewBox.y + viewBox.h / 2 - 60 + shift);
+      if (tool === "text") return setTextPrompt({ x, y });
+      const line = tool === "line" || tool === "arrow";
+      const shape: DrawShape = {
+        ...defaultShape(tool as ShapeKind),
+        stroke,
+        fill,
+        strokeWidth,
+        dashed,
+        ...(line
+          ? {
+              points: [
+                [x, y],
+                [x + 160, y],
+              ],
+            }
+          : { x, y, w: tool === "circle" ? 120 : 160, h: 120 }),
+      };
+      commitShape([...all, shape]);
+      setSelected(shape.id);
+      setTool("select");
+    }
+  };
+
   // -- sync code from canvas to editable textarea --
   useEffect(() => {
     if (!manualEditRef.current) {
@@ -783,9 +852,15 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
     }
   }, [tikzCode]);
 
+  const switchCodeMode = (mode: typeof codeMode) => {
+    setCodeMode(mode);
+    // Code written by hand does not follow the canvas.
+    if (manualEditRef.current)
+      setEditableCode(mode === "full" ? asFullDocument : asTikzOnly);
+  };
+
   // -- Run: draw the code on the canvas when it can, and render it with LaTeX --
-  const handleApplyCode = async () => {
-    const code = editableCode;
+  const handleApplyCode = async (code = editableCode) => {
     if (!code.trim()) {
       setParseError("Write or paste TikZ code first.");
       return;
@@ -803,8 +878,6 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
     if (canvasCanShow) {
       manualEditRef.current = false;
       commitShape(report.shapes);
-    } else {
-      manualEditRef.current = true;
     }
 
     if (typeof window.latexdo?.compileTikz !== "function") {
@@ -842,6 +915,39 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
       canvasUpdated: canvasCanShow,
       unsupported: report.unsupported,
     });
+  };
+
+  /**
+   * Pasting TikZ anywhere in the tool shows it straight away. Over the canvas,
+   * or over code nobody wrote by hand, it replaces what was there; inside code
+   * being written it is an ordinary paste.
+   */
+  const handlePaste = (event: React.ClipboardEvent) => {
+    const text = event.clipboardData.getData("text/plain");
+    const inCode = event.target === codeTextareaRef.current;
+    if (!inCode && event.target instanceof HTMLInputElement) return;
+    const looksLikeTikz =
+      containsTikz(text) || /\\(?:draw|node|fill|path|filldraw)\b/.test(text);
+    if (!looksLikeTikz || (inCode && manualEditRef.current && editableCode.trim()))
+      return;
+    if (
+      !manualEditRef.current &&
+      shapes.length &&
+      !confirm("Replace your drawing with the pasted figure?")
+    ) {
+      event.preventDefault();
+      return;
+    }
+    event.preventDefault();
+    const pasted = text.replace(/\r\n?/g, "\n").trim();
+    // Loose commands need the picture around them.
+    const code = containsTikz(pasted)
+      ? pasted
+      : `\\begin{tikzpicture}\n${pasted}\n\\end{tikzpicture}`;
+    manualEditRef.current = true;
+    setCodeMode(code.includes("\\documentclass") ? "full" : "tikz");
+    setEditableCode(code);
+    void handleApplyCode(code);
   };
 
   const showCodeLine = (line: number) => {
@@ -943,20 +1049,25 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
 
   // -- copy code --
   const handleCopy = async () => {
-    await navigator.clipboard.writeText(tikzCode);
+    await navigator.clipboard.writeText(editableCode);
     setCopied(true);
     setTimeout(() => setCopied(false), 2000);
   };
 
   const handleDownload = () => {
-    const fullDoc = generateFullDocument(shapes, canvasSize.width, canvasSize.height);
-    const blob = new Blob([fullDoc], { type: "text/plain" });
+    const blob = new Blob([asFullDocument(editableCode)], { type: "text/plain" });
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
     a.download = "tikz-drawing.tex";
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  // A paste goes to whatever has focus: after a click on the drawing, the tool.
+  const focusForPaste = (event: React.MouseEvent) => {
+    if (!(event.target instanceof SVGElement)) return;
+    if (!rootRef.current?.contains(document.activeElement)) rootRef.current?.focus();
   };
 
   const handleClear = () => {
@@ -977,7 +1088,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
   function renderShape(s: DrawShape) {
     const isSelected = s.id === selected;
     const base = {
-      stroke: s.stroke,
+      stroke: ink(s.stroke),
       strokeWidth: s.strokeWidth,
       fill: s.fill === "none" || s.fill === "transparent" ? "none" : s.fill,
       strokeDasharray: s.dashed ? "8 4" : undefined,
@@ -1009,7 +1120,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={s.y + s.h / 2}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1042,7 +1153,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={cy}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1076,7 +1187,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={cy}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1124,7 +1235,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 orient="auto"
                 markerUnits="strokeWidth"
               >
-                <path d="M0,0 L0,6 L9,3 z" fill={s.stroke} />
+                <path d="M0,0 L0,6 L9,3 z" fill={ink(s.stroke)} />
               </marker>
             </defs>
             <path d={d} {...base} fill="none" markerEnd={`url(#arrow-${s.id})`} />
@@ -1159,7 +1270,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
             <text
               x={s.x}
               y={s.y}
-              fill={s.stroke}
+              fill={ink(s.stroke)}
               fontSize={s.fontSize}
               dominantBaseline="auto"
               style={{ cursor: tool === "select" ? "move" : "text" }}
@@ -1198,7 +1309,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={cy}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1235,7 +1346,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={s.y + s.h * 0.6}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1273,7 +1384,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={s.y + s.h / 2}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1312,7 +1423,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={s.y + s.h / 2}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1333,7 +1444,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
               y1={s.y}
               x2={s.x + x}
               y2={s.y + s.h}
-              stroke={s.stroke}
+              stroke={ink(s.stroke)}
               strokeWidth={0.5}
             />,
           );
@@ -1346,7 +1457,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
               y1={s.y + y}
               x2={s.x + s.w}
               y2={s.y + y}
-              stroke={s.stroke}
+              stroke={ink(s.stroke)}
               strokeWidth={0.5}
             />,
           );
@@ -1402,7 +1513,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={pcy}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1444,7 +1555,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={scy}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1488,7 +1599,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={ccy}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1527,7 +1638,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 y={s.y + s.h / 2}
                 textAnchor="middle"
                 dominantBaseline="central"
-                fill={s.stroke}
+                fill={ink(s.stroke)}
                 fontSize={s.fontSize}
                 style={{ pointerEvents: "none" }}
               >
@@ -1550,31 +1661,37 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 orient="auto"
                 markerUnits="strokeWidth"
               >
-                <path d="M0,0 L0,6 L9,3 z" fill={s.stroke} />
+                <path d="M0,0 L0,6 L9,3 z" fill={ink(s.stroke)} />
               </marker>
             </defs>
             <path
               d={`M ${s.x} ${s.y + s.h} L ${s.x + s.w} ${s.y + s.h}`}
               markerEnd={`url(#axes-arrow-${s.id})`}
-              stroke={s.stroke}
+              stroke={ink(s.stroke)}
               strokeWidth={s.strokeWidth}
             />
             <path
               d={`M ${s.x} ${s.y + s.h} L ${s.x} ${s.y}`}
               markerEnd={`url(#axes-arrow-${s.id})`}
-              stroke={s.stroke}
+              stroke={ink(s.stroke)}
               strokeWidth={s.strokeWidth}
             />
             <text
               x={s.x + s.w + 8}
               y={s.y + s.h}
-              fill={s.stroke}
+              fill={ink(s.stroke)}
               fontSize={12}
               dominantBaseline="central"
             >
               x
             </text>
-            <text x={s.x} y={s.y - 8} fill={s.stroke} fontSize={12} textAnchor="middle">
+            <text
+              x={s.x}
+              y={s.y - 8}
+              fill={ink(s.stroke)}
+              fontSize={12}
+              textAnchor="middle"
+            >
               y
             </text>
             {isSelected && (
@@ -1614,7 +1731,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
           y1={startY}
           x2={x}
           y2={endY}
-          stroke="#252a34"
+          stroke="var(--tikz-grid)"
           strokeWidth={0.5}
         />,
       );
@@ -1627,7 +1744,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
           y1={y}
           x2={endX}
           y2={y}
-          stroke="#252a34"
+          stroke="var(--tikz-grid)"
           strokeWidth={0.5}
         />,
       );
@@ -1768,12 +1885,18 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
   };
 
   return (
-    <div className="tikz-canvas-root">
+    <div
+      className="tikz-canvas-root"
+      ref={rootRef}
+      tabIndex={-1}
+      onPaste={handlePaste}
+      onMouseUp={focusForPaste}
+    >
       {/* ===== LEFT: Drawing Area ===== */}
       <div className="tikz-draw-area">
         {/* Toolbar */}
         <div className="tikz-toolbar tikz-toolbar-single" ref={toolbarRef}>
-          <div className="tikz-toolbar-tools">
+          <div className="tikz-toolbar-tools" data-tour-id="drawing-shapes">
             {primaryTools.map((t) => (
               <button
                 key={t.id}
@@ -1838,6 +1961,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
               className={`tikz-tool-btn tikz-color-btn ${openMenu === "stroke" ? "open" : ""}`}
               onClick={() => setOpenMenu(openMenu === "stroke" ? null : "stroke")}
               aria-label="Stroke color"
+              data-tour-id="drawing-color"
               aria-haspopup="true"
               aria-expanded={openMenu === "stroke"}
               data-tip="Stroke color"
@@ -1980,7 +2104,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
               onClick={undo}
               disabled={historyIndex <= 0}
               aria-label="Undo"
-              data-tip="Undo · ⌘Z"
+              data-tip={`Undo · ${isMac ? "⌘Z" : "Ctrl+Z"}`}
             >
               <Undo2 size={15} />
             </button>
@@ -1989,7 +2113,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
               onClick={redo}
               disabled={historyIndex >= history.length - 1}
               aria-label="Redo"
-              data-tip="Redo · ⇧⌘Z"
+              data-tip={`Redo · ${isMac ? "⇧⌘Z" : "Ctrl+Shift+Z"}`}
             >
               <Redo2 size={15} />
             </button>
@@ -2014,10 +2138,21 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
         </div>
 
         {/* SVG Canvas */}
-        <div className="tikz-svg-container">
+        <div
+          className="tikz-svg-container"
+          data-tour-id="drawing-page"
+          data-detail-tour={
+            shapes.length && !drawing && !textPrompt ? "tools-drawing" : undefined
+          }
+        >
           <svg
             ref={svgRef}
             className="tikz-svg"
+            tabIndex={0}
+            role="application"
+            aria-label={`Drawing, ${shapes.length} shape${shapes.length === 1 ? "" : "s"}`}
+            aria-describedby="tikz-keys"
+            onKeyDown={handlePageKey}
             width={1200}
             height={800}
             viewBox={`${viewBox.x} ${viewBox.y} ${viewBox.w} ${viewBox.h}`}
@@ -2045,7 +2180,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
               y={viewBox.y}
               width={viewBox.w}
               height={viewBox.h}
-              fill="#15181e"
+              fill="var(--tikz-paper)"
             />
             {/* Document area outline & dimension label */}
             <rect
@@ -2054,13 +2189,13 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
               width={canvasSize.width}
               height={canvasSize.height}
               fill="none"
-              stroke="#3a3f49"
+              stroke="var(--tikz-outline)"
               strokeWidth={1}
             />
             <text
               x={canvasSize.width}
               y={canvasSize.height}
-              fill="#616870"
+              fill="var(--text-muted)"
               fontSize={10}
               textAnchor="end"
               dominantBaseline="auto"
@@ -2075,6 +2210,16 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
             {renderGrid()}
             {shapes.map(renderShape)}
           </svg>
+          <p id="tikz-keys" className="sr-only">
+            Pick a tool, then press Enter here to add it. N goes to the next shape. The
+            arrows move it, with Shift they resize it, and with Option or Alt they do so
+            little by little. Delete removes it.
+          </p>
+          <p className="sr-only" role="status">
+            {selectedShape
+              ? `${shapes.indexOf(selectedShape) + 1} of ${shapes.length}: ${inWords(selectedShape)}`
+              : ""}
+          </p>
           {render ? renderLatexPreview() : null}
           {contextMenu && (
             <div
@@ -2151,6 +2296,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                     ]);
                     setTextPrompt(null);
                     setSelected(null);
+                    svgRef.current?.focus();
                   }
                 }
                 if (e.key === "Escape") {
@@ -2163,6 +2309,8 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
         )}
       </div>
 
+      <CodePanelHandle />
+
       {/* ===== RIGHT: Code Panel ===== */}
       <div className="tikz-code-panel">
         <div className="tikz-code-header" role="toolbar" aria-label="Generated code">
@@ -2173,7 +2321,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
           <div className="tikz-code-tabs" role="group" aria-label="Code view">
             <button
               className={`tikz-code-tab ${codeMode === "tikz" ? "active" : ""}`}
-              onClick={() => setCodeMode("tikz")}
+              onClick={() => switchCodeMode("tikz")}
               aria-label="TikZ only"
               aria-pressed={codeMode === "tikz"}
               data-tip="TikZ only"
@@ -2182,7 +2330,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
             </button>
             <button
               className={`tikz-code-tab ${codeMode === "full" ? "active" : ""}`}
-              onClick={() => setCodeMode("full")}
+              onClick={() => switchCodeMode("full")}
               aria-label="Full document"
               aria-pressed={codeMode === "full"}
               data-tip="Full document"
@@ -2210,8 +2358,9 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
             {onInsertCode && (
               <button
                 className="tikz-code-action-btn tikz-insert-btn"
-                onClick={() => onInsertCode(tikzCode)}
+                onClick={() => onInsertCode(editableCode)}
                 aria-label="Insert into editor"
+                data-tour-id="tools-insert"
                 data-tip="Insert into editor"
               >
                 <Plus size={14} />
@@ -2221,6 +2370,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
               className="tikz-code-action-btn tikz-apply-btn"
               onClick={() => void handleApplyCode()}
               aria-label="Run: render the code with LaTeX"
+              data-tour-id="drawing-run"
               data-tip="Run: render the code with LaTeX"
               disabled={render?.status === "running"}
             >
@@ -2233,6 +2383,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
           <textarea
             ref={codeTextareaRef}
             className="tikz-code-textarea"
+            aria-label="TikZ code"
             value={editableCode}
             onChange={(e) => {
               manualEditRef.current = true;
@@ -2260,6 +2411,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
               setCanvasSize({ width: w, height: h });
             }}
             title="Canvas dimensions preset"
+            aria-label="Page size"
           >
             {CANVAS_PRESETS.map((p) => (
               <option key={`${p.width}x${p.height}`} value={`${p.width}x${p.height}`}>
@@ -2307,6 +2459,7 @@ export default function TikzCanvas({ onInsertCode, active = true }: TikzCanvasPr
                 viewBoxRef.current = next;
               }}
               title="Reset zoom/pan (100%)"
+              aria-label="Reset zoom and pan"
             >
               &bull;
             </button>

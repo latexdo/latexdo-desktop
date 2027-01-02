@@ -1,3 +1,6 @@
+import { chosenColor } from "../features/settings/customColor";
+import { customEditorTheme } from "./editorThemes";
+import { languageFor } from "../features/project/projectUtils";
 import type * as Monaco from "monaco-editor";
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import type {
@@ -7,6 +10,7 @@ import type {
 } from "../types";
 import type { CollaborationConnectionStatus } from "../collaboration/collaborationTypes";
 import { pathForDisplay } from "../pathDisplay";
+import { setSharedProject } from "../collaboration/liveDocuments";
 import { useAdminOffers } from "../collaboration/adminOffers";
 import { collaborationClientId } from "../collaboration/collaborationStorage";
 import type { RemoteCursorPosition } from "../collaboration/remoteCursors";
@@ -21,7 +25,6 @@ import {
   blameByLine,
   buildBlameAnnotations,
   inlineBlameText,
-  unsavedChangesBlameText,
 } from "../features/git/inlineBlame";
 import {
   bookmarkLinesEqual,
@@ -30,6 +33,7 @@ import {
   isTextDocument,
   monaco,
 } from "./appShared";
+import { loadNotificationMode } from "../features/notifications/notifications";
 import type { AppCtx08 } from "./appContext";
 
 // The backstop for join requests when no live connection is open to push them
@@ -47,6 +51,7 @@ function sameLines(a: Record<string, number>, b: Record<string, number>): boolea
 }
 
 export function useAppCollaboration(ctx: AppCtx08) {
+  const [onlineProjectsOpen, setOnlineProjectsOpen] = useState(false);
   const {
     activeDocument,
     activePath,
@@ -204,13 +209,33 @@ export function useAppCollaboration(ctx: AppCtx08) {
     };
   }, []);
 
+  const handleEditorChangeRef = useRef<(path: string, value?: string) => void>(
+    () => undefined,
+  );
+
+  // Before the binding below connects, so its registration belongs to this project.
+  useEffect(() => {
+    setSharedProject(
+      collaborationState.enabled && collaborationState.token ? projectId : "",
+    );
+  }, [collaborationState.enabled, collaborationState.token, projectId]);
+
   const disposeCollaborationBinding = useCallback(() => {
     setCollaboratorLines((current) => (Object.keys(current).length ? {} : current));
     collaborationBindingRequestIdRef.current += 1;
     historyRecorderRef.current?.dispose();
     historyRecorderRef.current = null;
-    collaborationBindingRef.current?.destroy();
+    const binding = collaborationBindingRef.current;
     collaborationBindingRef.current = null;
+    if (binding && !binding.live) {
+      // Left before its edits were sent: it is not in step any more.
+      const next = new Set(realtimeReadyDocumentsRef.current);
+      if (next.delete(binding.relativePath)) {
+        realtimeReadyDocumentsRef.current = next;
+        setRealtimeReadyDocuments(next);
+      }
+    }
+    binding?.destroy();
   }, []);
 
   const connectCollaborationBinding = useCallback(
@@ -219,16 +244,21 @@ export function useAppCollaboration(ctx: AppCtx08) {
         (item) => item.path === activePathRef.current,
       );
       const token = collaborationState.token;
+      // The visual view has no code editor; it shares the text itself.
+      const visual =
+        latexEditorView === "visual" &&
+        document !== undefined &&
+        languageFor(document.name) === "latex";
 
       if (
-        !editor ||
+        (!editor && !visual) ||
         !document ||
         !isTextDocument(document) ||
         !projectIdRef.current ||
         !collaborationAvailable ||
         !collaborationState.enabled ||
         !token ||
-        !editorModelMatchesPath(editor, document.path)
+        (!visual && !editorModelMatchesPath(editor, document.path))
       ) {
         disposeCollaborationBinding();
         return;
@@ -259,8 +289,9 @@ export function useAppCollaboration(ctx: AppCtx08) {
           );
           if (
             collaborationBindingRequestIdRef.current !== requestId ||
-            editorRef.current !== editor ||
-            !editorModelMatchesPath(editor, document.path) ||
+            (!visual &&
+              (editorRef.current !== editor ||
+                !editorModelMatchesPath(editor, document.path))) ||
             projectIdRef.current !== bindingProjectId ||
             currentDocument?.relativePath !== document.relativePath ||
             !collaborationState.enabled ||
@@ -279,7 +310,10 @@ export function useAppCollaboration(ctx: AppCtx08) {
           historyRecorderRef.current?.dispose();
           historyRecorderRef.current = recorder;
           collaborationBindingRef.current = new MonacoCollaborationBinding({
-            editor,
+            editor: visual ? null : editor,
+            onTextChange: visual
+              ? (text) => handleEditorChangeRef.current(document.path, text)
+              : undefined,
             mutationOrigin: editorMutationOriginRef.current,
             onTextTransaction: recorder ? (event) => recorder.record(event) : undefined,
             projectId: bindingProjectId,
@@ -290,7 +324,9 @@ export function useAppCollaboration(ctx: AppCtx08) {
             clientId: collaborationClientId(),
             color: collaboration.color,
             emoji: collaboration.emoji,
-            onRemoteCursorsChange: (cursors) => showRemoteCursors(editor, cursors),
+            onRemoteCursorsChange: (cursors) => {
+              if (editor) showRemoteCursors(editor, cursors);
+            },
             onStatusChange: (status) => {
               setLiveConnection(status);
               if (status === "connected") {
@@ -384,6 +420,7 @@ export function useAppCollaboration(ctx: AppCtx08) {
       collaborationState.token,
       disposeCollaborationBinding,
       historyUploaderFor,
+      latexEditorView,
       showRemoteCursors,
     ],
   );
@@ -455,16 +492,15 @@ export function useAppCollaboration(ctx: AppCtx08) {
       if (position && position.lineNumber <= model.getLineCount()) {
         const lineNumber = position.lineNumber;
         const blame = state.byLine.get(lineNumber);
-        const text = state.dirty
-          ? unsavedChangesBlameText()
-          : blame
-            ? inlineBlameText(blame, now)
-            : "";
+        // Nothing while typing: the lines no longer match the last commit.
+        const text = !state.dirty && blame ? inlineBlameText(blame, now) : "";
         if (text) {
           const column = model.getLineMaxColumn(lineNumber);
           inlineDecorations.push({
             range: new monaco.Range(lineNumber, column, lineNumber, column),
             options: {
+              // The range is empty: without this Monaco leaves the text out.
+              showIfCollapsed: true,
               after: {
                 content: "\u00a0\u00a0\u00a0\u00a0" + text,
                 inlineClassName: "git-inline-blame",
@@ -489,6 +525,7 @@ export function useAppCollaboration(ctx: AppCtx08) {
         gutterDecorations.push({
           range: new monaco.Range(annotation.lineNumber, 1, annotation.lineNumber, 1),
           options: {
+            showIfCollapsed: true,
             before: {
               content: annotation.gutterText + "\u2002",
               inlineClassName: `git-blame-gutter git-blame-heat-${annotation.heatLevel}`,
@@ -626,6 +663,20 @@ export function useAppCollaboration(ctx: AppCtx08) {
       return nextDocuments;
     });
   }, []);
+  handleEditorChangeRef.current = handleEditorChange;
+
+  /** An edit in the visual view, which has no code editor to pass it on. */
+  const handleVisualEditorChange = useCallback(
+    (documentPath: string, value: string) => {
+      const binding = collaborationBindingRef.current;
+      const document = documentsRef.current.find((item) => item.path === documentPath);
+      if (binding && binding.relativePath === document?.relativePath) {
+        binding.replaceText(value);
+      }
+      handleEditorChange(documentPath, value);
+    },
+    [handleEditorChange],
+  );
 
   useLayoutEffect(() => {
     if (latexEditorView !== "code") {
@@ -717,7 +768,15 @@ export function useAppCollaboration(ctx: AppCtx08) {
     [],
   );
 
-  const editorTheme = monacoThemeFor(settings.colorTheme, resolvedAppearance);
+  const editorTheme =
+    chosenColor(settings) && !settings.highContrast
+      ? customEditorTheme
+      : monacoThemeFor(
+          // Glass is around the page; the page itself is graphite.
+          settings.colorTheme === "glass" ? "graphite" : settings.colorTheme,
+          resolvedAppearance,
+          settings.highContrast,
+        );
 
   useEffect(
     () => () => {
@@ -875,9 +934,21 @@ export function useAppCollaboration(ctx: AppCtx08) {
       const message = `${names} ${fresh.length === 1 ? "wants" : "want"} to join your project.`;
       setShareDialogOpen(true);
       setStatusMessage(message);
-      if (!globalThis.document.hasFocus() && typeof Notification !== "undefined") {
+      const mode = loadNotificationMode();
+      if (
+        mode !== "do-not-disturb" &&
+        mode !== "reading" &&
+        !globalThis.document.hasFocus() &&
+        typeof Notification !== "undefined"
+      ) {
         try {
-          new Notification("LatexDo", { body: `${message} Open LatexDo to allow it.` });
+          const notification = new Notification("LatexDo", {
+            body: `${message} Open LatexDo to allow it.`,
+          });
+          notification.onclick = () => {
+            window.focus();
+            notification.close();
+          };
         } catch {
           // Notifications may be turned off; the Share window still shows it.
         }
@@ -1087,8 +1158,8 @@ export function useAppCollaboration(ctx: AppCtx08) {
     setJoinCollaborationBusy(false);
   }, []);
 
-  const joinCollaborationFromDialog = async () => {
-    const token = joinTokenDraft.trim();
+  const joinCollaborationFromDialog = async (invite = joinTokenDraft) => {
+    const token = invite.trim();
     if (!token || joinCollaborationBusy) {
       return;
     }
@@ -1098,6 +1169,9 @@ export function useAppCollaboration(ctx: AppCtx08) {
     setJoinCollaborationError("");
     setStatusMessage("Joining collaboration...");
     try {
+      for (const document of documentsRef.current) {
+        if (document.content !== document.savedContent) await saveDocument(document);
+      }
       let opened = await window.latexdo.joinCollaboration(token);
       // The owner approves newcomers: keep asking until they answer.
       while (opened.pending) {
@@ -1112,6 +1186,8 @@ export function useAppCollaboration(ctx: AppCtx08) {
       setCollaborationState(opened.collaboration);
       setJoinTokenDraft("");
       await loadProject(opened.project, true, false);
+      ctx.setWelcomeOpen(false);
+      setOnlineProjectsOpen(false);
       setShareDialogOpen(false);
       setStatusMessage("Joined shared project");
       await loadCollaborationPermissions(opened.project.id);
@@ -1127,6 +1203,71 @@ export function useAppCollaboration(ctx: AppCtx08) {
         setJoinCollaborationBusy(false);
       }
     }
+  };
+
+  const openLocalProjectFromLibrary = async (rootPath?: string) => {
+    if (requireLegalAcceptance()) return;
+    for (const document of documentsRef.current) {
+      if (document.content !== document.savedContent) await saveDocument(document);
+    }
+    const project = rootPath
+      ? await window.latexdo.openLocalProject(rootPath)
+      : await window.latexdo.openProject();
+    if (!project) return;
+    await loadProject(project, true, false);
+    ctx.setWelcomeOpen(false);
+    setOnlineProjectsOpen(false);
+    await loadCollaborationPermissions(project.id);
+  };
+
+  const recoverOnlineProject = async (projectId: string) => {
+    // Save the current workspace before switching to the recovered copy.
+    for (const document of documentsRef.current) {
+      if (document.content !== document.savedContent) await saveDocument(document);
+    }
+    const opened = await window.latexdo.openOnlineProject(projectId);
+    setCollaborationState(opened.collaboration);
+    await loadProject(opened.project, true, false);
+    ctx.setWelcomeOpen(false);
+    setOnlineProjectsOpen(false);
+    setStatusMessage(
+      "Online project reopened. Use File → Export Shared Project to save a new local copy.",
+    );
+    await loadCollaborationPermissions(opened.project.id);
+  };
+
+  const deleteOnlineProjectFromLibrary = async (deletedId: string) => {
+    await window.latexdo.deleteOnlineProject(deletedId);
+    if (projectIdRef.current === deletedId) {
+      disposeCollaborationBinding();
+      ctx.compileRunIdRef.current += 1;
+      projectIdRef.current = "";
+      projectPathRef.current = "";
+      activePathRef.current = "";
+      documentsRef.current = [];
+      ctx.setProjectId("");
+      ctx.setProjectPath("");
+      ctx.setProjectDisplayName("");
+      ctx.setProjectEntries([]);
+      ctx.setActivePath("");
+      setDocuments([]);
+      ctx.setRootFile("");
+      ctx.rootFileRef.current = "";
+      ctx.setCompileResult(null);
+      ctx.setPdfData(null);
+      ctx.setPdfTarget(null);
+      ctx.setActiveResearchSpace(null);
+      ctx.setReviewChats([]);
+      ctx.setRebuttalItems([]);
+      ctx.setWelcomeOpen(true);
+    }
+    if (collaborationState.projectId === deletedId) {
+      setCollaborationState({ enabled: false, users: [] });
+      setCollaborationPermissions([]);
+      setIsProjectAdmin(false);
+      setShareDialogOpen(false);
+    }
+    setStatusMessage("Online copy deleted. Local files were not changed.");
   };
 
   const stopCollaboration = async () => {
@@ -1365,14 +1506,20 @@ export function useAppCollaboration(ctx: AppCtx08) {
   });
 
   return {
+    onlineProjectsOpen,
+    setOnlineProjectsOpen,
+    recoverOnlineProject,
+    deleteOnlineProjectFromLibrary,
     liveConnection,
     discussionSignalRef,
     connectCollaborationBinding,
     applyEditorBlameDecorations,
     handleEditorChange,
+    handleVisualEditorChange,
     insertLatexBlockAtEditorPosition,
     editorTheme,
     openProject,
+    openLocalProjectFromLibrary,
     importOverleafProject,
     copyToClipboard,
     refreshCollaborationState,

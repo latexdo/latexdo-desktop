@@ -1,0 +1,74 @@
+.paper-dictation {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border-default);
+  background: var(--bg-root);
+  color: var(--text-primary);
+  gap: 8px 14px;
+}
+
+.paper-dictation > .speech-install-card {
+  flex-basis: 100%;
+}
+
+.app-shell .paper-dictation-button {
+  display: flex;
+  min-height: 48px;
+  align-items: center;
+  padding: 0 22px;
+  border: 0;
+  border-radius: 999px;
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 15px;
+  font-weight: 600;
+  gap: 10px;
+}
+
+.paper-dictation-button:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+}
+
+.paper-dictation-said {
+  min-width: 140px;
+  flex: 1;
+}
+
+.paper-dictation-said p {
+  display: -webkit-box;
+  overflow: hidden;
+  margin: 0;
+  -webkit-box-orient: vertical;
+  font-size: 14px;
+  -webkit-line-clamp: 2;
+  line-clamp: 2;
+}
+
+.paper-dictation-said small {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.paper-dictation-level {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  place-items: center;
+}
+
+.paper-dictation-level i {
+  width: 28px;
+  height: 28px;
+  border-radius: 50%;
+  background: var(--accent);
+}
+
+.editor-drop-zone:has(> .paper-dictation) {
+  grid-template-rows: minmax(0, 1fr) auto;
+}

@@ -64,6 +64,44 @@ describe("TikZ Run renders with LaTeX", () => {
     expect(screen.queryByText("Rendered with LaTeX")).not.toBeInTheDocument();
   });
 
+  it("copies, inserts and downloads the code as written, not the canvas", async () => {
+    const insert = vi.fn();
+    const writeText = vi.fn(async () => undefined);
+    vi.stubGlobal("navigator", { ...navigator, clipboard: { writeText } });
+    const blobs: Blob[] = [];
+    vi.spyOn(URL, "createObjectURL").mockImplementation((blob) => {
+      blobs.push(blob as Blob);
+      return "blob:x";
+    });
+    vi.spyOn(URL, "revokeObjectURL").mockReturnValue(undefined);
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockReturnValue(undefined);
+    const { container } = render(<TikzCanvas onInsertCode={insert} />);
+    const press = (name: string) =>
+      fireEvent.click(screen.getByRole("button", { name }));
+    typeCode(container, pasted);
+    press("Insert into editor");
+    expect(insert).toHaveBeenCalledWith(pasted);
+    await act(async () => void press("Copy to clipboard"));
+    expect(writeText).toHaveBeenCalledWith(pasted);
+    press("Download .tex file");
+    expect(blobs).toHaveLength(1);
+    expect(blobs[0].size).toBeGreaterThan(pasted.length);
+
+    press("Full document");
+    expect(container.querySelector("textarea")!.value).toMatch(/^\\documentclass/);
+    expect(container.querySelector("textarea")!.value).toContain(pasted);
+    press("TikZ only");
+    expect(container.querySelector("textarea")!.value).toBe(pasted);
+    // A document with a preamble of its own is never cut.
+    const own = "\\documentclass{article}\\begin{document}x\\end{document}";
+    typeCode(container, own);
+    press("Full document");
+    press("TikZ only");
+    expect(container.querySelector("textarea")!.value).toBe(own);
+    vi.unstubAllGlobals();
+    vi.restoreAllMocks();
+  });
+
   it("puts simple code on the canvas too and uses XeLaTeX for system fonts", async () => {
     compileTikz.mockResolvedValue({
       ok: true,
@@ -156,11 +194,54 @@ describe("TikZ Run renders with LaTeX", () => {
     expect(screen.getByText("LaTeX could not be started.")).toBeVisible();
   });
 
+  it("still follows the canvas after an empty picture was run", async () => {
+    compileTikz.mockResolvedValue({
+      ok: true,
+      pdf: new Uint8Array([1]),
+      errors: [],
+      output: "",
+      source: "",
+      durationMs: 1,
+    });
+    const { container } = render(<TikzCanvas />);
+    await run();
+    fireEvent.click(screen.getByRole("button", { name: "Back to the canvas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Rectangle" }));
+    const canvas = container.querySelector("svg.tikz-svg")!;
+    fireEvent.mouseDown(canvas, { clientX: 100, clientY: 100, button: 0 });
+    fireEvent.mouseMove(canvas, { clientX: 220, clientY: 200 });
+    fireEvent.mouseUp(canvas, { clientX: 220, clientY: 200 });
+    expect(container.querySelector("textarea")!.value).toContain("\\draw");
+  });
+
   it("asks for code when the box is empty", async () => {
     const { container } = render(<TikzCanvas />);
     typeCode(container, "   ");
     await run();
     expect(screen.getByText("Write or paste TikZ code first.")).toBeVisible();
     expect(compileTikz).not.toHaveBeenCalled();
+  });
+});
+
+describe("pasting TikZ", () => {
+  const paste = (target: Element, text: string) =>
+    fireEvent.paste(target, { clipboardData: { getData: () => text } });
+
+  it("shows a figure pasted on the canvas, and wraps loose commands", async () => {
+    compileTikz.mockResolvedValue({ ok: false, errors: [], output: "", source: "" });
+    const { container } = render(<TikzCanvas />);
+    await act(
+      async () => void paste(container.firstElementChild!, "\\draw (0,0) -- (1,1);"),
+    );
+    expect(container.querySelector("textarea")!.value).toMatch(
+      /^\\begin\{tikzpicture\}[^]*\(0,0\) -- \(1,1\);[^]*\\end\{tikzpicture\}$/,
+    );
+  });
+
+  it("leaves other text alone", () => {
+    const { container } = render(<TikzCanvas />);
+    const before = container.querySelector("textarea")!.value;
+    paste(container.firstElementChild!, "Just a sentence.");
+    expect(container.querySelector("textarea")).toHaveValue(before);
   });
 });

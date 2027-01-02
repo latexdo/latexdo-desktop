@@ -1,0 +1,209 @@
+/* Small line drawings of the environments, in the one colour of the text. */
+.environment-picture {
+  --ep-paper: color-mix(in srgb, var(--text-primary) 4%, var(--bg-root));
+  --ep-strong: color-mix(in srgb, var(--text-primary) 82%, var(--bg-root));
+  --ep-line: color-mix(in srgb, var(--text-primary) 46%, var(--bg-root));
+  --ep-soft: color-mix(in srgb, var(--text-primary) 20%, var(--bg-root));
+
+  display: block;
+  width: 100%;
+}
+
+/* Sheets, cards and bubbles. */
+.ep-page,
+.ep-editor,
+.ep-note,
+.ep-chip,
+.ep-asked,
+.ep-answer {
+  fill: var(--ep-paper);
+  stroke: var(--ep-line);
+  stroke-width: 1.5;
+}
+
+/* What is written on them. */
+.ep-line,
+.ep-code,
+.ep-mark,
+.ep-bar,
+.ep-cover {
+  fill: var(--ep-soft);
+}
+
+.ep-command {
+  fill: var(--ep-line);
+}
+
+.ep-ink,
+.ep-spark,
+.ep-star,
+.ep-bar.is-today {
+  fill: var(--ep-strong);
+}
+
+.ep-tiny,
+.ep-note-text,
+.ep-asked-text {
+  fill: none;
+  stroke: var(--ep-soft);
+  stroke-linecap: round;
+  stroke-width: 3;
+}
+
+.ep-link,
+.ep-grid,
+.ep-axis,
+.ep-ring-back {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text-primary) 38%, transparent);
+  stroke-width: 1.5;
+}
+
+.ep-axis {
+  stroke: var(--ep-line);
+  stroke-linecap: round;
+}
+
+.ep-grid {
+  opacity: 0.5;
+}
+
+.ep-curve,
+.ep-trend,
+.ep-ring,
+.ep-flag {
+  fill: none;
+  stroke: var(--ep-strong);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 2.5;
+}
+
+.ep-ring,
+.ep-ring-back {
+  stroke-width: 5;
+}
+
+.ep-yes {
+  fill: var(--ep-strong);
+}
+
+.ep-tick {
+  fill: none;
+  stroke: var(--bg-root);
+  stroke-linecap: round;
+  stroke-linejoin: round;
+  stroke-width: 3;
+}
+
+.ep-dot {
+  fill: var(--ep-paper);
+  stroke: var(--ep-strong);
+  stroke-width: 2.5;
+}
+
+.ep-formula,
+.ep-chip-text {
+  fill: var(--ep-strong);
+  font-family: "Latin Modern Math", "STIX Two Text", Georgia, serif;
+  font-size: 17px;
+  font-style: italic;
+}
+
+/* It follows the line it draws. */
+.ep-pencil {
+  animation: ep-follow 1.5s 0.3s ease-in-out both;
+  fill: var(--ep-paper);
+  offset-path: path("M50 142C80 142 84 50 116 50S146 128 174 128 206 74 262 40");
+  offset-distance: 100%;
+  offset-rotate: 0deg;
+  stroke: var(--ep-strong);
+  stroke-linejoin: round;
+  stroke-width: 1.5;
+}
+
+.ep-pencil path + path {
+  fill: var(--ep-strong);
+}
+
+/* How the parts come in. */
+.ep-draw {
+  animation: ep-draw 1.5s var(--after, 0s) ease-in-out both;
+  stroke-dasharray: var(--part, 1) 2;
+}
+
+.ep-pop,
+.ep-grow,
+.ep-rise {
+  animation: ep-pop 0.5s var(--after, 0s) cubic-bezier(0.3, 1.5, 0.5, 1) both;
+  transform-box: fill-box;
+  transform-origin: center;
+}
+
+.ep-grow {
+  animation-name: ep-grow;
+  animation-timing-function: ease-out;
+  transform-origin: left;
+}
+
+.ep-rise {
+  animation-name: ep-rise;
+  transform-origin: bottom;
+}
+
+@keyframes ep-draw {
+  from {
+    stroke-dashoffset: var(--part, 1);
+    opacity: 0;
+  }
+
+  1% {
+    opacity: 1;
+  }
+}
+
+@keyframes ep-pop {
+  from {
+    opacity: 0;
+    transform: scale(0.4);
+  }
+}
+
+@keyframes ep-grow {
+  from {
+    opacity: 0;
+    transform: scaleX(0);
+  }
+}
+
+@keyframes ep-rise {
+  from {
+    transform: scaleY(0);
+  }
+}
+
+@keyframes ep-follow {
+  from {
+    offset-distance: 0%;
+  }
+}
+
+.environment-picture.is-still *,
+:root[data-reduce-motion] .environment-picture * {
+  animation: none;
+}
+
+.is-still .ep-spark,
+:root[data-reduce-motion] .ep-spark {
+  display: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .environment-picture * {
+    animation: none;
+  }
+
+  .ep-spark {
+    display: none;
+  }
+}

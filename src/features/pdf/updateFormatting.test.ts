@@ -1,3 +1,4 @@
+import { uiLocale } from "../../uiLocale";
 import { describe, expect, it } from "vitest";
 import type { UpdateAttemptResolution, UpdateDownloadProgress } from "../../types";
 import {
@@ -30,7 +31,7 @@ describe("update formatting", () => {
   it("formats dates and rejects missing or invalid ones", () => {
     expect(formatUpdateDate(null)).toBeNull();
     expect(formatUpdateDate("not a date")).toBeNull();
-    const expected = new Date("2026-10-19T12:00:00Z").toLocaleDateString(undefined, {
+    const expected = new Date("2026-10-19T12:00:00Z").toLocaleDateString(uiLocale(), {
       year: "numeric",
       month: "short",
       day: "numeric",

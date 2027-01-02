@@ -1,5 +1,6 @@
-import { useRef, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { X } from "lucide-react";
+import "./WorkspaceTabs.css";
 
 export interface WorkspaceTab {
   id: string;
@@ -12,10 +13,21 @@ export interface WorkspaceTab {
 }
 
 /** One tab strip for documents and workspace tools. Order is independent of content. */
-export function WorkspaceTabs({ tabs }: { tabs: WorkspaceTab[] }) {
+export function WorkspaceTabs({
+  tabs,
+  label = "Workspace tabs",
+}: {
+  tabs: WorkspaceTab[];
+  label?: string;
+}) {
   const [order, setOrder] = useState<string[]>([]);
   const dragged = useRef<string | null>(null);
   const [dropTarget, setDropTarget] = useState<string | null>(null);
+  const activeTab = useRef<HTMLDivElement>(null);
+  const activeId = tabs.find((tab) => tab.active)?.id;
+  useEffect(() => {
+    activeTab.current?.scrollIntoView?.({ block: "nearest", inline: "nearest" });
+  }, [activeId]);
   const ids = [
     ...order.filter((id) => tabs.some((tab) => tab.id === id)),
     ...tabs.map((tab) => tab.id).filter((id) => !order.includes(id)),
@@ -27,12 +39,13 @@ export function WorkspaceTabs({ tabs }: { tabs: WorkspaceTab[] }) {
     setOrder(next);
   };
   return (
-    <div className="document-tabs" role="tablist" aria-label="Workspace tabs">
+    <div className="document-tabs" role="tablist" aria-label={label}>
       {ids.map((id, index) => {
         const tab = tabs.find((item) => item.id === id)!;
         return (
           <div
             key={id}
+            ref={tab.active ? activeTab : undefined}
             className={`workspace-tab-shell ${dropTarget === id ? "drop-target" : ""}`}
             draggable
             onDragStart={(event) => {

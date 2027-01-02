@@ -55,12 +55,15 @@ export function parseBibFile(content: string, sourceFile: string): CitationEntry
         title: cleanBibValue(tags.TITLE),
         author: cleanBibValue(tags.AUTHOR),
         editor: cleanBibValue(tags.EDITOR),
-        year: cleanBibValue(tags.YEAR),
-        journal: cleanBibValue(tags.JOURNAL),
+        // biblatex writes "date" and "journaltitle".
+        year:
+          cleanBibValue(tags.YEAR) ?? /\d{4}/.exec(cleanBibValue(tags.DATE) ?? "")?.[0],
+        journal: cleanBibValue(tags.JOURNAL) ?? cleanBibValue(tags.JOURNALTITLE),
         booktitle: cleanBibValue(tags.BOOKTITLE),
         publisher: cleanBibValue(tags.PUBLISHER),
         school: cleanBibValue(tags.SCHOOL),
-        institution: cleanBibValue(tags.INSTITUTION),
+        institution:
+          cleanBibValue(tags.INSTITUTION) ?? cleanBibValue(tags.ORGANIZATION),
         doi: cleanBibValue(tags.DOI),
         url: cleanBibValue(tags.URL),
         eprint: cleanBibValue(tags.EPRINT),

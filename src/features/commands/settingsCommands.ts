@@ -191,6 +191,15 @@ export const settingDefinitions: SettingDefinition[] = [
     commandMessage: booleanCommandMessage("Live preview", "enabled", "disabled"),
   },
   {
+    key: "pdfStamp",
+    command: "pdf.stamp",
+    type: "boolean",
+    description: "Done in LatexDo, in the margin of the first page of the PDF.",
+    parse: parseBoolean,
+    format: formatSettingValue,
+    commandMessage: booleanCommandMessage("PDF stamp", "enabled", "disabled"),
+  },
+  {
     key: "editorFontSize",
     command: "editor.font-size",
     type: "number",

@@ -101,6 +101,12 @@ export interface GenerateRequest {
     temperature?: number;
     maxTokens?: number;
     effort?: AiEffort;
+    /** The person can read along: ask the model for what it thinks. */
+    showThinking?: boolean;
+    /** No thinking before the answer, where a model offers the choice. */
+    quick?: boolean;
+    /** Editor text around the cursor: Ollama writes on from it, without a chat. */
+    infill?: { prefix: string; suffix: string };
     // provider-specific config
     ollamaBaseUrl?: string;
     ollamaModel?: string;

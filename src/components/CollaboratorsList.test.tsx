@@ -1,7 +1,7 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi } from "vitest";
 import { CollaboratorsList } from "./CollaboratorsList";
-import { collaboratorLook } from "../collaboration/collaboratorLook";
+import { initials } from "../collaboration/collaboratorLook";
 
 describe("CollaboratorsList", () => {
   it("shows a waiting message without collaborators", () => {
@@ -33,9 +33,9 @@ describe("CollaboratorsList", () => {
     );
     const items = container.querySelectorAll("li");
     expect(items).toHaveLength(3);
-    // Their emoji, as on their cursor: a button to go to them when in a file.
+    // Their initials, as on their cursor: a button to go to them when in a file.
     const avatar = items[0].querySelector<HTMLButtonElement>(".collaborator-avatar")!;
-    expect(avatar.textContent).toBe(collaboratorLook("1").emoji);
+    expect(avatar.textContent).toBe(initials("ada"));
     expect(avatar).toBeDisabled();
     // Active people show their file next to a green dot; away people say so.
     expect(items[0]).toHaveAttribute("data-presence", "active");
@@ -53,7 +53,7 @@ describe("CollaboratorsList", () => {
     expect(screen.getByTitle("owner").querySelector("svg")).not.toBeNull();
   });
 
-  it("goes to a person when their emoji is clicked", () => {
+  it("goes to a person when their initials are clicked", () => {
     const onGoTo = vi.fn();
     render(
       <CollaboratorsList

@@ -1,0 +1,17 @@
+/* Shared by the TikZ and table tools, whose side panel is only 380px wide. */
+
+/* The table tool's buttons have a label; the TikZ ones are icons only. */
+.table-canvas .tikz-code-actions .tikz-code-action-btn {
+  width: auto;
+  padding: 0 10px;
+}
+
+/* Wide system fonts would push the zoom buttons out of the panel. */
+.tikz-code-panel .tikz-code-footer {
+  flex-wrap: wrap;
+  gap: 6px 14px;
+}
+
+.tikz-code-panel .tikz-code-footer > span {
+  white-space: nowrap;
+}

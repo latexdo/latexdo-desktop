@@ -165,6 +165,43 @@ describe("DOCX import through real files", () => {
       latex.match(/\\end{enumerate}/g)?.length,
     );
   });
+  it("keeps special characters as they were typed", async () => {
+    const { latex } = await docx(
+      paragraph(run("C:\\temp {a}")) +
+        paragraph(run("Write &amp;quot; or &amp;#60; or &amp;lt;")) +
+        paragraph(run("&#x41;&#66; &lt;b&gt; &#x110000;")),
+    );
+    expect(latex).toContain("C:\\textbackslash{}temp \\{a\\}");
+    expect(latex).toContain("Write \\&quot; or \\&\\#60; or \\&lt;");
+    expect(latex).toContain("AB <b> \\&\\#x110000;");
+  });
+  it("drops only the formatting of a heading", async () => {
+    const { latex } = await docx(
+      paragraph(
+        run("C:\\temp {a} ", "<w:b/><w:i/><w:u/>") + run("plain"),
+        '<w:pStyle w:val="Heading1"/>',
+      ),
+    );
+    expect(latex).toContain("\\section{C:\\textbackslash{}temp \\{a\\} plain}");
+  });
+  it("escapes table cells once and keeps each row on one line", async () => {
+    const cell = (content: string) => `<w:tc>${paragraph(content)}</w:tc>`;
+    const image = '<w:r><w:drawing><a:blip r:embed="image"/></w:drawing></w:r>';
+    const { latex } = await docx(
+      `<w:tbl><w:tr>${cell(run("50% &amp; a_b"))}${cell(run("best", "<w:b/>"))}</w:tr><w:tr>${cell("<w:r><w:t>up</w:t><w:br/></w:r>" + run("down"))}${cell(image)}</w:tr></w:tbl>`,
+      {
+        "word/_rels/document.xml.rels":
+          '<Relationships><Relationship Id="image" Target="media/plot.png"/></Relationships>',
+        "word/media/plot.png": "image-data",
+      },
+    );
+    expect(latex).toContain("50\\% \\& a\\_b & \\textbf{best} \\\\\n");
+    expect(latex).toMatch(
+      /\nup down & \\includegraphics\[[^\]]*\]\{[^}]*plot\.png\} \\\\\n/,
+    );
+    // A figure cannot float inside a table.
+    expect(latex).not.toContain("\\begin{figure}");
+  });
   it("extracts media once, preserves links, and warns about lossy equations", async () => {
     const image = '<w:r><w:drawing><a:blip r:embed="image"/></w:drawing></w:r>';
     const { result, latex } = await docx(
@@ -295,13 +332,109 @@ describe("Markdown import", () => {
       "texttt",
       "sout",
       "href",
-      "includegraphics",
     ])
       expect(latex).toContain(`\\${command}{`);
+    // A picture that is not in the project shows its name instead of stopping the build.
+    expect(latex).toContain("\\IfFileExists{image.png}{\\includegraphics[");
     expect(latex).toContain("\\begin{itemize}");
     expect(latex).toContain("\\begin{enumerate}");
     expect(latex.match(/\\begin{verbatim}/g)).toHaveLength(2);
     expect(latex.match(/\\end{verbatim}/g)).toHaveLength(2);
+  });
+  it("keeps a paper that already has the name of the Markdown file", async () => {
+    await writeFile(path.join(directory, "notes.tex"), "my paper");
+    const source = path.join(directory, "notes.md");
+    await writeFile(source, "# New");
+    const result = await importMarkdown(directory, source);
+    expect(result.relativePath).toBe("notes-2.tex");
+    expect(await readFile(path.join(directory, "notes.tex"), "utf8")).toBe("my paper");
+    expect(await readFile(path.join(directory, "notes-2.tex"), "utf8")).toContain(
+      "\\section{New}",
+    );
+  });
+  it("writes everyday Markdown as LaTeX that compiles", async () => {
+    const source = path.join(directory, "day.md");
+    await writeFile(
+      source,
+      [
+        "---",
+        "title: 50% & more",
+        "author: Me",
+        "---",
+        "Cost $5 & snake_case, 100% #1, math $x_1^2$, 2 * 3 * 4, `a_b%`.  ",
+        "See <https://a.org/b%20c> and \\*this\\* ![logo](https://a.org/l.png).",
+        "",
+        "<!-- hidden",
+        "",
+        "still hidden --> shown <!-- x --> after",
+        "",
+        "***",
+        "",
+        "| a | b |",
+        "|:-:|--:|",
+        "| 1 | x \\| y |",
+        "",
+        "> quoted",
+        "> - item",
+        "",
+        "- [x] done",
+        "- [ref] text",
+        "  1. deep",
+        "",
+        "     more",
+        "",
+        "1. one",
+        "",
+        "2. two",
+        "",
+        "$$",
+        "y = 1",
+        "$$",
+        "",
+        "Привет",
+        "===",
+      ].join("\r\n"),
+    );
+    const { relativePath } = await importMarkdown(directory, source);
+    const latex = await readFile(path.join(directory, relativePath), "utf8");
+    for (const expected of [
+      "\\title{50\\% \\& more}",
+      "\\author{Me}",
+      "Cost \\$5 \\& snake\\_case, 100\\% \\#1, math $x_1^2$, 2 * 3 * 4, \\texttt{a\\_b\\%}.",
+      "\\href{https://a.org/b\\%20c}",
+      "*this*",
+      "\\href{https://a.org/l.png}{\\emph{[Image: logo]}}",
+      "\\rule{\\linewidth}{0.4pt}",
+      "\\begin{tabular}{cr}",
+      "1 & x | y \\\\",
+      "\\begin{quote}\nquoted",
+      "\\item[$\\boxtimes$] done",
+      "\\item {}[ref] text",
+      "\\[\ny = 1\n\\]",
+      "\\section{Привет}",
+      "\\usepackage[T1,T2A]{fontenc}",
+    ])
+      expect(latex).toContain(expected);
+    expect(latex).toContain("shown  after");
+    expect(latex).not.toContain("hidden");
+    expect(latex).not.toContain("\\hline\ntitle");
+    // One list with two items, not two lists that both start at 1.
+    expect(latex).toMatch(/\\item one\s+\\item two/);
+  });
+  it("sets up a Word document that uses other alphabets and symbols", async () => {
+    const source = path.join(directory, "word.docx");
+    await writeFile(
+      source,
+      zip({
+        "word/document.xml": `<w:document><w:body>${paragraph(run("Привет ≤ 🙂"))}</w:body></w:document>`,
+      }),
+    );
+    const result = await importDocxIntoProject(directory, source);
+    const latex = await readFile(path.join(directory, result.relativePath), "utf8");
+    expect(latex).toContain("\\usepackage[T1,T2A]{fontenc}");
+    expect(latex).toContain("\\DeclareUnicodeCharacter{2264}");
+    expect(latex).toContain("Привет ≤ 🙂");
+    expect(result.warnings.join(" ")).toContain("🙂");
   });
   it("propagates file errors instead of reporting a successful import", async () => {
     await expect(
@@ -312,9 +445,13 @@ describe("Markdown import", () => {
     processMock.execFile.mockImplementation(
       (
         _file: string,
-        _args: string[],
+        args: string[],
         callback: (error: null, stdout: string, stderr: string) => void,
-      ) => callback(null, "", ""),
+      ) => {
+        void writeFile(args[args.indexOf("--output") + 1], "written by Pandoc").then(
+          () => callback(null, "", ""),
+        );
+      },
     );
     const source = path.join(directory, "notes;echo.md");
     expect(await importMarkdown(directory, source)).toMatchObject({
@@ -322,5 +459,8 @@ describe("Markdown import", () => {
       warnings: [],
     });
     expect(processMock.execFile.mock.calls[0][1][0]).toBe(source);
+    expect(await readFile(path.join(directory, "notes;echo.tex"), "utf8")).toBe(
+      "written by Pandoc",
+    );
   });
 });

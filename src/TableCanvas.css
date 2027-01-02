@@ -1,0 +1,416 @@
+/* Tables: the grid and its tools, and beside it how the table looks. */
+.table-canvas {
+  --table-tile: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  --table-tile-hover: color-mix(in srgb, var(--text-primary) 11%, transparent);
+
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.table-format-bar {
+  display: flex;
+  min-height: 48px;
+  box-sizing: border-box;
+  align-items: center;
+  padding: 0 12px;
+  gap: 2px;
+  overflow-x: auto;
+}
+
+.table-tool {
+  display: grid;
+  width: 32px;
+  height: 32px;
+  flex: none;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  place-items: center;
+}
+
+.table-tool:is(:hover:not(:disabled), .active) {
+  background: var(--table-tile-hover);
+  color: var(--text-primary);
+}
+
+.table-tool:disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.table-tool-divider {
+  width: 1px;
+  height: 18px;
+  flex: none;
+  margin: 0 8px;
+  background: var(--border-subtle);
+}
+
+.table-selection-label {
+  margin-left: 12px;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.table-reset {
+  margin-left: auto;
+}
+
+/* The grid */
+.table-grid-scroll {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  align-items: safe center;
+  padding: 28px 24px;
+  overflow: auto;
+}
+
+.table-grid-wrap {
+  display: inline-flex;
+  align-items: stretch;
+  gap: 6px;
+}
+
+.table-grid {
+  overflow: hidden;
+  border: 1px solid var(--border-default);
+  border-collapse: separate;
+  border-radius: 12px;
+  background: var(--bg-surface);
+  border-spacing: 0;
+}
+
+.table-grid :is(th, td) {
+  padding: 0;
+  border-right: 1px solid var(--border-subtle);
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.table-grid tr > :last-child {
+  border-right: 0;
+}
+
+.table-grid tbody tr:last-child > * {
+  border-bottom: 0;
+}
+
+.table-grid :is(thead th, .table-row-head) {
+  background: var(--table-tile);
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 500;
+}
+
+.table-grid thead th {
+  height: 30px;
+}
+
+.table-corner,
+.table-row-head {
+  width: 48px;
+}
+
+.table-row-head {
+  position: relative;
+}
+
+.table-grid :is(.table-col-head, .table-row-head).focused {
+  color: var(--text-primary);
+  font-weight: 700;
+}
+
+.table-col-name {
+  margin-right: 4px;
+}
+
+.table-align-btn,
+.table-head-btn {
+  display: inline-grid;
+  width: 22px;
+  height: 22px;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  place-items: center;
+  vertical-align: middle;
+}
+
+:is(.table-align-btn, .table-head-btn):hover:not(:disabled) {
+  background: var(--table-tile-hover);
+  color: var(--text-primary);
+}
+
+/* What changes a column or a row waits until someone points at it. */
+.table-col-head .table-head-btn,
+.table-row-actions {
+  opacity: 0;
+}
+
+.table-col-head:hover .table-head-btn,
+.table-head-btn:focus-visible,
+.table-row-head:is(:hover, :focus-within) .table-row-actions {
+  opacity: 1;
+}
+
+.table-row-head:is(:hover, :focus-within) .table-row-num {
+  opacity: 0;
+}
+
+.table-canvas .table-head-btn:disabled {
+  cursor: default;
+  opacity: 0;
+}
+
+.table-row-actions {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  inset: 0;
+}
+
+.table-grid td {
+  user-select: none;
+}
+
+.table-grid td input {
+  display: block;
+  width: 100%;
+  min-width: 128px;
+  height: 38px;
+  box-sizing: border-box;
+  padding: 0 12px;
+  border: 0;
+  background: none;
+  color: var(--text-primary);
+  font-size: 13px;
+  outline: none;
+}
+
+.table-grid td input::placeholder {
+  color: var(--text-muted);
+  font-weight: 400;
+}
+
+.table-grid td:hover {
+  background: var(--table-tile);
+}
+
+.table-grid td.selected {
+  background: var(--accent-soft);
+}
+
+.table-grid td:focus-within {
+  box-shadow: inset 0 0 0 2px var(--accent);
+}
+
+.table-grid td.merged input {
+  height: 100%;
+  min-height: 38px;
+}
+
+.table-header-row td input {
+  font-weight: 650;
+}
+
+.table-striped-row td {
+  background: var(--table-tile);
+}
+
+.table-grid:is(.table-grid-header, .table-grid-booktabs) .table-header-row td {
+  border-bottom: 2px solid var(--border-hover);
+}
+
+.table-add-col,
+.table-add-row {
+  display: grid;
+  border: 0;
+  border-radius: 9px;
+  background: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  place-items: center;
+}
+
+.table-add-col {
+  width: 28px;
+}
+
+/* As wide as the table, beside the button for a column. */
+.table-add-row {
+  width: 160px;
+  height: 28px;
+  flex: none;
+  margin: 6px 34px 0 0;
+}
+
+:is(.table-add-col, .table-add-row):hover:not(:disabled) {
+  background: var(--table-tile-hover);
+  color: var(--text-primary);
+}
+
+:is(.table-add-col, .table-add-row):disabled {
+  cursor: default;
+  opacity: 0.35;
+}
+
+.table-hint {
+  margin: 14px 34px 0 0;
+  color: var(--text-muted);
+  font-size: 12px;
+}
+
+/* How it looks */
+.table-look {
+  display: grid;
+  flex: none;
+  padding: 14px 16px 12px;
+  border-bottom: 1px solid var(--border-subtle);
+}
+
+.table-borders {
+  display: grid;
+  margin-bottom: 8px;
+  gap: 8px;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+}
+
+.table-borders button {
+  display: grid;
+  padding: 8px 2px 7px;
+  border: 0;
+  border-radius: 11px;
+  background: var(--table-tile);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11.5px;
+  gap: 5px;
+  justify-items: center;
+}
+
+.table-borders button:hover {
+  background: var(--table-tile-hover);
+}
+
+.table-borders button[aria-checked="true"] {
+  box-shadow: inset 0 0 0 2px var(--text-primary);
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.table-borders svg {
+  width: 44px;
+  fill: none;
+  stroke: currentcolor;
+}
+
+.table-borders .table-borders-text {
+  opacity: 0.35;
+  stroke-linecap: round;
+  stroke-width: 2;
+}
+
+.table-canvas
+  :is(.table-borders button, .table-tool, .table-switch input):focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.table-size,
+.table-switch {
+  display: flex;
+  min-height: 34px;
+  align-items: center;
+  color: var(--text-primary);
+}
+
+.table-size {
+  gap: 12px;
+}
+
+.table-size > span {
+  margin-right: auto;
+}
+
+.table-size label {
+  display: flex;
+  align-items: center;
+  color: var(--text-muted);
+  font-size: 12px;
+  gap: 6px;
+}
+
+.table-size input {
+  width: 50px;
+  height: 28px;
+  box-sizing: border-box;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--table-tile);
+  color: var(--text-primary);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+.table-switch {
+  justify-content: space-between;
+  cursor: pointer;
+}
+
+.table-float-fields {
+  display: flex;
+  padding: 4px 0;
+  gap: 8px;
+}
+
+.table-float-fields input {
+  min-width: 0;
+  height: 30px;
+  box-sizing: border-box;
+  flex: 1;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--table-tile);
+  color: var(--text-primary);
+  font: inherit;
+}
+
+.table-float-fields .table-label-input {
+  flex: 0 0 112px;
+  font-family: var(--font-mono);
+  font-size: 12px;
+}
+
+:is(.table-size, .table-float-fields) input:focus {
+  box-shadow: 0 0 0 2px var(--border-focus);
+  outline: none;
+}
+
+/* Its code */
+.table-canvas .tikz-code-panel .tikz-code-header {
+  flex-wrap: wrap;
+  border-bottom: 0;
+}
+
+.table-code-note {
+  width: 100%;
+  color: var(--text-muted);
+  font-size: 11px;
+}
+
+.table-code-note code {
+  color: var(--text-secondary);
+  overflow-wrap: anywhere;
+}

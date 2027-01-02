@@ -72,12 +72,6 @@ export class GitNotFoundError extends Error {
 interface RunGitOptions {
   maxBytes?: number;
   input?: string | Buffer;
-  /**
-   * False for background reads such as status: Git then skips its optional
-   * index refresh lock, so a read never blocks a Git command the user is
-   * running in a terminal.
-   */
-  optionalLocks?: boolean;
   /** Stops a network operation (fetch, pull, push) that hangs on a prompt. */
   timeoutMs?: number;
 }
@@ -109,7 +103,10 @@ function runGitOnce(
         // There is no terminal to answer a credential prompt; fail with a
         // clear error instead of waiting forever.
         GIT_TERMINAL_PROMPT: "0",
-        ...(options.optionalLocks === false ? { GIT_OPTIONAL_LOCKS: "0" } : {}),
+        // Reading must not rewrite the index: the app watches it, so each
+        // refresh would start the next one. It also never blocks a Git command
+        // the user is running in a terminal.
+        GIT_OPTIONAL_LOCKS: "0",
       },
       stdio: [options.input === undefined ? "ignore" : "pipe", "pipe", "pipe"],
     });
@@ -173,6 +170,9 @@ function runGitOnce(
     });
 
     if (child.stdin) {
+      // Git can end before it has read everything. How it ended says why; an
+      // error nobody listens for would close the app.
+      child.stdin.on("error", () => undefined);
       child.stdin.end(options.input);
     }
   });
@@ -414,18 +414,14 @@ export async function readStructuredGitStatus(
 ): Promise<GitStatusSummary> {
   try {
     const context = await getGitRepositoryContext(projectRoot);
-    const output = await runGitText(
-      context.repositoryRoot,
-      [
-        "status",
-        "--porcelain=v2",
-        "-z",
-        "--branch",
-        "--untracked-files=all",
-        ...scopePathspec(context),
-      ],
-      { optionalLocks: false },
-    );
+    const output = await runGitText(context.repositoryRoot, [
+      "status",
+      "--porcelain=v2",
+      "-z",
+      "--branch",
+      "--untracked-files=all",
+      ...scopePathspec(context),
+    ]);
     return parseGitStatusPorcelainV2(output, context);
   } catch (error) {
     return {

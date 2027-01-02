@@ -332,6 +332,59 @@ function center(vertex: DrawioVertex): DrawioPoint {
   };
 }
 
+/** Where a line from the middle of a shape towards `toward` leaves the shape. */
+function borderPoint(vertex: DrawioVertex, toward: DrawioPoint): DrawioPoint {
+  const middle = center(vertex);
+  const dx = toward.x - middle.x;
+  const dy = toward.y - middle.y;
+  // Each share is how far the target is, counted in half sizes of the shape.
+  const shareX = Math.abs(dx) / (vertex.width / 2);
+  const shareY = Math.abs(dy) / (vertex.height / 2);
+  const kind = shapeKind(vertex.style);
+  const reach =
+    kind === "ellipse"
+      ? Math.hypot(shareX, shareY)
+      : kind === "rhombus"
+        ? shareX + shareY
+        : Math.max(shareX, shareY);
+  // The target is inside the shape: there is no border to cross.
+  if (reach <= 1) return middle;
+  return { x: middle.x + dx / reach, y: middle.y + dy / reach };
+}
+
+/** The side of the shape that draw.io was told to start or end on, if any. */
+function fixedPoint(
+  vertex: DrawioVertex,
+  style: Map<string, string>,
+  end: "exit" | "entry",
+): DrawioPoint | undefined {
+  const x = Number.parseFloat(style.get(`${end}X`) ?? "");
+  const y = Number.parseFloat(style.get(`${end}Y`) ?? "");
+  if (!Number.isFinite(x) || !Number.isFinite(y)) return undefined;
+  return { x: vertex.x + x * vertex.width, y: vertex.y + y * vertex.height };
+}
+
+/** The point halfway along a path. */
+function halfway(points: readonly DrawioPoint[]): DrawioPoint {
+  const lengths = points
+    .slice(1)
+    .map((point, index) =>
+      Math.hypot(point.x - points[index].x, point.y - points[index].y),
+    );
+  let left = lengths.reduce((sum, length) => sum + length, 0) / 2;
+  for (const [index, length] of lengths.entries()) {
+    if (length > 0 && left <= length) {
+      const [from, to] = [points[index], points[index + 1]];
+      return {
+        x: from.x + ((to.x - from.x) * left) / length,
+        y: from.y + ((to.y - from.y) * left) / length,
+      };
+    }
+    left -= length;
+  }
+  return points[0];
+}
+
 function modelBounds(model: DrawioModel): {
   minX: number;
   minY: number;
@@ -506,13 +559,26 @@ export async function convertDrawioToTikz(
   for (const edge of model.edges) {
     const sourceVertex = edge.source ? verticesById.get(edge.source) : undefined;
     const targetVertex = edge.target ? verticesById.get(edge.target) : undefined;
-    const sourcePoint =
-      edge.sourcePoint ?? (sourceVertex ? center(sourceVertex) : undefined);
-    const targetPoint =
-      edge.targetPoint ?? (targetVertex ? center(targetVertex) : undefined);
-    if (!sourcePoint || !targetPoint) {
+    // A connected shape says where the line ends; the points kept in the file
+    // are then left over from before it was connected.
+    const from = sourceVertex ? center(sourceVertex) : edge.sourcePoint;
+    const to = targetVertex ? center(targetVertex) : edge.targetPoint;
+    if (!from || !to) {
       continue;
     }
+    const fixedSource = sourceVertex && fixedPoint(sourceVertex, edge.style, "exit");
+    const fixedTarget = targetVertex && fixedPoint(targetVertex, edge.style, "entry");
+    // Lines stop at the border: an arrow tip in the middle would cover the text.
+    const sourcePoint =
+      fixedSource ??
+      (sourceVertex
+        ? borderPoint(sourceVertex, edge.waypoints[0] ?? fixedTarget ?? to)
+        : from);
+    const targetPoint =
+      fixedTarget ??
+      (targetVertex
+        ? borderPoint(targetVertex, edge.waypoints.at(-1) ?? fixedSource ?? from)
+        : to);
 
     const pathPoints = [sourcePoint, ...edge.waypoints, targetPoint];
     body.push(
@@ -522,7 +588,7 @@ export async function convertDrawioToTikz(
     );
     if (edge.label) {
       labelCount += 1;
-      const midpoint = pathPoints[Math.floor(pathPoints.length / 2)];
+      const midpoint = halfway(pathPoints);
       body.push(
         `  \\node[fill=white,inner sep=1pt] at ${point(midpoint.x, midpoint.y)} {${escapeTikzText(
           edge.label,

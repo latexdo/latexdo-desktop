@@ -1,0 +1,24 @@
+.update-paper-picture {
+  display: grid;
+  width: 64px;
+  height: 64px;
+  border-radius: 16px;
+  margin-bottom: 14px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  place-items: center;
+}
+
+.sheet .sheet-row-text s {
+  color: var(--text-muted);
+}
+
+.sheet .sheet-row-text b {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.update-paper-problem {
+  color: var(--danger);
+  text-align: center;
+}

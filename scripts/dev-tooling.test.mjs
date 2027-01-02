@@ -5,6 +5,7 @@ const state = vi.hoisted(() => ({
   freePorts: new Set([5173]),
   watch: null,
   children: [],
+  compiles: true,
 }));
 vi.mock("node:net", () => ({
   default: {
@@ -23,8 +24,13 @@ vi.mock("node:net", () => ({
   },
 }));
 vi.mock("node:child_process", () => ({
-  spawn: vi.fn(() => {
+  spawn: vi.fn((_command, args) => {
     const child = new EventEmitter();
+    child.stdout = new EventEmitter();
+    if (args.includes("tsc") && state.compiles)
+      queueMicrotask(() =>
+        child.stdout.emit("data", "Found 0 errors. Watching for file changes."),
+      );
     child.kill = vi.fn(() => {
       queueMicrotask(() => child.emit("exit", 0));
       return true;
@@ -57,6 +63,8 @@ beforeEach(() => {
   state.children = [];
   state.freePorts = new Set([5173]);
   state.watch = null;
+  state.compiles = true;
+  vi.spyOn(process.stdout, "write").mockImplementation(() => true);
   signals = new Map();
   const on = process.on.bind(process);
   vi.spyOn(process, "on").mockImplementation((event, listener) => {
@@ -125,6 +133,30 @@ describe("development process supervision", () => {
       expect(state.children[1].kill).toHaveBeenCalledOnce();
     },
   );
+  it("opens Electron once, after the first compile", async () => {
+    state.compiles = false;
+    await import("./dev.mjs");
+    await settle();
+    expect(spawn).toHaveBeenCalledTimes(1);
+    state.children[0].stdout.emit("data", "Starting compilation in watch mode...");
+    await settle();
+    expect(spawn).toHaveBeenCalledTimes(1);
+    state.children[0].stdout.emit("data", "Found 0 errors. Watching for ");
+    state.children[0].stdout.emit("data", "file changes.");
+    await settle();
+    expect(spawn).toHaveBeenCalledTimes(2);
+    state.children[0].stdout.emit("data", "Watching for file changes.");
+    await settle();
+    expect(spawn).toHaveBeenCalledTimes(2);
+  });
+  it("does not open Electron when the compiler stops", async () => {
+    state.compiles = false;
+    await import("./dev.mjs");
+    await settle();
+    state.children[0].emit("exit", 1, null);
+    await settle();
+    expect(spawn).toHaveBeenCalledTimes(1);
+  });
   it("waits for server readiness and exits when Electron closes", async () => {
     fetcher
       .mockResolvedValueOnce(new Response("", { status: 503 }))

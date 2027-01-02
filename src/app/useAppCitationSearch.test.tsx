@@ -132,6 +132,16 @@ describe("citation search editor integration", () => {
     },
   );
 
+  it("keeps the closing brace of an empty citation", () => {
+    const h = setup("Text \\cite{}", 12);
+    h.result.current.insertCitationFromSearch({
+      key: "smith2026",
+      type: "article",
+      sourceFile: "refs.bib",
+    });
+    expect(h.state.line).toBe("Text \\cite{smith2026}");
+  });
+
   it("replaces the citation key, closes suggestions, cancels reopening and steps over the brace", () => {
     const h = setup();
     h.result.current.triggerCitationCompletionIfNeeded();

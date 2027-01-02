@@ -33,6 +33,11 @@ const outboundDrainDelayMs = 50;
 const maxPresenceFrameBytes = 128 * 1024;
 const maxPresenceUsers = 50;
 const maxJoinRequests = 50;
+const flushTimeoutMs = 10_000;
+/** A quiet connection is asked for an answer this often. */
+const heartbeatMs = 30_000;
+/** Without any message this long after asking, the connection is dead. */
+const heartbeatTimeoutMs = 20_000;
 
 type AwarenessChange = {
   added: number[];
@@ -149,6 +154,10 @@ export class LatexDoWebsocketProvider {
   private reconnectAttempt = 0;
   private shouldConnect = true;
   private synced = false;
+  private heartbeatTimer: number | null = null;
+  private lastMessageAt = 0;
+  /** Waiting for the server to confirm it has everything sent before. */
+  private readonly flushWaiters: ((error?: Error) => void)[] = [];
 
   constructor(options: LatexDoWebsocketProviderOptions) {
     this.url = options.url;
@@ -164,22 +173,101 @@ export class LatexDoWebsocketProvider {
     this.onDiscussionChanged = options.onDiscussionChanged;
     this.doc.on("update", this.handleDocUpdate);
     this.awareness.on("update", this.handleAwarenessUpdate);
+    window.addEventListener("online", this.reconnectNow);
+    this.heartbeatTimer = window.setTimeout(this.heartbeat, heartbeatMs);
     this.connect();
   }
 
+  /**
+   * A network can vanish without closing anything, and a connection then looks open
+   * for many minutes while no edit gets through. So a quiet one has to answer.
+   */
+  private readonly heartbeat = (): void => {
+    const socket = this.socket;
+    const quietFor = Date.now() - this.lastMessageAt;
+    if (!this.live || quietFor < heartbeatMs / 2) {
+      this.heartbeatTimer = window.setTimeout(this.heartbeat, heartbeatMs);
+      return;
+    }
+    const askedAt = Date.now();
+    // Answers come in order, so this one must not count as the answer to a save.
+    this.flushWaiters.push(() => undefined);
+    this.sendSyncStep1();
+    this.heartbeatTimer = window.setTimeout(() => {
+      this.heartbeatTimer = window.setTimeout(this.heartbeat, heartbeatMs);
+      if (this.socket === socket && this.lastMessageAt < askedAt) this.reconnectNow();
+    }, heartbeatTimeoutMs);
+  };
+
+  /** Connected, with the whole document received. */
+  get live(): boolean {
+    return this.synced && this.socket?.readyState === WebSocket.OPEN;
+  }
+
+  /**
+   * Resolves once the server has every edit made so far. Messages are handled
+   * in order, so its answer to a new question proves the edits before it.
+   */
+  flush(): Promise<void> {
+    const offline = () =>
+      new Error(
+        "Not connected to the shared project. Your edits are kept on this computer and sent when the connection returns.",
+      );
+    if (!this.live) return Promise.reject(offline());
+    return new Promise((resolve, reject) => {
+      const timer = window.setTimeout(() => finish(offline()), flushTimeoutMs);
+      const finish = (error?: Error) => {
+        window.clearTimeout(timer);
+        if (error) reject(offline());
+        else resolve();
+      };
+      this.flushWaiters.push(finish);
+      this.sendSyncStep1();
+    });
+  }
+
+  private failFlushes(): void {
+    for (const finish of this.flushWaiters.splice(0)) finish(new Error("closed"));
+  }
+
+  /**
+   * The network came back: a connection from before may look open for minutes
+   * though nothing arrives any more, and waiting to try again has no point.
+   */
+  private readonly reconnectNow = (): void => {
+    const stale = this.socket;
+    // Neither connected nor waiting: an attempt has just begun.
+    if (!this.shouldConnect || (!stale && this.reconnectTimer === null)) return;
+    this.stopReconnectTimer();
+    this.reconnectAttempt = 0;
+    this.socket = null;
+    this.synced = false;
+    this.clearOutboundQueue();
+    this.failFlushes();
+    stale?.close(1000, "Reconnecting");
+    this.connect();
+  };
+
+  private stopReconnectTimer(): void {
+    if (this.reconnectTimer === null) return;
+    window.clearTimeout(this.reconnectTimer);
+    this.reconnectTimer = null;
+  }
+
   destroy(): void {
+    window.removeEventListener("online", this.reconnectNow);
+    if (this.heartbeatTimer !== null) window.clearTimeout(this.heartbeatTimer);
     this.shouldConnect = false;
     this.synced = false;
-    if (this.reconnectTimer !== null) {
-      window.clearTimeout(this.reconnectTimer);
-      this.reconnectTimer = null;
-    }
+    this.failFlushes();
+    this.stopReconnectTimer();
     this.clearOutboundQueue();
     this.awareness.off("update", this.handleAwarenessUpdate);
     this.doc.off("update", this.handleDocUpdate);
     this.sendAwarenessUpdate([this.doc.clientID]);
-    this.socket?.close(1000, "Collaboration closed");
+    const socket = this.socket;
     this.socket = null;
+    socket?.close(1000, "Collaboration closed");
   }
 
   private connect(): void {
@@ -235,23 +323,29 @@ export class LatexDoWebsocketProvider {
     }
     socket.binaryType = "arraybuffer";
     this.socket = socket;
+    // A replaced connection still reports its end, which says nothing about
+    // the current one.
+    const current = () => this.socket === socket;
 
     socket.addEventListener("open", () => {
+      if (!current()) return;
       this.reportStatus("connected");
       this.sendSyncStep1();
       this.sendAwarenessUpdate([this.doc.clientID]);
     });
 
     socket.addEventListener("message", (event) => {
+      if (!current()) return;
+      this.lastMessageAt = Date.now();
       void this.handleMessage(event.data);
     });
 
     socket.addEventListener("close", (event) => {
-      if (this.socket === socket) {
-        this.socket = null;
-      }
+      if (!current()) return;
+      this.socket = null;
       this.clearOutboundQueue();
       this.synced = false;
+      this.failFlushes();
       this.reportStatus("disconnected");
       if (event.code === 1008 || event.code === 1009) {
         this.shouldConnect = false;
@@ -266,7 +360,7 @@ export class LatexDoWebsocketProvider {
     });
 
     socket.addEventListener("error", () => {
-      this.reportStatus("error");
+      if (current()) this.reportStatus("error");
     });
   }
 
@@ -316,15 +410,22 @@ export class LatexDoWebsocketProvider {
     if (messageType === messageSync) {
       const encoder = encoding.createEncoder();
       encoding.writeVarUint(encoder, messageSync);
+      let kind: number;
       try {
-        syncProtocol.readSyncMessage(decoder, encoder, this.doc, this);
+        kind = syncProtocol.readSyncMessage(decoder, encoder, this.doc, this);
       } catch {
         return;
       }
       if (encoding.length(encoder) > 1) {
         this.send(encoding.toUint8Array(encoder));
       }
-      if (!this.synced) {
+      // Only the answer to our own question holds the document. The server asks
+      // its question first, and taking that for the text would show the file
+      // as empty, ready to be saved that way.
+      if (kind !== syncProtocol.messageYjsSyncStep2) return;
+      if (this.synced) {
+        this.flushWaiters.shift()?.();
+      } else {
         this.synced = true;
         this.reconnectAttempt = 0;
         this.onSynced?.();

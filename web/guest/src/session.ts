@@ -34,6 +34,9 @@ const messageCursor = 12;
 
 /** Live edits are sealed and sent in small batches, as the desktop app does. */
 const sendBatchMs = 250;
+/** A quiet connection is checked this often, and is dead without an answer. */
+const pingEveryMs = 30_000;
+const pingTimeoutMs = 15_000;
 /** A file whose log is longer than this is compacted into one snapshot. */
 const compactAfterEntries = 40;
 
@@ -258,6 +261,8 @@ export class LiveFile {
   private retryTimer: ReturnType<typeof setTimeout> | null = null;
   private outbox: Uint8Array[] = [];
   private flushTimer: ReturnType<typeof setTimeout> | null = null;
+  private pingTimer: ReturnType<typeof setTimeout> | null = null;
+  private lastReceived = 0;
   /** Messages are decrypted in order, one after another. */
   private inbox: Promise<void> = Promise.resolve();
 
@@ -339,6 +344,7 @@ export class LiveFile {
     socket.binaryType = "arraybuffer";
     this.socket = socket;
     socket.onmessage = (event: MessageEvent) => {
+      this.lastReceived = Date.now();
       if (!(event.data instanceof ArrayBuffer)) return;
       const data = new Uint8Array(event.data);
       this.inbox = this.inbox.then(() => this.receive(data)).catch(() => undefined);
@@ -347,6 +353,7 @@ export class LiveFile {
       if (this.socket !== socket) return;
       this.socket = null;
       this.ready = false;
+      this.stopPinging();
       this.dropRemoteCursors();
       if (this.closed) return;
       // Policy closes (removed, sharing stopped) are final; a new role is not.
@@ -358,6 +365,40 @@ export class LiveFile {
       this.events.onStatus?.("offline");
       this.scheduleReconnect();
     };
+  }
+
+  /**
+   * A network can vanish without closing the connection, which then looks open for
+   * many minutes while no edit gets through. So a quiet one has to answer.
+   */
+  private ping(): void {
+    this.stopPinging();
+    this.pingTimer = setTimeout(() => {
+      const socket = this.socket;
+      if (!socket || socket.readyState !== 1) return;
+      if (Date.now() - this.lastReceived < pingEveryMs / 2) {
+        this.ping();
+        return;
+      }
+      const askedAt = Date.now();
+      socket.send("ping");
+      this.pingTimer = setTimeout(() => {
+        if (this.socket !== socket) return;
+        if (this.lastReceived >= askedAt) {
+          this.ping();
+          return;
+        }
+        // The browser itself would report the end only much later.
+        const ended = socket.onclose as ((event: CloseEvent) => void) | null;
+        ended?.({ code: 1006, reason: "" } as CloseEvent);
+        socket.close();
+      }, pingTimeoutMs);
+    }, pingEveryMs);
+  }
+
+  private stopPinging(): void {
+    if (this.pingTimer) clearTimeout(this.pingTimer);
+    this.pingTimer = null;
   }
 
   private scheduleReconnect(): void {
@@ -393,6 +434,9 @@ export class LiveFile {
         ? decoding.readVarString(decoder)
         : "viewer";
       this.canEdit = role === "editor" || role === "admin";
+      // Only a server that says so answers pings.
+      if (decoding.hasContent(decoder) && decoding.readVarUint(decoder) >= 1)
+        this.ping();
       // What the server holds, to find what only this browser has (offline edits).
       const server = new Y.Doc();
       for (const item of sealed) {
@@ -540,6 +584,7 @@ export class LiveFile {
     this.awareness.setLocalState(null);
     await new Promise((resolve) => setTimeout(resolve, 50));
     this.closed = true;
+    this.stopPinging();
     if (this.retryTimer) clearTimeout(this.retryTimer);
     this.socket?.close(1000, "Closed");
     this.socket = null;

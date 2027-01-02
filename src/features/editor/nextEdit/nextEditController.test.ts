@@ -760,3 +760,38 @@ describe("NextEditController defensive paths", () => {
     expect(controller.getDebugState()).toBe("showing");
   });
 });
+
+it("leaves new text at the cursor to the grey suggestion", async () => {
+  vi.useFakeTimers();
+  const semanticPredictor = new DeferredSemanticPredictor();
+  const controller = new NextEditController({
+    semanticPredictor,
+    semanticEnabled: true,
+    semanticDebounceMs: 1,
+  });
+  const text = "compare it with t";
+  controller.onDocumentChanged(snapshot(text, 2));
+  controller.observeEdit(
+    edit({
+      before: text.slice(0, -1),
+      start: text.length - 1,
+      oldText: "",
+      newText: "t",
+      revisionBefore: 1,
+      revisionAfter: 2,
+    }),
+  );
+  await vi.advanceTimersByTimeAsync(5);
+  const { input, resolve } = semanticPredictor.calls[0];
+  resolve({
+    ...semanticCandidate(input, "compare"),
+    startOffset: text.length,
+    endOffset: text.length,
+    expectedText: "",
+    replacementText: "he baseline",
+  });
+  await vi.advanceTimersByTimeAsync(0);
+  expect(controller.getSuggestion()).toBeNull();
+  controller.dispose();
+  vi.useRealTimers();
+});

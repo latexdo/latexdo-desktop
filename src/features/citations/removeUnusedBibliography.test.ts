@@ -47,3 +47,17 @@ it("preserves additional multicite arguments and custom citation macros", () => 
     ]),
   ).toEqual([]);
 });
+
+it("keeps entries it cannot be sure about", () => {
+  const removed = (tex: string, bib: string, path = "main.tex") =>
+    removeUnusedBibliography([
+      { path, content: tex },
+      { path: "refs.bib", content: bib },
+    ]).flatMap((change) => change.removed);
+  const bib = "@misc{a,title={A}}\n@misc{b,title={B}}\n@misc{c,title={C}}";
+  expect(removed("\\cite{a,% first\n b}", bib)).toEqual(["c"]);
+  expect(removed("\\cite{a}", bib, "paper.ltx")).toEqual(["b", "c"]);
+  expect(removed("\\mycite[a,b]", bib)).toEqual(["c"]);
+  // "a" has no closing brace, so it runs into "b", which is used.
+  expect(removed("\\cite{b}", "@misc{a,title={A}\n@misc{b,title={B}}\n}")).toEqual([]);
+});

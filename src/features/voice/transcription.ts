@@ -312,3 +312,10 @@ export function createTranscriptionProvider(
 
   return null;
 }
+
+/** The key for speech, or the one the chat has for OpenAI. */
+export function openAiSpeechCredentialId(config: AiConfig): string {
+  return config.cloud.providerId === "openai"
+    ? config.cloud.credentialId
+    : openAiVoiceCredentialId;
+}

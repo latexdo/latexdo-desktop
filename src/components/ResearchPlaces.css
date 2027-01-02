@@ -1,0 +1,201 @@
+/* Research is a tag in the box, like a file named with @. Beside it, where. */
+.ai-composer-box {
+  position: relative;
+}
+
+.ai-composer-tags {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  padding: 2px 2px 6px;
+  gap: 4px;
+  grid-column: 1 / -1;
+  grid-row: 1;
+}
+
+/* The rest is one row further down. */
+.ai-composer-box:has(> .ai-composer-tags) {
+  grid-template-areas: "tags tags tags tags" "plus input voice send";
+}
+
+@container (min-width: 420px) {
+  .ai-composer-box:has(> .ai-composer-tags) {
+    grid-template-areas: "tags tags tags tags tags" "plus input model voice send";
+  }
+}
+
+.ai-composer-tag {
+  display: inline-flex;
+  height: 28px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 16%, transparent);
+  color: var(--accent);
+}
+
+.ai-composer-tags button:is(.ai-composer-tag > *, .ai-research-toggle) {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  padding: 0 10px;
+  border: 0;
+  border-radius: 999px;
+  margin: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.ai-composer-tags .ai-composer-tag > button:first-child {
+  padding-right: 2px;
+}
+
+.ai-composer-tags .ai-composer-tag > button:last-child {
+  padding: 0 8px 0 5px;
+  opacity: 0.7;
+}
+
+.ai-composer-tags .ai-composer-tag > button:last-child:hover {
+  opacity: 1;
+}
+
+.ai-composer-tags .ai-research-toggle {
+  color: var(--text-secondary);
+}
+
+.ai-composer-tags .ai-research-toggle:hover {
+  color: var(--text-primary);
+}
+
+.ai-composer-tag > button:focus-visible,
+.ai-research-toggle:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.research-places-list {
+  position: absolute;
+  z-index: 30;
+  bottom: calc(100% + 6px);
+  left: 0;
+  width: min(300px, 86cqw);
+  box-sizing: border-box;
+  padding: 14px;
+  border-radius: 14px;
+  background: var(--bg-dialog);
+  box-shadow:
+    0 0 0 1px var(--border-subtle),
+    0 16px 44px rgb(0 0 0 / 34%);
+  color: var(--text-primary);
+  font-size: 13px;
+  overflow-y: auto;
+}
+
+.research-places-list header {
+  display: flex;
+  min-height: 22px;
+  align-items: center;
+  justify-content: space-between;
+}
+
+.research-places-list header button {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+}
+
+.research-places-list h3 {
+  margin: 12px 12px 5px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+
+/* Rows in a group with fine lines, as in the system's settings. */
+.research-places-list label {
+  display: flex;
+  min-height: 38px;
+  align-items: center;
+  padding: 0 12px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  cursor: pointer;
+  gap: 8px;
+}
+
+.research-places-list label + label {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.research-places-list h3 + label {
+  border-radius: 10px 10px 0 0;
+}
+
+.research-places-list label:last-child {
+  border-radius: 0 0 10px 10px;
+}
+
+.research-places-list small {
+  overflow: hidden;
+  min-width: 0;
+  flex: 1;
+  color: var(--text-muted);
+  font-size: 11.5px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+/* With room, two beside each other: all of them are seen without scrolling. */
+@container (min-width: 560px) {
+  .research-places-list {
+    width: 520px;
+  }
+
+  .research-places-list section {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .research-places-list h3 {
+    grid-column: 1 / -1;
+  }
+
+  .research-places-list section h3 + label {
+    border-radius: 10px 0 0;
+  }
+
+  .research-places-list section h3 + label + label {
+    border-top: 0;
+    border-radius: 0 10px 0 0;
+  }
+
+  .research-places-list section label:nth-last-child(2) {
+    border-radius: 0 0 0 10px;
+  }
+
+  .research-places-list section label:last-child {
+    border-radius: 0 0 10px;
+  }
+
+  .research-places-list label:nth-of-type(even) {
+    border-left: 1px solid var(--border-subtle);
+  }
+}
+
+.ai-mention-item .ai-mention-research {
+  display: inline-flex;
+  align-items: center;
+  font-weight: 500;
+  gap: 8px;
+}
+
+.ai-mention-item:has(.ai-mention-research) {
+  align-items: center;
+}

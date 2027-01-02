@@ -1,3 +1,4 @@
+import { uiLocale } from "../../uiLocale";
 import type { GitBlameLine } from "../../types";
 
 export const inlineBlameSummaryMaxLength = 80;
@@ -26,7 +27,6 @@ export interface BlameAnnotation {
   lineNumber: number;
   inlineText: string;
   gutterText: string;
-  hoverMarkdown: string;
   heatLevel: number;
   uncommitted: boolean;
 }
@@ -85,16 +85,12 @@ function truncate(value: string, maxLength: number): string {
   return value.length > maxLength ? `${value.slice(0, maxLength - 1)}…` : value;
 }
 
-function escapeMarkdown(value: string): string {
-  return value.replace(/([\\`*_{}[\]()#+\-.!<>|])/g, "\\$1");
-}
-
-function formatBlameAbsoluteDate(isoDate: string): string {
+export function formatBlameAbsoluteDate(isoDate: string): string {
   const timestamp = Date.parse(isoDate);
   if (!Number.isFinite(timestamp)) {
     return "unknown date";
   }
-  return new Intl.DateTimeFormat(undefined, {
+  return new Intl.DateTimeFormat(uiLocale(), {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -116,10 +112,6 @@ export function inlineBlameText(line: GitBlameLine, now: Date): string {
   return `${line.author}, ${relative} • ${summary}`;
 }
 
-export function unsavedChangesBlameText(): string {
-  return "You • Unsaved changes";
-}
-
 export function fileBlameGutterText(line: GitBlameLine, now: Date): string {
   if (isUncommittedBlame(line)) {
     return `${"Uncommitted".padEnd(fileBlameAuthorMaxLength)} just now`;
@@ -129,23 +121,6 @@ export function fileBlameGutterText(line: GitBlameLine, now: Date): string {
     fileBlameAuthorMaxLength,
   );
   return `${author} ${formatBlameRelativeTime(line.authorTime, now)}`;
-}
-
-export function blameHoverMarkdown(line: GitBlameLine, now: Date): string {
-  if (isUncommittedBlame(line)) {
-    return "**Uncommitted changes**\n\nThis line has not been committed yet.";
-  }
-
-  const relative = formatBlameRelativeTime(line.authorTime, now);
-  const absolute = formatBlameAbsoluteDate(line.authorTime);
-  const summary = escapeMarkdown(line.summary.trim() || "(no commit message)");
-  const author = escapeMarkdown(line.author);
-
-  return [
-    `**${author}** — ${relative} (${absolute})`,
-    "",
-    `\`${line.shortHash}\` ${summary}`,
-  ].join("\n");
 }
 
 export function blameByLine(lines: GitBlameLine[]): Map<number, GitBlameLine> {
@@ -170,7 +145,6 @@ export function buildBlameAnnotations(
         lineNumber: line.line,
         inlineText: inlineBlameText(line, now),
         gutterText: fileBlameGutterText(line, now),
-        hoverMarkdown: blameHoverMarkdown(line, now),
         heatLevel: uncommitted ? 0 : blameHeatLevel(line.authorTime, now),
         uncommitted,
       };

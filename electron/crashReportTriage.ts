@@ -30,6 +30,7 @@ const ignoredKinds = new Set<DiagnosticEvent["kind"]>([
 const errorKinds = new Set<DiagnosticEvent["kind"]>([
   "uncaught-exception",
   "unhandled-rejection",
+  "request-error",
   "renderer-error",
   "renderer-unhandled-rejection",
   "renderer-react-error",
@@ -75,6 +76,12 @@ const environmentCodes = new Set([
 ]);
 
 const noisePatterns: Array<{ pattern: RegExp; reason: string }> = [
+  {
+    // The main process recorded the bug itself, with its real stack.
+    pattern:
+      /^\w+: Error invoking remote method '[^']*': (?:TypeError|ReferenceError|RangeError):/,
+    reason: "already recorded by the main process",
+  },
   { pattern: /ResizeObserver loop/i, reason: "benign browser layout warning" },
   { pattern: /^Script error\.?$/i, reason: "opaque cross-origin script error" },
   {
@@ -170,8 +177,12 @@ export function fingerprintFor(
     .filter((frame) => !isEngineFrame(frame))
     .slice(0, 5)
     .map(frameSignature);
-  // A renderer error is the same bug whether it surfaced as a throw or a rejection.
-  const family = kind.replace("renderer-unhandled-rejection", "renderer-error");
+  // One bug in the window can surface as a throw, a rejection and a panel that
+  // stops drawing: it is still one bug.
+  const family = kind.replace(
+    /^renderer-(?:unhandled-rejection|react-error)$/,
+    "renderer-error",
+  );
   return sha256(
     [family, error.name, normalizeMessage(error.message), extra, ...frames].join("\n"),
   );
@@ -191,6 +202,15 @@ export function triageDiagnostic(event: DiagnosticEvent): TriageVerdict {
 
   if (severity === "info") return { report: false, reason: "informational" };
   if (ignoredKinds.has(kind)) return { report: false, reason: "not a crash" };
+  // Run from source, a file saved halfway through an edit reloads into the
+  // window: that error belongs to the edit, not to a version anyone has.
+  if (
+    /https?:\/\/(?:localhost|127\.0\.0\.1):\d+\/(?:src|@|node_modules)/.test(
+      `${error.stack ?? ""} ${String(context.filename ?? "")}`,
+    )
+  ) {
+    return { report: false, reason: "running from source" };
+  }
   if (context.expectedE2eRecovery === true) {
     return { report: false, reason: "expected during automated tests" };
   }
@@ -221,6 +241,15 @@ export function triageDiagnostic(event: DiagnosticEvent): TriageVerdict {
     };
   }
 
+  if (kind === "previous-session-crash") {
+    return {
+      report: true,
+      category: "crash",
+      title: "LatexDo closed unexpectedly the last time",
+      fingerprint: sha256(kind),
+    };
+  }
+
   if (kind === "fatal-startup" || kind === "renderer-load-failure") {
     return {
       report: true,
@@ -243,12 +272,22 @@ export function triageDiagnostic(event: DiagnosticEvent): TriageVerdict {
     return { report: false, reason: "cancelled operation" };
   }
   const haystack = `${error.name}: ${error.message}`;
-  for (const { pattern, reason } of noisePatterns) {
-    if (pattern.test(haystack)) return { report: false, reason };
+  // LatexDo's own files come from the disk: when one cannot be loaded the
+  // installation is broken, though the message reads like a network problem.
+  // And a name that does not exist is a mistake whatever else the text says.
+  const certainBug =
+    error.name === "ReferenceError" ||
+    /dynamically imported module|Importing a module script failed|error loading dynamically|ChunkLoadError/i.test(
+      haystack,
+    );
+  if (!certainBug) {
+    for (const { pattern, reason } of noisePatterns) {
+      if (pattern.test(haystack)) return { report: false, reason };
+    }
   }
 
   const frames = stackFrames(error.stack);
-  if (!frames.length && kind !== "renderer-react-error") {
+  if (!frames.length && kind !== "renderer-react-error" && !certainBug) {
     // A thrown string or a rejection with no stack gives nothing to act on.
     return { report: false, reason: "no stack trace to act on" };
   }
@@ -391,6 +430,9 @@ export interface CrashReportEnvironment {
   electron: string;
   chrome: string;
   node: string;
+  /** The exact build: several builds can share one version. */
+  commit?: string;
+  builtAt?: string;
 }
 
 /** Exactly what leaves the machine, and what the person sees before it does. */
@@ -420,14 +462,19 @@ export function buildCrashReport(
   options: ScrubOptions & { id: string },
 ): CrashReport {
   const stack = event.error.stack
-    ? scrubText(event.error.stack, options).split("\n").slice(0, 40).join("\n")
+    ? scrubText(event.error.stack, options)
+        .split("\n")
+        .slice(0, 40)
+        .join("\n")
+        // The server's limit; the diagnostics log cuts a little above it.
+        .slice(0, 12_000)
     : undefined;
   return {
     schemaVersion: 1,
     id: options.id,
     fingerprint: verdict.fingerprint,
     category: verdict.category,
-    title: scrubText(verdict.title, options),
+    title: scrubText(verdict.title, options).slice(0, 200),
     kind: event.kind,
     severity: event.severity,
     processType: event.processType,

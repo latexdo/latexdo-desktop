@@ -4,10 +4,12 @@ import {
   abortError,
   defaultProviderCooldownMs,
   desktopScholarlyFetcher,
+  doiExists,
   doiToUrl,
   fetchJson,
   isAbortError,
   lookupCrossrefByDoi,
+  lookupDataCiteByDoi,
   lookupOpenAlexByDoi,
   normalizeDoi,
   normalizeTitle,
@@ -19,7 +21,10 @@ import {
   requestUrl,
   scholarlyFetcher,
   searchCrossref,
+  searchDataCiteByTitle,
   searchOpenAlex,
+  searchCrossrefByTitle,
+  paperFromDataCite,
 } from "./scholarlyClient";
 
 type Win = { latexdo?: unknown };
@@ -269,16 +274,21 @@ describe("fetchJson", () => {
         }),
     ) as unknown as typeof fetch;
     const result = fetchJson("https://x.test", { fetcher, timeoutMs: 50 });
-    const settled = expect(result).rejects.toMatchObject({ name: "AbortError" });
+    const settled = expect(result).rejects.toMatchObject({
+      name: "ScholarlyHttpError",
+      message: "x.test took too long",
+    });
     await vi.advanceTimersByTimeAsync(50);
     await settled;
   });
 });
 
 describe("OpenAlex", () => {
-  it("maps works and skips invalid, retracted, paratext and untitled ones", () => {
+  it("maps works and marks retracted works and skips invalid, paratext and untitled ones", () => {
     expect(paperFromOpenAlex(null)).toBeNull();
-    expect(paperFromOpenAlex({ display_name: "x", is_retracted: true })).toBeNull();
+    expect(paperFromOpenAlex({ display_name: "x", is_retracted: true })).toMatchObject({
+      retracted: true,
+    });
     expect(paperFromOpenAlex({ display_name: "x", is_paratext: true })).toBeNull();
     expect(paperFromOpenAlex({ display_name: "  " })).toBeNull();
     expect(
@@ -437,7 +447,215 @@ describe("Crossref", () => {
     expect(await lookupCrossrefByDoi("10.1/B", { fetcher })).toEqual([]);
     expect(await searchCrossref("x", { fetcher })).toEqual([]);
     expect(new URL(urls[0]).searchParams.get("rows")).toBe("3");
-    expect(new URL(urls[1]).searchParams.get("filter")).toBe("doi:10.1/b");
+    expect(urls[1]).toBe("https://api.crossref.org/works/10.1%2Fb");
     expect(new URL(urls[2]).searchParams.get("rows")).toBe("5");
+  });
+});
+
+describe("retracted papers", () => {
+  const items = [
+    { title: ["RETRACTED: One"] },
+    { title: ["Two"], "updated-by": [{ type: "retraction" }] },
+    { title: ["Three"], "updated-by": [{ type: "correction" }] },
+  ];
+
+  it("leaves them out of a search unless asked for", async () => {
+    const fetcher = (async () =>
+      json({ message: { items } })) as unknown as typeof fetch;
+    const titles = async (includeRetracted: boolean) =>
+      (await searchCrossref("x", { fetcher, includeRetracted })).map((p) => p.title);
+    expect(await titles(false)).toEqual(["Three"]);
+    expect(await titles(true)).toHaveLength(3);
+  });
+});
+
+describe("Crossref names and titles", () => {
+  it("adds the subtitle, a group's name, and the editors of a book", () => {
+    expect(
+      paperFromCrossref({
+        title: ["BERT"],
+        subtitle: ["Pre-training"],
+        author: [{ name: "The Group" }],
+      }),
+    ).toMatchObject({ title: "BERT: Pre-training", authors: ["The Group"] });
+    expect(
+      paperFromCrossref({ title: ["Book"], editor: [{ given: "A", family: "B" }] })
+        ?.authors,
+    ).toEqual(["A B"]);
+  });
+
+  it("says when a long list of authors is cut short", () => {
+    const author = Array.from({ length: 101 }, (_, i) => ({ family: `N${i}` }));
+    const paper = paperFromCrossref({ title: ["Big"], author });
+    expect(paper?.authors).toHaveLength(100);
+    expect(paper?.moreAuthors).toBe(true);
+  });
+});
+
+describe("DataCite and doi.org", () => {
+  it("reads records, searches titles and treats 404 as unknown", async () => {
+    const attributes = {
+      doi: "10.48550/ARXIV.1",
+      titles: [{ title: "Attention" }],
+      creators: [{ givenName: "A", familyName: "V" }, { name: "Lab" }, null, {}],
+      publicationYear: 2017,
+      publisher: { name: "arXiv" },
+    };
+    const urls: string[] = [];
+    const replies = [
+      json({ data: { attributes } }),
+      json({}, 404),
+      json({ data: [{ attributes }, {}, { attributes: { titles: [] } }] }),
+      json({ data: "nope" }),
+      json({ responseCode: 1 }),
+      json({}, 404),
+      json({}, 400),
+    ];
+    const fetcher = (async (url: string) => {
+      urls.push(url);
+      return replies.shift()!;
+    }) as unknown as typeof fetch;
+    const options = { fetcher };
+    expect(await lookupDataCiteByDoi("10.48550/arXiv.1", options)).toMatchObject([
+      {
+        title: "Attention",
+        authors: ["A V", "Lab"],
+        year: 2017,
+        venue: "arXiv",
+        doi: "10.48550/arxiv.1",
+      },
+    ]);
+    expect(await lookupDataCiteByDoi("10.1/none", options)).toEqual([]);
+    expect(
+      await searchDataCiteByTitle('Say "hi": a test', ["Vas wani"], options),
+    ).toHaveLength(1);
+    expect(new URL(urls[2]).searchParams.get("query")).toBe(
+      'titles.title:"Say hi a test" AND creators.name:("Vas wani")',
+    );
+    expect(await searchDataCiteByTitle("x", [], options)).toEqual([]);
+    expect(await doiExists("10.1/a", options)).toBe(true);
+    expect(await doiExists("10.1/a", options)).toBe(false);
+    await expect(doiExists("10.1/a", options)).rejects.toThrow("HTTP 400");
+  });
+});
+
+describe("Crossref's request limit", () => {
+  it("sends one request at a time and tries once more after a refusal", async () => {
+    vi.useFakeTimers();
+    let active = 0;
+    let most = 0;
+    let calls = 0;
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => {
+        most = Math.max(most, (active += 1));
+        await new Promise((resolve) => setTimeout(resolve, 10));
+        active -= 1;
+        calls += 1;
+        return calls === 1 ? json({}, 429) : json({ message: { items: [] } });
+      }),
+    );
+    const all = Promise.all(["a", "b", "c"].map((query) => searchCrossref(query)));
+    await vi.advanceTimersByTimeAsync(900);
+    expect(calls).toBeLessThanOrEqual(1);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(await all).toEqual([[], [], []]);
+    expect([calls, most]).toEqual([4, 1]);
+  });
+
+  it("lets the next request go when one is stopped while waiting", async () => {
+    vi.useFakeTimers();
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () => json({ message: { items: [] } })),
+    );
+    const controller = new AbortController();
+    const first = searchCrossref("a");
+    const stopped = expect(
+      searchCrossref("b", { signal: controller.signal }),
+    ).rejects.toMatchObject({ name: "AbortError" });
+    const third = searchCrossref("c");
+    controller.abort();
+    await vi.advanceTimersByTimeAsync(5000);
+    await stopped;
+    expect([await first, await third]).toEqual([[], []]);
+  });
+});
+
+describe("incomplete and unusual records", () => {
+  const answer = (body: unknown, status = 200) => ({
+    fetcher: vi.fn(async () => json(body, status)) as unknown as typeof fetch,
+    retryDelayMs: 0,
+  });
+  const names = Array.from({ length: 101 }, (_, index) => `Person ${index}`);
+
+  it("asks Crossref for a title with and without authors", async () => {
+    const options = answer({ message: { items: [] } });
+    await searchCrossrefByTitle("A title: part 2", ["He", "Zhang"], options);
+    await searchCrossrefByTitle("A title", [], { ...options, perProviderLimit: 2 });
+    const asked = vi
+      .mocked(options.fetcher)
+      .mock.calls.map(([url]) => new URL(String(url)).searchParams);
+    expect(asked[0].get("query.author")).toBe("He Zhang");
+    expect(asked[0].get("rows")).toBe("5");
+    expect(asked[1].has("query.author")).toBe(false);
+    expect(asked[1].get("rows")).toBe("2");
+  });
+
+  it("looks a DOI up in Crossref: found, malformed, unknown or refused", async () => {
+    const lookup = (body: unknown, status?: number) =>
+      lookupCrossrefByDoi("10.1/a", answer(body, status));
+    expect(await lookup({ message: { title: ["A"], DOI: "10.1/a" } })).toHaveLength(1);
+    expect(await lookup([])).toEqual([]);
+    expect(await lookup({}, 404)).toEqual([]);
+    await expect(lookup({}, 403)).rejects.toThrow("HTTP 403");
+  });
+
+  it("looks a DOI up in DataCite: malformed or refused", async () => {
+    expect(await lookupDataCiteByDoi("10.1/a", answer([]))).toEqual([]);
+    expect(await lookupDataCiteByDoi("10.1/a", answer({ data: {} }))).toEqual([]);
+    await expect(lookupDataCiteByDoi("10.1/a", answer({}, 403))).rejects.toThrow(
+      "HTTP 403",
+    );
+  });
+
+  it("reads DataCite records with fields missing or in another form", () => {
+    expect(paperFromDataCite(null)).toBeNull();
+    expect(paperFromDataCite({ attributes: { titles: "A" } })).toBeNull();
+    expect(
+      paperFromDataCite({
+        attributes: {
+          titles: [{ title: "A" }],
+          creators: [null, {}, { familyName: "Plato" }],
+          publisher: { name: "Zenodo" },
+          url: "https://example.org/a",
+        },
+      }),
+    ).toMatchObject({
+      authors: ["Plato"],
+      year: null,
+      venue: "Zenodo",
+      doi: undefined,
+      url: "https://example.org/a",
+    });
+    const large = {
+      titles: [{ title: "A" }],
+      creators: names.map((name) => ({ name })),
+    };
+    expect(paperFromDataCite({ attributes: large })).toMatchObject({
+      moreAuthors: true,
+    });
+    expect(
+      paperFromDataCite({ attributes: { ...large, creators: undefined } })?.authors,
+    ).toEqual([]);
+  });
+
+  it("says when OpenAlex cut a list of authors short", () => {
+    const authorships = names
+      .slice(0, 100)
+      .map((name) => ({ author: { display_name: name } }));
+    expect(paperFromOpenAlex({ display_name: "A", authorships })).toMatchObject({
+      moreAuthors: true,
+    });
   });
 });

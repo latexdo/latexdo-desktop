@@ -97,6 +97,14 @@ describe("installed application probe", () => {
   });
 });
 
+it("gives LatexDo 5 minutes to save and quit on macOS and Linux, as on Windows", () => {
+  for (const helper of [macUpdateHelper, linuxUpdateHelper]) {
+    const wait = helper.slice(helper.indexOf("wait_for_exit() {"));
+    const [, tries, pause] = /remaining=(\d+)[\s\S]*?sleep ([\d.]+)/.exec(wait)!;
+    expect(Number(tries) * Number(pause)).toBe(300);
+  }
+});
+
 describe.skipIf(process.platform === "win32")(
   "Linux full application replacement",
   () => {
@@ -191,6 +199,13 @@ describe.skipIf(process.platform !== "darwin")("macOS bundle replacement", () =>
 // helper's behaviour that broke real updates.
 describe("Windows update helper", () => {
   const lines = windowsUpdateHelper.split("\r\n");
+
+  it("starts programs without treating brackets in their folder as wildcards", () => {
+    expect(windowsUpdateHelper).toContain(
+      "[System.Diagnostics.Process]::Start($startInfo)",
+    );
+    expect(windowsUpdateHelper).not.toContain("Start-Process -FilePath");
+  });
   const indexOf = (needle: string) => lines.findIndex((line) => line.includes(needle));
 
   it("reads the probe handle before waiting so Windows PowerShell 5.1 reports its exit code", () => {
@@ -199,6 +214,14 @@ describe("Windows update helper", () => {
     expect(handle).toBeGreaterThan(-1);
     expect(handle).toBeLessThan(wait);
     expect(windowsUpdateHelper).toContain("$null -ne $probeExitCode");
+  });
+
+  it("reports that it runs, and stops if LatexDo gave up on it, before touching anything", () => {
+    const started = indexOf("(Join-Path $helperRoot 'started')");
+    const cancelled = indexOf("(Join-Path $helperRoot 'cancelled')");
+    expect(started).toBeGreaterThan(-1);
+    expect(cancelled).toBeGreaterThan(started);
+    expect(cancelled).toBeLessThan(indexOf("if (-not (Wait-ForProcessExit -ProcessId"));
   });
 
   it("runs the NSIS installer as an update with the install directory last", () => {
@@ -220,7 +243,7 @@ describe("Windows update helper", () => {
       .slice(start, end)
       .filter((line) => !line.trim().startsWith("#"))
       .join("\n");
-    expect(body).toContain("Start-Process -FilePath $Installer");
+    expect(body).toContain("Start-LiteralProcess -FilePath $Installer");
     expect(body).not.toMatch(/Start-Process[^\n]*-Wait/);
     expect(body.indexOf("$process.Handle")).toBeGreaterThan(-1);
     expect(body.indexOf("$process.Handle")).toBeLessThan(
@@ -231,8 +254,18 @@ describe("Windows update helper", () => {
 
   it("writes the log as UTF-8 so non-ASCII install paths stay readable", () => {
     expect(windowsUpdateHelper).toContain(
-      "Add-Content -LiteralPath $logFile -Encoding UTF8",
+      "[System.Text.Encoding]::UTF8.GetBytes($line)",
     );
+  });
+
+  it("goes on with the update when the log is in use", () => {
+    // Add-Content failed while a virus scanner read the log, which ended the update.
+    expect(windowsUpdateHelper).not.toMatch(/^\s*Add-Content/m);
+    const start = indexOf("function Write-Log");
+    const body = lines.slice(start, lines.indexOf("}", start)).join("\n");
+    expect(body).toContain("[System.IO.FileShare]::ReadWrite");
+    expect(body).toContain("} catch {");
+    expect(body).not.toContain("throw");
   });
 
   it("never stops processes for a drive root or empty install directory", () => {
@@ -253,7 +286,7 @@ describe("Windows update helper", () => {
   it("reopens LatexDo after a failure once the old process has exited", () => {
     const catchBlock = lines.slice(lines.lastIndexOf("} catch {")).join("\n");
     expect(catchBlock).toContain("Wait-ForProcessExit -ProcessId $appPid");
-    expect(catchBlock).toContain("Start-Process -FilePath $targetExe");
+    expect(catchBlock).toContain("Start-LiteralProcess -FilePath $targetExe");
   });
 });
 
@@ -271,5 +304,22 @@ describe("NSIS silent update", () => {
       expect(line).toContain("/SD ");
     }
     expect(include).toContain("SetErrorLevel 2");
+  });
+
+  it("lets an open LatexDo save its files instead of stopping it", async () => {
+    // Stop-Process, electron-builder's first try, ends LatexDo before it can save.
+    const include = await readFile(
+      path.join(process.cwd(), "build", "installer.nsh"),
+      "utf8",
+    );
+    const check = include.slice(include.indexOf("!macro customCheckAppRunning\n"));
+    const close = check.indexOf("!insertmacro latexdoCloseWindows");
+    expect(close).toBeGreaterThan(-1);
+    expect(check.indexOf("!insertmacro latexdoFindWindow")).toBeGreaterThan(close);
+    expect(check.indexOf("!insertmacro KILL_PROCESS")).toBeGreaterThan(
+      check.indexOf("!insertmacro latexdoFindWindow"),
+    );
+    expect(check.indexOf("!insertmacro _CHECK_APP_RUNNING")).toBeGreaterThan(close);
+    expect(include).not.toMatch(/taskkill[^\n]*\/F /);
   });
 });

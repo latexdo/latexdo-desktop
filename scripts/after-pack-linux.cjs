@@ -4,7 +4,7 @@
 // startup on desktops that restrict unprivileged user namespaces (the Ubuntu
 // 24.04+ default), where the AppImage's own `unshare` probe can still succeed.
 /* eslint-disable @typescript-eslint/no-require-imports */
-const { chmod, rename, writeFile } = require("node:fs/promises");
+const { chmod, readdir, rename, writeFile } = require("node:fs/promises");
 const path = require("node:path");
 
 function linuxLauncherScript(executableName, procRoot = "/proc") {
@@ -39,7 +39,21 @@ exec "$bin" "$@"
 `;
 }
 
+/** npm unpacks node-pty's helper without its execute permission. */
+async function allowPtyHelper(context) {
+  const prebuilds = path.join(
+    context.appOutDir,
+    `${context.packager.appInfo.productFilename}.app`,
+    "Contents/Resources/app.asar.unpacked/node_modules/node-pty/prebuilds",
+  );
+  for (const folder of await readdir(prebuilds)) {
+    if (folder.startsWith("darwin-"))
+      await chmod(path.join(prebuilds, folder, "spawn-helper"), 0o755);
+  }
+}
+
 async function afterPack(context) {
+  if (context.electronPlatformName === "darwin") return allowPtyHelper(context);
   if (context.electronPlatformName !== "linux") return;
   const executableName = context.packager.executableName;
   const executable = path.join(context.appOutDir, executableName);

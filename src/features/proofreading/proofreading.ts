@@ -83,3 +83,9 @@ export function supportsProofreading(name: string): boolean {
   const extension = name.split(".").pop()?.toLowerCase();
   return extension === "tex" || extension === "md" || extension === "txt";
 }
+
+/** Asked before the first check: the text leaves this computer. */
+export function grammarConsentMessage(serverUrl: string): string {
+  const host = URL.canParse(serverUrl) ? new URL(serverUrl).host : serverUrl;
+  return `Turn on grammar checking?\n\nWhile you write, the text of the open file is sent to ${host}. You can turn this off at any time in Settings, under Language.`;
+}

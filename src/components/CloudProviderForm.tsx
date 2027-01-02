@@ -1,12 +1,5 @@
 import React from "react";
-import {
-  Cloud,
-  ExternalLink,
-  Check,
-  Loader2,
-  AlertTriangle,
-  KeyRound,
-} from "lucide-react";
+import { AlertTriangle, Check, Loader2 } from "lucide-react";
 import type { CloudConfig } from "../features/ai/aiConfig";
 import { cloudProviders, findCloudProvider } from "../features/ai/cloudProviders";
 import { generateStepCloud, listCloudModels } from "../features/ai/aiCloud";
@@ -29,9 +22,9 @@ export const CloudProviderForm: React.FC<CloudProviderFormProps> = ({
 }) => {
   const preset = findCloudProvider(cloud.providerId);
   const [keyInput, setKeyInput] = React.useState("");
-  const [saveState, setSaveState] = React.useState<"idle" | "saving" | "ok" | "error">(
-    "idle",
-  );
+  /** The model is typed by hand: it is not in the list. */
+  const [typingModel, setTypingModel] = React.useState(false);
+  const [saveState, setSaveState] = React.useState<"idle" | "saving" | "error">("idle");
   const [saveMessage, setSaveMessage] = React.useState("");
   const [testState, setTestState] = React.useState<"idle" | "testing" | "ok" | "error">(
     "idle",
@@ -62,8 +55,12 @@ export const CloudProviderForm: React.FC<CloudProviderFormProps> = ({
 
   const modelSuggestions = React.useMemo(() => {
     const suggested = preset?.models ?? [];
-    return [...suggested, ...liveModels.filter((model) => !suggested.includes(model))];
-  }, [liveModels, preset?.models]);
+    const known = [...new Set([...suggested, ...liveModels])];
+    // A list to choose from must show the choice that was made.
+    return known.length && cloud.model && !known.includes(cloud.model)
+      ? [cloud.model, ...known]
+      : known;
+  }, [cloud.model, liveModels, preset?.models]);
 
   const selectProvider = (providerId: string) => {
     const next = findCloudProvider(providerId);
@@ -75,6 +72,7 @@ export const CloudProviderForm: React.FC<CloudProviderFormProps> = ({
       baseUrl: next.baseUrl,
       model: next.defaultModel || cloud.model,
     });
+    setTypingModel(false);
     setTestState("idle");
   };
 
@@ -89,8 +87,7 @@ export const CloudProviderForm: React.FC<CloudProviderFormProps> = ({
     setSaveMessage("");
     const ok = await saveCloudCredential(cloud.credentialId, keyInput.trim());
     if (ok) {
-      setSaveState("ok");
-      setSaveMessage("Saved to the OS credential store.");
+      setSaveState("idle");
       void refreshModels(keyInput.trim());
       setKeyInput("");
       patch({ credentialConfigured: true });
@@ -141,150 +138,151 @@ export const CloudProviderForm: React.FC<CloudProviderFormProps> = ({
       setTestMessage(step.content);
     } else {
       setTestState("ok");
-      setTestMessage(step.content.trim().slice(0, 80) || "Connected.");
+      setTestMessage("It works");
       void refreshModels(apiKey);
     }
   };
 
-  const showBaseUrl = preset?.custom || cloud.baseUrl.length > 0;
+  // The known providers have one address; another one is what "custom" is for.
+  const showBaseUrl =
+    !preset || preset.custom || cloud.baseUrl.trim() !== preset.baseUrl;
 
   return (
     <div className="cloud-form">
-      <label className="cloud-form-field">
-        <span>Provider</span>
-        <select
-          value={cloud.providerId}
-          onChange={(e) => selectProvider(e.target.value)}
-        >
-          {cloudProviders.map((provider) => (
-            <option key={provider.id} value={provider.id}>
-              {provider.label}
-            </option>
-          ))}
-        </select>
-      </label>
+      <div className="cloud-form-rows">
+        <label className="cloud-form-field">
+          <span>Provider</span>
+          <select
+            value={cloud.providerId}
+            onChange={(e) => selectProvider(e.target.value)}
+          >
+            {cloudProviders.map((provider) => (
+              <option key={provider.id} value={provider.id}>
+                {provider.label}
+              </option>
+            ))}
+          </select>
+        </label>
 
-      <div className="cloud-form-field">
-        <span>API key</span>
-        {cloud.credentialConfigured && !keyInput ? (
-          <div className="cloud-form-saved">
-            <KeyRound size={13} />
-            <span>Stored in the OS credential store</span>
-            <button type="button" className="cloud-form-link" onClick={clearKey}>
-              Remove
-            </button>
-          </div>
-        ) : (
-          <div className="cloud-form-key-row">
-            <input
-              type="password"
-              placeholder="Paste your API key"
-              aria-label="API key"
-              value={keyInput}
-              autoComplete="off"
-              onChange={(e) => {
-                setKeyInput(e.target.value);
-                setSaveState("idle");
-              }}
-              onKeyDown={(e) => {
-                if (e.key === "Enter") void saveKey();
-              }}
-            />
-            {keyInput && (
-              <button
-                type="button"
-                className="ai-wizard-ghost"
-                onClick={() => void saveKey()}
-                disabled={saveState === "saving"}
-              >
-                {saveState === "saving" ? (
-                  <Loader2 size={13} className="spin" />
-                ) : (
-                  <Check size={13} />
-                )}
-                Save
+        <div className="cloud-form-field">
+          <span>API key</span>
+          {cloud.credentialConfigured && !keyInput ? (
+            <div className="cloud-form-saved">
+              <Check size={14} aria-hidden="true" />
+              <span>Saved</span>
+              <button type="button" className="cloud-form-link" onClick={clearKey}>
+                Remove
               </button>
-            )}
-          </div>
+            </div>
+          ) : (
+            <div className="cloud-form-key-row">
+              <input
+                type="password"
+                placeholder="Paste your API key"
+                aria-label="API key"
+                value={keyInput}
+                autoComplete="off"
+                onChange={(e) => {
+                  setKeyInput(e.target.value);
+                  setSaveState("idle");
+                }}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter") void saveKey();
+                }}
+              />
+              {keyInput && (
+                <button
+                  type="button"
+                  className="cloud-form-save"
+                  onClick={() => void saveKey()}
+                  disabled={saveState === "saving"}
+                >
+                  {saveState === "saving" ? "Saving…" : "Save"}
+                </button>
+              )}
+            </div>
+          )}
+        </div>
+
+        <label className="cloud-form-field">
+          <span>Model</span>
+          {modelSuggestions.length && !typingModel ? (
+            <select
+              value={cloud.model}
+              onChange={(e) => {
+                if (e.target.value) patch({ model: e.target.value });
+                else setTypingModel(true);
+              }}
+            >
+              {modelSuggestions.map((model) => (
+                <option key={model}>{model}</option>
+              ))}
+              <option value="">Other…</option>
+            </select>
+          ) : (
+            <input
+              type="text"
+              placeholder="Model id"
+              autoFocus={typingModel}
+              value={cloud.model}
+              onChange={(e) => patch({ model: e.target.value })}
+            />
+          )}
+        </label>
+
+        {showBaseUrl && (
+          <label className="cloud-form-field">
+            <span>Address</span>
+            <input
+              type="text"
+              placeholder="https://api.example.com/v1"
+              value={cloud.baseUrl}
+              onChange={(e) => patch({ baseUrl: e.target.value })}
+            />
+          </label>
         )}
       </div>
-      {saveState === "error" && (
-        <span className="cloud-form-error">
-          <AlertTriangle size={13} /> {saveMessage}
-        </span>
-      )}
-      {saveState === "ok" && (
-        <span className="cloud-form-ok">
-          <Check size={13} /> {saveMessage}
-        </span>
-      )}
-      {preset?.apiKeyUrl && (
-        <button
-          type="button"
-          className="cloud-form-link"
-          onClick={() => onOpenExternal?.(preset.apiKeyUrl)}
-        >
-          <ExternalLink size={12} /> Get a key from {preset.label}
-        </button>
-      )}
-
-      <label className="cloud-form-field">
-        <span>Model</span>
-        <input
-          type="text"
-          list="cloud-model-suggestions"
-          placeholder="Model id"
-          value={cloud.model}
-          onChange={(e) => patch({ model: e.target.value })}
-        />
-        <datalist id="cloud-model-suggestions">
-          {modelSuggestions.map((model) => (
-            <option key={model} value={model} />
-          ))}
-        </datalist>
-      </label>
-
-      {showBaseUrl && (
-        <label className="cloud-form-field">
-          <span>Base URL{preset?.custom ? "" : " (optional)"}</span>
-          <input
-            type="text"
-            placeholder="https://api.example.com/v1"
-            value={cloud.baseUrl}
-            onChange={(e) => patch({ baseUrl: e.target.value })}
-          />
-        </label>
-      )}
 
       <div className="cloud-form-test">
-        <button
-          type="button"
-          className="ai-wizard-ghost"
-          onClick={testConnection}
-          disabled={
-            (!cloud.credentialConfigured && !keyInput.trim()) || testState === "testing"
-          }
-        >
-          {testState === "testing" ? (
-            <>
-              <Loader2 size={13} className="spin" /> Testing…
-            </>
-          ) : (
-            <>
-              <Cloud size={13} /> Test connection
-            </>
+        {preset?.apiKeyUrl && (
+          <button
+            type="button"
+            className="cloud-form-link"
+            aria-label={`Get a key from ${preset.label}`}
+            onClick={() => onOpenExternal?.(preset.apiKeyUrl)}
+          >
+            Get a key
+          </button>
+        )}
+        {cloud.credentialConfigured || keyInput.trim() ? (
+          <button
+            type="button"
+            className="cloud-form-link"
+            onClick={testConnection}
+            disabled={testState === "testing"}
+          >
+            {testState === "testing" ? (
+              <>
+                <Loader2 size={13} className="spin" /> Testing…
+              </>
+            ) : (
+              "Test connection"
+            )}
+          </button>
+        ) : null}
+        <span role="status">
+          {testState === "ok" && (
+            <span className="cloud-form-ok">
+              <Check size={13} /> {testMessage}
+            </span>
           )}
-        </button>
-        {testState === "ok" && (
-          <span className="cloud-form-ok">
-            <Check size={13} /> {testMessage}
-          </span>
-        )}
-        {testState === "error" && (
-          <span className="cloud-form-error">
-            <AlertTriangle size={13} /> {testMessage}
-          </span>
-        )}
+          {saveState === "error" || testState === "error" ? (
+            <span className="cloud-form-error">
+              <AlertTriangle size={13} />{" "}
+              {saveState === "error" ? saveMessage : testMessage}
+            </span>
+          ) : null}
+        </span>
       </div>
     </div>
   );

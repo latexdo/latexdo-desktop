@@ -1,0 +1,279 @@
+/* Loaded with the window itself, so it also works in Lite and before the
+   app's own styles: every colour has one to fall back on. */
+.problem-window {
+  display: grid;
+  height: 100vh;
+  box-sizing: border-box;
+  padding: 48px 24px;
+  background: var(--bg-app, light-dark(#f5f5f7, #111318));
+  overflow: auto;
+}
+
+/* The title bar is gone too, and the window must still move. */
+.problem-window::before {
+  position: fixed;
+  height: 44px;
+  -webkit-app-region: drag;
+  content: "";
+  inset: 0 0 auto;
+}
+
+.problem-screen {
+  display: flex;
+  max-width: 380px;
+  height: 100%;
+  box-sizing: border-box;
+  flex-direction: column;
+  align-items: center;
+  justify-content: safe center;
+  padding: 20px;
+  margin: 0 auto;
+  color: var(--text-secondary, light-dark(#55585f, #b4b8c2));
+  font-family: var(--font-ui, -apple-system, "Segoe UI", system-ui, sans-serif);
+  font-size: 13px;
+  line-height: 1.45;
+  overflow-y: auto;
+  text-align: center;
+}
+
+.problem-screen[data-whole] {
+  width: 100%;
+  max-width: 620px;
+  height: auto;
+  padding: 0;
+  margin: auto;
+  font-size: 15px;
+  overflow: visible;
+}
+
+.problem-screen > * {
+  flex: none;
+}
+
+.problem-picture {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  border-radius: 14px;
+  margin-bottom: 12px;
+  background: color-mix(in srgb, currentcolor 11%, transparent);
+  place-items: center;
+}
+
+.problem-screen[data-whole] .problem-picture {
+  width: 64px;
+  height: 64px;
+  margin-bottom: 28px;
+  background: none;
+}
+
+.problem-picture img {
+  width: 100%;
+  height: 100%;
+}
+
+.problem-screen :is(h1, h2) {
+  margin: 0;
+  color: var(--text-primary, light-dark(#1d1f24, #eef0f4));
+  font-size: 15px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+}
+
+.problem-screen h1 {
+  font-size: 15px;
+}
+
+/* The rule is the picture of this screen: large, as in a printed book. */
+.problem-screen .writers-quote {
+  display: grid;
+  width: 100%;
+  box-sizing: border-box;
+  padding: 8px 12px;
+  border-radius: 16px;
+  background: none;
+  color: var(--text-primary, light-dark(#1d1f24, #eef0f4));
+  gap: 14px;
+  justify-items: center;
+}
+
+.writers-quotes {
+  display: grid;
+  width: 100%;
+  margin-bottom: 24px;
+  justify-items: center;
+}
+
+.problem-screen .writers-pause {
+  display: grid;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border-radius: 50%;
+  background: none;
+  color: inherit;
+  place-items: center;
+}
+
+.problem-screen .writers-pause:hover {
+  background: color-mix(in srgb, currentcolor 11%, transparent);
+}
+
+.writers-quote small {
+  color: var(--text-secondary, light-dark(#5b6270, #a7adba));
+  font-size: 15px;
+}
+
+.writers-quote > span {
+  display: block;
+  min-height: 2.5em;
+  font-family: "New York", ui-serif, Georgia, "Times New Roman", serif;
+  font-size: clamp(26px, 5vw, 38px);
+  letter-spacing: -0.015em;
+  line-height: 1.25;
+  text-wrap: balance;
+}
+
+.writers-quote > span > span {
+  visibility: hidden;
+}
+
+.writers-quote i {
+  display: inline-block;
+  width: 2px;
+  height: 0.95em;
+  border-radius: 2px;
+  margin-right: -2px;
+  animation: writers-caret 1.1s steps(1) infinite;
+  background: var(--accent, light-dark(#3f6fd6, #7ea2f5));
+  vertical-align: -0.12em;
+}
+
+/* It blinks only while it waits. */
+.writers-quote [data-writing] i {
+  animation: none;
+}
+
+@keyframes writers-caret {
+  50% {
+    opacity: 0;
+  }
+}
+
+.problem-screen p {
+  margin: 4px 0 0;
+  text-wrap: balance;
+}
+
+.problem-screen button {
+  border: 0;
+  cursor: pointer;
+  font: inherit;
+}
+
+.problem-screen button:focus-visible,
+.problem-screen summary:focus-visible {
+  outline: 2px solid var(--accent, #4a7bd8);
+  outline-offset: 2px;
+}
+
+.problem-screen .problem-action {
+  display: inline-flex;
+  min-height: 32px;
+  align-items: center;
+  padding: 0 16px;
+  border-radius: 999px;
+  margin-top: 16px;
+  background: var(--accent-bg, #3f6fd6);
+  color: #fff;
+  font-weight: 600;
+  gap: 8px;
+}
+
+.problem-screen[data-whole] .problem-action {
+  min-height: 40px;
+  padding: 0 22px;
+  margin-top: 20px;
+}
+
+.problem-screen .problem-action:hover {
+  filter: brightness(1.08);
+}
+
+.problem-action[aria-busy="true"] svg {
+  animation: problem-turn 0.9s linear infinite;
+}
+
+@keyframes problem-turn {
+  to {
+    rotate: 360deg;
+  }
+}
+
+.problem-screen details {
+  width: min(100%, 420px);
+  margin-top: 16px;
+  font-size: 12px;
+}
+
+.problem-screen summary {
+  display: inline-flex;
+  align-items: center;
+  padding: 4px 8px;
+  border-radius: 7px;
+  cursor: pointer;
+  gap: 4px;
+  list-style: none;
+}
+
+.problem-screen summary::-webkit-details-marker {
+  display: none;
+}
+
+.problem-screen details[open] summary svg {
+  rotate: 90deg;
+}
+
+.problem-screen details > div {
+  display: flex;
+  align-items: flex-start;
+  padding: 10px 8px 10px 12px;
+  border-radius: 12px;
+  margin-top: 6px;
+  background: color-mix(in srgb, currentcolor 9%, transparent);
+  gap: 8px;
+  text-align: start;
+}
+
+.problem-screen code {
+  max-height: 120px;
+  flex: 1;
+  padding: 4px 0;
+  font-family: var(--font-mono, ui-monospace, Menlo, monospace);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+  overflow-y: auto;
+  user-select: text;
+}
+
+.problem-screen details button {
+  display: grid;
+  width: 26px;
+  height: 26px;
+  flex: none;
+  padding: 0;
+  border-radius: 7px;
+  background: none;
+  color: inherit;
+  place-items: center;
+}
+
+.problem-screen details button:hover {
+  background: color-mix(in srgb, currentcolor 12%, transparent);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .problem-action[aria-busy="true"] svg {
+    animation: none;
+  }
+}

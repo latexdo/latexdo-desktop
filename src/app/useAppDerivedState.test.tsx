@@ -37,8 +37,6 @@ function context(overrides: Record<string, unknown> = {}) {
     activeDocument: null,
     activePath: "",
     activePathRef: { current: "" },
-    extensionCatalog: { extensions: [{ id: "ext-1", name: "Spell" }] },
-    extensionDetailsId: "ext-1",
     aiConfig: aiConfig(),
     aiIsDesktop: true,
     aiSystemCapabilities: roomy,
@@ -380,7 +378,13 @@ describe("provider selection", () => {
 });
 
 describe("workspace tabs", () => {
+  afterEach(() => {
+    delete (window as { latexdo?: unknown }).latexdo;
+  });
+
   it("builds welcome, diff, document, graph and tool tabs with handlers", () => {
+    // Without a library the graph is a tab.
+    (window as { latexdo?: unknown }).latexdo = { runtime: "browser" };
     const { ctx, state } = derive({
       welcomeOpen: true,
       gitDiffSession: {
@@ -398,10 +402,12 @@ describe("workspace tabs", () => {
         },
         { path: "/p/fig.png", name: "fig.png", kind: "asset" },
       ],
-      activePath: toolTabIds.tikzCanvas,
+      activePath: toolTabIds.citationManager,
       toolTabActive: true,
       knowledgeGraphOpen: true,
-      toolTabOpen: { tikzCanvas: true, extensionDetails: true },
+      graphTabOpen: true,
+      // Drawing is an environment of its own, and no tab.
+      toolTabOpen: { tikzCanvas: true, citationManager: true },
     });
     expect(state.workspaceTabs.map((tab) => tab.label)).toEqual([
       "Welcome",
@@ -410,10 +416,9 @@ describe("workspace tabs", () => {
       "fig.png",
       "Knowledge Graph",
       expect.any(String),
-      "Extension: Spell",
     ]);
-    expect(state.activeWorkspaceTab).toBe(toolTabIds.tikzCanvas);
-    const [, diff, doc, asset, , tool, ext] = state.workspaceTabs;
+    expect(state.activeWorkspaceTab).toBe(toolTabIds.citationManager);
+    const [, diff, doc, asset, , tool] = state.workspaceTabs;
     expect(doc.dirty).toBe(true);
     expect(asset.dirty).toBe(false);
     diff.onSelect();
@@ -425,9 +430,24 @@ describe("workspace tabs", () => {
     doc.onClose?.();
     expect(ctx.closeDocument).toHaveBeenCalledWith("/p/main.tex");
     tool.onSelect();
-    expect(ctx.openToolTab).toHaveBeenCalledWith(toolTabIds.tikzCanvas);
-    ext.onClose?.();
-    expect(ctx.closeToolTab).toHaveBeenCalledWith(toolTabIds.extensionDetails);
+    expect(ctx.openToolTab).toHaveBeenCalledWith(toolTabIds.citationManager);
+    tool.onClose?.();
+    expect(ctx.closeToolTab).toHaveBeenCalledWith(toolTabIds.citationManager);
+  });
+
+  it("leaves the graph to the library, where the chat still works on it", () => {
+    const { state } = derive({
+      documents: [{ path: "/p/main.tex", name: "main.tex", kind: "asset" }],
+      activePath: "/p/main.tex",
+      knowledgeGraphOpen: true,
+      graphInLibrary: true,
+    });
+    expect(state.workspaceTabs.map((tab) => tab.label)).toEqual(["main.tex"]);
+    expect(state.chatTabs.map((tab) => tab.label)).toEqual([
+      "main.tex",
+      "Knowledge Graph",
+    ]);
+    expect(state.activeWorkspaceTab).toBe("workspace:knowledge-graph");
   });
 
   it("marks the diff tab active only when nothing else is shown", () => {
@@ -445,14 +465,5 @@ describe("workspace tabs", () => {
         derive({ gitDiffSession: session, ...overrides }).state.workspaceTabs[0].active,
       ).toBe(false);
     }
-  });
-
-  it("names an unknown extension tab and has no active tab by default", () => {
-    const state = derive({
-      extensionDetailsId: "missing",
-      toolTabOpen: { extensionDetails: true },
-    }).state;
-    expect(state.workspaceTabs[0].label).toBe("Extension: ");
-    expect(state.activeWorkspaceTab).toBe("");
   });
 });

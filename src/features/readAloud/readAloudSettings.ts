@@ -190,6 +190,8 @@ export function normalizeReadAloudSettings(raw: unknown): ReadAloudSettings {
     skipCitations: bool(saved.skipCitations, d.skipCitations),
     skipReferences: bool(saved.skipReferences, d.skipReferences),
     skipEquations: bool(saved.skipEquations, d.skipEquations),
+    skipCaptions: bool(saved.skipCaptions, d.skipCaptions),
+    skipFootnotes: bool(saved.skipFootnotes, d.skipFootnotes),
     expandAbbreviations: bool(saved.expandAbbreviations, d.expandAbbreviations),
   };
 }

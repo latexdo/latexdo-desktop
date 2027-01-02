@@ -449,6 +449,19 @@ describe("cloud invites", () => {
     expect(await service.cloudInvite(token)).toBeNull();
   });
 
+  it("does not blame a host when the sharing service cannot be reached", async () => {
+    const { service } = make({
+      fetchRemote: vi.fn(async () => {
+        throw new TypeError("fetch failed");
+      }) as never,
+    });
+    e2ee.inviteKey.mockResolvedValueOnce(null);
+    await service.cloudInvite(token);
+    await expect(
+      e2ee.transport!.request("/api/projects", "GET", {}, undefined, 1_000),
+    ).rejects.toThrow(/sharing service/);
+  });
+
   it("has no cloud invites without a cloud server", async () => {
     const { service } = make({ cloudOrigin: undefined });
     expect(service.cloudOrigin).toBeNull();
@@ -799,6 +812,16 @@ describe("collaboration sockets", () => {
     raw.emit("error");
     expect(events.onError).toHaveBeenCalled();
 
+    // Quitting waits for this one, but not for ever.
+    vi.useFakeTimers();
+    const done = vi.fn();
+    void service.socketsClosed()!.then(done);
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(done).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1_000);
+    expect(done).toHaveBeenCalledOnce();
+    vi.useRealTimers();
+
     socket.send(new Uint8Array([1]));
     expect(raw.sent).toEqual([]);
     raw.readyState = 1;
@@ -822,6 +845,7 @@ describe("collaboration sockets", () => {
     raw.emit("close", { code: 1001, reason: "again" });
     expect(events.onClose).toHaveBeenCalledTimes(1);
     expect(events.onClose).toHaveBeenCalledWith(1000, "done");
+    expect(service.socketsClosed()).toBeNull();
   });
 });
 
@@ -956,5 +980,44 @@ describe("hosted projects", () => {
     await expect(service.saveFilesToHostedFolder(projectId, [])).rejects.toThrow(
       `The original folder no longer exists: ${folder}`,
     );
+  });
+});
+
+describe("sockets on a lost network", () => {
+  const open = async () => {
+    const sockets: FakeWebSocket[] = [];
+    vi.stubGlobal("WebSocket", fakeWebSocketClass(sockets));
+    const { service } = make();
+    const events = handlers();
+    const socket = await service.openSocket(
+      localHostOrigin,
+      "/api/projects/p/files/collaborate?path=a",
+      events,
+    );
+    return { service, events, socket, raw: sockets[0] };
+  };
+
+  it("stops waiting for a close the other side never confirms", async () => {
+    const { service, events, socket, raw } = await open();
+    vi.useFakeTimers();
+    socket.close(1000, "done");
+    expect(events.onClose).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(3_000);
+    expect(events.onClose).toHaveBeenCalledExactlyOnceWith(1006, "");
+    expect(service.socketsClosed()).toBeNull();
+    // Whatever still arrives belongs to nobody.
+    raw.emit("message", { data: new Uint8Array([1]).buffer });
+    raw.emit("close", { code: 1000, reason: "" });
+    expect(events.onMessage).not.toHaveBeenCalled();
+    expect(events.onClose).toHaveBeenCalledOnce();
+  });
+
+  it("ends every connection at once after sleep", async () => {
+    const { service, events, raw } = await open();
+    service.reconnectSockets();
+    expect(raw.close).toHaveBeenCalled();
+    expect(events.onClose).toHaveBeenCalledExactlyOnceWith(1006, "");
+    service.reconnectSockets();
+    expect(events.onClose).toHaveBeenCalledOnce();
   });
 });

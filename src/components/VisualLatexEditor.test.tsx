@@ -384,6 +384,12 @@ describe("keyboard", () => {
     execCommand.mockClear();
     fireEvent.keyDown(root(), { key: "Tab" });
     expect(execCommand).not.toHaveBeenCalled();
+    // Who has no mouse gets out: from a list, after Escape.
+    expect(fireEvent.keyDown(root(), { key: "Tab" })).toBe(true);
+    caretAtEnd(root().querySelector("li")!.firstChild!);
+    expect(fireEvent.keyDown(root(), { key: "Tab" })).toBe(false);
+    fireEvent.keyDown(root(), { key: "Escape" });
+    expect(fireEvent.keyDown(root(), { key: "Tab" })).toBe(true);
     for (const [key, command] of [
       ["b", "bold"],
       ["i", "italic"],

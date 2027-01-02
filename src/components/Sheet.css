@@ -1,0 +1,271 @@
+/* The window that presents something calmly. See Sheet.tsx. */
+.sheet-backdrop {
+  position: fixed;
+  z-index: 1100;
+  display: grid;
+  background: var(--bg-modal-backdrop);
+  inset: 0;
+  place-items: center;
+}
+
+.sheet {
+  display: flex;
+  overflow: hidden;
+  box-sizing: border-box;
+  width: min(520px, calc(100vw - 32px));
+  max-height: calc(100vh - 32px);
+  flex-direction: column;
+  border: 1px solid var(--border-dialog);
+  border-radius: 14px;
+  background: var(--bg-dialog);
+  box-shadow: 0 24px 80px rgb(0 0 0 / 38%);
+  color: var(--text-primary);
+  outline: none;
+}
+
+.sheet-body {
+  min-height: 0;
+  flex: 1 1 auto;
+  padding: 44px 52px 4px;
+  overflow-y: auto;
+}
+
+.sheet-header {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  margin-bottom: 30px;
+  text-align: center;
+}
+
+.sheet-header > img {
+  width: 72px;
+  height: 72px;
+}
+
+.sheet h2 {
+  margin: 14px 0 0;
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.sheet h3 {
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.sheet p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 14px;
+  line-height: 1.45;
+  text-wrap: pretty;
+}
+
+.sheet-header > p {
+  margin-top: 6px;
+}
+
+.sheet button {
+  cursor: pointer;
+  font-family: inherit;
+}
+
+.sheet button:disabled {
+  cursor: default;
+}
+
+.sheet :is(a, button, input, select, summary):focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.sheet-footer {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  padding: 20px 52px 24px;
+}
+
+.sheet-footer .sheet-main {
+  width: 100%;
+  height: 42px;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.sheet-footer .sheet-main:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--accent-bg) 88%, black);
+}
+
+.sheet-footer .sheet-main:disabled {
+  opacity: 0.45;
+}
+
+.sheet .sheet-link {
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.sheet .sheet-link:hover:not(:disabled) {
+  text-decoration: underline;
+}
+
+.sheet .sheet-link:disabled {
+  color: var(--text-muted);
+}
+
+.sheet-footer .sheet-link {
+  margin-top: 8px;
+}
+
+/* Rows that belong together, on one card. */
+.sheet-group {
+  margin-bottom: 22px;
+}
+
+.sheet-group > h3 {
+  margin: 0 14px 6px;
+  color: var(--text-secondary);
+  font-size: 13px;
+}
+
+.sheet-group > p {
+  margin: 6px 14px 0;
+  font-size: 12.5px;
+}
+
+.sheet-rows {
+  overflow: hidden;
+  padding: 0;
+  margin: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  list-style: none;
+}
+
+.sheet-row {
+  position: relative;
+  display: flex;
+  box-sizing: border-box;
+  width: 100%;
+  min-height: 46px;
+  align-items: center;
+  padding: 8px 14px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-size: 14px;
+  gap: 12px;
+  text-align: start;
+}
+
+/* A line between two rows, from where their text starts. */
+.sheet-rows > * + *::before {
+  position: absolute;
+  top: 0;
+  height: 1px;
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  content: "";
+  inset-inline: 14px 0;
+}
+
+.sheet-rows > * {
+  position: relative;
+}
+
+.sheet button.sheet-row:disabled {
+  opacity: 0.55;
+}
+
+.sheet button.sheet-row:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+}
+
+.sheet button.sheet-row:focus-visible {
+  border-radius: 10px;
+  outline-offset: -2px;
+}
+
+.sheet-row > svg {
+  flex: none;
+  color: var(--accent);
+}
+
+.sheet-row > .sheet-chevron {
+  color: var(--text-muted);
+}
+
+.sheet-row-text {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.sheet-row-text > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.sheet-row-text > strong {
+  font-weight: 500;
+  white-space: nowrap;
+}
+
+.sheet-row small,
+.sheet-row-value {
+  color: var(--text-secondary);
+  font-size: 13px;
+  line-height: 1.4;
+}
+
+.sheet-row-value {
+  flex: none;
+  font-variant-numeric: tabular-nums;
+}
+
+/* The smallest LatexDo window still shows everything. */
+@media (height <= 760px) {
+  .sheet-body {
+    padding-top: 26px;
+  }
+
+  .sheet-header {
+    margin-bottom: 22px;
+  }
+
+  .sheet-header > img {
+    width: 56px;
+    height: 56px;
+  }
+
+  .sheet h2 {
+    margin-top: 10px;
+    font-size: 25px;
+  }
+
+  .sheet-footer {
+    padding-block: 16px;
+  }
+}
+
+@media (width <= 520px) {
+  .sheet-body,
+  .sheet-footer {
+    padding-inline: 22px;
+  }
+}

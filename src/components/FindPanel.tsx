@@ -1,13 +1,14 @@
 /*
  * Cmd/Ctrl+F: one find panel for the current file and the whole project, with
  * every project-search feature (case, whole word, regex, include/exclude,
- * context, copy). Cmd/Ctrl+Shift+F opens it on the whole project. Enter and
+ * context, copy) behind one options button. Cmd/Ctrl+Shift+F opens it on the whole project. Enter and
  * Shift+Enter step through the matches; Escape closes it.
  */
 
+import { useEscape } from "../useEscape";
 import React from "react";
-import { X } from "lucide-react";
 import { ProjectSearchPanel } from "./ProjectSearchPanel";
+import "./FindPanel.css";
 import type { ProjectSearchFile, ProjectSearchMatch } from "../search/projectSearch";
 
 export type FindScope = "file" | "project";
@@ -38,7 +39,6 @@ interface FindPanelProps {
   loading?: boolean;
   error?: string;
   onOpenMatch: (match: ProjectSearchMatch) => void;
-  onRefresh?: () => void;
   /** Called after closing, e.g. to give focus back to the editor. */
   onClosed?: () => void;
 }
@@ -49,7 +49,6 @@ export function FindPanel({
   loading,
   error,
   onOpenMatch,
-  onRefresh,
   onClosed,
 }: FindPanelProps) {
   const [state, setState] = React.useState<{
@@ -86,16 +85,28 @@ export function FindPanel({
     };
   }, []);
 
-  if (!state) return null;
   const close = () => {
     setState(null);
     onClosed?.();
   };
+  // The key still reaches the editor, where it may mean something too.
+  useEscape(state && close, { shared: true });
+  if (!state) return null;
   const scopedFiles = state.scope === "file" ? (activeFile ? [activeFile] : []) : files;
 
   return (
     <section className="find-panel" role="dialog" aria-label="Find">
-      <header className="find-panel-header">
+      <ProjectSearchPanel
+        key={state.nonce}
+        singleFile={state.scope === "file"}
+        initialQuery={state.query}
+        files={scopedFiles}
+        loading={state.scope === "project" && loading}
+        error={state.scope === "project" ? error : ""}
+        activePath={activeFile?.path}
+        onOpenMatch={onOpenMatch}
+        onClose={close}
+      >
         <div className="find-panel-scope" role="radiogroup" aria-label="Search in">
           {(
             [
@@ -108,37 +119,13 @@ export function FindPanel({
               type="button"
               role="radio"
               aria-checked={state.scope === scope}
-              className={state.scope === scope ? "active" : ""}
               onClick={() => setState((current) => current && { ...current, scope })}
             >
               {label}
             </button>
           ))}
         </div>
-        <button
-          type="button"
-          className="small-icon"
-          onClick={close}
-          title="Close (Escape)"
-          aria-label="Close find"
-        >
-          <X size={14} />
-        </button>
-      </header>
-      <ProjectSearchPanel
-        key={state.nonce}
-        compact
-        autoFocus
-        initialQuery={state.query}
-        placeholder={state.scope === "file" ? "Find in this file" : "Find in all files"}
-        files={scopedFiles}
-        loading={state.scope === "project" && loading}
-        error={state.scope === "project" ? error : ""}
-        activePath={activeFile?.path}
-        onOpenMatch={onOpenMatch}
-        onRefresh={onRefresh}
-        onClose={close}
-      />
+      </ProjectSearchPanel>
     </section>
   );
 }

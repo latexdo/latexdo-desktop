@@ -1,0 +1,75 @@
+/* As tall as what it shows, and never a small window in the middle of nothing. */
+.find-work .sheet-body {
+  padding-top: 36px;
+}
+
+.find-work .sheet-header {
+  margin-bottom: 20px;
+}
+
+.find-work .sheet-row small {
+  white-space: nowrap;
+}
+
+.find-work-busy {
+  display: block;
+  margin: 8px auto 16px;
+  color: var(--text-muted);
+}
+
+.find-work-words {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.find-work-words :is(button, input) {
+  box-sizing: border-box;
+  height: 36px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 8%, transparent);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 14px;
+}
+
+.find-work-words button {
+  display: inline-flex;
+  align-items: center;
+  padding: 0 15px 0 11px;
+  gap: 6px;
+  transition: background-color 0.15s ease;
+}
+
+.find-work-words button[aria-pressed="true"] {
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+}
+
+.find-work-words :disabled {
+  opacity: 0.4;
+}
+
+.find-work-words input {
+  width: 132px;
+  padding: 0 15px;
+}
+
+.find-work-words input::placeholder {
+  color: var(--text-muted);
+}
+
+.sheet .find-work-person {
+  margin-top: 20px;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .find-work-words button {
+    transition: none;
+  }
+}

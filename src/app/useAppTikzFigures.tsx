@@ -1,7 +1,9 @@
+import { writeProjectFile } from "../collaboration/liveDocuments";
 import { emitProductEvent } from "../features/onboarding/core/ProductEvents";
 import type * as Monaco from "monaco-editor";
 import { useCallback, useEffect, useRef } from "react";
 import {
+  containsTikz,
   figureInsertionText,
   preambleEditFor,
   prepareTikzSnippet,
@@ -18,6 +20,9 @@ import {
 } from "../features/workspace/toolTabs";
 import { normalizeRelativePath } from "../features/project/projectUtils";
 import { editorModelMatchesPath, isTextDocument, monaco } from "./appShared";
+import { getEnvironment, setEnvironment } from "../features/environments/environment";
+import { paperIsInLibrary, showPaperPage } from "../features/library/paperPage";
+import { setToolPage } from "../features/tools/toolPage";
 import type { AppCtx10 } from "./appContext";
 
 type CodeEditor = Monaco.editor.IStandaloneCodeEditor;
@@ -41,7 +46,6 @@ export function useAppTikzFigures(ctx: AppCtx10) {
   const {
     activePath,
     citationManagerOpen,
-    extensionDetailsId,
     extensionToolAvailability,
     notationManagerOpen,
     tableCanvasOpen,
@@ -55,7 +59,6 @@ export function useAppTikzFigures(ctx: AppCtx10) {
     notationManager: notationManagerOpen && extensionToolAvailability.notationManager,
     citationManager:
       citationManagerOpen && extensionToolAvailability.projectBibliography,
-    extensionDetails: Boolean(extensionDetailsId),
   };
 
   /** The document to come back to, with its cursor and scroll position. */
@@ -105,7 +108,6 @@ export function useAppTikzFigures(ctx: AppCtx10) {
   const setToolOpen = useCallback((key: ToolTabKey, open: boolean) => {
     const {
       setCitationManagerOpen,
-      setExtensionDetailsId,
       setNotationManagerOpen,
       setTableCanvasOpen,
       setTikzCanvasOpen,
@@ -117,10 +119,6 @@ export function useAppTikzFigures(ctx: AppCtx10) {
       tableGenerator: setTableCanvasOpen,
       notationManager: setNotationManagerOpen,
       citationManager: setCitationManagerOpen,
-      // Opened with an id by openExtensionDetails; here it can only close.
-      extensionDetails: (isOpen: boolean) => {
-        if (!isOpen) setExtensionDetailsId("");
-      },
     })[key](open);
   }, []);
 
@@ -130,8 +128,20 @@ export function useAppTikzFigures(ctx: AppCtx10) {
       if (!key) return;
       emitProductEvent({ type: "tool:opened", tool: key });
       rememberReturnTarget();
+      // The references of a paper are in the library, beside all the others.
+      if (key === "citationManager" && paperIsInLibrary()) {
+        const { projectIdRef, setStatusMessage } = latest.current;
+        if (projectIdRef.current) showPaperPage("citations");
+        else setStatusMessage("Open a project first.");
+        return;
+      }
       setToolOpen(key, true);
-      goTo(id);
+      if (key === "citationManager") {
+        goTo(id);
+        return;
+      }
+      setToolPage(key);
+      setEnvironment("tools");
     },
     [goTo, rememberReturnTarget, setToolOpen],
   );
@@ -146,19 +156,18 @@ export function useAppTikzFigures(ctx: AppCtx10) {
     [leaveToolTab, setToolOpen],
   );
 
-  /** Shows an extension's details page in the editor area, like VS Code. */
-  const openExtensionDetails = useCallback(
-    (extensionId: string) => {
-      latest.current.setExtensionDetailsId(extensionId);
-      openToolTab(toolTabIds.extensionDetails);
-    },
-    [openToolTab],
-  );
+  /** The extensions are a page of Settings. */
+  const openExtensions = useCallback(() => {
+    latest.current.setSettingsTab("extensions");
+    latest.current.setSettingsOpen(true);
+  }, []);
 
   /** Activity bar button: opens the tab, or goes back to the document from it. */
   const toggleToolTab = useCallback(
     (id: ToolTabId) => {
-      if (latest.current.activePathRef.current === id) leaveToolTab();
+      const { activePathRef, aiTabInFrontRef } = latest.current;
+      // Behind the AI chat, the tool is wanted in front, not closed.
+      if (activePathRef.current === id && !aiTabInFrontRef.current) leaveToolTab();
       else openToolTab(id);
     },
     [leaveToolTab, openToolTab],
@@ -192,7 +201,12 @@ export function useAppTikzFigures(ctx: AppCtx10) {
         currentDocument.name.endsWith(".tex") &&
         editorModelMatchesPath(editor, current)
       ) {
+        const fromTools = getEnvironment() === "tools";
+        // To see where it went.
+        if (fromTools) setEnvironment("write");
         run(editor);
+        // Not before the editor is on screen again.
+        if (fromTools) window.setTimeout(() => editor.focus());
         return true;
       }
       const texDocuments = documentsRef.current.filter(
@@ -219,6 +233,7 @@ export function useAppTikzFigures(ctx: AppCtx10) {
           viewState: null,
         };
       }
+      if (getEnvironment() === "tools") setEnvironment("write");
       pendingRunRef.current = { path: target.path, run };
       goTo(target.path);
       return true;
@@ -282,11 +297,7 @@ export function useAppTikzFigures(ctx: AppCtx10) {
         const edit = preambleEditFor(content, requirements, snippetLines);
         if (!edit) return null;
         if (edit.text) {
-          await window.latexdo.writeFile(
-            project,
-            rootFile,
-            withPreambleEdit(content, edit),
-          );
+          await writeProjectFile(project, rootFile, withPreambleEdit(content, edit));
         }
         return edit.lines;
       } catch {
@@ -413,6 +424,39 @@ export function useAppTikzFigures(ctx: AppCtx10) {
     [patchRootPreamble, syncDocumentContent],
   );
 
+  /**
+   * TikZ pasted straight into the text compiles too: the packages and libraries
+   * it needs go into the preamble, here or in the main file.
+   */
+  const addPreambleForPaste = useCallback(
+    async (editor: CodeEditor, pasted: string) => {
+      const model = editor.getModel();
+      const { activeCollaborationReadOnlyMessage, setStatusMessage } = latest.current;
+      if (!model || activeCollaborationReadOnlyMessage || !containsTikz(pasted)) return;
+      // A whole document brings its own preamble.
+      if (pasted.includes("\\documentclass")) return;
+      const requirements = tikzRequirements(pasted);
+      const edit = preambleEditFor(model.getValue(), requirements);
+      let lines = edit?.lines ?? [];
+      if (edit?.text) {
+        const at = model.getPositionAt(edit.offset);
+        // No undo stop: one undo takes back the figure and its packages.
+        editor.executeEdits("latexdo-tikz", [
+          {
+            range: new monaco.Range(at.lineNumber, at.column, at.lineNumber, at.column),
+            text: edit.text,
+            forceMoveMarkers: true,
+          },
+        ]);
+      } else if (!edit) {
+        lines = (await patchRootPreamble(requirements, [])) ?? [];
+      }
+      if (lines.length)
+        setStatusMessage(`Added ${lines.join(" ")} so the pasted figure compiles.`);
+    },
+    [patchRootPreamble],
+  );
+
   /** Compiles and scrolls the PDF to the cursor, which sits on the new figure. */
   const showFigureInPreview = useCallback(async () => {
     const { compile, handleEditorCursorToPdf, setPreviewVisible } = latest.current;
@@ -472,10 +516,11 @@ export function useAppTikzFigures(ctx: AppCtx10) {
     openToolTab,
     closeToolTab,
     toggleToolTab,
-    openExtensionDetails,
+    openExtensions,
     toolTabOpen: toolOpen,
     toolReturnPath: () => returnTargetRef.current.path,
     insertFigureInEditor,
+    addPreambleForPaste,
     applyPendingFigure,
     showFigureInPreview,
   };

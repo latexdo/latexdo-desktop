@@ -30,6 +30,7 @@ const access = {
   projectFiles: true,
   bibliography: true,
   researcherProfile: false,
+  onlineResearch: false,
 };
 
 function project(files: Record<string, string>) {
@@ -119,7 +120,7 @@ async function ask(
         onToken,
         undefined,
         toolList,
-        () => onThinking?.(),
+        (_activity, text) => onThinking?.(text),
       ),
     autoApprove: true,
     maxSteps: 12,

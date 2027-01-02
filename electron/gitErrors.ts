@@ -102,7 +102,11 @@ export function getGitErrorCode(output: string): GitErrorCode | undefined {
     return "NotASafeGitRepository";
   } else if (/Please tell me who you are\./.test(output)) {
     return "NoUserNameConfigured";
-  } else if (/not possible because you have unmerged files/.test(output)) {
+  } else if (
+    /not possible because you have unmerged files|you need to resolve your current index first/.test(
+      output,
+    )
+  ) {
     return "UnmergedChanges";
   } else if (
     /nothing to commit|no changes added to commit|nothing added to commit/.test(output)
@@ -127,7 +131,7 @@ const gitErrorMessages: Partial<Record<GitErrorCode, string>> = {
     "Git does not trust this folder because another user owns it. To allow it, run: git config --global --add safe.directory <folder>",
   NoUserNameConfigured:
     'Git does not know who you are yet. Run: git config --global user.name "Your Name" and git config --global user.email "you@example.com", then commit again.',
-  UnmergedChanges: "Resolve the merge conflicts before committing.",
+  UnmergedChanges: "Resolve the merge conflicts first.",
   NothingToCommit: "There is nothing staged to commit. Stage your changes first.",
   PushRejected:
     "Can't push: the remote has commits you don't have. Pull first to integrate them, then push.",
@@ -140,6 +144,7 @@ const gitErrorMessages: Partial<Record<GitErrorCode, string>> = {
     "The remote repository refused access. Check that you can push to it.",
   Conflict:
     "Git stopped on merge conflicts. Fix the files marked with conflicts, stage them, then commit.",
+  BranchNotFullyMerged: "This branch has commits that are not merged anywhere else.",
   LocalChangesOverwritten:
     "Your local changes would be overwritten. Commit or stash them first.",
   NoLocalChanges: "There are no changes to stash.",

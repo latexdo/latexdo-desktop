@@ -1,5 +1,5 @@
 import type { LatexIndex } from "./latexIndex";
-import { citationKeysInText } from "./citationAnalysis";
+import { citationKeysInText, isBibFile, isTexFile } from "./citationAnalysis";
 import { parseBibFile } from "./parseBib";
 import { parseTexLabels } from "./parseTexLabels";
 
@@ -10,15 +10,15 @@ export type ProjectFile = {
 
 export function buildLatexIndex(files: ProjectFile[]): LatexIndex {
   const citations = files
-    .filter((file) => file.path.endsWith(".bib"))
+    .filter((file) => isBibFile(file.path))
     .flatMap((file) => parseBibFile(file.content, file.path));
   const labels = files
-    .filter((file) => file.path.endsWith(".tex"))
+    .filter((file) => isTexFile(file.path))
     .flatMap((file) => parseTexLabels(file.content, file.path));
   const citedKeys = [
     ...new Set(
       files
-        .filter((file) => file.path.endsWith(".tex"))
+        .filter((file) => isTexFile(file.path))
         .flatMap((file) => citationKeysInText(file.content)),
     ),
   ];

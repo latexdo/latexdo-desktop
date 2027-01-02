@@ -1,3 +1,5 @@
+import { blank } from "../checks/paperView";
+
 /** Source-based prose counts. This is deliberately not a TeX macro interpreter. */
 export interface LatexWordSection {
   id: string;
@@ -75,10 +77,13 @@ const ignoredArguments: Record<string, number> = {
 
 export function countLatexWords(source: string): LatexWordCount {
   // Keep offsets and line numbers intact when removing comments.
-  const text = source.replace(/(^|[^\\])(?:\\\\)*%[^\n]*/gm, (match) => {
-    const percent = match.indexOf("%");
-    return match.slice(0, percent) + " ".repeat(match.length - percent);
-  });
+  const text = source
+    .replace(/(^|[^\\])(?:\\\\)*%[^\n]*/gm, (match) => {
+      const percent = match.indexOf("%");
+      return match.slice(0, percent) + " ".repeat(match.length - percent);
+    })
+    // Text switched off with \iffalse is never printed.
+    .replace(/\\iffalse\b[\s\S]*?\\fi\b/g, blank);
   let plain: string[] = [];
   let origins: number[] = [];
   let sections: LatexWordSection[] = [];

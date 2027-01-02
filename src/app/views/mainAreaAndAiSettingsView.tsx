@@ -1,3 +1,4 @@
+import { isMajorUpgrade } from "../../features/pdf/updateFormatting";
 import {
   Check,
   CircleAlert,
@@ -13,6 +14,7 @@ import {
 import { CitationSearchPopup } from "../../components/CitationSearchPopup";
 import { productConfig } from "../../productConfig";
 import { ShareProjectDialog } from "../../components/ShareProjectDialog";
+import { OnlineProjectsDialog } from "../../components/OnlineProjectsDialog";
 import { collaboratorLook } from "../../collaboration/collaboratorLook";
 import { pathForDisplay } from "../../pathDisplay";
 import { collaborationClientId } from "../../collaboration/collaborationStorage";
@@ -21,24 +23,27 @@ import { cloudProviders } from "../../features/ai/cloudProviders";
 import { latexDoAiTiers } from "../../features/ai/product/latexDoAiTiers";
 import { WorkspaceTabs } from "../../components/WorkspaceTabs";
 import {
-  AiPrimarySelectionValue,
   CustomAiProviderSelectValue,
   citationSearchShortcutLabel,
   formatFileSize,
   isCloudProviderSelectValue,
   isLatexDoAiTierSelectValue,
-  latexDoAiTierSelectValue,
   localRuntimeSelectionForTier,
-  tierAvailabilityLabel,
   tierFromSelectValue,
 } from "../appShared";
+import { AiModelList } from "../../components/AiModelList";
+import { ChatPlace } from "../../components/MovableChat";
 import { QuickPick } from "../../components/QuickPick";
 import type { AppCtx } from "../appContext";
+import { chatIsWithPaper } from "./titlebarAndSidebarView";
 import { renderSourcePane, renderSplitHandle } from "./editorPaneView";
 import { PdfDiffHost } from "../../components/PdfDiffHost";
 import { renderPanelContent, renderPanelTabs } from "./bottomPanelView";
 
-export function renderMainArea(ctx: AppCtx) {
+const loadLibraryItems = async () =>
+  (await window.latexdo.library.snapshot()).items.filter((item) => !item.deleted);
+
+export function renderMainArea(ctx: AppCtx, chat: HTMLElement) {
   const {
     citationAnalysis,
     citationCitedKeySet,
@@ -68,8 +73,21 @@ export function renderMainArea(ctx: AppCtx) {
   } = ctx;
   const citationSearchAnchor = ctx.citationSearchAnchor!;
   return (
-    <main className="main-area">
+    <main
+      aria-label="Paper"
+      className={`main-area ${ctx.aiTabInFront ? "ai-chat-in-front" : ""}`}
+    >
       <WorkspaceTabs key={projectId || "no-project"} tabs={workspaceTabs} />
+
+      {ctx.aiSidebarExpanded ? (
+        <section
+          className="ai-chat-workspace"
+          aria-label="AI chat"
+          hidden={!ctx.aiTabInFront}
+        >
+          <ChatPlace node={chat} when={chatIsWithPaper(ctx)} />
+        </section>
+      ) : null}
 
       <div
         ref={editorPreviewRef}
@@ -98,6 +116,13 @@ export function renderMainArea(ctx: AppCtx) {
           readContext={readCitationContext}
           onSearchOnline={searchCitationsOnline}
           onAddOnline={addOnlineCitation}
+          onLoadLibrary={
+            window.latexdo.runtime === "browser" || !window.latexdo.library
+              ? undefined
+              : loadLibraryItems
+          }
+          onCiteLibrary={ctx.citeLibraryItems}
+          onLookUp={ctx.lookUpAndCite}
           onDismiss={() => editorRef.current?.focus()}
           onLeave={() => {
             window.setTimeout(() => {
@@ -156,6 +181,11 @@ export function renderUpdateBanner(ctx: AppCtx) {
   const availableUpdateVersion = ctx.availableUpdateVersion!;
   const updateProgressLabel = ctx.updateProgressLabel!;
   const updateProgressPercent = ctx.updateProgressPercent!;
+  const major =
+    updateInfo?.latestVersion &&
+    isMajorUpgrade(updateInfo.currentVersion, updateInfo.latestVersion)
+      ? updateInfo.latestVersion.replace(/\.0$/, "")
+      : null;
   return (
     <section
       className="update-banner"
@@ -166,11 +196,17 @@ export function renderUpdateBanner(ctx: AppCtx) {
       <div className="update-banner-main">
         <Download size={17} />
         <span>
-          <strong>Update available</strong>
+          <strong>
+            {major
+              ? `${productConfig.shortName} ${major} is ready for you`
+              : "Update available"}
+          </strong>
           <small>
             {updateProgressActive && updateProgressLabel
               ? updateProgressLabel
-              : `A new version of ${productConfig.shortName} is ready.`}
+              : major
+                ? "It replaces your version, which gets no more updates. Your projects and settings stay."
+                : `A new version of ${productConfig.shortName} is ready.`}
           </small>
           {updateProgressActive ? (
             <div
@@ -269,7 +305,7 @@ export function renderStatusbarGroup(ctx: AppCtx) {
       {others.length ? (
         <span className="statusbar-people" aria-label="People in this project">
           {others.slice(0, 6).map((user) => {
-            const look = collaboratorLook(user.clientId);
+            const look = collaboratorLook(user.clientId, user.name);
             const state = presenceState(user);
             const line = ctx.collaboratorLines[user.clientId];
             const where = user.currentFile
@@ -288,7 +324,7 @@ export function renderStatusbarGroup(ctx: AppCtx) {
                 title={`${user.name || "Guest"} — ${presenceLabels[state]} · ${where}${user.currentFile ? " (click to go to them)" : ""}`}
                 aria-label={`${user.name || "Guest"}, ${status}, ${where}`}
               >
-                {look.emoji}
+                {look.initials}
               </button>
             );
           })}
@@ -476,6 +512,23 @@ export function renderShareProjectDialog(ctx: AppCtx) {
   );
 }
 
+export function renderOnlineProjectsDialog(ctx: AppCtx) {
+  if (!ctx.onlineProjectsOpen) return null;
+  return (
+    <OnlineProjectsDialog
+      onClose={() => ctx.setOnlineProjectsOpen(false)}
+      onOpen={ctx.recoverOnlineProject}
+      onDelete={ctx.deleteOnlineProjectFromLibrary}
+      onOpenLocal={ctx.openLocalProjectFromLibrary}
+      onJoin={ctx.joinCollaborationFromDialog}
+      joining={ctx.joinCollaborationBusy}
+      joinError={ctx.joinCollaborationError}
+      waitingMessage={ctx.joinWaitingMessage}
+      onCancelJoin={ctx.cancelJoinCollaboration}
+    />
+  );
+}
+
 export function renderModalBackdrop(ctx: AppCtx) {
   const {
     createError,
@@ -546,12 +599,8 @@ export function renderAiSelectionCard(ctx: AppCtx) {
     activeAiSelectionValue,
     aiConfig,
     downloadLatexDoAiModel,
-    selectedLatexDoAiTier,
-    selectedLatexDoAiTierDownloaded,
-    selectedLatexDoAiTierCanRun,
-    selectedLatexDoAiModelDownloading,
-    selectedLatexDoAiDownloadLabel,
     downloadedLatexDoAiModelFiles,
+    latexDoAiDownload,
     localTierAvailability,
     localTierRuntimeAvailability,
     selectCloudAiProvider,
@@ -561,95 +610,34 @@ export function renderAiSelectionCard(ctx: AppCtx) {
     tierAvailabilityById,
   } = ctx;
   return (
-    <div className="ai-selection-card">
-      <div className="settings-row ai-selection-row">
-        <label htmlFor="settings-ai-selection">
-          <strong>Choose AI</strong>
-        </label>
-        <div className="ai-model-control">
-          <select
-            id="settings-ai-selection"
-            aria-label="AI selection"
-            value={activeAiSelectionValue}
-            onChange={(event) => {
-              const selection = event.target.value as AiPrimarySelectionValue;
-              setLatexDoAiModelMessage("");
-              if (isLatexDoAiTierSelectValue(selection)) {
-                const tier = latexDoAiTiers.find(
-                  (item) => item.id === tierFromSelectValue(selection),
-                );
-                if (!tier) return;
-                const tierDownloaded =
-                  downloadedLatexDoAiModelFiles.has(tier.runtime.fileName) ||
-                  (aiConfig.modelId === tier.runtime.modelId &&
-                    aiConfig.modelDownloaded);
-                const availability = tierDownloaded
-                  ? localTierRuntimeAvailability(tier)
-                  : (tierAvailabilityById.get(tier.id) ?? localTierAvailability(tier));
-                if (availability.state !== "available") {
-                  setLatexDoAiModelMessage(tierAvailabilityLabel(availability));
-                  return;
-                }
-                setLocalAiProviderMode("latexdo-ai");
-                setAiConfig((c) => ({
-                  ...c,
-                  ...localRuntimeSelectionForTier(tier),
-                  modelDownloaded: downloadedLatexDoAiModelFiles.has(
-                    tier.runtime.fileName,
-                  ),
-                }));
-                return;
-              }
-              selectCloudAiProvider(aiConfig.cloud.providerId);
-            }}
-          >
-            {latexDoAiTiers.map((tier) => {
-              const tierDownloaded =
-                downloadedLatexDoAiModelFiles.has(tier.runtime.fileName) ||
-                (aiConfig.modelId === tier.runtime.modelId && aiConfig.modelDownloaded);
-              const availability = tierDownloaded
-                ? localTierRuntimeAvailability(tier)
-                : (tierAvailabilityById.get(tier.id) ?? localTierAvailability(tier));
-              return (
-                <option
-                  key={tier.id}
-                  value={latexDoAiTierSelectValue(tier.id)}
-                  disabled={availability.state !== "available"}
-                >
-                  {tier.name}
-                  {tierDownloaded ? " ✓" : ""}
-                  {availability.state === "available" ? "" : " (unavailable)"}
-                </option>
-              );
-            })}
-            <option value="customize">Customize</option>
-          </select>
-          {activeAiSelectionValue !== "customize" &&
-          selectedLatexDoAiTier &&
-          !selectedLatexDoAiTierDownloaded ? (
-            <button
-              type="button"
-              className="ai-model-action"
-              onClick={() => void downloadLatexDoAiModel(selectedLatexDoAiTier)}
-              disabled={
-                selectedLatexDoAiModelDownloading || !selectedLatexDoAiTierCanRun
-              }
-            >
-              {selectedLatexDoAiModelDownloading ? (
-                <>
-                  <LoaderCircle size={13} className="spin" />{" "}
-                  {selectedLatexDoAiDownloadLabel || "Downloading…"}
-                </>
-              ) : (
-                <>
-                  <Download size={13} /> Download
-                </>
-              )}
-            </button>
-          ) : null}
-        </div>
-      </div>
-    </div>
+    <AiModelList
+      value={activeAiSelectionValue}
+      config={aiConfig}
+      downloaded={downloadedLatexDoAiModelFiles}
+      download={latexDoAiDownload ?? null}
+      availabilityOf={(tier, downloaded) =>
+        downloaded
+          ? localTierRuntimeAvailability(tier)
+          : (tierAvailabilityById.get(tier.id) ?? localTierAvailability(tier))
+      }
+      onDownload={(tier) => void downloadLatexDoAiModel(tier)}
+      onChoose={(selection) => {
+        setLatexDoAiModelMessage("");
+        const tier = isLatexDoAiTierSelectValue(selection)
+          ? latexDoAiTiers.find((item) => item.id === tierFromSelectValue(selection))
+          : null;
+        if (!tier) {
+          selectCloudAiProvider(aiConfig.cloud.providerId);
+          return;
+        }
+        setLocalAiProviderMode("latexdo-ai");
+        setAiConfig((c) => ({
+          ...c,
+          ...localRuntimeSelectionForTier(tier),
+          modelDownloaded: downloadedLatexDoAiModelFiles.has(tier.runtime.fileName),
+        }));
+      }}
+    />
   );
 }
 
@@ -681,10 +669,10 @@ export function renderAiCustomizePanel(ctx: AppCtx) {
     setLocalAiProviderMode,
   } = ctx;
   return (
-    <div className="ai-customize-panel">
-      <label className="settings-row ai-selection-row">
+    <>
+      <label className="settings-row">
         <span>
-          <strong>Customize</strong>
+          <strong>Provider</strong>
         </span>
         <select
           aria-label="Custom provider"
@@ -742,24 +730,24 @@ export function renderAiCustomizePanel(ctx: AppCtx) {
         >
           {cloudProviders.map((provider) => (
             <option key={provider.id} value={`cloud:${provider.id}`}>
-              API Provider: {provider.label}
+              {provider.label}
             </option>
           ))}
           <option value="ollama" disabled={!aiIsDesktop}>
             Ollama{aiIsDesktop ? "" : " (desktop only)"}
           </option>
           <option value="local-model" disabled={!aiIsDesktop}>
-            Local GGUF Model{aiIsDesktop ? "" : " (desktop only)"}
+            A model file (GGUF){aiIsDesktop ? "" : " (desktop only)"}
           </option>
           <option value="off">Off</option>
         </select>
       </label>
 
-      <label className="settings-row ai-selection-row">
+      <label className="settings-row">
         <span>
           <strong>Model</strong>
         </span>
-        <div className="ai-model-control">
+        <div className="settings-with-button">
           {aiConfig.provider === "cloud" && selectedCloudProvider?.custom ? (
             <input
               aria-label="Model"
@@ -870,19 +858,19 @@ export function renderAiCustomizePanel(ctx: AppCtx) {
           )}
           {aiConfig.provider === "cloud" ? (
             activeAiModelAvailable ? (
-              <span className="ai-model-status ready">
-                <Check size={13} /> OK
+              <span className="settings-row-value">
+                <Check size={13} aria-hidden="true" /> Ready
               </span>
             ) : null
           ) : aiConfig.provider === "ollama" ? (
             activeAiModelAvailable ? (
-              <span className="ai-model-status ready">
-                <Check size={13} /> OK
+              <span className="settings-row-value">
+                <Check size={13} aria-hidden="true" /> Ready
               </span>
             ) : (
               <button
                 type="button"
-                className="ai-model-action"
+                className="dialog-cancel"
                 onClick={() => void refreshOllamaModels()}
                 disabled={ollamaModelFetchState === "loading"}
               >
@@ -899,13 +887,13 @@ export function renderAiCustomizePanel(ctx: AppCtx) {
             )
           ) : aiConfig.provider === "local" && localAiProviderMode === "local-model" ? (
             selectedImportedLocalModelDownloaded && selectedImportedLocalModelCanRun ? (
-              <span className="ai-model-status ready">
-                <Check size={13} /> OK
+              <span className="settings-row-value">
+                <Check size={13} aria-hidden="true" /> Ready
               </span>
             ) : (
               <button
                 type="button"
-                className="ai-model-action"
+                className="dialog-cancel"
                 onClick={() => void importLatexDoAiModel()}
                 disabled={importingLatexDoAiModel}
               >
@@ -923,6 +911,6 @@ export function renderAiCustomizePanel(ctx: AppCtx) {
           ) : null}
         </div>
       </label>
-    </div>
+    </>
   );
 }

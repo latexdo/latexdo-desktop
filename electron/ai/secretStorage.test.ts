@@ -196,3 +196,23 @@ describe("credential vault edge cases", () => {
     },
   );
 });
+
+describe("a credentials file that cannot be read", () => {
+  const file = () => path.join(storage.directory, "ai-credentials.json");
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
+    "keeps every key when the file is locked for a moment",
+    async () => {
+      await setCredential("first", "one");
+      await chmod(file(), 0o000);
+      await expect(setCredential("second", "two")).rejects.toThrow(/EACCES|EPERM/);
+      await chmod(file(), 0o600);
+      expect(await getCredential("first")).toBe("one");
+    },
+  );
+  it("keeps a copy of a damaged file before starting again", async () => {
+    await writeFile(file(), '{"entries": {"first"');
+    await setCredential("second", "two");
+    expect(await getCredential("second")).toBe("two");
+    expect(await readFile(`${file()}.damaged`, "utf8")).toBe('{"entries": {"first"');
+  });
+});

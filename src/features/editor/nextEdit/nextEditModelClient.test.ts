@@ -1,3 +1,4 @@
+import { resolveAiRuntime } from "../../ai/product/aiRuntimeResolver";
 import { describe, expect, it, vi } from "vitest";
 import { defaultAiConfig, type AiConfig } from "../../ai/aiConfig";
 import { findLocalModel } from "../../ai/aiModels";
@@ -141,6 +142,23 @@ describe("GenerateStepNextEditModelClient", () => {
     expect(unknownModel.generate.mock.calls[0][0].options.fileName).toBeUndefined();
   });
 
+  it("asks the model that is installed and chosen, not another one", async () => {
+    const c = client(
+      { ...localReady, modelId: "qwen3-4b" },
+      async () => ({ type: "text", content: "x" }),
+      undefined,
+      defaultNextEditConfig.useInlineModel,
+    );
+    const { signal } = new AbortController();
+    await c.instance.complete({ requestId: "r", messages }, signal);
+    const { options } = c.generate.mock.calls[0][0];
+    const runtime = resolveAiRuntime({ ...localReady, modelId: "qwen3-4b" });
+    expect(runtime).toMatchObject({
+      modelId: options.modelId,
+      fileName: options.fileName,
+    });
+  });
+
   it("returns null when unavailable or already aborted", async () => {
     const off = client({ ...localReady, provider: "off" }, async () => ({
       type: "text",
@@ -211,5 +229,39 @@ describe("GenerateStepNextEditModelClient", () => {
         new AbortController().signal,
       ),
     ).toBe("shared");
+  });
+});
+
+describe("text at the cursor", () => {
+  const infill = { prefix: "We show", suffix: "" };
+  const ask = async (config: AiConfig) => {
+    const onText = vi.fn();
+    const generate = vi.fn(
+      async (_request: GenerateRequest, onToken: (text: string) => void) => {
+        onToken(" that");
+        return { type: "text", content: " that" } as GenerationStep;
+      },
+    );
+    await new GenerateStepNextEditModelClient(
+      config,
+      defaultNextEditConfig,
+      true,
+      generate,
+    ).complete(
+      { requestId: "r", messages, infill, maxTokens: 60, onText },
+      new AbortController().signal,
+    );
+    expect(onText).toHaveBeenCalledWith(" that");
+    return generate.mock.calls[0][0].options;
+  };
+
+  it("passes the text and pieces of the answer on, and keeps answers short", async () => {
+    expect(await ask(localReady)).toMatchObject({ infill, maxTokens: 60 });
+  });
+
+  it("leaves cloud models room to think", async () => {
+    const cloud = { ...localReady, provider: "cloud" as const };
+    cloud.cloud = { ...cloud.cloud, credentialConfigured: true };
+    expect((await ask(cloud)).maxTokens).toBe(260);
   });
 });

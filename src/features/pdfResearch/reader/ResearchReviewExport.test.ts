@@ -46,59 +46,56 @@ describe("pdfReviewFileName", () => {
 });
 
 describe("buildPdfReviewText", () => {
-  const at = new Date("2026-01-02T03:04:05.000Z");
-
-  it("says when nothing was annotated and falls back to the name", () => {
-    const text = buildPdfReviewText(
-      doc({ source: { type: "uploaded", fileId: "1" } }),
-      [],
-      at,
+  it("says when there is nothing yet", () => {
+    expect(buildPdfReviewText(doc(), [])).toBe(
+      'Review of "paper.pdf"\n\nNo notes yet.\n',
     );
-    expect(text).toContain("Paper: paper.pdf");
-    expect(text).toContain("File: paper.pdf");
-    expect(text).toContain("Generated: 2026-01-02T03:04:05.000Z");
-    expect(text).toContain("No annotations were saved for this paper.");
   });
 
-  it("orders items by page then time and includes trimmed notes", () => {
+  it("says exactly where each comment belongs, in the order of the paper", () => {
+    const at = (exact: string, x: number, y: number) =>
+      ({
+        quote: { exact },
+        geometry: [{ x, y, width: 0.3, height: 0.01 }],
+      }) as PdfAnnotation["anchor"];
     const text = buildPdfReviewText(
       doc({ metadata: { title: "T" } }),
       [
         annotation({
-          id: "1",
+          id: "late",
           pageNumber: 2,
-          createdAt: 5,
-          type: "note",
-          comment: "  late  ",
+          comment: " Why?\nHow? ",
+          anchor: at("b", 0.6, 0.1),
         }),
-        annotation({ id: "2", pageNumber: 2, createdAt: 1, comment: "   " }),
         annotation({
-          id: "3",
-          pageNumber: 1,
-          anchor: { quote: { exact: "first" } } as PdfAnnotation["anchor"],
+          id: "left",
+          pageNumber: 2,
+          comment: "Unclear",
+          anchor: at("a", 0.1, 0.8),
         }),
+        annotation({ id: "mark", pageNumber: 1, anchor: at("first", 0.1, 0.1) }),
       ],
-      at,
+      {
+        left: { page: 2, where: "left column, line 40", section: "3 Method" },
+        late: { page: 2, where: "right column, line 5", section: "" },
+      },
     );
-    expect(text).toContain("Paper: T");
-    expect(text).toContain("File: refs/paper.pdf");
-    expect(text).toContain("Notes: 1");
-    expect(text).toContain("Highlights: 2");
-    const first = text.indexOf("1. Highlight - p.1");
-    const second = text.indexOf("2. Highlight - p.2");
-    const third = text.indexOf("3. Note - p.2");
-    expect(first).toBeGreaterThan(0);
-    expect(second).toBeGreaterThan(first);
-    expect(third).toBeGreaterThan(second);
-    expect(text).toContain('"first"');
-    expect(text.match(/Your note:/g)).toHaveLength(1);
-    expect(text.endsWith("Your note:\nlate")).toBe(true);
-  });
+    expect(text).toBe(`Review of "T"
 
-  it("uses the current time by default", () => {
-    vi.useFakeTimers();
-    vi.setSystemTime(at);
-    expect(buildPdfReviewText(doc(), [])).toContain(at.toISOString());
+1. Page 1
+   Text: "first"
+   (highlighted)
+
+2. Page 2, left column, line 40
+   Section: 3 Method
+   Text: "a"
+   Comment: Unclear
+
+3. Page 2, right column, line 5
+   Text: "b"
+   Comment: Why?
+   How?
+`);
   });
 });
 

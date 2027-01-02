@@ -5,6 +5,8 @@
  * received (two checks) and were read (two blue checks).
  */
 
+import { useEscape } from "../useEscape";
+import { uiLocale } from "../uiLocale";
 import {
   memo,
   useCallback,
@@ -84,20 +86,20 @@ export function DiscussionAvatar({
   /** A green dot when active, gray when away, none when offline. */
   presence?: PresenceState;
 }) {
-  const look = collaboratorLook(clientId);
+  const look = collaboratorLook(clientId, name);
   return (
     <span
       className="discussion-avatar"
       style={{
         width: size,
         height: size,
-        fontSize: Math.round(size * 0.52),
+        fontSize: Math.round(size * 0.4),
         ["--person" as string]: look.color,
       }}
       aria-hidden="true"
       title={name}
     >
-      <span className="discussion-avatar-emoji">{look.emoji}</span>
+      {look.initials}
       {presence === "active" || presence === "away" ? (
         <span className="discussion-presence" data-presence={presence} />
       ) : null}
@@ -125,7 +127,7 @@ function firstName(name: string): string {
 }
 
 function fullDate(at: number): string {
-  return new Date(at).toLocaleString(undefined, {
+  return new Date(at).toLocaleString(uiLocale(), {
     weekday: "short",
     day: "numeric",
     month: "short",
@@ -297,6 +299,7 @@ const MessageRow = memo(function MessageRow({
   };
   const look = collaboratorLook(message.from);
   const [reacting, setReacting] = useState(false);
+  useEscape(reacting && (() => setReacting(false)));
   const reactionPickerRef = useRef<HTMLDivElement>(null);
   const reactionToggleRef = useRef<HTMLButtonElement>(null);
   const myReaction = message.reactions?.[me] ?? null;
@@ -608,9 +611,6 @@ const MessageRow = memo(function MessageRow({
             className="discussion-reaction-picker"
             role="menu"
             aria-label="Choose a reaction"
-            onKeyDown={(event) => {
-              if (event.key === "Escape") setReacting(false);
-            }}
           >
             {quickReactions.map(([emoji, label]) => (
               <button
@@ -780,9 +780,16 @@ function Composer({
     setMention(null);
   };
 
+  useEscape(
+    emojiOpen &&
+      (() => {
+        setEmojiOpen(false);
+        emojiButtonRef.current?.focus();
+      }),
+  );
+
   const onKeyDown = (event: ReactKeyboardEvent<HTMLTextAreaElement>) => {
     if (composingRef.current || event.nativeEvent.isComposing) return;
-    if (emojiOpen && event.key === "Escape") return;
     if (listOpen) {
       if (event.key === "ArrowDown" || event.key === "ArrowUp") {
         event.preventDefault();
@@ -839,14 +846,6 @@ function Composer({
       className="discussion-composer"
       onBlur={(event) => {
         if (!event.currentTarget.contains(event.relatedTarget)) setEmojiOpen(false);
-      }}
-      onKeyDown={(event) => {
-        if (emojiOpen && event.key === "Escape") {
-          event.preventDefault();
-          event.stopPropagation();
-          setEmojiOpen(false);
-          emojiButtonRef.current?.focus();
-        }
       }}
     >
       {replyTo ? (
@@ -1010,7 +1009,8 @@ function Composer({
       <div className="discussion-composer-hint" aria-hidden={!nearLimit}>
         {nearLimit ? (
           <span className={tooLong ? "is-over" : ""}>
-            {draft.length.toLocaleString()} / {maxMessageChars.toLocaleString()}
+            {draft.length.toLocaleString(uiLocale())} /{" "}
+            {maxMessageChars.toLocaleString(uiLocale())}
           </span>
         ) : (
           <span>
@@ -1041,6 +1041,7 @@ export function DiscussionPanel({
     me,
     status,
     error,
+    offline,
     conversation,
     conversationMessages,
     openConversation,
@@ -1113,6 +1114,7 @@ export function DiscussionPanel({
   useLayoutEffect(() => {
     const list = listRef.current;
     if (!list) return;
+    restoreRef.current = null;
     setInfoFor(null);
     const divider = list.querySelector<HTMLElement>(".discussion-unread-divider");
     if (divider) {
@@ -1176,7 +1178,10 @@ export function DiscussionPanel({
   const requestOlder = () => {
     const list = listRef.current;
     if (list) restoreRef.current = { height: list.scrollHeight, top: list.scrollTop };
-    void loadOlder();
+    void loadOlder().then((added) => {
+      // Nothing came: the next message must not move the view.
+      if (!added) restoreRef.current = null;
+    });
   };
 
   const jumpTo = useCallback((id: string) => {
@@ -1509,7 +1514,9 @@ export function DiscussionPanel({
       {error && status === "ready" ? (
         <div className="discussion-offline" role="status">
           <AlertCircle size={12} aria-hidden="true" />
-          Reconnecting… messages you send will be retried.
+          {offline
+            ? "Reconnecting… a message that cannot be sent stays here with a Retry button."
+            : error}
         </div>
       ) : null}
 

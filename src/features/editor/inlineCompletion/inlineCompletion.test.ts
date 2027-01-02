@@ -5,12 +5,10 @@ import {
   cursorMarker,
   inlineCompletionContext,
   shouldOfferInlineCompletion,
+  withoutInventedKeys,
 } from "./inlineCompletion";
 import { InlineCompletionCache } from "./inlineCompletionCache";
-import {
-  registerInlineCompletion,
-  registerInlineCompletionKeys,
-} from "./registerInlineCompletion";
+import { registerInlineCompletionKeys } from "./registerInlineCompletion";
 
 const prose = "Our experiments on three benchmarks show that the proposed method ";
 
@@ -87,6 +85,9 @@ describe("cleanInlineCompletion", () => {
         context,
       ),
     ).toBe("outperforms every baseline.");
+    expect(cleanInlineCompletion("beats every\nbaseline. We also", context)).toBe(
+      "beats every\nbaseline.",
+    );
     expect(cleanInlineCompletion("works, e.g. on CIFAR. Then more.", context)).toBe(
       "works, e.g. on CIFAR.",
     );
@@ -125,6 +126,41 @@ describe("cleanInlineCompletion", () => {
   });
 });
 
+describe("cleanInlineCompletion, what small models get wrong", () => {
+  it("drops a first word that repeats the last one", () => {
+    const after = at("Previous work has shown that|");
+    expect(cleanInlineCompletion(" that coffee delays sleep.", after)).toBe(
+      " coffee delays sleep.",
+    );
+    expect(cleanInlineCompletion("the end.", at("Close to the |"))).toBe("end.");
+    // The rest of a word may look the same.
+    expect(cleanInlineCompletion("can can.", at("The can|"))).toBe("can can.");
+  });
+
+  it("ends where the environment ends", () => {
+    const text = "x + 1\n\\end{equation}\nwhere $x$ is the amount, $c$";
+    expect(cleanInlineCompletion(text, at("\\begin{equation}\n  y = |"))).toBe(
+      "x + 1\n\\end{equation}",
+    );
+    const whole = "\\begin{center}\nHi\n\\end{center}";
+    expect(cleanInlineCompletion(whole, at("Some text here:\n|"))).toBe(whole);
+  });
+
+  it("does not offer a sentence that is in the text already", () => {
+    const text =
+      "We ask how the hour of the last coffee changes sleep.\n\nIn this paper, we |";
+    expect(
+      cleanInlineCompletion(
+        "ask how the hour of the last coffee changes sleep.",
+        at(text),
+      ),
+    ).toBeNull();
+    expect(cleanInlineCompletion("ask how the hour matters.", at(text))).toBe(
+      "ask how the hour matters.",
+    );
+  });
+});
+
 describe("InlineCompletionCache", () => {
   it("keeps the rest of a suggestion while the author types it", () => {
     const cache = new InlineCompletionCache();
@@ -151,214 +187,40 @@ describe("InlineCompletionCache", () => {
   });
 });
 
-describe("registerInlineCompletion", () => {
-  function setup(reply: string | null) {
-    let provider: {
-      provideInlineCompletions: (...args: unknown[]) => Promise<{ items: unknown[] }>;
-    } | null = null;
-    const monaco = {
-      languages: {
-        InlineCompletionTriggerKind: { Automatic: 0, Explicit: 1 },
-        registerInlineCompletionsProvider: (
-          _language: string,
-          value: typeof provider,
-        ) => {
-          provider = value;
-          return { dispose: () => undefined };
-        },
-      },
-      Range: class {
-        constructor(
-          public startLineNumber: number,
-          public startColumn: number,
-          public endLineNumber: number,
-          public endColumn: number,
-        ) {}
-      },
-    };
-    const client = { complete: vi.fn().mockResolvedValue(reply) };
-    registerInlineCompletion({
-      monaco: monaco as never,
-      getClient: () => client,
-      delayMs: 0,
-    });
-    const text = prose;
-    const model = {
-      getValue: () => text,
-      getOffsetAt: () => text.length,
-      isDisposed: () => false,
-      uri: { path: "/project/main.tex" },
-    };
-    const token = {
-      isCancellationRequested: false,
-      onCancellationRequested: () => undefined,
-    };
-    const request = (kind = 0) =>
-      provider!.provideInlineCompletions(
-        model,
-        { lineNumber: 1, column: text.length + 1 },
-        { triggerKind: kind },
-        token,
-      );
-    return { client, request };
-  }
-
-  it("shows the cleaned reply as ghost text and reuses it without asking again", async () => {
-    const { client, request } = setup("outperforms them. And more.");
-    expect((await request()).items).toEqual([
-      expect.objectContaining({ insertText: "outperforms them." }),
-    ]);
-    expect((await request()).items).toEqual([
-      expect.objectContaining({ insertText: "outperforms them." }),
-    ]);
-    expect(client.complete).toHaveBeenCalledTimes(1);
-  });
-
-  it("shows nothing when the model has nothing useful", async () => {
-    const { request } = setup(null);
-    expect((await request(1)).items).toEqual([]);
+describe("inlineCompletionContext", () => {
+  it("only grows while someone types, so suggestions and models keep up", () => {
+    const text = "word ".repeat(2_000);
+    const cache = new InlineCompletionCache();
+    let kept = 0;
+    for (let offset = 6_100; offset < 6_200; offset += 1) {
+      const before = inlineCompletionContext(text, offset);
+      const after = inlineCompletionContext(text, offset + 1);
+      expect(before.prefix.length).toBeGreaterThanOrEqual(3_000);
+      expect(before.prefix.length).toBeLessThan(4_500);
+      cache.set(before.prefix, "", text.slice(offset, offset + 20));
+      if (cache.get(after.prefix, "")) kept += 1;
+    }
+    expect(kept).toBe(100);
   });
 });
 
-describe("registerInlineCompletion edge cases", () => {
-  type Provider = {
-    provideInlineCompletions: (...args: unknown[]) => Promise<{ items: unknown[] }>;
-    freeInlineCompletions: () => void;
-  };
-
-  function harness(options: {
-    client?: { complete: ReturnType<typeof vi.fn> } | null;
-    text?: string;
-    disposed?: boolean;
-    path?: string;
-    delayMs?: number;
-  }) {
-    let provider: Provider | null = null;
-    const monaco = {
-      languages: {
-        InlineCompletionTriggerKind: { Automatic: 0, Explicit: 1 },
-        registerInlineCompletionsProvider: (_language: string, value: Provider) => {
-          provider = value;
-          return { dispose: () => undefined };
-        },
-      },
-      Range: class {
-        constructor(
-          public startLineNumber: number,
-          public startColumn: number,
-          public endLineNumber: number,
-          public endColumn: number,
-        ) {}
-      },
-    };
-    registerInlineCompletion({
-      monaco: monaco as never,
-      getClient: () => options.client as never,
-      delayMs: options.delayMs ?? 0,
-    });
-    const text = options.text ?? prose;
-    const model = {
-      getValue: () => text,
-      getOffsetAt: () => text.length,
-      isDisposed: () => options.disposed ?? false,
-      uri: { path: options.path ?? "/project/main.tex" },
-    };
-    const cancelHandlers: Array<() => void> = [];
-    const token = {
-      isCancellationRequested: false,
-      onCancellationRequested: (handler: () => void) => {
-        cancelHandlers.push(handler);
-      },
-    };
-    const cancel = () => {
-      token.isCancellationRequested = true;
-      cancelHandlers.forEach((handler) => handler());
-    };
-    const request = (kind = 0) =>
-      provider!.provideInlineCompletions(
-        model,
-        { lineNumber: 1, column: text.length + 1 },
-        { triggerKind: kind },
-        token,
-      );
-    return { provider: provider!, request, cancel, token };
-  }
-
-  it("offers nothing without a ready AI client", async () => {
-    const { request, provider } = harness({ client: null });
-    expect((await request(1)).items).toEqual([]);
-    expect(provider.freeInlineCompletions()).toBeUndefined();
+describe("withoutInventedKeys", () => {
+  it("stops before a citation or label the document does not have", () => {
+    const source = "Huffman said \\cite{smith2020, lee} \\label{fig:one}";
+    expect(withoutInventedKeys("as shown by~\\cite{gpt3} and", source)).toBe(
+      "as shown by",
+    );
+    expect(withoutInventedKeys("see \\cite[p.~2]{smith2020, no} x", source)).toBe(
+      "see",
+    );
+    for (const fine of ["as \\citet{smith2020} says", "in Fig.~\\ref{fig:one}."])
+      expect(withoutInventedKeys(fine, source)).toBe(fine);
+    expect(withoutInventedKeys("\\cite{gpt3}", source)).toBeNull();
+    expect(withoutInventedKeys("codes \\cite{Huffman}", source)).toBe("codes");
   });
+});
 
-  it("discards a reply when intelligent completion is switched off mid-flight", async () => {
-    let finish!: (reply: string) => void;
-    const options: { client: { complete: ReturnType<typeof vi.fn> } | null } = {
-      client: {
-        complete: vi.fn(
-          () =>
-            new Promise<string>((resolve) => {
-              finish = resolve;
-            }),
-        ),
-      },
-    };
-    const { request } = harness(options);
-    const pending = request(1);
-    options.client = null;
-    finish("outperforms them.");
-    expect((await pending).items).toEqual([]);
-  });
-
-  it("offers nothing where ghost text does not belong", async () => {
-    const client = { complete: vi.fn() };
-    const { request } = harness({ client, text: "   " });
-    expect((await request(1)).items).toEqual([]);
-    expect(client.complete).not.toHaveBeenCalled();
-  });
-
-  it("drops the request when typing resumes during the pause", async () => {
-    vi.useFakeTimers();
-    try {
-      const client = { complete: vi.fn() };
-      const { request, cancel } = harness({ client, delayMs: 300 });
-      const pending = request();
-      cancel();
-      expect((await pending).items).toEqual([]);
-      expect(client.complete).not.toHaveBeenCalled();
-    } finally {
-      vi.useRealTimers();
-    }
-  });
-
-  it("aborts the model call when the request is cancelled mid-flight", async () => {
-    let signal: AbortSignal | undefined;
-    let finish: (value: string) => void = () => undefined;
-    const client = {
-      complete: vi.fn((_request: unknown, abort: AbortSignal) => {
-        signal = abort;
-        return new Promise<string>((resolve) => {
-          finish = resolve;
-        });
-      }),
-    };
-    const { request, cancel } = harness({ client, path: "" });
-    const pending = request(1);
-    await vi.waitFor(() => expect(client.complete).toHaveBeenCalled());
-    cancel();
-    expect(signal?.aborted).toBe(true);
-    finish("outperforms them.");
-    expect((await pending).items).toEqual([]);
-  });
-
-  it("ignores replies for a closed file or with nothing left after cleaning", async () => {
-    const disposedClient = { complete: vi.fn().mockResolvedValue("outperforms them.") };
-    expect(
-      (await harness({ client: disposedClient, disposed: true }).request(1)).items,
-    ).toEqual([]);
-    const emptyClient = { complete: vi.fn().mockResolvedValue("   ") };
-    expect((await harness({ client: emptyClient }).request(1)).items).toEqual([]);
-  });
-
+describe("registerInlineCompletionKeys", () => {
   it("registers the accept-word and trigger keys", () => {
     const actions: Array<{ id: string; keybindings: number[]; run: () => void }> = [];
     const editor = {

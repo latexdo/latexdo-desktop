@@ -1,4 +1,5 @@
-import { hasFigureToTikzExtension } from "../extensions";
+import { useEnvironment } from "../features/environments/environment";
+import { useEveningAppearance } from "../features/wellbeing/dayTime";
 import {
   useCallback,
   useEffect,
@@ -28,7 +29,7 @@ import {
 import { generateStepCloud } from "../features/ai/aiCloud";
 import {
   loadCloudCredential,
-  migrateLegacyCloudApiKey,
+  cleanLegacyAiConfig,
   removeCloudCredential,
   saveCloudCredential,
 } from "../features/ai/cloudCredentials";
@@ -53,7 +54,7 @@ import { useCollaborationContext } from "../collaboration/CollaborationContext";
 import { type CitationProjectFile } from "../latex/citationAnalysis";
 import { type ProjectSearchFile } from "../search/projectSearch";
 import { useDocuments } from "../features/editor/useDocuments";
-import { loadNextEditConfig } from "../features/editor/nextEdit/nextEditConfig";
+import { defaultNextEditConfig } from "../features/editor/nextEdit/nextEditTypes";
 import {
   hasAcceptedLegalPolicies,
   legalPolicyVersion,
@@ -81,6 +82,7 @@ import {
   savePersistedAiChatTabs,
   tierAvailabilityLabel,
   useSystemPrefersDark,
+  sidebarVisibleKey,
 } from "./appShared";
 
 export function useAppWorkspaceState() {
@@ -117,8 +119,13 @@ export function useAppWorkspaceState() {
     templateCreating,
     setTemplateCreating,
   } = useProject();
-  const { documents, setDocuments, activePath, setActivePath, activeDocument } =
-    useDocuments();
+  const {
+    documents,
+    setDocuments,
+    activePath,
+    setActivePath: chooseActivePath,
+    activeDocument,
+  } = useDocuments();
   const [statusMessage, setStatusMessageState] = useState(
     () => `Welcome to ${productConfig.shortName}`,
   );
@@ -139,28 +146,13 @@ export function useAppWorkspaceState() {
     setSettingsOpen,
     settingsTab,
     setSettingsTab,
-    extensionCatalog,
-    extensionCatalogSource,
-    extensionCatalogLoading,
-    extensionCatalogError,
-    extensionQuery,
-    setExtensionQuery,
-    extensionCategoryFilter,
-    setExtensionCategoryFilter,
-    installedExtensionIdSet,
-    installedExtensions,
-    installedExtensionSnippets,
-    availableWelcomeTemplates,
-    filteredExtensions,
-    refreshExtensionCatalog,
-    installExtension,
-    uninstallExtension,
+    extensions,
   } = useSettings(setStatusMessage);
   const systemPrefersDark = useSystemPrefersDark();
-  const resolvedAppearance = getResolvedAppearance(
-    settings.appearanceMode,
-    systemPrefersDark,
-  );
+  // Dark in the evening, for whoever likes that.
+  const appearanceMode = useEveningAppearance(settings.appearanceMode);
+  const resolvedAppearance = getResolvedAppearance(appearanceMode, systemPrefersDark);
+  const environment = useEnvironment();
   const legalAcceptanceRequired = !hasAcceptedLegalPolicies(settings);
   const legalAcceptanceRequiredRef = useRef(legalAcceptanceRequired);
   useEffect(() => {
@@ -182,27 +174,14 @@ export function useAppWorkspaceState() {
     setStatusMessage("Accept the Terms of Use and Privacy Policy to continue.");
     return true;
   }, [setStatusMessage]);
-  // Tables, notation and citations are built in. The Figure → TikZ Converter
-  // is a store extension: it appears only once that extension is installed.
-  const figureToTikzInstalled = hasFigureToTikzExtension(installedExtensions);
-  const extensionToolInstallation = useMemo(
-    () => ({
-      projectBibliography: true,
-      tableGenerator: true,
-      tikzConverter: figureToTikzInstalled,
-      notationManager: true,
-    }),
-    [figureToTikzInstalled],
-  );
   const extensionToolAvailability = useMemo(
     () => ({
       projectBibliography: true,
       tableGenerator: settings.tableGeneratorEnabled,
-      tikzConverter: figureToTikzInstalled && settings.tikzConverterEnabled,
+      tikzConverter: settings.tikzConverterEnabled,
       notationManager: settings.notationManagerEnabled,
     }),
     [
-      figureToTikzInstalled,
       settings.tableGeneratorEnabled,
       settings.tikzConverterEnabled,
       settings.notationManagerEnabled,
@@ -215,13 +194,31 @@ export function useAppWorkspaceState() {
     [initialAiConfig.layoutPreset],
   );
   const [aiConfig, setAiConfig] = useState<AiConfig>(initialAiConfig);
-  const nextEditConfig = useMemo(() => loadNextEditConfig(), []);
   const [localAiProviderMode, setLocalAiProviderMode] = useState<LocalAiProviderMode>(
     () => loadLocalAiProviderMode(initialAiConfig),
   );
   const [enterpriseState, setEnterpriseState] =
     useState<EnterpriseState>(loadEnterpriseState);
+  /** The AI chat is a workspace tab instead of a side panel. */
   const [aiSidebarExpanded, setAiSidebarExpanded] = useState(false);
+  /**
+   * That tab is in front. The document stays the active one behind it, so the
+   * assistant still sees its selection and can edit it.
+   */
+  const [aiTabInFront, setAiTabInFrontState] = useState(false);
+  const aiTabInFrontRef = useRef(false);
+  const setAiTabInFront = useCallback((inFront: boolean) => {
+    aiTabInFrontRef.current = inFront;
+    setAiTabInFrontState(inFront);
+  }, []);
+  // Choosing any other tab, even the active document again, brings it forward.
+  const setActivePath = useCallback(
+    (path: React.SetStateAction<string>) => {
+      setAiTabInFront(false);
+      chooseActivePath(path);
+    },
+    [chooseActivePath, setAiTabInFront],
+  );
   const initialAiChatTabs = useMemo(() => loadPersistedAiChatTabs(), []);
   const [aiChats, setAiChats] = useState<AiChatTab[]>(initialAiChatTabs.chats);
   const [activeAiChatId, setActiveAiChatId] = useState(initialAiChatTabs.activeId);
@@ -275,7 +272,7 @@ export function useAppWorkspaceState() {
     void (async () => {
       try {
         const raw = window.localStorage.getItem(aiConfigStorageKey);
-        const migrated = await migrateLegacyCloudApiKey(raw);
+        const migrated = await cleanLegacyAiConfig(raw);
         if (migrated) {
           window.localStorage.setItem(aiConfigStorageKey, migrated);
         }
@@ -456,7 +453,7 @@ export function useAppWorkspaceState() {
         modelDownloaded: true,
       }));
       setLocalAiProviderMode("latexdo-ai");
-      setLatexDoAiModelMessage(`${tier.name} is ready on this machine.`);
+      setLatexDoAiModelMessage("");
       await refreshLatexDoAiModels();
     },
     [aiSystemCapabilities, refreshAiSystemCapabilities, refreshLatexDoAiModels],
@@ -701,9 +698,11 @@ export function useAppWorkspaceState() {
   const editorPreviewRef = useRef<HTMLDivElement>(null);
   const [engine, setEngine] = useState<Engine>(settings.defaultEngine);
   const [rootFile, setRootFile] = useState("main.tex");
-  const [sidebarVisible, setSidebarVisible] = useState(
-    () => initialWorkspaceFlags.sidebarVisible,
-  );
+  // As it was left last time; before that, as the chosen layout has it.
+  const [sidebarVisible, setSidebarVisible] = useState(() => {
+    const saved = localStorage.getItem(sidebarVisibleKey);
+    return saved ? saved === "true" : initialWorkspaceFlags.sidebarVisible;
+  });
   const [previewVisible, setPreviewVisible] = useState(
     () => initialWorkspaceFlags.previewVisible,
   );
@@ -714,8 +713,6 @@ export function useAppWorkspaceState() {
   const [citationManagerOpen, setCitationManagerOpen] = useState(false);
   const [wordCountOpen, setWordCountOpen] = useState(false);
   const [wordCountOffset, setWordCountOffset] = useState<number | null>(null);
-  /** The extension whose details page is open in a tab ("" when closed). */
-  const [extensionDetailsId, setExtensionDetailsId] = useState("");
   const [citationProjectFiles, setCitationProjectFiles] = useState<
     CitationProjectFile[]
   >([]);
@@ -748,24 +745,7 @@ export function useAppWorkspaceState() {
     tikzConverterOpen,
   ]);
 
-  useEffect(() => {
-    const unavailableExtensionSettingsTab =
-      (settingsTab === "citation" && !extensionToolInstallation.projectBibliography) ||
-      (settingsTab === "tikz" && !extensionToolInstallation.tikzConverter) ||
-      (settingsTab === "notation" && !extensionToolInstallation.notationManager);
-
-    if (unavailableExtensionSettingsTab) {
-      setSettingsTab("editor");
-    }
-  }, [
-    extensionToolInstallation.notationManager,
-    extensionToolInstallation.projectBibliography,
-    extensionToolInstallation.tikzConverter,
-    setSettingsTab,
-    settingsTab,
-  ]);
   const [projectSearchError, setProjectSearchError] = useState("");
-  const [projectSearchRefreshNonce, setProjectSearchRefreshNonce] = useState(0);
 
   return {
     collaboration,
@@ -814,40 +794,29 @@ export function useAppWorkspaceState() {
     setSettingsOpen,
     settingsTab,
     setSettingsTab,
-    extensionCatalog,
-    extensionCatalogSource,
-    extensionCatalogLoading,
-    extensionCatalogError,
-    extensionQuery,
-    setExtensionQuery,
-    extensionCategoryFilter,
-    setExtensionCategoryFilter,
-    installedExtensionIdSet,
-    installedExtensions,
-    installedExtensionSnippets,
-    availableWelcomeTemplates,
-    filteredExtensions,
-    refreshExtensionCatalog,
-    installExtension,
-    uninstallExtension,
+    extensions,
+    appearanceMode,
     resolvedAppearance,
+    environment,
     legalAcceptanceRequired,
     acceptLegalPolicies,
     requireLegalAcceptance,
-    extensionToolInstallation,
     extensionToolAvailability,
     activeSidebar,
     setActiveSidebar,
     initialWorkspaceFlags,
     aiConfig,
     setAiConfig,
-    nextEditConfig,
+    nextEditConfig: defaultNextEditConfig,
     localAiProviderMode,
     setLocalAiProviderMode,
     enterpriseState,
     setEnterpriseState,
     aiSidebarExpanded,
     setAiSidebarExpanded,
+    aiTabInFront,
+    aiTabInFrontRef,
+    setAiTabInFront,
     aiChats,
     activeAiChatId,
     setActiveAiChatId,
@@ -919,8 +888,6 @@ export function useAppWorkspaceState() {
     setWordCountOpen,
     wordCountOffset,
     setWordCountOffset,
-    extensionDetailsId,
-    setExtensionDetailsId,
     citationProjectFiles,
     setCitationProjectFiles,
     citationLibraryLoading,
@@ -933,7 +900,5 @@ export function useAppWorkspaceState() {
     setProjectSearchLoading,
     projectSearchError,
     setProjectSearchError,
-    projectSearchRefreshNonce,
-    setProjectSearchRefreshNonce,
   };
 }

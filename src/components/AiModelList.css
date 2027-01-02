@@ -1,0 +1,154 @@
+.ai-model-list {
+  margin: 0 0 4px;
+  padding: 0;
+  overflow: hidden;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  list-style: none;
+}
+
+.ai-model-list li {
+  position: relative;
+  display: flex;
+  min-height: 56px;
+  align-items: center;
+  padding-right: 14px;
+}
+
+/* The line starts where the names start. */
+.ai-model-list li + li::before {
+  position: absolute;
+  top: 0;
+  right: 0;
+  left: 42px;
+  height: 1px;
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  content: "";
+}
+
+.ai-model-list li:has(.ai-model-choice input:enabled):hover {
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+}
+
+.ai-model-choice {
+  display: flex;
+  min-width: 0;
+  flex: 1;
+  align-self: stretch;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px 8px 14px;
+  cursor: pointer;
+}
+
+.ai-model-choice:has(input:disabled) {
+  cursor: default;
+}
+
+.ai-model-choice input {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  margin: 0;
+  opacity: 0;
+}
+
+.ai-model-list li:has(input:focus-visible) {
+  border-radius: 11px;
+  outline: 2px solid var(--border-focus);
+  outline-offset: -2px;
+}
+
+.ai-model-tick {
+  flex: none;
+  color: var(--accent);
+  visibility: hidden;
+}
+
+.ai-model-choice input:checked + .ai-model-tick {
+  visibility: visible;
+}
+
+.ai-model-choice > span {
+  display: grid;
+  min-width: 0;
+  gap: 2px;
+}
+
+.ai-model-choice strong {
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ai-model-choice small {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.35;
+}
+
+.ai-model-list [data-unavailable] strong {
+  color: var(--text-muted);
+}
+
+.ai-model-here,
+.ai-model-coming {
+  flex: none;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-model-coming {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.ai-model-coming progress {
+  position: absolute;
+  right: 0;
+  bottom: 0;
+  left: 42px;
+  width: auto;
+  height: 2px;
+  border: 0;
+  appearance: none;
+  background: transparent;
+}
+
+.ai-model-coming progress::-webkit-progress-bar {
+  background: transparent;
+}
+
+.ai-model-coming progress::-webkit-progress-value {
+  background: var(--accent);
+  transition: width 0.3s ease;
+}
+
+.ai-model-get {
+  display: inline-flex;
+  height: 28px;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  padding: 0 12px;
+  border: 0;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+
+.ai-model-get:hover:enabled {
+  background: color-mix(in srgb, var(--text-primary) 15%, transparent);
+}
+
+.ai-model-get:disabled {
+  cursor: default;
+  opacity: 0.45;
+}

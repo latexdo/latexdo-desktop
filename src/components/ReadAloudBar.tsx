@@ -1,3 +1,4 @@
+import { useEscape } from "../useEscape";
 import {
   ChevronsLeft,
   KeyRound,
@@ -799,14 +800,26 @@ function ReadAloudOptions({
           onChange={(skipCitations) => update({ skipCitations })}
         />
         <Toggle
-          label="Stop at the references"
+          label="Skip the reference list"
           checked={settings.skipReferences}
           onChange={(skipReferences) => update({ skipReferences })}
         />
         <Toggle
-          label="Skip equations and number tables"
+          label="Skip equations and tables"
+          hint="Also code and the labels inside figures"
           checked={settings.skipEquations}
           onChange={(skipEquations) => update({ skipEquations })}
+        />
+        <Toggle
+          label="Skip footnotes"
+          checked={settings.skipFootnotes}
+          onChange={(skipFootnotes) => update({ skipFootnotes })}
+        />
+        <Toggle
+          label="Skip figure and table captions"
+          hint="Otherwise read after the paragraph"
+          checked={settings.skipCaptions}
+          onChange={(skipCaptions) => update({ skipCaptions })}
         />
         <Toggle
           label="Say abbreviations in full"
@@ -834,6 +847,7 @@ export function ReadAloudBar({
   const { controller, settings, setSettings } = readAloud;
   const { status, sentences, index, current, error } = controller;
   const [optionsOpen, setOptionsOpen] = React.useState(false);
+  useEscape(optionsOpen && (() => setOptionsOpen(false)));
   const playing = status === "playing";
   const preparing = status === "preparing";
   const hasText = sentences.length > 0;
@@ -849,8 +863,7 @@ export function ReadAloudBar({
     const typing = /^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test(target.tagName);
     if (event.key === "Escape") {
       event.preventDefault();
-      if (optionsOpen) setOptionsOpen(false);
-      else onClose();
+      onClose();
     } else if (!typing && (event.key === " " || event.key === "k")) {
       event.preventDefault();
       toggle();

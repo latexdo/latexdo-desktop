@@ -1,0 +1,4 @@
+/* Linux and Windows scrollbars take room from the page below the tabs. */
+.document-tabs::-webkit-scrollbar {
+  height: 3px;
+}

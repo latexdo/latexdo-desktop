@@ -41,6 +41,22 @@ describe("convertDrawioToTikz", () => {
     expect(conversion.code).toContain("{yes}");
   });
 
+  it.each([
+    ["boxes", "", "", "(2,0.5) -- (4,0.5)"],
+    ["ellipses", "ellipse;", "", "(2,0.5) -- (4,0.5)"],
+    ["diamonds", "rhombus;", "", "(2,0.5) -- (4,0.5)"],
+    ["chosen sides", "", "exitX=0.5;exitY=0;entryX=0;entryY=0.5;", "(1,1) -- (4,0.5)"],
+  ])("stops the line at the border of %s", async (_name, shape, sides, path) => {
+    const cell = (id: string, x: number) =>
+      `<mxCell id="${id}" value="${id}" style="${shape}" vertex="1" parent="1"><mxGeometry x="${x}" y="0" width="100" height="50" as="geometry"/></mxCell>`;
+    const { code } = await convertDrawioToTikz(
+      `<mxGraphModel><root>${cell("a", 0)}${cell("b", 200)}<mxCell id="e" value="then" style="endArrow=classic;${sides}" edge="1" parent="1" source="a" target="b"><mxGeometry relative="1" as="geometry"><mxPoint x="7" y="7" as="sourcePoint"/></mxGeometry></mxCell></root></mxGraphModel>`,
+    );
+    expect(code).toContain(path);
+    // The label is in the middle of the line, not on the second shape.
+    if (!sides) expect(code).toContain("at (3,0.5) {then}");
+  });
+
   it("accepts a raw mxGraphModel document", async () => {
     const conversion = await convertDrawioToTikz(`
       <mxGraphModel pageWidth="200" pageHeight="200">

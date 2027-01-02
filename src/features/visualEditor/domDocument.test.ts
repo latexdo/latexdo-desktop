@@ -177,6 +177,59 @@ describe("paste", () => {
     });
   });
 
+  it("does not let a pasted page add its own HTML through an object's kind", () => {
+    const kind = 'x"><img src="https://example.org/a.png" onerror="alert(1)">';
+    const pasted = document.createElement("div");
+    pasted.className = "vl-island";
+    pasted.dataset.kind = kind;
+    pasted.dataset.source = "\\foo";
+    const plan = planPaste(pasted.outerHTML, "", {});
+    const holder = document.createElement("div");
+    holder.innerHTML = plan.html;
+    expect(holder.querySelector("img")).toBeNull();
+    expect(holder.children).toHaveLength(1);
+    expect((holder.firstElementChild as HTMLElement).dataset.kind).toBe("code");
+    expect((holder.firstElementChild as HTMLElement).dataset.source).toBe("\\foo");
+  });
+
+  it("keeps the LaTeX of a copied object that has arrows and tags in it", () => {
+    const source = "\\draw[->] (a) --> (b); % </style> <b>";
+    const pasted = createIsland("figure", source);
+    const holder = document.createElement("div");
+    holder.innerHTML = planPaste(pasted.outerHTML, "", {}).html;
+    expect((holder.firstElementChild as HTMLElement).dataset.source).toBe(source);
+  });
+
+  it("keeps the paragraphs and lists Word puts on the clipboard", () => {
+    const { html } = planPaste(
+      `<html xmlns:o="urn:schemas-microsoft-com:office:office"><head><style><!-- p.MsoNormal {margin:0} --></style><title>Doc</title></head><body lang=EN-GB><!--StartFragment--><p class=MsoNormal><b style='mso-bidi-font-weight:normal'>Bold</b> and <span style='font-weight:700;color:red'>red</span><o:p></o:p></p><p class=MsoNormal>5 &lt; 6 &amp; 7<o:p>&nbsp;</o:p></p><!--EndFragment--></body></html>`,
+      "",
+      {},
+    );
+    expect(html).toContain("<p><b>Bold</b> and <b>red</b></p>");
+    expect(html).toMatch(/<p>5 &lt; 6 &amp; 7\s*<\/p>/);
+    expect(html).not.toMatch(/Mso|Fragment|Doc/);
+  });
+
+  it.each([
+    '<img src=x onerror="alert(1)">',
+    "<svg><g onload=alert(1)></g><script>alert(1)</script></svg>",
+    '<math><mtext><table><mglyph><style><!--</style><img title="--&gt;&lt;img src=1 onerror=alert(1)&gt;">',
+    '<a href="java&#115;cript:alert(1)">x</a>',
+    '<iframe srcdoc="<script>alert(1)</script>"></iframe>',
+    '<div class="vl-island" data-kind="a&quot; onclick=&quot;x" data-source="y"></div>',
+  ])("leaves nothing that could run from %s", (attack) => {
+    const holder = document.createElement("div");
+    holder.innerHTML = planPaste(`<p>a</p>${attack}`, "", {}).html;
+    expect(holder.querySelector("script, iframe, svg, style, img")).toBeNull();
+    for (const element of holder.querySelectorAll("*")) {
+      for (const { name, value } of Array.from(element.attributes)) {
+        expect(name).not.toMatch(/^on|^srcdoc$/);
+        expect(value).not.toMatch(/^\s*javascript:/i);
+      }
+    }
+  });
+
   it("turns Word or web HTML into paragraphs, headings, lists and tables", () => {
     const plan = planPaste(
       "<h1>Title</h1><p>One <i>it</i> <u>u</u> <span style='font-style:italic'>s</span></p><ul><li>a<ol><li>b</li></ol></li></ul><table><tr><td>A</td><td><b>B</b></td></tr><tr><td>1</td></tr></table><div><p>nested</p></div><p></p>",
@@ -199,6 +252,33 @@ describe("paste", () => {
     );
     expect(plan.html).toContain('data-latex="\\cite{k}"');
     expect(plan.html).toContain('data-source="\\[x\\]"');
+  });
+
+  it("lets no HTML in through something that only looks like a chip", () => {
+    const { html } = planPaste(
+      '<p>a <span class="vl-token vl-token-math evil" data-latex="$x$"><img src="https://x.org/a.png" onerror="alert(1)"><style>p{}</style><b onclick="x()">x</b></span></p>',
+      "",
+      {},
+    );
+    const holder = document.createElement("div");
+    holder.innerHTML = html;
+    const chip = holder.querySelector(".vl-token")!;
+    expect(chip.className).toBe("vl-token vl-token-math");
+    expect(chip.getAttribute("data-latex")).toBe("$x$");
+    expect(chip.children).toHaveLength(0);
+    expect(chip.textContent).toBe("x");
+  });
+
+  it("keeps the picture of a copied formula", () => {
+    const source = "data:image/svg+xml;base64,AAAA";
+    const { html } = planPaste(
+      `<p>a <span class="vl-token vl-token-math is-display" data-latex="$x$"><img alt="x" src="${source}" onload="alert(1)"></span></p>`,
+      "",
+      {},
+    );
+    expect(html).toContain('class="vl-token vl-token-math is-display"');
+    expect(html).toContain(`<img alt="x" src="${source}" draggable="false">`);
+    expect(html).not.toContain("onload");
   });
 
   it("renders pasted LaTeX instead of escaping it", () => {

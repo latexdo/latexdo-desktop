@@ -310,7 +310,8 @@ input:focus-visible {
   border: 2px solid;
   border-radius: 50%;
   cursor: pointer;
-  font-size: 14px;
+  font-size: 10.5px;
+  font-weight: 700;
   place-items: center;
 }
 
@@ -475,14 +476,16 @@ input:focus-visible {
   white-space: nowrap;
 }
 
-/* Other people's emoji in the gutter, on the line their cursor is on (the
-   emoji and color per person are generated while they are connected). */
+/* Other people's initials in the gutter, on the line their cursor is on (the
+   initials and color per person are generated while they are connected). */
 .monaco-editor .yRemoteGlyph {
   display: flex;
   align-items: center;
   justify-content: center;
   border-radius: 3px;
-  font-size: 12px;
+  color: #fff;
+  font-size: 9px;
+  font-weight: 700;
   line-height: 1;
   cursor: default;
 }

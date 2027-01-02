@@ -1,7 +1,9 @@
 import { useEffect, useRef, useState, type DragEvent } from "react";
+import { FolderOpen } from "lucide-react";
 import type { AppCtx } from "./appContext";
 import { isTextDocument } from "./appShared";
 import { pathForDisplay } from "../pathDisplay";
+import "./folderDrop.css";
 
 export function useFolderDrop(ctx: AppCtx) {
   const [paths, setPaths] = useState<string[]>([]);
@@ -77,6 +79,7 @@ export function useFolderDrop(ctx: AppCtx) {
     }
   };
 
+  const names = paths.map((path) => pathForDisplay(path).split(/[\\/]/).pop());
   const dialog = (
     <dialog
       ref={dialogRef}
@@ -87,33 +90,28 @@ export function useFolderDrop(ctx: AppCtx) {
         if (!busy) setPaths([]);
       }}
     >
-      <h2 id="folder-drop-title">Open {paths.length === 1 ? "folder" : "folders"}</h2>
-      <p>{paths.map((path) => pathForDisplay(path).split(/[\\/]/).pop()).join(", ")}</p>
-      <p>
-        Add to a research space, or open{" "}
-        {paths.length === 1 ? "it in a new window" : "each folder in its own window"}.
-      </p>
+      <FolderOpen size={44} strokeWidth={1.4} aria-hidden="true" />
+      <h2 id="folder-drop-title">
+        {names.length === 1 ? names[0] : `${names.length} folders`}
+      </h2>
+      <p>{names.length === 1 ? "Where should it open?" : names.join(", ")}</p>
       {error ? <p role="alert">{error}</p> : null}
       <div className="folder-drop-actions">
         <button
           type="button"
-          className="dialog-submit"
+          className="is-main"
+          autoFocus
           disabled={busy}
           onClick={() => void open("space")}
         >
           Add to Research Space
         </button>
-        <button
-          type="button"
-          className="dialog-cancel"
-          disabled={busy}
-          onClick={() => void open("window")}
-        >
-          Open in New {paths.length > 1 ? "Windows" : "Window"}
+        <button type="button" disabled={busy} onClick={() => void open("window")}>
+          Open in New {names.length > 1 ? "Windows" : "Window"}
         </button>
         <button
           type="button"
-          className="dialog-cancel"
+          className="is-quiet"
           disabled={busy}
           onClick={() => setPaths([])}
         >

@@ -90,6 +90,15 @@ describe("PdfDiffHost", () => {
     expect(container).toBeEmptyDOMElement();
   });
 
+  it("closes with Escape right after it opens", async () => {
+    render(<PdfDiffHost context={context} />);
+    act(() => openPdfDiff({ kind: "picker" }));
+    const older = screen.getByLabelText("Older") as HTMLSelectElement;
+    await waitFor(() => expect(older.value).toBe(`commit:${head}`));
+    fireEvent.keyDown(document.activeElement!, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
+  });
+
   it("defaults to the last commit against the current PDF and compares them", async () => {
     render(<PdfDiffHost context={context} />);
     act(() => openPdfDiff({ kind: "picker" }));

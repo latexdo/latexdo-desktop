@@ -178,9 +178,9 @@ export function FigureToTikzConverter({ onInsertCode }: FigureToTikzConverterPro
     const url = URL.createObjectURL(blob);
     const a = document.createElement("a");
     a.href = url;
-    a.download = source?.name
-      ? source.name.replace(/\.(drawio|mxfile|xml|png|jpe?g|svg)$/i, ".tikz.tex")
-      : "tikz-figure.tex";
+    // A pasted diagram has a name without an extension.
+    const name = source?.name.replace(/\.(drawio|mxfile|xml|png|jpe?g|svg)$/i, "");
+    a.download = name ? `${name}.tikz.tex` : "tikz-figure.tex";
     a.click();
     URL.revokeObjectURL(url);
   };

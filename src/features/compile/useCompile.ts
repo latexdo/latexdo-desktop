@@ -9,6 +9,9 @@ export function useCompile() {
   const [compileJobCount, setCompileJobCount] = useState(0);
   const [compileProgress, setCompileProgress] = useState(0);
 
+  /** The last compile started by itself, while typing. */
+  const [compilingInBackground, setCompilingInBackground] = useState(false);
+
   return {
     pdfComplianceDiagnostics,
     setPdfComplianceDiagnostics,
@@ -18,6 +21,8 @@ export function useCompile() {
     setCompileJobCount,
     compileProgress,
     setCompileProgress,
+    compilingInBackground,
+    setCompilingInBackground,
     compiling: compileJobCount > 0,
   };
 }

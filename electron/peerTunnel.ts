@@ -327,7 +327,7 @@ export async function startQuickTunnel(
       url ??= parseTunnelUrl(recentOutput);
       // The address is printed before the tunnel is attached to Cloudflare's
       // edge; it only answers once a connection has been registered.
-      if (/Registered tunnel connection/i.test(text)) connected = true;
+      if (/Registered tunnel connection/i.test(recentOutput)) connected = true;
       if (url && connected && !settled) {
         settled = true;
         clearTimeout(timer);

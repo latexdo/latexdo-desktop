@@ -13,10 +13,11 @@ import os from "node:os";
 import path from "node:path";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-const mocks = vi.hoisted(() => ({ spawn: vi.fn() }));
+const mocks = vi.hoisted(() => ({ spawn: vi.fn(), execFile: vi.fn() }));
 vi.mock("node:child_process", () => ({
   spawn: mocks.spawn,
-  default: { spawn: mocks.spawn },
+  execFile: mocks.execFile,
+  default: { spawn: mocks.spawn, execFile: mocks.execFile },
 }));
 
 type CompilerModule = typeof import("./compiler.js");
@@ -189,6 +190,30 @@ describe("texToolPath", () => {
 describe("parseDiagnostics", () => {
   const parse = (output: string) => compiler.parseDiagnostics(output, root, "main.tex");
 
+  it("reports the last LaTeX run, not what earlier runs had yet to resolve", () => {
+    const undefinedCitation = (key: string) =>
+      `LaTeX Warning: Citation \`${key}' on page 1 undefined on input line 6.`;
+    const output = [
+      "Run number 1 of rule 'pdflatex'",
+      undefinedCitation("known"),
+      "",
+      undefinedCitation("typo"),
+      "",
+      "Latexmk: Getting log file 'main.log'",
+      "Run number 1 of rule 'bibtex main'",
+      "main.bib:3: Warning: from the tool in between",
+      "Latexmk: applying rule 'pdflatex'...",
+      "Run number 2 of rule 'pdflatex'",
+      undefinedCitation("typo"),
+      "",
+    ].join("\n");
+    const messages = parse(output).map((diagnostic) => diagnostic.message);
+    expect(messages).toHaveLength(2);
+    expect(messages.join()).toContain("tool in between");
+    expect(messages.join()).toContain("typo");
+    expect(messages.join()).not.toContain("known");
+  });
+
   it("reads file:line:column errors and warnings, deduplicated", () => {
     const output = [
       `${path.join(root, "chap.tex")}:12:3: ! Undefined control sequence.`,
@@ -324,6 +349,29 @@ describe("parseDiagnostics", () => {
       (_, i) => `main.tex:${i + 1}: ! e${i}`,
     ).join("\n");
     expect(parse(output)).toHaveLength(100);
+  });
+});
+
+describe("one problem, one message", () => {
+  it("drops LaTeX's closing words after a real error", () => {
+    const messages = compiler
+      .parseDiagnostics(
+        "./main.tex:4: Undefined control sequence.\nl.4 \\foo\n!  ==> Fatal error occurred, no output PDF file produced!\n",
+        "/paper",
+        "main.tex",
+      )
+      .map((item) => item.message);
+    expect(messages).toHaveLength(1);
+    expect(messages[0]).toContain("Undefined control sequence");
+  });
+
+  it("names the chapter a warning comes from", () => {
+    const [warning] = compiler.parseDiagnostics(
+      "(./main.tex (./chapters/two.tex\nLaTeX Warning: Reference `fig:x' on page 1 undefined on input line 7.\n))\n",
+      "/paper",
+      "main.tex",
+    );
+    expect(warning).toMatchObject({ file: "chapters/two.tex", line: 7 });
   });
 });
 
@@ -491,6 +539,66 @@ describe("compileLatex", () => {
     expect(mocks.spawn).not.toHaveBeenCalled();
   });
 
+  describe("bitmap fonts TeX could not create", () => {
+    const missingFont = (name: string) =>
+      `kpathsea: Running mktexpk --mfmode / --bdpi 600 --mag 1+0/600 --dpi 600 ${name}\n` +
+      `!pdfTeX error: pdflatex (file ${name}): Font ${name} at 600 not found\n`;
+    const fontTool = (error: Error | null) =>
+      mocks.execFile.mockImplementation((...args: unknown[]) =>
+        (args.at(-1) as (error: Error | null) => void)(error),
+      );
+
+    beforeEach(() => {
+      mocks.execFile.mockReset();
+    });
+
+    it("creates each font and builds again", async () => {
+      fontTool(null);
+      spawnsChild({ chunks: [missingFont("bbm10")], code: 12 });
+      spawnsChild({ chunks: [missingFont("ecrm1000")], code: 12 });
+      spawnsChild({ code: 0 });
+      const result = await compiler.compileLatex(request(), { executable: "latexmk" });
+      expect(result.ok).toBe(true);
+      expect(
+        mocks.execFile.mock.calls.map((call) => [call[0], call[1].at(-1)]),
+      ).toEqual([
+        ["mktexpk", "bbm10"],
+        ["mktexpk", "ecrm1000"],
+      ]);
+    });
+
+    it("reports the failure when the font cannot be created", async () => {
+      fontTool(new Error("no Metafont"));
+      spawnsChild({ chunks: [missingFont("bbm10")], code: 12 });
+      const result = await compiler.compileLatex(request(), { executable: "latexmk" });
+      expect(result.ok).toBe(false);
+      expect(mocks.execFile).toHaveBeenCalledTimes(1);
+    });
+
+    it("asks for the same font only once", async () => {
+      fontTool(null);
+      spawnsChild({ chunks: [missingFont("bbm10")], code: 12 });
+      spawnsChild({ chunks: [missingFont("bbm10")], code: 12 });
+      const result = await compiler.compileLatex(request(), { executable: "latexmk" });
+      expect(result.ok).toBe(false);
+      expect(mocks.execFile).toHaveBeenCalledTimes(1);
+    });
+
+    it("accepts only plain font requests from the log", () => {
+      const lost = "Font x at 600 not found";
+      expect(compiler.missingBitmapFonts(`${missingFont("bbm10")}`)).toHaveLength(1);
+      for (const name of ["--help", "../bbm10", "$(id)", "a;b", "a/b"])
+        expect(
+          compiler.missingBitmapFonts(
+            `Running mktexpk --mfmode / --bdpi 600 --mag 1 --dpi 600 ${name}\n${lost}`,
+          ),
+        ).toEqual([]);
+      expect(
+        compiler.missingBitmapFonts(missingFont("bbm10").replace("not found", "ok")),
+      ).toEqual([]);
+    });
+  });
+
   it("builds into a fresh job folder and reports the PDF", async () => {
     await mkdir(path.join(root, "chapters", "deep"), { recursive: true });
     await mkdir(path.join(root, "node_modules"));
@@ -523,6 +631,79 @@ describe("compileLatex", () => {
     expect((await readdir(outdir)).sort()).toEqual(["chapters", "locked"]);
     expect(await readdir(path.join(outdir, "locked"))).toEqual([]);
     expect(await readdir(path.join(outdir, "chapters"))).toEqual(["deep"]);
+  });
+
+  it.each([
+    ["% !TEX program = lualatex\n", "pdflatex", "-lualatex"],
+    ["%!TeX TS-program = xelatex\r\n", "pdflatex", "-xelatex"],
+    ["% !TEX program = lualatex\n", "xelatex", "-xelatex"],
+    ["% !TEX program = pdflatex\n", "pdflatex", "-pdf"],
+    ["\n".repeat(30) + "% !TEX program = lualatex\n", "pdflatex", "-pdf"],
+  ] as const)("builds %j, set to %s, with %s", async (first, engine, flag) => {
+    await writeFile(path.join(root, "main.tex"), `${first}\\documentclass{article}`);
+    // Only an engine that is installed: these two are, next to latexmk.
+    const suffix = process.platform === "win32" ? ".exe" : "";
+    await mkdir(path.join(root, "bin"));
+    for (const name of ["lualatex", "xelatex"])
+      await writeFile(path.join(root, "bin", name + suffix), "");
+    spawnsChild({ code: 0 });
+    await compiler.compileLatex(
+      { ...request(), engine },
+      { executable: path.join(root, "bin", "latexmk") },
+    );
+    expect(mocks.spawn.mock.calls[0][1][0]).toBe(flag);
+  });
+
+  it("keeps pdfLaTeX when the engine a file names is not installed", async () => {
+    compiler = await loadCompiler("linux");
+    process.env.PATH = path.join(root, "empty");
+    await writeFile(path.join(root, "main.tex"), "% !TEX program = lualatex\n");
+    spawnsChild({ code: 0 });
+    await compiler.compileLatex(
+      { ...request(), engine: "pdflatex" },
+      { executable: "latexmk" },
+    );
+    expect(mocks.spawn.mock.calls[0][1][0]).toBe("-pdf");
+  });
+
+  it("runs next to a main file that is in a subfolder", async () => {
+    await mkdir(path.join(root, "paper", "sections"), { recursive: true });
+    await writeFile(path.join(root, ".latexmkrc"), "");
+    spawnsChild({
+      chunks: [
+        "./sections/intro.tex:2: Undefined control sequence.\n",
+        "../shared/macros.tex:4: Missing $ inserted.\n",
+      ],
+      code: 12,
+    });
+    const result = await compiler.compileLatex(
+      { ...request(), rootFile: "paper/main.tex" },
+      { executable: "latexmk" },
+    );
+    const [, args, options] = mocks.spawn.mock.calls[0];
+    expect(options.cwd).toBe(path.join(root, "paper"));
+    // Files named from the project folder are still found.
+    for (const name of ["TEXINPUTS", "BIBINPUTS", "BSTINPUTS"])
+      expect(options.env[name].split(path.delimiter).slice(0, 2)).toEqual([".", root]);
+    expect(args.slice(0, 2)).toEqual(["-r", path.join(root, ".latexmkrc")]);
+    // \\include{sections/intro} can write its .aux file.
+    const outdir = args.find((arg: string) => arg.startsWith("-outdir="))!.slice(8);
+    expect((await readdir(outdir)).sort()).toEqual(["paper", "sections"]);
+    expect(
+      result.diagnostics.map((item) => `${item.file}:${item.line}`).sort(),
+    ).toEqual([
+      path.join("paper", "sections", "intro.tex") + ":2",
+      path.join("shared", "macros.tex") + ":4",
+    ]);
+  });
+
+  it("changes nothing for a main file at the top of the project", async () => {
+    spawnsChild({ chunks: ["ok\n"], code: 0 });
+    await compiler.compileLatex(request(), { executable: "latexmk" });
+    const [, args, options] = mocks.spawn.mock.calls[0];
+    expect(options.cwd).toBe(root);
+    expect(options.env.TEXINPUTS).toBe(process.env.TEXINPUTS);
+    expect(args[0]).toBe("-xelatex");
   });
 
   it("throttles repeated progress updates", async () => {

@@ -4,6 +4,7 @@ import {
   DEFAULT_SPLIT_PERCENT,
 } from "../features/layout/paneLayout";
 import type { AppCtx19 } from "./appContext";
+import { sidebarVisibleKey } from "./appShared";
 
 /** How the editor and the PDF share the main area. */
 export type ViewLayoutMode = "split" | "editor" | "pdf";
@@ -56,6 +57,19 @@ export function useAppViewLayout(ctx: AppCtx19) {
       setFocusMode(false);
     }
   }, [focusMode, panelVisible, sidebarVisible]);
+
+  // The next start finds the side panel as it was left. Focus mode only hides
+  // it for a while, so that is not saved.
+  const savedSidebarRef = useRef(sidebarVisible);
+  useEffect(() => {
+    if (focusMode || savedSidebarRef.current === sidebarVisible) return;
+    savedSidebarRef.current = sidebarVisible;
+    try {
+      localStorage.setItem(sidebarVisibleKey, String(sidebarVisible));
+    } catch {
+      /* It still holds for this session. */
+    }
+  }, [focusMode, sidebarVisible]);
 
   const setLayoutMode = useCallback(
     async (mode: ViewLayoutMode) => {

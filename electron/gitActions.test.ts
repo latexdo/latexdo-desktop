@@ -11,6 +11,7 @@ vi.mock("./git.js", () => ({
   getGitRepositoryContext: vi.fn(async () => ({
     repositoryRoot: "/repo",
     projectPrefix: git.prefix,
+    gitDirectory: "/repo/.git",
   })),
   runGitText: vi.fn(async (_root: string, args: string[]) => {
     git.calls.push(args);
@@ -364,6 +365,23 @@ describe("readDiffForCommitMessage", () => {
 });
 
 describe("parseGitAction", () => {
+  it("takes a name and an email address for the commits", () => {
+    const by = (name: string, email: string) =>
+      parseGitAction({ kind: "set-identity", name, email });
+    expect(by(" Ada ", " ada@example.com ")).toEqual({
+      kind: "set-identity",
+      name: "Ada",
+      email: "ada@example.com",
+    });
+    for (const [name, email] of [
+      ["", "ada@example.com"],
+      ["Ada", "ada"],
+      ["Ada\n[core]", "ada@example.com"],
+      ["Ada", "a <a@b>"],
+    ])
+      expect(() => by(name, email)).toThrow("Enter a name and an email address.");
+  });
+
   it.each([null, "fetch", 3])("rejects non-objects (%j)", (value) => {
     expect(() => parseGitAction(value)).toThrow("Invalid Git action.");
   });

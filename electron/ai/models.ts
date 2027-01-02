@@ -86,6 +86,16 @@ export interface DownloadEvents {
   signal?: AbortSignal;
 }
 
+/** Gigabytes left behind when the app was closed during a download. */
+async function removeLeftoverParts(fileName: string): Promise<void> {
+  const names = await readdir(modelsDir()).catch(() => []);
+  for (const name of names) {
+    if (name.startsWith(`${fileName}.`) && name.endsWith(".part")) {
+      await unlink(path.join(modelsDir(), name)).catch(() => {});
+    }
+  }
+}
+
 function throwIfAborted(signal?: AbortSignal): void {
   if (signal?.aborted) {
     throw new Error("Model download cancelled.");
@@ -150,6 +160,7 @@ export async function downloadModelFile(
   await mkdir(modelsDir(), { recursive: true });
   const finalPath = modelPath(fileName);
   const partPath = `${finalPath}.${randomUUID()}.part`;
+  await removeLeftoverParts(fileName);
 
   events.onStage?.("downloading");
   const res = await fetch(url, { redirect: "follow", signal: events.signal });

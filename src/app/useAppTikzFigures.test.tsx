@@ -1,3 +1,9 @@
+import { getToolPage } from "../features/tools/toolPage";
+import {
+  forgetEnvironment,
+  getEnvironment,
+} from "../features/environments/environment";
+import { getPaperPage, setPaperPage } from "../features/library/paperPage";
 import { act, renderHook, waitFor } from "@testing-library/react";
 import * as monacoApi from "monaco-editor";
 import type * as Monaco from "monaco-editor";
@@ -111,9 +117,9 @@ function doc(path: string, relativePath: string, content: string, kind = "text")
 
 function makeCtx(overrides: Record<string, unknown> = {}) {
   const ctx = {
+    aiTabInFrontRef: { current: false },
     activePath: "",
     citationManagerOpen: false,
-    extensionDetailsId: "",
     extensionToolAvailability: {
       tikzConverter: true,
       tableGenerator: true,
@@ -135,7 +141,8 @@ function makeCtx(overrides: Record<string, unknown> = {}) {
     projectIdRef: { current: "proj" as string | null },
     setStatusMessage: vi.fn(),
     setCitationManagerOpen: vi.fn(),
-    setExtensionDetailsId: vi.fn(),
+    setSettingsOpen: vi.fn(),
+    setSettingsTab: vi.fn(),
     setNotationManagerOpen: vi.fn(),
     setTableCanvasOpen: vi.fn(),
     setTikzCanvasOpen: vi.fn(),
@@ -174,6 +181,9 @@ beforeEach(() => {
 
 afterEach(() => {
   delete (window as { latexdo?: unknown }).latexdo;
+  setPaperPage(null);
+  localStorage.clear();
+  forgetEnvironment();
 });
 
 describe("tool tabs", () => {
@@ -184,7 +194,6 @@ describe("tool tabs", () => {
       tableCanvasOpen: true,
       notationManagerOpen: true,
       citationManagerOpen: true,
-      extensionDetailsId: "x",
       extensionToolAvailability: {
         tikzConverter: false,
         tableGenerator: true,
@@ -199,11 +208,10 @@ describe("tool tabs", () => {
       tableGenerator: true,
       notationManager: false,
       citationManager: true,
-      extensionDetails: true,
     });
   });
 
-  it("opens a tool tab, remembering the live document's cursor, and goes back", () => {
+  it("opens a tool tab, remembering the document, and goes back with what it made", () => {
     const main = doc("/p/main.tex", "main.tex", tex());
     const editor = makeEditor(makeModel("/p/main.tex", main.content));
     editor.setCursor({ lineNumber: 4, column: 1 });
@@ -215,21 +223,21 @@ describe("tool tabs", () => {
 
     act(() => result.current.openToolTab(toolTabIds.tikzCanvas));
     expect(ctx.setTikzCanvasOpen).toHaveBeenCalledWith(true);
-    expect(ctx.setActivePath).toHaveBeenLastCalledWith(toolTabIds.tikzCanvas);
-    expect(ctx.activePathRef.current).toBe(toolTabIds.tikzCanvas);
+    // It has an environment of its own; the paper stays open behind it.
+    expect(getEnvironment()).toBe("tools");
+    expect(getToolPage()).toBe("tikzCanvas");
+    expect(ctx.setActivePath).not.toHaveBeenCalled();
     expect(result.current.toolReturnPath()).toBe(main.path);
 
-    // Toggling the active tab goes back to the document.
-    act(() => result.current.toggleToolTab(toolTabIds.tikzCanvas));
-    expect(ctx.setActivePath).toHaveBeenLastCalledWith(main.path);
-
-    // The editor mounts again: the view state comes back.
-    act(() => result.current.applyPendingFigure(editor as never));
-    expect(editor.restoreViewState).toHaveBeenCalledWith({ saved: true });
-
-    // Toggling another tab opens it.
-    act(() => result.current.toggleToolTab(toolTabIds.tableGenerator));
+    act(() => result.current.openToolTab(toolTabIds.tableGenerator));
     expect(ctx.setTableCanvasOpen).toHaveBeenCalledWith(true);
+    expect(getToolPage()).toBe("tableGenerator");
+
+    // What it makes is written at once, and the text is shown again.
+    const run = vi.fn();
+    act(() => void result.current.runInReturnDocument(run));
+    expect(run).toHaveBeenCalledWith(editor);
+    expect(getEnvironment()).toBe("write");
   });
 
   it("restores only the position when there was no view state", () => {
@@ -260,7 +268,28 @@ describe("tool tabs", () => {
     const { result } = mount(ctx);
     act(() => result.current.openToolTab(toolTabIds.citationManager));
     expect(result.current.toolReturnPath()).toBe(pdf.path);
+    // The references of the paper are a page of the library, not a tab here.
+    expect(ctx.setCitationManagerOpen).not.toHaveBeenCalled();
+    expect(ctx.setActivePath).not.toHaveBeenCalled();
+    expect(getPaperPage()).toBe("citations");
+    expect(getEnvironment()).toBe("library");
+  });
+
+  it("asks for a project before it shows the references of one", () => {
+    const ctx = makeCtx({ projectIdRef: { current: null } });
+    const { result } = mount(ctx);
+    act(() => result.current.openToolTab(toolTabIds.citationManager));
+    expect(ctx.setStatusMessage).toHaveBeenCalledWith("Open a project first.");
+    expect(getPaperPage()).toBeNull();
+  });
+
+  it("keeps the references a tab in a browser, which has no library", () => {
+    (window as { latexdo?: unknown }).latexdo = { runtime: "browser" };
+    const ctx = makeCtx();
+    const { result } = mount(ctx);
+    act(() => result.current.openToolTab(toolTabIds.citationManager));
     expect(ctx.setCitationManagerOpen).toHaveBeenCalledWith(true);
+    expect(ctx.setActivePath).toHaveBeenCalledWith(toolTabIds.citationManager);
   });
 
   it("does not remember a tool tab, nothing, or an unknown document", () => {
@@ -294,9 +323,9 @@ describe("tool tabs", () => {
     expect(ctx.setTikzCanvasOpen).toHaveBeenCalledWith(false);
     expect(ctx.setActivePath).not.toHaveBeenCalled();
 
-    ctx.activePathRef.current = toolTabIds.extensionDetails;
-    act(() => result.current.closeToolTab(toolTabIds.extensionDetails));
-    expect(ctx.setExtensionDetailsId).toHaveBeenCalledWith("");
+    ctx.activePathRef.current = toolTabIds.notationManager;
+    act(() => result.current.closeToolTab(toolTabIds.notationManager));
+    expect(ctx.setNotationManagerOpen).toHaveBeenCalledWith(false);
     expect(ctx.setActivePath).toHaveBeenCalledWith(a.path);
 
     ctx.documentsRef.current = [];
@@ -305,14 +334,13 @@ describe("tool tabs", () => {
     expect(ctx.setActivePath).toHaveBeenLastCalledWith("");
   });
 
-  it("opens extension details by id", () => {
+  it("opens extension details by id, in Settings", () => {
     const ctx = makeCtx();
     const { result } = mount(ctx);
-    act(() => result.current.openExtensionDetails("ext.id"));
-    expect(ctx.setExtensionDetailsId).toHaveBeenCalledWith("ext.id");
-    expect(ctx.setActivePath).toHaveBeenCalledWith(toolTabIds.extensionDetails);
-    // extensionDetails' setter only closes.
-    expect(ctx.setExtensionDetailsId).toHaveBeenCalledTimes(1);
+    act(() => result.current.openExtensions());
+    expect(ctx.setSettingsTab).toHaveBeenCalledWith("extensions");
+    expect(ctx.setSettingsOpen).toHaveBeenCalledWith(true);
+    expect(ctx.setActivePath).not.toHaveBeenCalled();
   });
 
   it("leaves an active tab whose tool was closed elsewhere", () => {
@@ -434,6 +462,22 @@ describe("insertFigureInEditor", () => {
         )
       ).message,
     ).toBe("Open a .tex file first.");
+  });
+
+  it("adds the packages of a figure pasted into the text, once", async () => {
+    const { hook, editor, model, ctx } = setupEditor(tex(figure));
+    const paste = (text: string) =>
+      hook.result.current.addPreambleForPaste(editor as never, text);
+    await paste("Just a sentence.");
+    expect(editor.executeEdits).not.toHaveBeenCalled();
+    await paste(figure);
+    expect(model.getValue()).toContain("\\usepackage{tikz}");
+    expect(ctx.setStatusMessage).toHaveBeenLastCalledWith(
+      expect.stringContaining("so the pasted figure compiles"),
+    );
+    await paste(figure);
+    expect(model.getValue().split("\\usepackage{tikz}")).toHaveLength(2);
+    expect(editor.executeEdits).toHaveBeenCalledOnce();
   });
 
   it("inserts at the cursor in the body and adds the packages to the preamble", async () => {

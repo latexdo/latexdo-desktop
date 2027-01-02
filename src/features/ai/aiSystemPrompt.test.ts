@@ -38,6 +38,7 @@ describe("buildSystemPrompt", () => {
         projectFiles: false,
         bibliography: true,
         researcherProfile: false,
+        onlineResearch: false,
       },
     });
 

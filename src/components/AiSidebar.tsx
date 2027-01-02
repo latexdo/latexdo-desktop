@@ -5,6 +5,7 @@ import {
   ArrowUp,
   Square,
   Plus,
+  Telescope,
   Maximize2,
   Minimize2,
   Settings2,
@@ -14,7 +15,6 @@ import {
   ShieldCheck,
   AlertTriangle,
   CircleSlash,
-  Trash2,
   Shapes,
   ChevronDown,
   CircleX,
@@ -24,10 +24,16 @@ import {
   BookMarked,
   ScanSearch,
   History,
+  Columns3,
+  Lightbulb,
+  Scale,
+  Search,
 } from "lucide-react";
 import type { CompileResult } from "../types";
+import "../features/ai/aiEnvironment.css";
 import type { AiConfig } from "../features/ai/aiConfig";
 import type { AgentContext, EditProposal } from "../features/ai/aiTools";
+import { changedLines } from "../features/ai/changedLines";
 import { findLocalModel } from "../features/ai/aiModels";
 import { findCloudProvider } from "../features/ai/cloudProviders";
 import { findLatexDoAiTier } from "../features/ai/product/latexDoAiTiers";
@@ -38,6 +44,8 @@ import {
   detectTrigger,
   filterCommandSuggestions,
   filterFileSuggestions,
+  deepResearchPrompt,
+  researchPrompt,
   type MentionTrigger,
 } from "../features/ai/aiMentions";
 import {
@@ -47,6 +55,7 @@ import {
 import {
   createTranscriptionProvider,
   openAiVoiceCredentialId,
+  openAiSpeechCredentialId,
 } from "../features/voice/transcription";
 import { createTranscriptCleanup } from "../features/voice/transcriptCleanup";
 import type { VoiceDictationStatus } from "../features/voice/types";
@@ -58,6 +67,13 @@ import {
 } from "../features/voice/voiceSettings";
 import { useVoiceSettings } from "../features/voice/useVoiceSettings";
 import { chatPrivacyText, type ChatModelOption } from "../features/ai/chatModelOptions";
+import { ResearchPlacesButton } from "./ResearchPlaces";
+import { AiSources, AiThinking } from "./AiThinking";
+import { isSmallTalk } from "../features/ai/aiAgent";
+import { doneSoFar } from "../features/ai/agentSteps";
+import { resolveAiRuntime } from "../features/ai/product/aiRuntimeResolver";
+import { getEnvironment, setEnvironment } from "../features/environments/environment";
+import { startWaiting, type Waiting } from "../features/waiting/waiting";
 import { ModelPicker } from "./ModelPicker";
 import { VoiceDictationButton } from "./VoiceDictationButton";
 import { VoiceRecordingBar, isVoiceBarStatus } from "./VoiceRecordingBar";
@@ -77,6 +93,8 @@ interface Suggestion {
   value: string;
   /** Secondary line (command hint or file directory). */
   hint?: string;
+  /** Not a file: how the question is looked into. */
+  research?: "quick" | "deep";
 }
 
 interface SuggestState {
@@ -99,7 +117,29 @@ export interface AiSidebarApi {
     displayText: string,
     onComplete?: (text: string) => void,
   ): boolean;
+  /** Points the chat at the reference library and puts the cursor in it. */
+  startAbout(topic: ChatTopic): void;
 }
+
+/** What a chat can be about besides the paper. */
+export type ChatTopic = "library" | "needs";
+const topics: Record<
+  ChatTopic,
+  { name: string; stop: string; before: string; example: string }
+> = {
+  library: {
+    name: "your reference library",
+    stop: "Stop talking about the library",
+    before: "About my reference library",
+    example: "Find five papers on code completion",
+  },
+  needs: {
+    name: "what you need",
+    stop: "Stop talking about what you need",
+    before: "About what LatexDo should show me on its own",
+    example: "Only the best paper, once a week",
+  },
+};
 
 interface AiSidebarProps {
   workspaceTarget?: {
@@ -108,6 +148,8 @@ interface AiSidebarProps {
     activeLabel: string;
     onChange: (id: string) => void;
   };
+  /** For research, not for a tab: questions are looked up online by default. */
+  research?: boolean;
   config: AiConfig;
   ctx: AgentContext;
   isDesktop: boolean;
@@ -123,10 +165,40 @@ interface AiSidebarProps {
   onSelectModel?: (id: string) => void;
   /** Puts a TikZ figure from an answer into the document and previews it. */
   onInsertFigure?: (code: string) => void;
+  /** Brings this chat in front. */
+  onShow?: () => void;
   /** Last build, so the empty chat can offer to fix what just broke. */
   compileResult?: CompileResult | null;
   compiling?: boolean;
 }
+
+/** Chosen with `@`, like a file. They then stand in the box as a tag. */
+const researchKinds = [
+  {
+    value: "deep",
+    label: "Deep research",
+    hint: "A report from many papers, in minutes",
+    icon: Telescope,
+  },
+  {
+    value: "quick",
+    label: "Research",
+    hint: "Looks it up before it answers",
+    icon: Search,
+  },
+] as const;
+
+/** Ways to begin where the chat is for research; each waits for the topic. */
+const researchStarts = [
+  { icon: Search, label: "Find papers", start: "Find the best papers on " },
+  {
+    icon: Scale,
+    label: "Weigh the evidence",
+    start: "What does the evidence say about ",
+  },
+  { icon: Lightbulb, label: "Is it new?", start: "Has anyone already studied " },
+  { icon: Columns3, label: "Compare", start: "Compare the methods used for " },
+];
 
 const suggestionIcons: Record<AiSuggestionKind, React.ReactNode> = {
   error: <CircleX size={15} />,
@@ -145,10 +217,21 @@ export function tikzBlocksIn(text: string): string[] {
     .filter(containsTikz);
 }
 
+/** What the approval box shows: all of the change, and nothing else. */
+function proposedChange({ kind, oldText, newText }: EditProposal) {
+  if (kind === "replace-file" && oldText) return changedLines(oldText, newText);
+  return {
+    before: kind === "insert-at-cursor" ? "" : (oldText ?? ""),
+    after: newText,
+    line: 0,
+  };
+}
+
 const editKindLabel: Record<string, string> = {
   "replace-selection": "Replace selection",
   "insert-at-cursor": "Insert at cursor",
-  "replace-file": "Overwrite file",
+  "replace-file": "Change file",
+  library: "Reference library",
 };
 
 /** Empty-chat greeting, by first name when the profile has one. */
@@ -181,14 +264,9 @@ export function isAiConfigured(config: AiConfig, isDesktop: boolean): boolean {
   return true; // ollama
 }
 
-function openAiSpeechCredentialId(config: AiConfig): string {
-  return config.cloud.providerId === "openai"
-    ? config.cloud.credentialId
-    : openAiVoiceCredentialId;
-}
-
 export const AiSidebar: React.FC<AiSidebarProps> = ({
   config,
+  research = false,
   workspaceTarget,
   ctx,
   isDesktop,
@@ -196,6 +274,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
   onToggleExpanded,
   onOpenSettings,
   onOpenExternal,
+  onShow,
   storageKey,
   apiRef,
   onInsertFigure,
@@ -210,23 +289,34 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
     status,
     send,
     abort,
-    reset,
     pendingApproval,
     resolveApproval,
     proposeEdit,
   } = useAiAgent(config, ctx, storageKey);
+  const proposed = pendingApproval && proposedChange(pendingApproval);
+  const privacy = `${chatPrivacyText(config)}${
+    research && config.access.onlineResearch
+      ? " Research sends only search words and paper numbers to the paper databases."
+      : ""
+  }`;
   const [input, setInput] = React.useState("");
   const scrollRef = React.useRef<HTMLDivElement>(null);
+  const followsRef = React.useRef(true);
   const inputRef = React.useRef<HTMLTextAreaElement>(null);
   const configured = isAiConfigured(config, isDesktop);
-  const canClearChat =
-    messages.length > 0 || isRunning || Boolean(status) || Boolean(pendingApproval);
   const cloudProvider =
     config.provider === "cloud" ? findCloudProvider(config.cloud.providerId) : null;
 
   // Selection context for Ask AI about Selection workflow.
   const [composerSelection, setComposerSelection] =
     React.useState<AiComposerSelectionContext | null>(null);
+
+  // What the requests are about when it is not the document: the library.
+  const [topic, setTopic] = React.useState<ChatTopic | null>(null);
+  const startAbout = React.useCallback((next: ChatTopic) => {
+    setTopic(next);
+    requestAnimationFrame(() => inputRef.current?.focus());
+  }, []);
 
   // Voice dictation: when a dictation finishes, place the transcript straight
   // into the AI composer so the user can review and send it as a chat prompt.
@@ -264,6 +354,16 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
   // Set when the person tries to send before an AI is set up; the message
   // stays in the composer and a gentle note explains what is missing.
   const [sendBlocked, setSendBlocked] = React.useState(false);
+  /** They stopped it themselves. */
+  const stoppedRef = React.useRef(false);
+  /** The next question is researched online first. */
+  const [researchChoice, setResearchChoice] = React.useState<
+    "off" | "quick" | "deep" | null
+  >(null);
+  const depth = researchChoice ?? (research ? "quick" : "off");
+  const researching = depth !== "off";
+  const canResearch = config.access.onlineResearch && !topic;
+  const kind = canResearch ? researchKinds.find(({ value }) => value === depth) : null;
   const [suggest, setSuggest] = React.useState<SuggestState | null>(null);
   const [highlight, setHighlight] = React.useState(0);
 
@@ -422,6 +522,21 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
         return;
       }
       let items: Suggestion[];
+      const offered = (query: string): Suggestion[] => {
+        const files = filterFileSuggestions(filesRef.current, query).map((path) => ({
+          value: path,
+        }));
+        const kinds = researchKinds
+          .filter(
+            ({ value, label }) =>
+              canResearch &&
+              value !== depth &&
+              label.toLowerCase().includes(query.toLowerCase()),
+          )
+          .map(({ value, label, hint }) => ({ value: label, hint, research: value }));
+        // Who types a name most likely means a file.
+        return query ? [...files, ...kinds] : [...kinds, ...files];
+      };
       if (trigger.kind === "file") {
         if (filesRef.current.length === 0) {
           // The first `@` lands before the file list does: reopen the popup
@@ -431,16 +546,12 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
             if (!ta || document.activeElement !== ta) return;
             const current = detectTrigger(ta.value, ta.selectionStart ?? 0);
             if (current?.kind !== "file") return;
-            const loaded = filterFileSuggestions(filesRef.current, current.query).map(
-              (path) => ({ value: path }),
-            );
+            const loaded = offered(current.query);
             setSuggest(loaded.length ? { trigger: current, items: loaded } : null);
             setHighlight(0);
           });
         }
-        items = filterFileSuggestions(filesRef.current, trigger.query).map((path) => ({
-          value: path,
-        }));
+        items = offered(trigger.query);
       } else {
         items = filterCommandSuggestions(trigger.query).map((c) => ({
           value: c.name,
@@ -450,7 +561,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
       setSuggest(items.length ? { trigger, items } : null);
       setHighlight(0);
     },
-    [refreshFiles],
+    [canResearch, depth, refreshFiles],
   );
 
   // "+" starts an @ mention so the file picker opens at the caret.
@@ -463,24 +574,30 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
     const next = `${before}${insertion}${input.slice(end)}`;
     const caret = before.length + insertion.length;
     setInput(next);
-    updateSuggestions(next, caret);
     requestAnimationFrame(() => {
       ta?.focus();
       ta?.setSelectionRange(caret, caret);
+      // After focusing: files that arrive while it is elsewhere are not offered.
+      updateSuggestions(next, caret);
     });
   };
 
   const acceptSuggestion = React.useCallback(
     (item: Suggestion, trigger: MentionTrigger) => {
       const mark = trigger.kind === "file" ? "@" : "\\";
-      const prefix = `${input.slice(0, trigger.start)}${mark}${item.value} `;
+      // Research becomes a tag in the box; what was typed for it goes.
+      const prefix = `${input.slice(0, trigger.start)}${
+        item.research ? "" : `${mark}${item.value} `
+      }`;
       setInput(prefix + input.slice(trigger.end));
       setSuggest(null);
-      emitProductEvent(
-        trigger.kind === "file"
-          ? { type: "ai:file-context-attached", path: item.value }
-          : { type: "ai:command-selected", command: item.value },
-      );
+      if (item.research) setResearchChoice(item.research);
+      else
+        emitProductEvent(
+          trigger.kind === "file"
+            ? { type: "ai:file-context-attached", path: item.value }
+            : { type: "ai:command-selected", command: item.value },
+        );
       requestAnimationFrame(() => {
         const ta = inputRef.current;
         if (!ta) return;
@@ -523,21 +640,52 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
       appendSelectionContext,
       startFileMention,
       sendPrompt,
+      startAbout,
     };
     return () => {
       apiRef.current = null;
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [proposeEdit, appendSelectionContext, startFileMention, sendPrompt]);
+  }, [proposeEdit, appendSelectionContext, startFileMention, sendPrompt, startAbout]);
 
   React.useEffect(() => {
-    scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
+    const place = scrollRef.current;
+    // Someone who scrolled up reads the details; the newest can wait.
+    if (place && followsRef.current) place.scrollTo({ top: place.scrollHeight });
   }, [messages]);
 
   // Smart starters for the empty chat. The editor's selection and text are
   // read through ctx, which doesn't re-render us, so refresh on a light
   // timer and whenever the pointer or focus comes into the chat.
   const showStarters = configured && messages.length === 0;
+
+  const stop = () => {
+    stoppedRef.current = true;
+    abort();
+  };
+  // Deep research takes minutes: the time left is shown beside the bell.
+  const waitingRef = React.useRef<Waiting | null>(null);
+  const deepBegun = React.useRef(false);
+  const last = messages.at(-1);
+  React.useEffect(() => {
+    const waiting = waitingRef.current;
+    if (!waiting) return;
+    if (isRunning) {
+      deepBegun.current = true;
+      if (last?.steps) waiting.note(doneSoFar(last.steps));
+      return;
+    }
+    if (!deepBegun.current) return;
+    waitingRef.current = null;
+    waiting.end(
+      stoppedRef.current
+        ? "stopped"
+        : !last?.text || last.text.includes("\u26A0\uFE0E")
+          ? "failed"
+          : "ready",
+    );
+  }, [isRunning, last]);
+  React.useEffect(() => () => waitingRef.current?.end("stopped"), []);
   const [suggestionUsage, setSuggestionUsage] = React.useState(loadAiSuggestionUsage);
   const [starterTick, setStarterTick] = React.useState(0);
   const refreshStarters = React.useCallback(() => setStarterTick((t) => t + 1), []);
@@ -558,7 +706,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
     const selection = ctx.selection();
     const next = buildAiSuggestions({
       hasProject: ctx.hasProject?.() ?? true,
-      workspaceKind: tab?.kind ?? (ctx.activeFilePath() ? "document" : null),
+      workspaceKind: topic ?? tab?.kind ?? (ctx.activeFilePath() ? "document" : null),
       activeFile: ctx.activeFilePath(),
       compiling,
       compile: compileResult,
@@ -575,7 +723,15 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
     return next;
     // starterTick re-reads the editor state behind ctx.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [showStarters, ctx, compiling, compileResult, suggestionUsage, starterTick]);
+  }, [
+    showStarters,
+    ctx,
+    compiling,
+    compileResult,
+    suggestionUsage,
+    starterTick,
+    topic,
+  ]);
 
   const runStarter = (starter: AiSuggestion) => {
     if (!sendPrompt(starter.prompt, starter.label)) return;
@@ -597,11 +753,48 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
     const block = composerSelection ? buildSelectionMessageText(composerSelection) : "";
     const fullMessage = block ? (text ? `${block}\n\n${text}` : block) : text;
     if (!fullMessage) return;
+    followsRef.current = true;
     setInput("");
     setSuggest(null);
     const typed = classifyTypedRequest(text);
     if (typed) setSuggestionUsage(recordAiSuggestionUsage(typed));
-    void send(fullMessage);
+    if (topic)
+      void send(`${topics[topic].before}: ${fullMessage}`, {
+        displayText: fullMessage,
+        ...(topic === "needs" ? { only: topic } : {}),
+      });
+    else if (depth === "deep" && canResearch && text && !isSmallTalk(text)) {
+      const { provider } = resolveAiRuntime(config);
+      const onThisComputer = provider !== "cloud";
+      const place = getEnvironment();
+      stoppedRef.current = false;
+      deepBegun.current = false;
+      waitingRef.current = startWaiting({
+        kind: "research",
+        model: modelOptions.find(({ active }) => active)?.id ?? provider,
+        onThisComputer,
+        about: text,
+        show: () => {
+          setEnvironment(place);
+          onShow?.();
+        },
+      });
+      void send(
+        `${deepResearchPrompt(onThisComputer)}\n\nMy question: ${fullMessage}`,
+        {
+          displayText: fullMessage,
+          question: text,
+          deep: true,
+        },
+      );
+      // For this question only, as a file would be: the next one is a short one.
+      setResearchChoice(null);
+    } else if (researching && canResearch && text && !isSmallTalk(text))
+      void send(`${researchPrompt}\n\nMy question: ${fullMessage}`, {
+        displayText: fullMessage,
+        question: text,
+      });
+    else void send(fullMessage);
   }
 
   const onInputKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -623,20 +816,45 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
         return;
       }
     }
+    // Backspace at the very start takes the tag away, as with any other.
+    const { selectionStart, selectionEnd } = e.currentTarget;
+    if (e.key === "Backspace" && kind && !selectionStart && !selectionEnd) {
+      e.preventDefault();
+      setResearchChoice("off");
+    }
     if (e.key === "Enter" && !e.shiftKey) {
       e.preventDefault();
       submit();
     }
   };
 
-  const notReadyReason =
+  // What is missing, and the one step that solves it.
+  const setup =
     config.provider === "off"
-      ? "the assistant is turned off. Choose a provider in AI settings."
+      ? {
+          title: "Set up your assistant",
+          text: isDesktop
+            ? "Free and private on this computer, or online with your own key."
+            : "Online, with your own key.",
+          action: "Choose an assistant",
+        }
       : config.provider === "cloud"
-        ? "add your API key in AI settings."
+        ? {
+            title: "Add your API key",
+            text: `${cloudProvider?.label ?? "Your provider"} needs a key from your account before it can answer.`,
+            action: "Add the key",
+          }
         : !isDesktop
-          ? "local models need the desktop app. Switch to a cloud provider for the browser."
-          : "download a model in AI settings.";
+          ? {
+              title: "This model needs the desktop app",
+              text: "Models on your own computer do not run in the browser. Open LatexDo on your computer, or choose an online provider here.",
+              action: "Choose another assistant",
+            }
+          : {
+              title: "One download left",
+              text: `${providerLabel(config)} is not on this computer yet. Once downloaded, it works offline and stays private.`,
+              action: "Download it in settings",
+            };
   const getApiKeyButton =
     config.provider === "cloud" && cloudProvider?.apiKeyUrl ? (
       <button
@@ -657,7 +875,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
       {/* One row: target tab, model and approval state beside the actions. */}
       <div className="ai-sidebar-header">
         <div className="ai-sidebar-context">
-          {workspaceTarget ? (
+          {workspaceTarget && !research ? (
             <select
               className="ai-workspace-target"
               aria-label="AI target tab"
@@ -682,9 +900,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                 </option>
               ) : null}
             </select>
-          ) : (
-            <AiIcon size={15} />
-          )}
+          ) : null}
           {onSelectModel ? (
             <ModelPicker
               className="ai-sidebar-model-picker"
@@ -699,70 +915,96 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
               {providerLabel(config)}
             </span>
           )}
-          <span
-            className="ai-approval-badge ai-privacy-badge"
-            role="img"
-            tabIndex={0}
-            aria-label={chatPrivacyText(config)}
-            data-tip={chatPrivacyText(config)}
-          >
-            <ShieldCheck size={13} />
-          </span>
         </div>
         <div className="ai-sidebar-actions">
           <button
-            className="small-icon"
-            title={expanded ? "Collapse AI chat" : "Expand AI chat"}
-            aria-label={expanded ? "Collapse AI chat" : "Expand AI chat"}
+            className="small-icon ai-chat-move"
+            title={
+              expanded ? "Move the chat back to the side" : "Open the chat in a tab"
+            }
+            aria-label={
+              expanded ? "Move the chat back to the side" : "Open the chat in a tab"
+            }
             aria-pressed={expanded}
             onClick={onToggleExpanded}
           >
             {expanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
           </button>
           <button
-            type="button"
-            className="small-icon ai-clear-chat-button"
-            title="Clear chat"
-            aria-label="Clear chat"
-            onClick={reset}
-            disabled={!canClearChat}
+            className="small-icon"
+            title={`AI settings\n\n${privacy}`}
+            aria-label="AI settings"
+            aria-description={privacy}
+            onClick={onOpenSettings}
           >
-            <Trash2 size={14} aria-hidden="true" />
-            <span>Clear</span>
-          </button>
-          <button className="small-icon" title="AI settings" onClick={onOpenSettings}>
             <Settings2 size={15} />
           </button>
         </div>
       </div>
 
       <>
-        <div className="ai-sidebar-messages" ref={scrollRef}>
+        <div
+          className="ai-sidebar-messages"
+          data-detail-tour={
+            !isRunning &&
+            messages.some(({ role, text }) => role === "assistant" && text)
+              ? "ai-chat"
+              : undefined
+          }
+          ref={scrollRef}
+          onScroll={({ currentTarget: place }) => {
+            followsRef.current =
+              place.scrollHeight - place.scrollTop - place.clientHeight < 60;
+          }}
+        >
           {!configured && messages.length === 0 ? (
             <div className="ai-sidebar-empty">
-              <CircleSlash size={30} />
-              <p>AI isn't ready yet.</p>
-              <p className="sub-text">
-                {notReadyReason.charAt(0).toUpperCase() + notReadyReason.slice(1)}
-              </p>
+              <AiIcon size={44} />
+              <h2>{setup.title}</h2>
+              <p className="sub-text">{setup.text}</p>
               <button className="ai-wizard-primary" onClick={onOpenSettings}>
-                Open AI settings
+                {setup.action}
               </button>
               {getApiKeyButton}
-              <p className="sub-text">
-                Voice dictation works without an AI: press the microphone to turn speech
-                into text.
-              </p>
             </div>
           ) : null}
           {configured && messages.length === 0 && (
             <div className="ai-empty-greeting">
-              <h2>{greeting(config.userName)}</h2>
-              <p className="ai-sidebar-hints-tip">
-                Type <code>@</code> to attach a project file, or <code>\</code> for
-                quick commands.
+              <h2>
+                {research ? "What do you want to find out?" : greeting(config.userName)}
+              </h2>
+              {research ? (
+                <div
+                  className="ai-research-starts"
+                  role="group"
+                  aria-label="Start with"
+                >
+                  {researchStarts.map(({ icon: Icon, label, start }) => (
+                    <button
+                      key={label}
+                      type="button"
+                      onClick={() => {
+                        setInput(start);
+                        requestAnimationFrame(() => {
+                          inputRef.current?.focus();
+                          inputRef.current?.setSelectionRange(
+                            start.length,
+                            start.length,
+                          );
+                        });
+                      }}
+                    >
+                      <Icon size={15} strokeWidth={1.7} aria-hidden="true" />
+                      {label}
+                    </button>
+                  ))}
+                </div>
+              ) : null}
+              <p className="ai-sidebar-hints-tip" hidden={research}>
+                Type <code>@</code> for files{canResearch ? " and deep research" : ""},{" "}
+                <code>\</code> for commands.
               </p>
-              {starters.length > 0 && (
+              {!research && starters.length > 0 && (
                 <div
                   className="ai-starters"
                   role="list"
@@ -801,9 +1043,13 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
               )}
             </div>
           )}
-          {messages.map((m) => (
+          {messages.map((m, at) => (
             <div key={m.id} className={`ai-msg ai-msg-${m.role}`}>
-              {m.role === "assistant" && m.activity.length > 0 && (
+              {m.role === "assistant" ? (
+                <AiThinking message={m} onOpenExternal={onOpenExternal} />
+              ) : null}
+              {/* Chats from before the steps were kept. */}
+              {m.role === "assistant" && !m.steps?.length && m.activity.length > 0 && (
                 <div className="ai-msg-activity">
                   {m.activity.map((a, i) => (
                     <div
@@ -818,16 +1064,21 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                   ))}
                 </div>
               )}
-              <div className="ai-msg-text">
-                {m.role === "assistant" ? (
-                  <AiMessageMarkdown
-                    text={m.text || (m.pending ? "…" : "")}
-                    onOpenExternal={onOpenExternal}
-                  />
-                ) : (
-                  m.text
-                )}
-              </div>
+              {m.role === "user" ? (
+                <div className="ai-msg-text">{m.text}</div>
+              ) : m.text ? (
+                <div className="ai-msg-text">
+                  <AiMessageMarkdown text={m.text} onOpenExternal={onOpenExternal} />
+                </div>
+              ) : null}
+              {m.role === "assistant" && !m.pending ? (
+                <AiSources
+                  message={m}
+                  question={messages[at - 1]?.text}
+                  model={modelOptions?.find(({ active }) => active)?.label}
+                  onOpenExternal={onOpenExternal}
+                />
+              ) : null}
               {m.role === "assistant" && !m.pending && onInsertFigure
                 ? tikzBlocksIn(m.text).map((code, index, blocks) => (
                     <button
@@ -846,7 +1097,9 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                 : null}
             </div>
           ))}
-          {isRunning && status && <div className="ai-sidebar-status">{status}</div>}
+          {isRunning && status && (pendingApproval || !messages.at(-1)?.pending) ? (
+            <div className="ai-sidebar-status">{status}</div>
+          ) : null}
         </div>
 
         {pendingApproval && (
@@ -858,17 +1111,19 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                   ? "Reformulate selection"
                   : (editKindLabel[pendingApproval.kind] ?? "Apply change")}{" "}
                 · {pendingApproval.path}
+                {proposed?.line ? `, line ${proposed.line}` : ""}
               </span>
             </div>
-            {pendingApproval.oldText != null &&
-              pendingApproval.kind !== "insert-at-cursor" && (
-                <pre className="ai-approval-diff old">
-                  {pendingApproval.oldText.slice(0, 600)}
-                </pre>
-              )}
-            <pre className="ai-approval-diff new">
-              {pendingApproval.newText.slice(0, 600)}
-            </pre>
+            {proposed?.before ? (
+              <pre className="ai-approval-diff old">{proposed.before}</pre>
+            ) : null}
+            {proposed?.after ? (
+              <pre className="ai-approval-diff new">{proposed.after}</pre>
+            ) : (
+              <p className="ai-approval-removed">
+                {proposed?.before ? "These lines are removed." : "No text changes."}
+              </p>
+            )}
             {pendingApproval.preambleLines?.length ? (
               <div className="ai-approval-preamble">
                 <span>Also adds to the preamble</span>
@@ -893,6 +1148,37 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
         )}
 
         <div className="ai-sidebar-input" data-tour-id="ai-composer">
+          {topic ? (
+            <div className="ai-selection-context ai-topic-context">
+              <div className="ai-selection-chip">
+                <span className="ai-selection-chip-label">
+                  About: {topics[topic].name}
+                </span>
+                <button
+                  type="button"
+                  className="ai-selection-chip-remove"
+                  onClick={() => setTopic(null)}
+                  title="Talk about the document again"
+                  aria-label={topics[topic].stop}
+                >
+                  ×
+                </button>
+              </div>
+              {configured &&
+              !(topic === "library"
+                ? config.access.bibliography
+                : config.access.researcherProfile) ? (
+                <p className="ai-topic-problem" role="status">
+                  {topic === "library"
+                    ? "The assistant is not allowed to see your library."
+                    : "The assistant is not allowed to know what you work on."}{" "}
+                  <button type="button" onClick={onOpenSettings}>
+                    Allow it in AI settings
+                  </button>
+                </p>
+              ) : null}
+            </div>
+          ) : null}
           {composerSelection && (
             <div className="ai-selection-context">
               <div className="ai-selection-chip">
@@ -924,7 +1210,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
             >
               <div className="ai-mention-popup-title">
                 {suggest.trigger.kind === "file"
-                  ? "Attach a project file"
+                  ? "Add to your question"
                   : "Quick commands"}
               </div>
               {suggest.items.map((item, i) => (
@@ -940,10 +1226,21 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                     acceptSuggestion(item, suggest.trigger);
                   }}
                 >
-                  <span className="ai-mention-value">
-                    {suggest.trigger.kind === "file" ? "@" : "\\"}
-                    {item.value}
-                  </span>
+                  {item.research ? (
+                    <span className="ai-mention-research">
+                      {item.research === "deep" ? (
+                        <Telescope size={15} aria-hidden="true" />
+                      ) : (
+                        <Search size={15} aria-hidden="true" />
+                      )}
+                      {item.value}
+                    </span>
+                  ) : (
+                    <span className="ai-mention-value">
+                      {suggest.trigger.kind === "file" ? "@" : "\\"}
+                      {item.value}
+                    </span>
+                  )}
                   {item.hint && <span className="ai-mention-hint">{item.hint}</span>}
                 </button>
               ))}
@@ -962,13 +1259,10 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
           ) : null}
           {sendBlocked && !configured ? (
             <div className="ai-send-blocked" role="status">
-              <span>
-                Your message is kept here. To send it, please set up an AI first:{" "}
-                {notReadyReason}
-              </span>
+              <span>Your message is saved here. {setup.text}</span>
               <span className="ai-send-blocked-actions">
                 <button type="button" onClick={onOpenSettings}>
-                  Open AI settings
+                  {setup.action}
                 </button>
                 <button
                   type="button"
@@ -981,11 +1275,41 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
             </div>
           ) : null}
           <div className={`ai-composer-box${voiceBarVisible ? " is-voice" : ""}`}>
+            {kind && !voiceBarVisible ? (
+              <div className="ai-composer-tags" data-tour-id="ai-research">
+                <span className="ai-composer-tag">
+                  <button type="button" onClick={attachFile} title={kind.hint}>
+                    <kind.icon size={14} strokeWidth={2} aria-hidden="true" />
+                    {kind.label}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`Remove ${kind.label}`}
+                    title="Remove"
+                    onClick={() => {
+                      setResearchChoice("off");
+                      inputRef.current?.focus();
+                    }}
+                  >
+                    <X size={13} strokeWidth={2.2} aria-hidden="true" />
+                  </button>
+                </span>
+                <ResearchPlacesButton />
+              </div>
+            ) : null}
             <textarea
               ref={inputRef}
               value={input}
               placeholder={
-                composerSelection ? "Ask about the selection…" : "Ask the AI anything"
+                composerSelection
+                  ? "Ask about the selection…"
+                  : topic
+                    ? topics[topic].example
+                    : researching && canResearch
+                      ? depth === "deep"
+                        ? "What should the report answer?"
+                        : "Ask a research question…"
+                      : "Ask the AI anything"
               }
               rows={1}
               onChange={(e) => {
@@ -1024,9 +1348,10 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                 <button
                   type="button"
                   className="ai-composer-plus"
+                  data-tour-id="ai-attach"
                   onClick={attachFile}
-                  title="Attach a project file (@)"
-                  aria-label="Attach a project file"
+                  title={canResearch ? "Add a file or research (@)" : "Add a file (@)"}
+                  aria-label={canResearch ? "Add a file or research" : "Add a file"}
                 >
                   <Plus size={17} />
                 </button>
@@ -1052,7 +1377,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                     <ChevronDown size={13} aria-hidden="true" />
                   </button>
                 )}
-                <div className="ai-composer-voice-controls">
+                <div className="ai-composer-voice-controls" data-tour-id="ai-voice">
                   <VoiceDictationButton
                     status={voice.status}
                     error={speechPromptOpen ? null : voice.error}
@@ -1064,7 +1389,7 @@ export const AiSidebar: React.FC<AiSidebarProps> = ({
                   />
                 </div>
                 {isRunning ? (
-                  <button className="ai-send-button stop" onClick={abort} title="Stop">
+                  <button className="ai-send-button stop" onClick={stop} title="Stop">
                     <Square size={15} />
                   </button>
                 ) : (

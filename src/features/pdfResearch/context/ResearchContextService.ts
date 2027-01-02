@@ -45,35 +45,35 @@ export function resolvePdfSelectionContext(
   };
 }
 
+/** What the AI beside a paper is there for. It has no tools and no project. */
+export const readingInstructions = [
+  "You sit beside a researcher who is reading a paper written by other people, and you help them understand it.",
+  "Answer the question itself, starting with the first sentence. Use plain words, and say what a technical term means when you first need it. A small example often helps.",
+  "When they say that they do not understand, or ask something vague, they mean the passage they selected: explain it from the start, more simply than the paper does, and more simply than you did before.",
+  "Use what the paper says first, and what is generally known in the field for the rest. When you are not sure what the authors meant, say so in a few words. Never invent results, numbers or pages.",
+  "Be short: a few sentences or a small list, unless they ask for more. Answer in the language of the question.",
+  "Never talk about files, changes, edits, projects, documents to open or what you can and cannot do. Never ask where to put something. There is nothing to edit: they only want to understand.",
+].join("\n");
+
 export function buildResearchPrompt(
   context: ResearchContext,
-  task: "ask" | "explain" | "summarize",
+  task: "ask" | "explain",
   userQuestion?: string,
 ): string {
-  const taskInstruction =
-    task === "explain"
-      ? "Explain the selected passage clearly for a researcher. Separate intuition, technical meaning, and why it matters in this paper."
-      : task === "summarize"
-        ? "Summarize the selected passage and preserve what the paper actually says."
-        : "Answer the user's question about the selected passage.";
+  const { document, primarySource, section, selectedText, surroundingText } = context;
+  const passage = selectedText ?? primarySource.textQuote;
   return [
-    "You are LatexDo Research Assistant in Reader Mode.",
-    "The user is reading an external PDF. Do not rewrite or modify the paper.",
-    taskInstruction,
-    "",
-    `PDF: ${context.document.title || context.document.name}`,
-    `Page: ${context.primarySource.pageNumber}`,
-    context.section ? `Section: ${context.section.title}` : "",
-    "",
-    "Selected source passage:",
-    `"""${context.selectedText ?? context.primarySource.textQuote}"""`,
-    context.surroundingText
-      ? `\nNearby context:\n"""${context.surroundingText}"""`
+    `Paper: ${document.title || document.name}, page ${primarySource.pageNumber}${
+      section ? `, section "${section.title}"` : ""
+    }`,
+    `The passage I selected:\n"""${passage}"""`,
+    surroundingText && surroundingText !== passage
+      ? `The text around it:\n"""${surroundingText}"""`
       : "",
-    "",
-    "Use the selected passage as SOURCE_1. Refer to evidence as SOURCE_1 instead of inventing page numbers.",
-    userQuestion ? `User question: ${userQuestion}` : "",
+    task === "ask" && userQuestion
+      ? `My question about the passage: ${userQuestion}`
+      : "Explain the passage to me: what it says, the idea behind it, and why it matters in this paper.",
   ]
     .filter(Boolean)
-    .join("\n");
+    .join("\n\n");
 }

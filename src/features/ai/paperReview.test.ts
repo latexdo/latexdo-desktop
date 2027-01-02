@@ -13,6 +13,7 @@ const fullAccess = {
   projectFiles: true,
   bibliography: true,
   researcherProfile: true,
+  onlineResearch: true,
 };
 
 function context(overrides: Partial<PaperReviewContext> = {}): PaperReviewContext {
@@ -30,6 +31,22 @@ function context(overrides: Partial<PaperReviewContext> = {}): PaperReviewContex
 }
 
 describe("paper review prompt", () => {
+  it("follows up on its earlier review instead of starting again", () => {
+    const updated = context({
+      earlierReview: {
+        text: "No baseline.",
+        at: Date.UTC(2026, 10, 3, 12),
+        replies: ["Added one."],
+      },
+    });
+    const prompt = buildPaperReviewPrompt(updated);
+    expect(prompt).toContain("What changed since November 3, 2026");
+    expect(prompt).toContain("No baseline.");
+    expect(prompt).toContain("- Added one.");
+    expect(paperReviewDisplayText(updated)).toBe("Update the review of this paper");
+    expect(buildPaperReviewPrompt(context())).not.toContain("What changed since");
+  });
+
   it("carries the author's settings into the review", () => {
     const prompt = buildPaperReviewPrompt(context());
 

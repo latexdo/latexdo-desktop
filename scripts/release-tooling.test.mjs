@@ -1,6 +1,6 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { generateKeyPairSync, createHash, verify } from "node:crypto";
+import { generateKeyPairSync, createHash, sign, verify } from "node:crypto";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -133,7 +133,18 @@ describe("release artifacts and signed update feeds", () => {
     const manifest = await readJson(
       path.join(root, "site/downloads/v0.3.0/manifest.json"),
     );
-    expect(manifest.files).toEqual(feed.files);
+    // LatexDo 1 must not find a Windows installer in the feed: it cannot install one.
+    expect(feed.files.map((file) => file.platform)).toEqual([
+      "macos",
+      "macos",
+      "windows-v2",
+      "linux",
+    ]);
+    expect(manifest.files).toEqual(
+      feed.files.map((file) =>
+        file.platform === "windows-v2" ? { ...file, platform: "windows" } : file,
+      ),
+    );
     expect(await readJson(path.join(root, "site/downloads/manifest.json"))).toEqual(
       manifest,
     );
@@ -216,6 +227,30 @@ describe("release artifacts and signed update feeds", () => {
     expect(
       await readFile(path.join(root, "site/downloads/v0.3.0/manifest.json"), "utf8"),
     ).toBe(immutable);
+  });
+  it("still renews a feed published before LatexDo 2", async () => {
+    const feedPath = path.join(root, "site/updates/latest.json");
+    const feed = await buildDownloads();
+    delete feed.signature;
+    feed.files = feed.files.map((file) =>
+      file.platform === "windows-v2" ? { ...file, platform: "windows" } : file,
+    );
+    const signature = {
+      algorithm: "ed25519",
+      keyId: createHash("sha256")
+        .update(publicKey.export({ type: "spki", format: "der" }))
+        .digest("hex")
+        .slice(0, 16),
+      value: sign(null, Buffer.from(canonical(feed)), privateKey).toString("base64"),
+    };
+    await json(feedPath, { ...feed, signature });
+    await run(
+      "renew-update-feed.mjs",
+      feedPath,
+      path.join(root, "site/downloads"),
+      path.join(root, "build/update-public-key.pem"),
+    );
+    expect((await readJson(feedPath)).files).toEqual(feed.files);
   });
   it.each(["signature", "manifest", "checksums"])(
     "refuses renewal after tampering with %s",

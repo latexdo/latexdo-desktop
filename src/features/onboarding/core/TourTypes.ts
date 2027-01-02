@@ -5,8 +5,9 @@ export type TourMode = "explain" | "demonstrate" | "user-action";
 export interface TourDefinition {
   id: string;
   version: number;
-  title: string;
-  intro: string;
+  /** The invitation; a tour without one starts by itself. */
+  title?: string;
+  intro?: string;
   steps: TourStep[];
 }
 
@@ -16,13 +17,13 @@ export interface TourStep {
   targetId: string;
   /** Area to highlight when the target control is not rendered. */
   fallbackTargetId?: string;
+  /** Pressed before it is shown, by tour id, unless they are on already. */
+  opens?: string[];
   title: string;
   body: string;
   mode: TourMode;
-  /** Button label for steps without an expected event. */
-  cta?: string;
+  /** Doing it goes on to the next step, like the button. */
   expectedEvent?: ProductEvent["type"];
-  success: string;
 }
 
 export type TourRuntimeState =
@@ -30,7 +31,4 @@ export type TourRuntimeState =
   | "preparing"
   | "showing"
   | "waiting-for-user"
-  | "success"
-  | "transitioning"
-  | "paused"
   | "completed";

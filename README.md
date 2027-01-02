@@ -23,7 +23,7 @@
 </p>
 
 <p align="center">
-  <img src="docs/images/hero.gif" alt="LatexDo with LaTeX source on the left and the compiled PDF on the right" width="100%" />
+  <img src="docs/images/hero.png" alt="LatexDo on macOS: LaTeX source on the left and the compiled PDF on the right" width="100%" />
 </p>
 
 ## Why LatexDo
@@ -36,22 +36,22 @@
 - **Your files stay yours.** Projects are ordinary folders. No account, no upload.
 
 <p align="center">
-  <img src="docs/images/ai-approve.gif" alt="An AI edit shown as a diff, waiting for approval" width="100%" /><br />
+  <img src="docs/images/ai-approve.png" alt="LatexDo AI proposes a new sentence for main.tex, with Decline and Approve buttons" width="100%" /><br />
   <sub><b>AI edits wait for you.</b> Every change is a diff you approve or reject.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/images/citations.gif" alt="Citation search and the knowledge graph" width="100%" /><br />
+  <img src="docs/images/citations.png" alt="The references of a paper shown as a knowledge graph" width="100%" /><br />
   <sub><b>Citations.</b> Search papers, cite them, and explore how they connect.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/images/table-generator.gif" alt="The table generator" width="100%" /><br />
+  <img src="docs/images/table-generator.png" alt="The table editor, with the cells on the left and the LaTeX on the right" width="100%" /><br />
   <sub><b>Tables like a spreadsheet.</b> Type or paste cells, get clean LaTeX.</sub>
 </p>
 
 <p align="center">
-  <img src="docs/images/checks.gif" alt="Checks before submission" width="100%" /><br />
+  <img src="docs/images/checks.png" alt="The Checks panel next to the paper: 12 of 13 checks passed" width="100%" /><br />
   <sub><b>Ready to submit.</b> Structure, citations and the PDF are checked for you.</sub>
 </p>
 

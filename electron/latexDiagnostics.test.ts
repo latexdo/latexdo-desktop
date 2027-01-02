@@ -95,3 +95,22 @@ describe("actionable LaTeX diagnostic explanations", () => {
     expect(diagnostics[0].isCascade).toBe(false);
   });
 });
+
+describe("problems an author can fix with one click", () => {
+  const document = "\\documentclass{article}\n\\begin{document}\n\\toprule\n";
+
+  it("adds the package a command comes from", () => {
+    const result = analyze("Undefined control sequence.", document, 3);
+    expect(JSON.stringify(result.fixes)).toContain("\\\\usepackage{booktabs}");
+  });
+
+  it("does not suggest the name that is already there", () => {
+    const { fixes } = analyze(
+      "Undefined control sequence.",
+      "\\begin{document}\n\\appendx\n",
+      2,
+    );
+    expect(JSON.stringify(fixes)).toContain("\\\\appendix");
+    expect((fixes ?? []).some((fix) => fix.replacement === "\\appendx")).toBe(false);
+  });
+});

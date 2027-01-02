@@ -28,8 +28,12 @@ export const reportLimits = {
   issueLifetimeMs: 365 * 24 * 60 * 60 * 1000,
 } as const;
 
+// Every kind the app's triage can report (electron/crashReportTriage.ts).
+// electron/crashReportContract.test.ts fails when the two lists drift apart.
 const kinds = new Set([
   "fatal-startup",
+  "previous-session-crash",
+  "request-error",
   "uncaught-exception",
   "unhandled-rejection",
   "renderer-load-failure",
@@ -47,6 +51,14 @@ const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 /** Not bugs: the person was offline, the disk was full, a request was cancelled. */
 const noisePattern =
   /\b(?:ResizeObserver loop|Failed to fetch|fetch failed|NetworkError|net::ERR_[A-Z_]+|ECONNREFUSED|ECONNRESET|ENOTFOUND|ETIMEDOUT|EAI_AGAIN|ENOSPC|socket hang up|The user aborted a request)\b|^Script error\.?$/i;
+
+/**
+ * Bugs whatever else the text says, as in the app's triage: a missing name, or
+ * one of LatexDo's own files that did not load, which reads like a network
+ * problem ("Failed to fetch dynamically imported module").
+ */
+const certainBugPattern =
+  /^ReferenceError:|dynamically imported module|Importing a module script failed|error loading dynamically|ChunkLoadError/i;
 
 export interface StoredReport {
   schemaVersion: 1;
@@ -70,6 +82,9 @@ export interface StoredReport {
     electron: string;
     chrome: string;
     node: string;
+    /** The exact build: several builds can share one version. */
+    commit?: string;
+    builtAt?: string;
   };
   note?: string;
 }
@@ -103,13 +118,14 @@ function text(
   value: unknown,
   field: string,
   max: number,
-  { optional = false, allowEmpty = false } = {},
+  { optional = false, allowEmpty = false, clip = false } = {},
 ): string | undefined {
   if (value === undefined && optional) return undefined;
-  if (typeof value !== "string" || value.length > max || value.includes("\0"))
-    bad(field);
+  if (typeof value !== "string" || (!clip && value.length > max)) bad(field);
   if (!allowEmpty && !value.trim()) bad(field);
-  return redact(value);
+  // A long stack is still a good report: cut it instead of losing the crash.
+  // Redacted before the cut, so half a token or address cannot slip through.
+  return redact(value.replaceAll("\0", "")).slice(0, max);
 }
 
 function oneOf(value: unknown, field: string, allowed: Set<string>): string {
@@ -155,16 +171,19 @@ export function parseSubmission(body: unknown): Submission {
     name: text(raw.error.name, "error.name", 200)!,
     message: text(raw.error.message, "error.message", reportLimits.maxMessageChars, {
       allowEmpty: true,
+      clip: true,
     })!,
     stack: text(raw.error.stack, "error.stack", reportLimits.maxStackChars, {
       optional: true,
       allowEmpty: true,
+      clip: true,
     }),
     code: text(raw.error.code, "error.code", 120, { optional: true }),
   };
   if (
-    noisePattern.test(`${error.name}: ${error.message}`) ||
-    noisePattern.test(error.message)
+    !certainBugPattern.test(`${error.name}: ${error.message}`) &&
+    (noisePattern.test(`${error.name}: ${error.message}`) ||
+      noisePattern.test(error.message))
   ) {
     throw new ReportError(
       422,
@@ -180,7 +199,7 @@ export function parseSubmission(body: unknown): Submission {
   for (const [key, value] of entries) {
     if (!/^[A-Za-z][A-Za-z0-9_]{0,39}$/.test(key)) bad("context");
     if (typeof value === "string")
-      context[key] = text(value, "context", 2_000, { allowEmpty: true })!;
+      context[key] = text(value, "context", 2_000, { allowEmpty: true, clip: true })!;
     else if (typeof value === "boolean") context[key] = value;
     else if (typeof value === "number" && Number.isFinite(value)) context[key] = value;
     else bad("context");
@@ -196,6 +215,12 @@ export function parseSubmission(body: unknown): Submission {
     electron: text(env.electron, "environment.electron", 40, { allowEmpty: true })!,
     chrome: text(env.chrome, "environment.chrome", 40, { allowEmpty: true })!,
     node: text(env.node, "environment.node", 40, { allowEmpty: true })!,
+    ...(typeof env.commit === "string" && /^[0-9a-f]{7,40}$/i.test(env.commit)
+      ? { commit: env.commit.toLowerCase() }
+      : {}),
+    ...(typeof env.builtAt === "string" && !Number.isNaN(Date.parse(env.builtAt))
+      ? { builtAt: isoDate(env.builtAt, "environment.builtAt") }
+      : {}),
   };
 
   const stack = error.stack;
@@ -240,4 +265,20 @@ export function compareVersions(left: string, right: string): number {
     if (difference) return Math.sign(difference);
   }
   return 0;
+}
+
+/**
+ * Whether a report shows that a fix did not hold. An older version cannot have
+ * it. Builds of one version differ, so for the fixed version itself (or a fix
+ * with no version) the build must be newer than the moment it was marked fixed.
+ */
+export function isRegression(
+  environment: { appVersion: string; builtAt?: string },
+  fix: { fixedIn: string | null; fixedAt: number | null },
+): boolean {
+  const order = fix.fixedIn ? compareVersions(environment.appVersion, fix.fixedIn) : 0;
+  if (order !== 0) return order > 0;
+  const builtAt = environment.builtAt ? Date.parse(environment.builtAt) : Number.NaN;
+  if (fix.fixedAt === null || Number.isNaN(builtAt)) return fix.fixedIn !== null;
+  return builtAt > fix.fixedAt;
 }

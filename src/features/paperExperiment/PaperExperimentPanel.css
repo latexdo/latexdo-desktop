@@ -1,0 +1,251 @@
+.paper-experiment {
+  position: fixed;
+  right: 20px;
+  bottom: 40px;
+  z-index: 900;
+  display: flex;
+  flex-direction: column;
+  width: min(440px, calc(100vw - 40px));
+  max-height: min(680px, calc(100vh - 100px));
+  border: 1px solid var(--border-card);
+  border-radius: 12px;
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  box-shadow: 0 12px 40px rgb(0 0 0 / 28%);
+  font-size: 13px;
+}
+.paper-experiment > header {
+  display: flex;
+  flex-shrink: 0;
+  align-items: center;
+  gap: 10px;
+  padding: 12px 14px;
+}
+.paper-experiment > header > div {
+  flex: 1;
+  min-width: 0;
+}
+.paper-experiment > header > svg {
+  flex-shrink: 0;
+  color: var(--accent);
+}
+.paper-experiment h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.paper-experiment > header p {
+  margin: 2px 0 0;
+  overflow: hidden;
+  color: var(--text-muted);
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.paper-experiment button {
+  padding: 6px 12px;
+  border: 1px solid var(--border-default);
+  border-radius: 7px;
+  background: var(--bg-button-secondary);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.paper-experiment button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.paper-experiment > header button {
+  display: flex;
+  padding: 5px;
+  border-color: transparent;
+  background: none;
+}
+.paper-experiment > header button:hover {
+  background: var(--bg-row-hover);
+}
+.paper-experiment button.paper-experiment-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+.paper-experiment :is(button, input, summary, pre):focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+.paper-experiment-body {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 14px;
+  overflow: auto;
+  border-top: 1px solid var(--border-subtle);
+}
+.paper-experiment-body > * {
+  flex-shrink: 0;
+}
+.paper-experiment-body > button {
+  align-self: flex-start;
+}
+.paper-experiment-body p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.paper-experiment-body p[role="alert"] {
+  color: var(--danger);
+}
+.paper-experiment-body small {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.paper-experiment-body label {
+  display: block;
+  margin-bottom: 5px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.paper-experiment-body > label {
+  margin-bottom: -5px;
+}
+.paper-experiment-body input {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--border-input);
+  border-radius: 7px;
+  background: var(--bg-input);
+  color: inherit;
+  font: inherit;
+}
+.paper-experiment-row {
+  display: flex;
+  gap: 8px;
+}
+.paper-experiment-row button {
+  flex-shrink: 0;
+}
+.paper-experiment-paper {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+}
+.paper-experiment-paper svg {
+  flex-shrink: 0;
+  color: var(--success);
+}
+.paper-experiment-steps {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.paper-experiment-steps li {
+  display: flex;
+  align-items: flex-start;
+  gap: 10px;
+  padding: 5px 0;
+}
+.paper-experiment-steps li > svg {
+  flex-shrink: 0;
+  margin-top: 2px;
+  color: var(--text-muted);
+}
+.paper-experiment-steps li > div {
+  flex: 1;
+  min-width: 0;
+}
+.paper-experiment-steps li[data-state="waiting"] {
+  color: var(--text-muted);
+}
+.paper-experiment-steps li[data-state="active"] {
+  font-weight: 600;
+}
+.paper-experiment-steps li[data-state="done"] > svg {
+  color: var(--success);
+}
+.paper-experiment-steps li[data-state="failed"] > svg {
+  color: var(--danger);
+}
+.paper-experiment-steps small {
+  display: block;
+  margin-top: 2px;
+  font-weight: 400;
+  overflow-wrap: anywhere;
+}
+.paper-experiment-time {
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 400;
+  font-variant-numeric: tabular-nums;
+}
+.paper-experiment-steps li[data-state="active"] > svg,
+.paper-experiment-spin {
+  color: var(--accent);
+  animation: paper-experiment-spin 1s linear infinite;
+}
+@keyframes paper-experiment-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.paper-experiment-notice {
+  padding: 8px 10px;
+  border-radius: 7px;
+  background: var(--bg-card);
+}
+.paper-experiment-body summary {
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.paper-experiment-log {
+  max-height: 180px;
+  margin: 6px 0 0;
+  padding: 10px;
+  overflow: auto;
+  border-radius: 7px;
+  background: var(--bg-card);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.paper-experiment-results {
+  width: 100%;
+  border-collapse: collapse;
+  font-variant-numeric: tabular-nums;
+}
+.paper-experiment-results th {
+  padding: 4px 8px 6px 0;
+  color: var(--text-muted);
+  font-size: 12px;
+  font-weight: 500;
+  text-align: left;
+}
+.paper-experiment-results td {
+  padding: 7px 8px 7px 0;
+  border-top: 1px solid var(--border-subtle);
+  overflow-wrap: anywhere;
+}
+.paper-experiment-results tr[data-verdict="same"] td:last-child {
+  color: var(--success);
+}
+.paper-experiment > footer {
+  display: flex;
+  flex-shrink: 0;
+  justify-content: flex-end;
+  gap: 8px;
+  padding: 10px 14px;
+  border-top: 1px solid var(--border-subtle);
+}
+.paper-experiment > footer:empty {
+  display: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  .paper-experiment-steps li[data-state="active"] > svg,
+  .paper-experiment-spin {
+    animation: none;
+  }
+}

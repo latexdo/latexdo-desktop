@@ -1,6 +1,7 @@
 import { act, renderHook, waitFor } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { subscribeProductEvents } from "../features/onboarding/core/ProductEvents";
+import { knowledgeGraphTabId } from "../features/graph/graphWorkspace";
 import { toolTabIds } from "../features/workspace/toolTabs";
 import type { CompileResult, OpenDocument, ProjectEntry } from "../types";
 import type { AppCtx03 } from "./appContext";
@@ -39,6 +40,10 @@ function makeCtx(overrides: Record<string, unknown> = {}) {
   };
   const base: Record<string, unknown> = {
     activeDocument: null,
+    aiTabInFrontRef: { current: false },
+    closeKnowledgeGraph: vi.fn(),
+    setAiTabInFront: vi.fn(),
+    setAiSidebarExpanded: vi.fn(),
     activePathRef: ref(""),
     allProjectEntries: [],
     autoCompileSignature: "sig",
@@ -244,6 +249,87 @@ describe("loadProject", () => {
   });
 });
 
+describe("saving over another program's change", () => {
+  it("asks, and keeps the other version", async () => {
+    const api = stubLatexdo({ readFile: vi.fn(async () => "theirs") });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const { ctx, setters } = makeCtx();
+    ctx.projectIdRef.current = "conflict";
+    ctx.documentsRef.current = [doc("main.tex", "mine", "old")];
+    ctx.activePathRef.current = "/p/main.tex";
+    const { result } = mount(ctx);
+    // Cmd+S: nothing is written or built, and it says why.
+    await act(() => result.current.saveActiveAndCompile());
+    expect(api.writeFile).not.toHaveBeenCalled();
+    expect(api.compile).not.toHaveBeenCalled();
+    expect(setters.setStatusMessage).toHaveBeenLastCalledWith(
+      expect.stringContaining("is not saved"),
+    );
+    confirm.mockReturnValue(true);
+    await act(() => result.current.saveDocument(ctx.documentsRef.current[0]));
+    expect(api.writeFile.mock.calls).toEqual([
+      [
+        "conflict",
+        expect.stringMatching(/^\.latexdo\/recovery\/\d+-main\.tex$/),
+        "theirs",
+      ],
+      ["conflict", "main.tex", "mine"],
+    ]);
+  });
+});
+
+describe("leaving a project", () => {
+  const next = { id: "next", rootPath: "/n", name: "Next" } as any;
+
+  it("saves unsaved tabs in the project they belong to", async () => {
+    const api = stubLatexdo({ readFile: vi.fn(async () => "saved") });
+    const { ctx } = makeCtx();
+    ctx.projectIdRef.current = "old";
+    ctx.documentsRef.current = [doc("main.tex", "typed", "saved"), doc("b.tex")];
+    const builds = ctx.compileRunIdRef.current;
+    const { result } = mount(ctx);
+    await act(() => result.current.loadProject(next));
+    expect(api.writeFile.mock.calls).toEqual([["old", "main.tex", "typed"]]);
+    expect(ctx.projectIdRef.current).toBe("next");
+    // A build of the old project no longer shows its PDF here.
+    expect(ctx.compileRunIdRef.current).toBe(builds + 1);
+  });
+
+  it("asks before losing what could not be saved", async () => {
+    stubLatexdo({
+      readFile: vi.fn(async () => "saved"),
+      writeFile: vi.fn(async () => Promise.reject(new Error("disk full"))),
+    });
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    const { ctx } = makeCtx();
+    ctx.projectIdRef.current = "old";
+    ctx.documentsRef.current = [doc("main.tex", "typed", "saved")];
+    const { result } = mount(ctx);
+    await expect(result.current.loadProject(next)).rejects.toThrow("Stayed in this");
+    expect(confirm).toHaveBeenCalledWith(expect.stringContaining("disk full"));
+    expect(ctx.projectIdRef.current).toBe("old");
+    confirm.mockReturnValue(true);
+    await act(() => result.current.loadProject(next));
+    expect(ctx.projectIdRef.current).toBe("next");
+  });
+
+  it("compiles the document, not the first chapter in the list", async () => {
+    const sources: Record<string, string> = {
+      "chapters/one.tex": "\\documentclass[../thesis]{subfiles}",
+      "macros.tex": "% \\documentclass{article}",
+      "thesis.tex": "\\documentclass[a4paper]{book}",
+    };
+    stubLatexdo({
+      listProject: vi.fn(async () => Object.keys(sources).map(file)),
+      readFile: vi.fn(async (_project: string, path: string) => sources[path]),
+    });
+    const { ctx } = makeCtx();
+    const { result } = mount(ctx);
+    await act(() => result.current.loadProject(next));
+    expect(ctx.rootFileRef.current).toBe("thesis.tex");
+  });
+});
+
 describe("automatic project open", () => {
   it("does nothing until legal terms are accepted or on unknown runtimes", () => {
     const api = stubLatexdo({ runtime: "browser" });
@@ -377,7 +463,7 @@ describe("saveDocument", () => {
   });
 
   it("writes the document and marks only that content as saved", async () => {
-    const api = stubLatexdo();
+    const api = stubLatexdo({ readFile: vi.fn(async () => "old") });
     const a = doc("a.tex", "new", "old");
     const b = doc("b.tex", "b2", "b1");
     const { ctx, setters, state } = makeCtx();
@@ -396,7 +482,7 @@ describe("saveDocument", () => {
   });
 
   it("guards saves during collaboration", async () => {
-    const api = stubLatexdo();
+    const api = stubLatexdo({ readFile: vi.fn(async () => "x") });
     const collab = { collaborationState: { enabled: true, token: "t" } };
     const viewer = makeCtx({ ...collab, currentUserRole: "viewer" });
     viewer.ctx.projectIdRef.current = "p";
@@ -630,6 +716,7 @@ describe("saveActiveAndCompile", () => {
   it("saves the active document before compiling", async () => {
     const api = stubLatexdo({
       compile: vi.fn(async () => okResult({ pdfPath: undefined })),
+      readFile: vi.fn(async () => "o"),
     });
     const active = doc("main.tex", "n", "o");
     const { ctx } = makeCtx();
@@ -653,12 +740,28 @@ describe("closeActiveTab", () => {
     ["tableGenerator", "setTableCanvasOpen", false],
     ["notationManager", "setNotationManagerOpen", false],
     ["citationManager", "setCitationManagerOpen", false],
-    ["extensionDetails", "setExtensionDetailsId", ""],
   ] as const)("closes the %s tool tab", (key, setter, value) => {
     const { ctx, setters } = makeCtx();
     ctx.activePathRef.current = toolTabIds[key];
     mount(ctx).result.current.closeActiveTab();
     expect(setters[setter]).toHaveBeenCalledWith(value);
+    expect(setters.setDocuments).not.toHaveBeenCalled();
+  });
+
+  it("closes the AI chat tab and keeps the document behind it", () => {
+    const { ctx, setters } = makeCtx();
+    ctx.aiTabInFrontRef.current = true;
+    mount(ctx).result.current.closeActiveTab();
+    expect(ctx.setAiSidebarExpanded).toHaveBeenCalledWith(false);
+    expect(ctx.setAiTabInFront).toHaveBeenCalledWith(false);
+    expect(setters.setDocuments).not.toHaveBeenCalled();
+  });
+
+  it("closes the graph beside the text", () => {
+    const { ctx, setters } = makeCtx();
+    ctx.activePathRef.current = knowledgeGraphTabId;
+    mount(ctx).result.current.closeActiveTab();
+    expect(ctx.closeKnowledgeGraph).toHaveBeenCalled();
     expect(setters.setDocuments).not.toHaveBeenCalled();
   });
 

@@ -1,3 +1,5 @@
+import { notify } from "../features/notifications/notifications";
+import { writeProjectFile } from "../collaboration/liveDocuments";
 import { defaultReviewerName } from "../rebuttalGenerator";
 import { useCallback, useEffect } from "react";
 import {
@@ -40,7 +42,6 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
     activePathRef,
     activeSidebar,
     activeTextDocument,
-    aiSidebarExpanded,
     allProjectEntries,
     dismissedUpdateVersion,
     documentsRef,
@@ -109,7 +110,7 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
           await window.latexdo.readFile(currentProject, filePath),
         );
         if (nextContent === null) return false;
-        await window.latexdo.writeFile(currentProject, filePath, nextContent);
+        await writeProjectFile(currentProject, filePath, nextContent);
         return true;
       } catch {
         return false;
@@ -276,7 +277,8 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
   }, []);
 
   const handleInsertCitationCode = useCallback(
-    (key: string, command: CitationInsertCommand) => {
+    (cited: string | string[], command: CitationInsertCommand) => {
+      const keys = Array.isArray(cited) ? cited : [cited];
       const editor = editorRef.current;
       const model = editor?.getModel();
       const document = documentsRef.current.find(
@@ -293,7 +295,7 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
         return;
       }
 
-      const citation = formatCitation(command, [key]);
+      const citation = formatCitation(command, keys);
       const selection = editor.getSelection();
       const selectedText =
         selection && !selection.isEmpty() ? model.getValueInRange(selection) : "";
@@ -304,8 +306,23 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
         selection && !selection.isEmpty()
           ? selection
           : new monaco.Range(lineNumber, column, lineNumber, column);
+      // A document nobody has clicked in yet has its cursor on the first line,
+      // where a citation would break the paper.
+      const body = model.getValue().indexOf("\\begin{document}");
+      if (
+        body >= 0 &&
+        position &&
+        model.getOffsetAt(position) < body + "\\begin{document}".length
+      ) {
+        const message = `Click in the text where the citation goes, then insert ${citation} again.`;
+        // Before the status line, which only logs it (and drops repeats).
+        notify(message, { severity: "warning", source: "Citations" });
+        setStatusMessage(message);
+        editor.focus();
+        return;
+      }
       const selectedPlan = selectedText
-        ? planCitationInsertion(selectedText, selectedText.length, command, [key])
+        ? planCitationInsertion(selectedText, selectedText.length, command, keys)
         : null;
       const cursorPlan =
         !selectedText && position
@@ -313,7 +330,7 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
               model.getValue(),
               model.getOffsetAt(position),
               command,
-              [key],
+              keys,
             )
           : null;
       if (selectedText && !selectedPlan) {
@@ -356,7 +373,7 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
       setStatusMessage(
         `Inserted ${formatCitation(
           (selectedPlan ?? cursorPlan)?.command ?? command,
-          (selectedPlan ?? cursorPlan)?.keys ?? [key],
+          (selectedPlan ?? cursorPlan)?.keys ?? keys,
         )}`,
       );
     },
@@ -364,11 +381,12 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
   );
 
   const handleAppendBibEntry = useCallback(
-    async (targetFile: string, bibtex: string) => {
+    /** Whether the entry was written; the status bar says why when not. */
+    async (targetFile: string, bibtex: string): Promise<boolean> => {
       const currentProject = projectIdRef.current;
       if (!currentProject) {
         setStatusMessage("Open a project before editing BibTeX.");
-        return;
+        return false;
       }
 
       const normalizedTarget = normalizeRelativePath(targetFile);
@@ -379,7 +397,7 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
       );
       if (!entry) {
         setStatusMessage(`Could not find ${targetFile}`);
-        return;
+        return false;
       }
 
       try {
@@ -392,7 +410,7 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
           (await window.latexdo.readFile(currentProject, entry.relativePath));
         const nextContent = `${currentContent.replace(/\s*$/, "")}\n\n${bibtex}\n`;
 
-        await window.latexdo.writeFile(currentProject, entry.relativePath, nextContent);
+        await writeProjectFile(currentProject, entry.relativePath, nextContent);
 
         if (openDocumentState) {
           setDocuments((current) => {
@@ -422,10 +440,12 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
 
         await refreshProject(currentProject);
         setStatusMessage(`Added BibTeX stub to ${pathForDisplay(entry.relativePath)}`);
+        return true;
       } catch (error) {
         setStatusMessage(
           error instanceof Error ? error.message : "Could not update BibTeX file",
         );
+        return false;
       }
     },
     [refreshProject],
@@ -461,10 +481,9 @@ export function useAppRebuttalAndHistory(ctx: AppCtx14) {
   };
 
   // Once dragged, every sidebar view (files, Discussion, Reviews...) shares one
-  // width so switching views does not move the editor. Until then each view
-  // keeps its CSS default. The expanded AI view keeps a width of its own.
-  const sidebarWidthKey =
-    activeSidebar === "ai" && aiSidebarExpanded ? "ai-expanded" : "shared";
+  // width so switching views does not move the editor. Until then they share
+  // --sidebar-width.
+  const sidebarWidthKey = "shared";
   const sidebarCustomWidth = sidebarWidths[sidebarWidthKey];
   const sidebarWidthStyle: React.CSSProperties | undefined =
     sidebarCustomWidth === undefined

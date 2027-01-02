@@ -1,0 +1,126 @@
+/* The AI environment: the chats on the left, the chosen one on the rest. */
+.ai-environment {
+  display: flex;
+  background: var(--bg-root);
+  color: var(--text-primary);
+  font-size: 13px;
+}
+
+.ai-environment-chat {
+  position: relative;
+  flex: none;
+}
+
+.ai-environment-chat > button:first-child {
+  padding-right: 30px;
+}
+
+.ai-environment-chat span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.tools-list .ai-environment-close {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  width: 22px;
+  height: 22px;
+  justify-content: center;
+  padding: 0;
+  opacity: 0;
+}
+
+.ai-environment-chat:is(:hover, :focus-within) .ai-environment-close {
+  opacity: 1;
+}
+
+.ai-environment-main {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  /* A wallpaper stays far behind what is read here. */
+  background: color-mix(in srgb, light-dark(#f7f8fa, #14171d) 88%, transparent);
+}
+
+.ai-environment .ai-sidebar {
+  box-sizing: border-box;
+  width: 100%;
+  max-width: 860px;
+  margin: 0 auto;
+}
+
+/* The chats are in the list, and there is nowhere larger to move to. */
+.ai-environment :is(.ai-chat-navigation, .ai-chat-move) {
+  display: none;
+}
+
+.ai-environment .ai-empty-greeting {
+  gap: 20px;
+}
+
+.ai-environment :is(.ai-empty-greeting, .ai-sidebar-empty) h2 {
+  font-size: 26px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+}
+
+.ai-environment .ai-msg-assistant .ai-msg-text {
+  color: var(--text-primary);
+  font-size: 14px;
+}
+
+.ai-environment .ai-sidebar-messages {
+  gap: 20px;
+}
+
+/* Only two buttons are left there: no line under them. */
+.ai-environment .ai-sidebar-header {
+  border-bottom: 0;
+}
+
+.ai-research-starts {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 8px;
+}
+
+.ai-research-starts button {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  padding: 0 13px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 7%, transparent);
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  gap: 7px;
+}
+
+.ai-research-starts button:hover {
+  background: color-mix(in srgb, var(--text-primary) 12%, transparent);
+  color: var(--text-primary);
+}
+
+/* The box is a shape of its own: no line above it. */
+.ai-environment .ai-sidebar-input {
+  border-top: 0;
+}
+
+.ai-sidebar .ai-sidebar-empty {
+  gap: 10px;
+}
+
+.ai-sidebar .ai-sidebar-empty .ai-wizard-primary {
+  height: 40px;
+  padding: 0 22px;
+  border-radius: 999px;
+  margin-top: 14px;
+  font-size: 14px;
+}

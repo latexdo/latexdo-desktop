@@ -27,6 +27,25 @@ paste into the app. The server never receives it.
 
 ## Co-author web editor
 
+The desktop **My projects** window (File menu or welcome screen) has searchable
+All projects, Local, and Online views. Local folders and Research Spaces are
+remembered when opened, with their paths and last-opened dates; the existing last
+project is migrated on upgrade. Missing folders are marked unavailable and can
+be located again with **Locate…**. **Remove from list** forgets a local entry
+without deleting files; opening the folder again adds it back. Local listing works without the online service.
+The Online view lists only projects owned by the current installation's private session. Owners can reopen
+an online copy using their saved encryption key, even after losing the original
+folder. A saved invite can also be pasted there; the existing server authorization
+and owner approval still apply. Losing both the saved credentials and the invite
+cannot be bypassed by this screen. After reopening, **File → Export Shared
+Project…** saves a fresh local copy.
+
+An online row's trash action deletes that owned online copy after confirmation,
+without touching local files. The desktop rechecks the private owner list, and
+the server requires the original owner session even for callers with an admin
+role or a valid invite. Owners can delete encrypted copies whose key was lost;
+reading those copies still requires the key.
+
 Co-authors who do not have LatexDo open the project's web link,
 `https://collab.latexdo.org/join#<invite>`, and edit in their browser with no
 account or install. The page (`web/guest` in the desktop repository) is built
@@ -53,7 +72,12 @@ origin and the server still sends no CORS headers.
   owner, 150 open documents per project, 40 per computer.
 - **Storage guard:** the meter refuses uploads and new projects once all
   projects together reach 4 GB of the free plan's 5 GB.
-- **Cleanup:** a project nobody opens for a year is deleted.
+- **Retention:** the online copy is deleted 365 days after creation, even if
+  still active. Opening, editing, or rotating an invite does not extend it.
+  Keep a local copy before this deadline. Expired copies cannot be recovered.
+  HTTP and live-edit access are blocked at expiry, and a scheduled alarm removes
+  the stored data. Existing rooms adopt the deadline on their next request or
+  cleanup alarm (the previous cleanup schedule checks at most weekly).
 - **Roles enforced on the server:** viewers cannot write; removing someone
   retires their access; stopping sharing locks everyone but the owner out.
 - Sessions are stored only as SHA-256 hashes; tokens are 256-bit random.

@@ -1,0 +1,167 @@
+/* No shadows, blur or movement: each of them costs time on an old computer. */
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+.lite {
+  --line: light-dark(#d9dce2, #33373f);
+  --quiet: light-dark(#5d6470, #9aa1ad);
+  --blue: light-dark(#2563c9, #7ca6ff);
+
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+  background: light-dark(#fff, #16181d);
+  color: light-dark(#16181d, #e4e7ec);
+  font:
+    13px system-ui,
+    sans-serif;
+}
+
+.lite button {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 9px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: inherit;
+  font: inherit;
+  gap: 6px;
+}
+
+.lite button:hover:enabled {
+  background: light-dark(#eceef2, #262a32);
+}
+
+.lite button:disabled {
+  opacity: 0.4;
+}
+
+.lite button.lite-main:enabled {
+  background: light-dark(#2563c9, #2f62b8);
+  color: #fff;
+}
+
+.lite header {
+  -webkit-app-region: drag;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 7px 10px;
+  border-bottom: 1px solid var(--line);
+}
+
+/* Room for the window's own buttons. */
+.lite header.is-mac {
+  padding-left: 88px;
+}
+
+.lite-buttons {
+  -webkit-app-region: no-drag;
+  display: flex;
+  gap: 4px;
+}
+
+.lite main {
+  display: grid;
+  min-height: 0;
+  flex: 1;
+  grid-template-columns: 170px 1fr 1fr;
+}
+
+.lite nav {
+  padding: 6px;
+  border-right: 1px solid var(--line);
+  overflow: auto;
+}
+
+.lite nav button {
+  width: 100%;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.lite nav button[aria-current] {
+  background: light-dark(#e4ebf8, #243049);
+}
+
+.lite nav svg {
+  flex: none;
+}
+
+.lite textarea {
+  min-width: 0;
+  padding: 12px 14px;
+  border: 0;
+  background: inherit;
+  color: inherit;
+  font:
+    13px/1.55 ui-monospace,
+    Menlo,
+    Consolas,
+    monospace;
+  outline: none;
+  resize: none;
+}
+
+.lite section {
+  display: flex;
+  min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  border-left: 1px solid var(--line);
+  background: light-dark(#eceef2, #101216);
+}
+
+.lite-page {
+  flex: 1;
+  padding: 12px;
+  overflow: auto;
+}
+
+.lite-page canvas {
+  display: block;
+  width: 100%;
+  background: #fff;
+}
+
+.lite-turn {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px;
+  border-top: 1px solid var(--line);
+  gap: 8px;
+}
+
+.lite-empty {
+  display: grid;
+  height: 100%;
+  color: var(--quiet);
+  place-items: center;
+}
+
+.lite ul {
+  max-height: 120px;
+  padding: 4px 6px;
+  border-top: 1px solid var(--line);
+  margin: 0;
+  list-style: none;
+  overflow: auto;
+}
+
+.lite li button {
+  color: light-dark(#b3261e, #ff8f87);
+  text-align: left;
+}
+
+.lite footer {
+  min-height: 16px;
+  padding: 4px 12px;
+  border-top: 1px solid var(--line);
+  color: var(--quiet);
+}

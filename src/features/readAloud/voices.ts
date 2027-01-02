@@ -49,15 +49,54 @@ const noveltyVoices = new Set(
     "Eddy",
     "Reed",
     "Sandy",
+    // macOS translates some of these names: this is a Mac in French.
+    "Bonnes nouvelles",
+    "Bouffon",
+    "Bulles",
+    "Cloches",
+    "Mauvaises nouvelles",
+    "Murmure",
+    "Orgue",
+    "Trinoïdes",
+    "Violoncelles",
   ].map((name) => name.toLowerCase()),
 );
+
+/**
+ * The ordinary English voices of macOS. A Mac in another language can show a
+ * singing voice under a name that is not listed above; these go before it.
+ */
+const plainVoices = new Set(
+  [
+    "Alex",
+    "Allison",
+    "Ava",
+    "Daniel",
+    "Karen",
+    "Moira",
+    "Rishi",
+    "Samantha",
+    "Susan",
+    "Tessa",
+    "Tom",
+  ].map((name) => name.toLowerCase()),
+);
+
+/** "Eddy (anglais (États-Unis))" → "eddy": the language is written in any language. */
+const givenName = (voice: VoiceLike) =>
+  voice.name.split(" (")[0].trim().normalize("NFC").toLowerCase();
+
+const enhancedName = /enhanced|amélioré|erweitert|mejorad|migliorat|melhorad/i;
 
 function baseName(name: string): string {
   return (
     name
       // "Microsoft Aria Online (Natural) - English (United States)"
       .replace(/\s+-\s+.*$/, "")
-      .replace(/\s*\((?:premium|enhanced)\)\s*/gi, " ")
+      .replace(
+        /\s*\((?:premium|enhanced|améliorée?|erweitert|mejorad[ao]|migliorat[ao]|melhorad[ao])\)\s*/gi,
+        " ",
+      )
       .replace(
         /\s*\((?:[^)]*\b(?:english|united states|united kingdom|australia|ireland|india|canada|south africa)\b[^)]*)\)\s*/gi,
         " ",
@@ -71,13 +110,16 @@ function baseName(name: string): string {
 }
 
 export function isNoveltyVoice(voice: VoiceLike): boolean {
-  return noveltyVoices.has(baseName(voice.name).toLowerCase());
+  return (
+    noveltyVoices.has(givenName(voice)) ||
+    noveltyVoices.has(baseName(voice.name).toLowerCase())
+  );
 }
 
 export function voiceQuality(voice: VoiceLike): VoiceQuality {
   const name = voice.name.toLowerCase();
   if (name.includes("premium")) return "premium";
-  if (name.includes("enhanced")) return "enhanced";
+  if (enhancedName.test(name.normalize("NFC"))) return "enhanced";
   if (/\b(natural|neural|siri|online)\b/.test(name) || name.startsWith("google ")) {
     return "natural";
   }
@@ -122,6 +164,10 @@ export function rankVoices<T extends VoiceLike>(
       const quality =
         qualityRank[voiceQuality(b.voice)] - qualityRank[voiceQuality(a.voice)];
       if (quality) return quality;
+      const plain =
+        Number(plainVoices.has(givenName(b.voice))) -
+        Number(plainVoices.has(givenName(a.voice)));
+      if (plain) return plain;
       // Offline voices keep reading without a network.
       if (a.voice.localService !== b.voice.localService)
         return a.voice.localService ? -1 : 1;

@@ -1,271 +1,132 @@
-import { describe, it, expect } from "vitest";
-import { runStructureChecks } from "../structureAssistant";
-import type { StructureAssistantSettings } from "../../types";
+import { describe, expect, it } from "vitest";
+import { messages, paper, words } from "./paperFixture";
 
-const defaultSettings: StructureAssistantSettings = {
-  enabled: true,
-  checkAbstractStructure: true,
-  checkIntroductionStructure: true,
-  checkRelatedWorkLength: true,
-  checkMethodReproducibility: true,
-  checkResultsDiscussion: true,
-  checkConclusionClaims: true,
-};
-
-function makeDoc(sections: Record<string, string>): string {
-  let doc = "\\documentclass{article}\n\\begin{document}\n";
-  for (const [name, body] of Object.entries(sections)) {
-    doc += `\\section{${name}}\n${body}\n`;
-  }
-  doc += "\\end{document}\n";
-  return doc;
-}
-
-describe("runStructureChecks", () => {
-  it("returns empty when disabled", () => {
-    const result = runStructureChecks("some content", {
-      ...defaultSettings,
-      enabled: false,
-    });
-    expect(result).toHaveLength(0);
+describe("abstract", () => {
+  const filler = words(70);
+  // The false alarm a reviewer of the LatexDo paper reported.
+  it.each([
+    "Teams face several challenges when they plan.",
+    "Current tools have limitations.",
+    "This problem is unsolved.",
+    "Existing planners fail on wet soil.",
+    "Little is known about watering order.",
+    "Planning by hand is \\emph{error-prone}.",
+    "However, planners ignore the season.",
+  ])("accepts the problem stated as: %s", (sentence) => {
+    const text = `${sentence} ${filler} We propose an order. It improves the rounds.`;
+    expect(messages(paper({ abstract: text }))).toEqual([]);
   });
 
-  it("returns empty when content is empty", () => {
-    const result = runStructureChecks("", defaultSettings);
-    expect(result).toHaveLength(0);
+  it("says what may be missing, and only that", () => {
+    expect(
+      messages(
+        paper({ abstract: `We propose an order. It improves rounds. ${filler}` }),
+      ),
+    ).toEqual(["Abstract may not say what problem it addresses"]);
+    expect(
+      messages(
+        paper({ abstract: `Plans are difficult. Order improves rounds. ${filler}` }),
+      ),
+    ).toEqual(["Abstract may not say what the paper does"]);
+    expect(
+      messages(paper({ abstract: `Plans are difficult. We sort them. ${filler}` })),
+    ).toEqual(["Abstract may not say what came out of the work"]);
   });
 
-  describe("Abstract structure", () => {
-    it("warns when abstract is missing", () => {
-      const doc = makeDoc({ Introduction: "Hello." });
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("Abstract not found"))).toBe(true);
-    });
+  it("leaves a stub and other languages alone", () => {
+    expect(messages(paper({ abstract: "To do." }))).toEqual([]);
+    const french =
+      "Le jardinier marche le long de la rivière avec les arbres du parc. ".repeat(15);
+    expect(
+      messages(
+        `\\documentclass{article}\\begin{document}\\begin{abstract}${french}\\end{abstract}\\section{Introduction}${french} \\cite{a}\\end{document}`,
+      ),
+    ).toEqual([]);
+  });
+});
 
-    it("warns when abstract is too short", () => {
-      const doc =
-        "\\begin{document}\n\\begin{abstract}\nShort.\n\\end{abstract}\n\\end{document}";
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("very short"))).toBe(true);
-    });
+describe("introduction", () => {
+  it.each([
+    "\\section{Introduction}",
+    "\\section*{Introduction}",
+    "\\section[Intro]{Introduction}",
+  ])("reads %s", (heading) => {
+    const text = paper({ introduction: `${words(160)} \\cite{a}` }).replace(
+      "\\section{Introduction}",
+      heading,
+    );
+    expect(messages(text)).toEqual([
+      "Introduction may not say what is missing today",
+      "Introduction may not say what the paper contributes",
+    ]);
+  });
+});
 
-    it("passes when abstract has all elements", () => {
-      const doc =
-        "\\begin{document}\n\\begin{abstract}\nThe problem of X remains challenging. We propose a novel method to address it. Our experiments achieve state-of-the-art results. The key contribution is a new framework. This text is now long enough to pass the word count threshold.\n\\end{abstract}\n\\end{document}";
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("Abstract missing"))).toBe(false);
-    });
+describe("related work", () => {
+  const related = (text: string) => paper({ body: `\\section{Related Work}\n${text}` });
+  it("counts works and words, not source lines", () => {
+    expect(messages(related(`${words(60)} \\cite{a,b}`))).toEqual([
+      '"Related Work" is short: 60 words, 2 cited works',
+    ]);
+    // One long source line is not a short section.
+    expect(messages(related(`${words(400)} \\cite{a}`))).toEqual([]);
+    expect(
+      messages(
+        related(`${words(60)} \\citep[see][p.~3]{a,b} \\textcite{c} \\citet*{d,e}`),
+      ),
+    ).toEqual([]);
+  });
+});
 
-    it("detects abstract with abstract command", () => {
-      const doc =
-        "\\begin{document}\n\\abstract{The problem is hard. We propose a novel solution. Our experimental results show improvement. The key contribution is a new framework. This text is long enough to pass the minimum word count threshold for a proper abstract. Additional sentences make this abstract longer than before. We continue writing until we exceed fifty words which is the required minimum. This should be enough now.}\n\\end{document}";
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("very short"))).toBe(false);
-    });
+describe("results", () => {
+  const results = (text: string) => paper({ body: `\\section{Results}\n${text}` });
+  it("wants a number, table or figure in a long results section", () => {
+    expect(messages(results(words(200)))).toEqual([
+      '"Results" has no number, table or figure',
+    ]);
+    expect(messages(results(`${words(200)} It took 12 minutes.`))).toEqual([]);
+    expect(messages(results(`${words(200)} \\begin{table*}x\\end{table*}`))).toEqual(
+      [],
+    );
+    expect(messages(results(`${words(200)} \\input{tables/main}`))).toEqual([]);
+  });
+});
 
-    it("warns about missing elements in abstract", () => {
-      const doc =
-        "\\begin{document}\n\\begin{abstract}\nThe problem is challenging. The text is now long enough to pass the word count threshold easily.\n\\end{abstract}\n\\end{document}";
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("Abstract missing"))).toBe(true);
-    });
+describe("numbers in the abstract and conclusion", () => {
+  const claim = (sentence: string, body = "") =>
+    messages(paper({ conclusion: sentence, body: `\\section{Trial}\n${body}` }));
 
-    it("skips abstract checks when disabled", () => {
-      const doc =
-        "\\begin{document}\n\\begin{abstract}\nShort.\n\\end{abstract}\n\\end{document}";
-      const result = runStructureChecks(doc, {
-        ...defaultSettings,
-        checkAbstractStructure: false,
-      });
-      expect(result.some((d) => d.message.includes("Abstract"))).toBe(false);
-    });
+  it("finds a number the paper no longer supports", () => {
+    expect(
+      claim("Rounds were 42.5\\% shorter.", "Rounds were 38.1\\% shorter."),
+    ).toEqual(["42.5% appears in the conclusion but nowhere else in the paper"]);
   });
 
-  describe("Introduction structure", () => {
-    it("warns when introduction is missing", () => {
-      const doc = makeDoc({ "Related Work": "Some review." });
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(
-        result.some((d) => d.message.includes("Introduction section not found")),
-      ).toBe(true);
-    });
-
-    it("warns when introduction lacks elements", () => {
-      const doc = makeDoc({
-        Introduction: "We do X. This is a paper.",
-        Method: "Something.",
-      });
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("Introduction missing"))).toBe(true);
-    });
-
-    it("passes when introduction has all elements", () => {
-      const doc = makeDoc({
-        Introduction:
-          "This problem is important and widespread. However existing methods are limited. We propose a novel contribution. The rest of this paper is organized as follows.",
-      });
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("Introduction missing"))).toBe(
-        false,
-      );
-    });
-
-    it("skips introduction checks when disabled", () => {
-      const doc = makeDoc({ Introduction: "Hi." });
-      const result = runStructureChecks(doc, {
-        ...defaultSettings,
-        checkIntroductionStructure: false,
-      });
-      expect(result.some((d) => d.message.includes("Introduction"))).toBe(false);
-    });
+  it.each([
+    ["the same number", "Rounds were 42.5\\% shorter.", "It fell by $42.5\\%$."],
+    ["a rounded number", "Rounds were 43\\% shorter.", "It fell by 42.7\\%."],
+    ["a ratio", "Rounds were 87\\% shorter.", "The ratio is 0.873."],
+    ["other separators", "We saw 12,400 plants.", "In total 12{,}400 plants."],
+    ["a macro", "We saw 175 gardens.", "\\newcommand{\\gardens}{175}\\gardens"],
+    ["years and small counts", "Since 2019 we tried 3 orders.", ""],
+    ["names", "We used Java 17 and Python 3.11.", ""],
+    ["round figures", "We saw over 1,000 plants.", ""],
+    ["citation keys and labels", "As shown~\\cite{a:9999} in~\\ref{t:8888}.", ""],
+  ])("accepts %s", (_name, sentence, body) => {
+    expect(claim(sentence, body)).toEqual([]);
   });
 
-  describe("Related Work", () => {
-    it("does not require a section literally titled Related Work", () => {
-      const doc = makeDoc({ Introduction: "Hello." });
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("Related Work"))).toBe(false);
-    });
-
-    it("warns when related work is too brief", () => {
-      const doc = makeDoc({
-        "Related Work": "Prior work exists. It is limited.\n\\cite{ref1}",
-      });
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("too brief"))).toBe(true);
-    });
-
-    it("skips related work checks when disabled", () => {
-      const doc = makeDoc({ "Related Work": "Brief." });
-      const result = runStructureChecks(doc, {
-        ...defaultSettings,
-        checkRelatedWorkLength: false,
-      });
-      expect(result.some((d) => d.message.includes("Related Work"))).toBe(false);
-    });
+  it("does not read the reference list as part of the conclusion", () => {
+    const end =
+      "\\begin{thebibliography}{9}\\bibitem{green2021} Green. Soil 48(3), 10.1371/x.\\end{thebibliography}";
+    expect(messages(paper({ end }))).toEqual([]);
   });
+});
 
-  describe("Method section", () => {
-    it("does not require a section literally titled Method", () => {
-      const doc = makeDoc({ Introduction: "Hi." });
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("Method"))).toBe(false);
-    });
-
-    it("warns when an ML method lacks reproducibility details", () => {
-      const doc = makeDoc({
-        Method:
-          "We do X. Our neural network is improved by fine-tuning with gradient descent.",
-      });
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("Method section missing"))).toBe(
-        true,
-      );
-    });
-
-    it("does not judge non-ML methods by ML criteria", () => {
-      const doc = makeDoc({ Method: "We interviewed twelve developers." });
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("Method section missing"))).toBe(
-        false,
-      );
-    });
-
-    it("skips method checks when disabled", () => {
-      const doc = makeDoc({ Method: "Brief." });
-      const result = runStructureChecks(doc, {
-        ...defaultSettings,
-        checkMethodReproducibility: false,
-      });
-      expect(result.some((d) => d.message.includes("Method"))).toBe(false);
-    });
-  });
-
-  describe("Results section", () => {
-    it("does not require a section literally titled Results", () => {
-      const doc = makeDoc({ Introduction: "Hi." });
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("Results"))).toBe(false);
-    });
-
-    it("warns when results lack proper elements", () => {
-      const doc = makeDoc({ Results: "Our method works well." });
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("Results section"))).toBe(true);
-    });
-
-    it("skips results checks when disabled", () => {
-      const doc = makeDoc({ Results: "Brief." });
-      const result = runStructureChecks(doc, {
-        ...defaultSettings,
-        checkResultsDiscussion: false,
-      });
-      expect(result.some((d) => d.message.includes("Results"))).toBe(false);
-    });
-  });
-
-  describe("Conclusion section", () => {
-    it("warns when conclusion is missing", () => {
-      const doc = makeDoc({ Introduction: "Hi." });
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(
-        result.some((d) => d.message.includes("Conclusion section not found")),
-      ).toBe(true);
-    });
-
-    it("warns when conclusion lacks elements", () => {
-      const doc = makeDoc({ Conclusion: "Hi." });
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("Conclusion"))).toBe(true);
-    });
-
-    it("skips conclusion checks when disabled", () => {
-      const doc = makeDoc({ Conclusion: "Hi." });
-      const result = runStructureChecks(doc, {
-        ...defaultSettings,
-        checkConclusionClaims: false,
-      });
-      expect(result.some((d) => d.message.includes("Conclusion"))).toBe(false);
-    });
-  });
-
-  describe("Edge cases", () => {
-    it("handles empty input gracefully", () => {
-      const result = runStructureChecks(
-        "\\begin{document}\\end{document}",
-        defaultSettings,
-      );
-      expect(Array.isArray(result)).toBe(true);
-    });
-
-    it("handles content with only preamble", () => {
-      const result = runStructureChecks("\\documentclass{article}", defaultSettings);
-      expect(Array.isArray(result)).toBe(true);
-    });
-
-    it("handles large content without crashing", () => {
-      const largeSection = "Word ".repeat(10000);
-      const doc = makeDoc({ Introduction: largeSection });
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(Array.isArray(result)).toBe(true);
-    });
-
-    it("handles unicode math symbols", () => {
-      const doc =
-        "\\begin{document}\n\\begin{abstract}\n∀ problem ∃ solution. We propose a novel method. Results show improvement. Our contribution is key. This text is long enough.\n\\end{abstract}\n\\end{document}";
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(Array.isArray(result)).toBe(true);
-    });
-
-    it("handles nested section titles", () => {
-      const doc = makeDoc({
-        Introduction:
-          "Motivation: important. Gap: however limited. Contribution: we propose. Roadmap: section.",
-      });
-      const result = runStructureChecks(doc, defaultSettings);
-      expect(result.some((d) => d.message.includes("Introduction missing"))).toBe(
-        false,
-      );
-    });
-  });
+it("does not judge a thesis, slides, a letter or a CV as a paper", () => {
+  const body = `\\begin{abstract}${words(80)}\\end{abstract}\\section{Introduction}${words(200)}`;
+  for (const name of ["beamer", "letter", "moderncv", "book"])
+    expect(
+      messages(`\\documentclass{${name}}\\begin{document}${body}\\end{document}`),
+    ).toEqual([]);
 });

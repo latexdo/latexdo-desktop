@@ -58,7 +58,6 @@ function setup(overrides: Record<string, unknown> = {}) {
     activePathRef: { current: "/p/main.tex" },
     activeSidebar: "files",
     activeTextDocument: doc(),
-    aiSidebarExpanded: false,
     allProjectEntries: [],
     dismissedUpdateVersion: null,
     documentsRef,
@@ -286,6 +285,17 @@ describe("editor insertions", () => {
     expect(h.editor.executeEdits).toHaveBeenCalled();
   });
 });
+it("does not put a citation in the preamble", () => {
+  const h = setup();
+  h.setSelection(null);
+  h.setText("\\documentclass{article}\n\\begin{document}\nText");
+  vi.spyOn(h.editor.getModel()!, "getOffsetAt").mockReturnValue(0);
+  h.result.current.handleInsertCitationCode(["a", "b"], "cite");
+  expect(h.editor.executeEdits).not.toHaveBeenCalled();
+  expect(h.ctx.setStatusMessage).toHaveBeenLastCalledWith(
+    expect.stringContaining("Click in the text"),
+  );
+});
 describe("bibliography appends", () => {
   it("uses unsaved text and updates both open documents and citation index", async () => {
     const h = setup();
@@ -397,11 +407,10 @@ describe("pane resizing", () => {
     h.result.current.nudgeSidebar(keyEvent("ArrowRight", handle));
     expect(h.widths()).toEqual({ shared: 316 });
   });
-  it("uses the expanded AI sidebar width and reports build defaults", () => {
+  it("uses the shared width and reports build defaults", () => {
     const h = setup({
       activeSidebar: "ai",
-      aiSidebarExpanded: true,
-      sidebarWidths: { "ai-expanded": 400 },
+      sidebarWidths: { shared: 400 },
     });
     expect(h.result.current.sidebarWidthStyle).toMatchObject({ width: 400 });
     expect(h.result.current.currentBuildVersion).toBe("Unknown");

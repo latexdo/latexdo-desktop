@@ -1,33 +1,81 @@
 import { describe, expect, it } from "vitest";
-import { authorSimilarity, tokenSimilarity } from "./scholarlyMatching";
+import { familyNames, matchAuthors, titleSimilarity } from "./scholarlyMatching";
 
-describe("tokenSimilarity", () => {
-  it("is the Jaccard index of the significant title tokens", () => {
-    expect(tokenSimilarity("Graph neural networks", "Graph neural networks")).toBe(1);
-    // {graph, neural, networks} vs {graph, transformers}: 1 shared of 4 distinct.
-    expect(tokenSimilarity("Graph neural networks", "Graph transformers")).toBe(0.25);
+describe("titleSimilarity", () => {
+  it.each([
+    ["{BERT}: Pre-training of {T}ransformers", "BERT: Pretraining of Transformers"],
+    ["Attention Is All You Need", "Attention is all you need"],
+    [String.raw`Schr{\"o}dinger's \emph{cat}`, "Schrödinger’s cat"],
+    ["A <i>new</i> method", "A new method"],
+    ["Bad science", "RETRACTED: Bad science"],
+    ["深度学习", "深度学习"],
+  ])("sees %j and %j as one title", (a, b) => {
+    expect(titleSimilarity(a, b)).toBe(1);
   });
 
-  it("is zero when either title has no significant tokens", () => {
-    expect(tokenSimilarity(undefined, "Graph neural networks")).toBe(0);
-    expect(tokenSimilarity("Graph neural networks", "")).toBe(0);
-    expect(tokenSimilarity("a b", "Graph neural networks")).toBe(0);
+  it("allows for a plural and a missing subtitle", () => {
+    expect(titleSimilarity("Random forest", "Random Forests")).toBe(1);
+    expect(titleSimilarity("BERT", "BERT: Pre-training of Transformers")).toBe(0.8);
+  });
+
+  it("tells related titles apart", () => {
+    expect(titleSimilarity("Graph networks", "A history of pizza dough")).toBe(0);
+    expect(titleSimilarity("Graph networks for text", "Graph coloring")).toBeLessThan(
+      0.75,
+    );
+    expect(titleSimilarity(undefined, "Anything")).toBe(0);
+    expect(titleSimilarity("???", "Anything")).toBe(0);
   });
 });
 
-describe("authorSimilarity", () => {
-  it("is the share of the entry's last names found among the candidates", () => {
-    expect(
-      authorSimilarity("Smith, John and Jane Doe", ["J. Smith", "Alice Brown"]),
-    ).toBe(0.5);
-    expect(
-      authorSimilarity("Smith, John and Jane Doe", ["Jane Doe", "John Smith"]),
-    ).toBe(1);
-    expect(authorSimilarity("Smith, John", [])).toBe(0);
+describe("matchAuthors", () => {
+  const paper = {
+    authors: ["Jürgen Müller", "Łukasz Kaiser", "Laurens van der Maaten", "Wei Zhang"],
+  };
+
+  it.each([
+    String.raw`M{\"u}ller, J. and Kaiser, {\L}ukasz`,
+    "Mueller, Jurgen and van der Maaten, L.",
+    "Laurens van der Maaten and Zhang Wei",
+    "Müller, Jürgen and others",
+  ])("recognises %j", (field) => {
+    expect(matchAuthors(field, paper)).toEqual({ share: 1, missing: [], known: true });
   });
 
-  it("is zero when the entry has no usable author names", () => {
-    expect(authorSimilarity(undefined, ["John Smith"])).toBe(0);
-    expect(authorSimilarity("X", ["X"])).toBe(0);
+  it("names the authors who are not on the record", () => {
+    expect(matchAuthors("Kaiser, L. and Rivera, Ana", paper)).toEqual({
+      share: 0.5,
+      missing: ["Rivera, Ana"],
+      known: true,
+    });
+  });
+
+  it("cannot judge without names on both sides", () => {
+    expect(matchAuthors(undefined, paper).known).toBe(false);
+    expect(matchAuthors("Kaiser, L.", { authors: [] }).known).toBe(false);
+  });
+
+  it("does not call a collaboration wrong when the record lists its people", () => {
+    expect(matchAuthors("{ATLAS Collaboration}", paper).known).toBe(false);
+    expect(
+      matchAuthors("The ATLAS Collaboration", { authors: ["ATLAS Collaboration"] })
+        .share,
+    ).toBe(1);
+  });
+
+  it("judges only the first author when the record is cut short", () => {
+    const long = { ...paper, moreAuthors: true };
+    expect(matchAuthors("Müller, J. and Rivera, Ana", long).share).toBe(1);
+    expect(matchAuthors("Rivera, Ana and Müller, J.", long).share).toBe(0);
+  });
+});
+
+describe("familyNames", () => {
+  it("reads both orders and keeps a group's name whole", () => {
+    expect(
+      familyNames(
+        "Ana Rivera and van der Maaten, Laurens and {Research and Development} and others",
+      ),
+    ).toEqual(["rivera", "maaten", "research and development"]);
   });
 });

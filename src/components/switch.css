@@ -1,0 +1,51 @@
+/* On or off, for a checkbox: <input type="checkbox" role="switch" class="switch-input">. */
+input.switch-input {
+  position: relative;
+  width: 34px;
+  height: 20px;
+  flex: none;
+  border-radius: 999px;
+  margin: 0;
+  appearance: none;
+  background: color-mix(in srgb, var(--text-primary) 20%, transparent);
+  cursor: pointer;
+  transition: background 0.18s;
+}
+
+input.switch-input::before {
+  position: absolute;
+  top: 2px;
+  left: 2px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 3px rgb(0 0 0 / 30%);
+  content: "";
+  transition: translate 0.18s;
+}
+
+input.switch-input:checked {
+  background: var(--accent-bg);
+}
+
+input.switch-input:checked::before {
+  translate: 14px 0;
+}
+
+input.switch-input:disabled {
+  cursor: default;
+  opacity: 0.45;
+}
+
+input.switch-input:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  input.switch-input,
+  input.switch-input::before {
+    transition: none;
+  }
+}

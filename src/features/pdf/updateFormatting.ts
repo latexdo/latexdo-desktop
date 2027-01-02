@@ -1,3 +1,4 @@
+import { uiLocale } from "../../uiLocale";
 import type { UpdateAttemptResolution, UpdateDownloadProgress } from "../../types";
 
 // Every commit on main publishes a build, so look for one hourly.
@@ -9,7 +10,7 @@ export function formatUpdateDate(value?: string | null): string | null {
   if (!value) return null;
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return null;
-  return date.toLocaleDateString(undefined, {
+  return date.toLocaleDateString(uiLocale(), {
     year: "numeric",
     month: "short",
     day: "numeric",
@@ -101,4 +102,9 @@ export function updateIdentity(update: {
 /** "0.3.0 (2f55cb3)" when the build's commit is known, otherwise the version. */
 export function formatBuildLabel(version: string, commit?: string | null): string {
   return commit ? `${version} (${commit.slice(0, 7)})` : version;
+}
+
+/** True when an update moves to a higher first number, such as 1.0.0 → 2.0.0. */
+export function isMajorUpgrade(from: string | null | undefined, to: string): boolean {
+  return Boolean(from) && Number.parseInt(to, 10) > Number.parseInt(from!, 10);
 }

@@ -3,7 +3,6 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppSessionRestore } from "./useAppSessionRestore";
 import type { AppCtx17 } from "./appContext";
 import type { OpenDocument, ProjectEntry } from "../types";
-import type { LatexDoExtensionManifest } from "../extensions";
 import { toolTabIds } from "../features/workspace/toolTabs";
 const key = "latexdo.session.tabs.v1";
 const entry = (name: string): ProjectEntry => ({
@@ -51,8 +50,11 @@ const unload = () => {
 };
 beforeEach(() => {
   localStorage.clear();
-  window.latexdo = { runtime: "desktop" } as typeof window.latexdo;
-  vi.spyOn(window, "close").mockImplementation(() => {});
+  window.latexdo = {
+    runtime: "desktop",
+    closeCancelled: vi.fn(async () => undefined),
+    finishClose: vi.fn(async () => undefined),
+  } as unknown as typeof window.latexdo;
 });
 afterEach(() => {
   cleanup();
@@ -148,7 +150,8 @@ describe("saving before close", () => {
       "a.tex",
       "b.tex",
     ]);
-    expect(window.close).toHaveBeenCalledTimes(1);
+    expect(window.latexdo.finishClose).toHaveBeenCalledTimes(1);
+    expect(window.latexdo.closeCancelled).not.toHaveBeenCalled();
   });
   it.each([new Error("disk full"), "offline"])(
     "stays open on save failure and allows retry",
@@ -158,7 +161,8 @@ describe("saving before close", () => {
       ctx.saveDocument.mockRejectedValueOnce(error);
       unload();
       await act(async () => {});
-      expect(window.close).not.toHaveBeenCalled();
+      expect(window.latexdo.finishClose).not.toHaveBeenCalled();
+      expect(window.latexdo.closeCancelled).toHaveBeenCalledOnce();
       expect(ctx.setStatusMessage).toHaveBeenCalledWith(
         expect.stringContaining(
           error instanceof Error ? "disk full" : "could not be saved",
@@ -166,7 +170,7 @@ describe("saving before close", () => {
       );
       unload();
       await act(async () => {});
-      expect(window.close).toHaveBeenCalledTimes(1);
+      expect(window.latexdo.finishClose).toHaveBeenCalledTimes(1);
     },
   );
   it("prompts in the browser and removes the listener on unmount", () => {
@@ -178,42 +182,5 @@ describe("saving before close", () => {
     expect(ctx.saveDocument).not.toHaveBeenCalled();
     unmount();
     expect(unload().defaultPrevented).toBe(false);
-  });
-});
-describe("installed extension launch", () => {
-  it.each([
-    ["tikzConverterEnabled", "tikzConverter", "tikz"],
-    ["notationManagerEnabled", "notationManager", "notation"],
-    ["projectBibliographyEnabled", "citationManager", "citation"],
-    ["tableGeneratorEnabled", "tableGenerator", "editor"],
-  ] as const)("opens %s or its settings when disabled", (flag, tool, tab) => {
-    const extension = {
-      contributes: { featureFlags: { [flag]: true } },
-    } as LatexDoExtensionManifest;
-    const { result, ctx, rerender } = setup();
-    expect(result.current.openInstalledExtension(extension)).toBe(true);
-    expect(ctx.openToolTab).toHaveBeenCalledWith(toolTabIds[tool]);
-    ctx.extensionToolAvailability = {
-      tikzConverter: false,
-      notationManager: false,
-      projectBibliography: false,
-      tableGenerator: false,
-    };
-    rerender();
-    result.current.openInstalledExtension(extension);
-    expect(ctx.setSettingsTab).toHaveBeenCalledWith(tab);
-    expect(ctx.setSettingsOpen).toHaveBeenCalledWith(true);
-  });
-  it("opens settings-only extensions and ignores extensions without a launch target", () => {
-    const { result, ctx } = setup();
-    expect(
-      result.current.openInstalledExtension({
-        contributes: {},
-      } as LatexDoExtensionManifest),
-    ).toBe(false);
-    result.current.openInstalledExtension({
-      contributes: { featureFlags: { errorDoctorEnabled: true } },
-    } as LatexDoExtensionManifest);
-    expect(ctx.setSettingsTab).toHaveBeenCalledWith("doctor");
   });
 });

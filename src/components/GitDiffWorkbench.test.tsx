@@ -46,7 +46,9 @@ describe("GitDiffWorkbench", () => {
     render(<GitDiffWorkbench session={session} theme="latexdo-dark" fontSize={13} />);
 
     expect(await screen.findByTestId("mock-diff-editor")).toBeVisible();
-    expect(screen.getByText(gitDiffTabLabel(session))).toBeVisible();
+    expect(screen.getByTitle(gitDiffTabLabel(session))).toHaveTextContent(
+      "chapters/main.tex",
+    );
     expect(diffMock.props?.original).toBe(session.originalContent);
     expect(diffMock.props?.modified).toBe(session.modifiedContent);
     expect(diffMock.props?.originalModelPath).toContain("chapters/main.tex");

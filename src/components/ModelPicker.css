@@ -1,0 +1,153 @@
+.model-picker .model-picker-menu {
+  box-sizing: border-box;
+  padding: 14px;
+  border-radius: 20px;
+}
+
+.model-picker .model-picker-manage {
+  position: absolute;
+  z-index: 1;
+  top: 10px;
+  right: 10px;
+  display: grid;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  margin: 0;
+  place-items: center;
+}
+
+.model-dial {
+  display: grid;
+  justify-items: center;
+  text-align: center;
+}
+
+.model-dial strong {
+  padding: 0 32px;
+  color: var(--text-primary);
+  font-size: 17px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.model-dial strong[data-on] {
+  color: var(--accent);
+}
+
+.model-dial small {
+  margin-top: 2px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+}
+
+/* The line is as high as its knob, which stays within it. */
+.model-dial-line {
+  --knob: 32px;
+  position: relative;
+  overflow: hidden;
+  width: 100%;
+  height: var(--knob);
+  border-radius: 999px;
+  margin-top: 16px;
+  background: color-mix(in srgb, var(--text-primary) 11%, transparent);
+}
+
+.model-dial-line::before {
+  position: absolute;
+  width: calc(var(--knob) + var(--at) * (100% - var(--knob)));
+  border-radius: inherit;
+  background: var(--accent-bg);
+  content: "";
+  inset: 0 auto 0 0;
+  transition: width 0.18s ease;
+}
+
+.model-dial-line[data-off]::before {
+  background: color-mix(in srgb, var(--text-primary) 16%, transparent);
+}
+
+.model-dial-stops {
+  position: absolute;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  inset: 0;
+}
+
+.model-dial-stops i {
+  width: 4px;
+  height: 4px;
+  border-radius: 50%;
+  background: color-mix(in srgb, var(--text-primary) 45%, transparent);
+}
+
+.model-dial-line > span {
+  position: absolute;
+  top: 2px;
+  left: calc(2px + var(--at) * (100% - var(--knob)));
+  width: calc(var(--knob) - 4px);
+  height: calc(var(--knob) - 4px);
+  border-radius: 50%;
+  background: #ffffff;
+  box-shadow: 0 1px 4px rgb(0 0 0 / 30%);
+  transition: left 0.18s ease;
+}
+
+.model-dial-line input {
+  position: absolute;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  cursor: pointer;
+  inset: 0;
+  opacity: 0;
+}
+
+.model-dial-line:has(:focus-visible) {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.model-dial-do {
+  display: grid;
+  height: 44px;
+  align-items: end;
+}
+
+.model-dial-do:empty {
+  height: 0;
+}
+
+.model-dial-do button {
+  height: 32px;
+  padding: 0 18px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 13px;
+  font-weight: 500;
+}
+
+.model-dial-do button:hover {
+  background: color-mix(in srgb, var(--text-primary) 16%, transparent);
+}
+
+.model-dial + .model-picker-group {
+  padding-top: 8px;
+  border-top: 1px solid var(--border-subtle);
+  margin-top: 14px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .model-dial-line::before,
+  .model-dial-line > span {
+    transition: none;
+  }
+}

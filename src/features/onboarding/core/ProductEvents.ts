@@ -13,6 +13,9 @@ export type ProductEvent =
   | { type: "synctex:navigated" }
   | { type: "pdf:listen-opened" }
   | { type: "command:run"; command: string }
+  /** Used from a button of its own, without the menu command. */
+  | { type: "feature:used"; featureId: string }
+  | { type: "environment:opened"; environment: string }
   | { type: "sidebar:opened"; view: string }
   | { type: "tool:opened"; tool: string }
   | { type: "format:applied" }

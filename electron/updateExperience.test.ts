@@ -260,6 +260,52 @@ describe("build updates within one version", () => {
     expect(shouldShowWhatsNew("0.3.1", state, newer)).toBe(true);
   });
 
+  it("preserves the update's changes across restarts and records the next build", async () => {
+    const directory = await temporaryDirectory();
+    const changes = [
+      { commit: newer, subject: "fix: Correct update installation" },
+      { commit: older, subject: "feat: Previous release feature" },
+    ];
+    const snapshot = {
+      fromVersion: "1.0.0",
+      toVersion: "1.0.0",
+      confirmedAt: now.toISOString(),
+    };
+    const build = { commit: newer, history: [newer, older], updaterConfirmed: true };
+    await recordLaunchedVersion(directory, "1.0.0", now, { commit: older });
+    await recordConfirmedUpdate(directory, snapshot);
+    await recordLaunchedVersion(directory, "1.0.0", now, build);
+    await markVersionPresented(directory, "1.0.0", newer);
+
+    // Startup resolves the same pending receipt again on every launch.
+    await recordConfirmedUpdate(directory, snapshot);
+    const restarted = await recordLaunchedVersion(directory, "1.0.0", now, build);
+    expect(restarted.lastConfirmedUpdate).toMatchObject({
+      fromCommit: older,
+      toCommit: newer,
+    });
+    expect(
+      changesBetweenBuilds(changes, restarted.lastConfirmedUpdate?.fromCommit),
+    ).toEqual([{ kind: "fixed", text: "Correct update installation" }]);
+    expect(shouldShowWhatsNew("1.0.0", restarted, newer)).toBe(false);
+
+    const nextCommit = "c".repeat(40);
+    await recordConfirmedUpdate(directory, {
+      ...snapshot,
+      confirmedAt: "2026-10-16T12:00:00.000Z",
+    });
+    const next = await recordLaunchedVersion(directory, "1.0.0", now, {
+      commit: nextCommit,
+      history: [nextCommit, newer, older],
+      updaterConfirmed: true,
+    });
+    expect(next.lastConfirmedUpdate).toMatchObject({
+      fromCommit: newer,
+      toCommit: nextCommit,
+    });
+    expect(shouldShowWhatsNew("1.0.0", next, nextCommit)).toBe(true);
+  });
+
   it("ignores an older or unrelated build of the same version", async () => {
     const directory = await temporaryDirectory();
     await recordLaunchedVersion(directory, "0.3.1", now, { commit: newer });

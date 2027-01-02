@@ -1,5 +1,10 @@
+import { NumberField } from "./components/NumberField";
 import { useState, useMemo, useRef, useEffect } from "react";
 import type { ClipboardEvent, KeyboardEvent, MouseEvent } from "react";
+import { CodePanelHandle } from "./components/CodePanelHandle";
+import "./canvasTools.css";
+import "./components/switch.css";
+import "./TableCanvas.css";
 import {
   AlignCenter,
   AlignLeft,
@@ -60,15 +65,35 @@ const MAX_ROWS = 100;
 const MAX_COLS = 26;
 const MAX_HISTORY = 200;
 
-const BORDER_STYLES: { value: TableBorderStyle; label: string; title: string }[] = [
-  { value: "grid", label: "Grid", title: "Every cell boxed (\\hline + |)" },
+/** The words in the small pictures of a table. */
+const textLines = "M8 8h6M19 8h6M30 8h6M8 16h6M19 16h6M30 16h6M8 24h6M19 24h6M30 24h6";
+
+const BORDER_STYLES: {
+  value: TableBorderStyle;
+  label: string;
+  title: string;
+  /** Its lines, in a picture of 44 by 32. */
+  lines: string;
+}[] = [
+  {
+    value: "grid",
+    label: "Grid",
+    title: "Every cell boxed (\\hline + |)",
+    lines: "M5 4h34v24H5zM5 12h34M5 20h34M16.5 4v24M27.5 4v24",
+  },
   {
     value: "booktabs",
     label: "Booktabs",
     title: "Professional rules — needs \\usepackage{booktabs}",
+    lines: "M4 3.5h36M4 4.5h36M4 12h36M4 27.5h36M4 28.5h36",
   },
-  { value: "header", label: "Rules", title: "Horizontal rules around the header only" },
-  { value: "none", label: "None", title: "No rules at all" },
+  {
+    value: "header",
+    label: "Rules",
+    title: "Horizontal rules around the header only",
+    lines: "M4 4h36M4 12h36",
+  },
+  { value: "none", label: "None", title: "No rules at all", lines: "" },
 ];
 
 const ALIGN_ICONS = { l: AlignLeft, c: AlignCenter, r: AlignRight } as const;
@@ -385,114 +410,48 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
       : `${columnName(selection.c1)}${selection.r1 + 1}`
     : "";
 
+  const switches = [
+    {
+      name: "Header row",
+      title: "Bold first row, with a rule below it",
+      on: headerRow,
+      set: setHeaderRow,
+    },
+    {
+      name: "Striped rows",
+      title: "Shade every other row — needs \\usepackage[table]{xcolor}",
+      on: striped,
+      set: setStriped,
+    },
+    {
+      name: "Fit to width",
+      title: "Scale the table to the text width — needs \\usepackage{graphicx}",
+      on: fitWidth,
+      set: setFitWidth,
+    },
+    {
+      name: "Escape text",
+      title: "Escape & % $ # _ { } ~ ^ \\ — turn off to write raw LaTeX such as $x^2$",
+      on: escape,
+      set: setEscape,
+    },
+    {
+      name: "Caption",
+      title: "Wrap in a table float with caption and label",
+      on: float,
+      set: setFloat,
+    },
+  ];
+
   return (
     <div className="tikz-canvas-root table-canvas">
       <div className="tikz-draw-area">
-        <div className="tikz-toolbar table-toolbar">
-          <div className="table-size">
-            <label>
-              Rows
-              <input
-                type="number"
-                min={1}
-                max={MAX_ROWS}
-                value={rows}
-                onChange={(e) => resize(Number(e.target.value) || 1, cols)}
-              />
-            </label>
-            <span className="table-size-x">×</span>
-            <label>
-              Cols
-              <input
-                type="number"
-                min={1}
-                max={MAX_COLS}
-                value={cols}
-                onChange={(e) => resize(rows, Number(e.target.value) || 1)}
-              />
-            </label>
-          </div>
-          <div className="tikz-toolbar-divider" />
-          <div className="table-segmented" role="radiogroup" aria-label="Borders">
-            {BORDER_STYLES.map((s) => (
-              <button
-                key={s.value}
-                role="radio"
-                aria-checked={borders === s.value}
-                className={borders === s.value ? "active" : ""}
-                title={s.title}
-                onClick={() => setBorders(s.value)}
-              >
-                {s.label}
-              </button>
-            ))}
-          </div>
-          <div className="tikz-toolbar-divider" />
-          <label className="table-check" title="Bold first row, with a rule below it">
-            <input
-              type="checkbox"
-              checked={headerRow}
-              onChange={(e) => setHeaderRow(e.target.checked)}
-            />
-            Header row
-          </label>
-          <label
-            className="table-check"
-            title="Escape & % $ # _ { } ~ ^ \ — turn off to write raw LaTeX such as $x^2$"
-          >
-            <input
-              type="checkbox"
-              checked={escape}
-              onChange={(e) => setEscape(e.target.checked)}
-            />
-            Escape text
-          </label>
-          <label
-            className="table-check"
-            title="Shade every other row — needs \usepackage[table]{xcolor}"
-          >
-            <input
-              type="checkbox"
-              checked={striped}
-              onChange={(e) => setStriped(e.target.checked)}
-            />
-            Striped rows
-          </label>
-          <label
-            className="table-check"
-            title="Scale the table to the text width — needs \usepackage{graphicx}"
-          >
-            <input
-              type="checkbox"
-              checked={fitWidth}
-              onChange={(e) => setFitWidth(e.target.checked)}
-            />
-            Fit to width
-          </label>
-          <label
-            className="table-check"
-            title="Wrap in a table float with caption and label"
-          >
-            <input
-              type="checkbox"
-              checked={float}
-              onChange={(e) => setFloat(e.target.checked)}
-            />
-            Caption
-          </label>
-          <div className="tikz-toolbar-actions table-toolbar-end">
-            <button
-              className="tikz-action-btn tikz-clear-btn"
-              onClick={reset}
-              title="Reset table"
-              aria-label="Reset table"
-            >
-              <RotateCcw size={14} />
-            </button>
-          </div>
-        </div>
-
-        <div className="table-format-bar" role="toolbar" aria-label="Cell tools">
+        <div
+          className="table-format-bar"
+          data-tour-id="table-bar"
+          role="toolbar"
+          aria-label="Table tools"
+        >
           <button
             className="table-tool"
             onClick={undo}
@@ -500,7 +459,7 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
             title={`Undo (${mod}Z)`}
             aria-label="Undo"
           >
-            <Undo2 size={14} />
+            <Undo2 size={16} />
           </button>
           <button
             className="table-tool"
@@ -509,26 +468,28 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
             title={`Redo (${isMac ? "⇧⌘Z" : "Ctrl+Y"})`}
             aria-label="Redo"
           >
-            <Redo2 size={14} />
+            <Redo2 size={16} />
           </button>
           <span className="table-tool-divider" />
           <button
-            className="table-tool labeled"
+            className="table-tool"
+            aria-label="Merge cells"
             onClick={merge}
             disabled={
               !multiSelected || (selection !== null && isSingleMerge(merges, selection))
             }
             title="Merge the selected cells into one (\multicolumn / \multirow)"
           >
-            <TableCellsMerge size={14} /> Merge
+            <TableCellsMerge size={16} />
           </button>
           <button
-            className="table-tool labeled"
+            className="table-tool"
+            aria-label="Unmerge cells"
             onClick={unmerge}
             disabled={!hasMergeInSelection}
             title="Split merged cells back apart"
           >
-            <SquareSplitHorizontal size={14} /> Unmerge
+            <SquareSplitHorizontal size={16} />
           </button>
           <span className="table-tool-divider" />
           <button
@@ -539,7 +500,7 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
             title={`Bold (${mod}B)`}
             aria-label="Bold"
           >
-            <Bold size={14} />
+            <Bold size={16} />
           </button>
           <button
             className={`table-tool ${italic ? "active" : ""}`}
@@ -549,7 +510,7 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
             title={`Italic (${mod}I)`}
             aria-label="Italic"
           >
-            <Italic size={14} />
+            <Italic size={16} />
           </button>
           <button
             className="table-tool"
@@ -558,7 +519,7 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
             title="Clear the selected cells (Delete)"
             aria-label="Clear cells"
           >
-            <Eraser size={14} />
+            <Eraser size={16} />
           </button>
           <span className="table-tool-divider" />
           <button
@@ -568,7 +529,7 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
             title={blocker ?? `Sort rows by column ${columnName(sortColumn)}, A to Z`}
             aria-label="Sort A to Z"
           >
-            <ArrowDownAZ size={14} />
+            <ArrowDownAZ size={16} />
           </button>
           <button
             className="table-tool"
@@ -577,7 +538,7 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
             title={blocker ?? `Sort rows by column ${columnName(sortColumn)}, Z to A`}
             aria-label="Sort Z to A"
           >
-            <ArrowUpAZ size={14} />
+            <ArrowUpAZ size={16} />
           </button>
           <button
             className="table-tool"
@@ -586,32 +547,32 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
             title="Swap rows and columns"
             aria-label="Transpose"
           >
-            <ArrowLeftRight size={14} />
+            <ArrowLeftRight size={16} />
           </button>
           {selectionLabel ? (
             <span className="table-selection-label" aria-live="polite">
               {selectionLabel}
             </span>
           ) : null}
+          <button
+            className="table-tool table-reset"
+            onClick={reset}
+            title="Start again with an empty table"
+            aria-label="Reset table"
+          >
+            <RotateCcw size={16} />
+          </button>
         </div>
 
-        {float && (
-          <div className="table-float-fields">
-            <input
-              placeholder="Caption"
-              value={caption}
-              onChange={(e) => setCaption(e.target.value)}
-            />
-            <input
-              className="table-label-input"
-              placeholder="tab:label"
-              value={label}
-              onChange={(e) => setLabel(e.target.value)}
-            />
-          </div>
-        )}
-
-        <div className="table-grid-scroll">
+        <div
+          className="table-grid-scroll"
+          data-tour-id="table-cells"
+          data-detail-tour={
+            cells.flat().filter((cell) => cell.trim()).length > 2
+              ? "tools-table"
+              : undefined
+          }
+        >
           <div className="table-grid-wrap">
             <table ref={gridRef} className={`table-grid table-grid-${borders}`}>
               <thead>
@@ -762,6 +723,7 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
               onClick={() => run(insertColumn(table, cols))}
               disabled={cols >= MAX_COLS}
               title="Add column"
+              aria-label="Add column"
             >
               <Plus size={14} />
             </button>
@@ -771,21 +733,90 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
             onClick={() => rows < MAX_ROWS && run(insertRow(table, rows))}
             disabled={rows >= MAX_ROWS}
             title="Add row"
+            aria-label="Add row"
           >
-            <Plus size={14} /> Add row
+            <Plus size={14} />
           </button>
-          <p className="table-hint">
-            Drag or Shift+click to select cells, then Merge · {mod}B bold · {mod}I
-            italic · {mod}Z undo · Enter moves down · Tab moves right · Paste cells
-            straight from Excel, Sheets or CSV
-          </p>
+          <p className="table-hint">Paste cells from Excel, Sheets or CSV</p>
         </div>
       </div>
 
+      <CodePanelHandle />
       <div className="tikz-code-panel">
+        <section className="table-look" data-tour-id="table-look" aria-label="Look">
+          <div className="table-borders" role="radiogroup" aria-label="Lines">
+            {BORDER_STYLES.map(({ value, label: name, title, lines }) => (
+              <button
+                key={value}
+                role="radio"
+                aria-checked={borders === value}
+                title={title}
+                onClick={() => setBorders(value)}
+              >
+                <svg viewBox="0 0 44 32" aria-hidden="true">
+                  <path className="table-borders-text" d={textLines} />
+                  <path d={lines} />
+                </svg>
+                {name}
+              </button>
+            ))}
+          </div>
+          <div className="table-size">
+            <span>Size</span>
+            <label>
+              Rows
+              <NumberField
+                min={1}
+                max={MAX_ROWS}
+                value={rows}
+                commitOnLeave
+                onCommit={(value) => resize(value, cols)}
+              />
+            </label>
+            <label>
+              Columns
+              <NumberField
+                min={1}
+                max={MAX_COLS}
+                value={cols}
+                commitOnLeave
+                onCommit={(value) => resize(rows, value)}
+              />
+            </label>
+          </div>
+          {switches.map(({ name, title, on, set }) => (
+            <label key={name} className="table-switch" title={title}>
+              {name}
+              <input
+                type="checkbox"
+                role="switch"
+                className="switch-input"
+                checked={on}
+                onChange={(e) => set(e.target.checked)}
+              />
+            </label>
+          ))}
+          {float ? (
+            <div className="table-float-fields">
+              <input
+                placeholder="Caption"
+                aria-label="Caption text"
+                value={caption}
+                onChange={(e) => setCaption(e.target.value)}
+              />
+              <input
+                className="table-label-input"
+                placeholder="tab:label"
+                aria-label="Label"
+                value={label}
+                onChange={(e) => setLabel(e.target.value)}
+              />
+            </div>
+          ) : null}
+        </section>
         <div className="tikz-code-header">
           <div className="tikz-code-title">
-            <span>Generated Code</span>
+            <span>LaTeX</span>
           </div>
           <div className="tikz-code-actions">
             <button
@@ -801,6 +832,7 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
                 className="tikz-code-action-btn tikz-insert-btn"
                 onClick={() => onInsertCode(code)}
                 title="Insert into editor"
+                data-tour-id="tools-insert"
               >
                 <Plus size={13} />
                 Insert
@@ -809,7 +841,7 @@ export default function TableCanvas({ onInsertCode }: TableCanvasProps) {
           </div>
           {packages.length ? (
             <div className="table-code-note">
-              Add to your preamble:{" "}
+              Needs{" "}
               {packages.map((line) => (
                 <code key={line}>{line}</code>
               ))}

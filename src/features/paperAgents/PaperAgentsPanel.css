@@ -1,0 +1,454 @@
+.paper-agents {
+  position: fixed;
+  top: 50%;
+  left: 50%;
+  z-index: 900;
+  display: grid;
+  grid-template: minmax(0, 1fr) / 196px minmax(0, 1fr);
+  width: min(800px, calc(100vw - 40px));
+  height: min(680px, calc(100vh - 90px));
+  overflow: hidden;
+  border: 1px solid var(--border-dialog);
+  border-radius: 14px;
+  background: var(--bg-dialog);
+  color: var(--text-primary);
+  box-shadow: 0 24px 70px rgb(0 0 0 / 30%);
+  font-size: 13px;
+  transform: translate(-50%, -50%);
+}
+/* An experiment can run for hours; it stays in its corner beside this. */
+@media (min-width: 1180px) {
+  .paper-experiment ~ .paper-agents {
+    left: calc(50% - 230px);
+  }
+}
+.paper-agents[hidden] {
+  display: none;
+}
+.paper-agents:focus {
+  outline: none;
+}
+.paper-agents button {
+  padding: 5px 11px;
+  border: 1px solid var(--border-default);
+  border-radius: 7px;
+  background: var(--bg-button-secondary);
+  color: inherit;
+  font: inherit;
+  font-size: 12px;
+  cursor: pointer;
+}
+.paper-agents button:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.paper-agents button.paper-agents-primary {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: var(--text-on-accent);
+}
+.paper-agents :is(button, input, select, textarea, summary):focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+.paper-agents-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 10px;
+  min-height: 0;
+  padding: 14px;
+  overflow: auto;
+}
+.paper-agents-body[hidden] {
+  display: none;
+}
+.paper-agents-body > * {
+  flex-shrink: 0;
+}
+.paper-agents-body p {
+  margin: 0;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.paper-agents-body p[role="alert"] {
+  color: var(--danger);
+}
+.paper-agents-body small {
+  color: var(--text-muted);
+  font-size: 12px;
+  line-height: 1.45;
+}
+.paper-agents-body label {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+.paper-agents-body > label {
+  margin-bottom: -5px;
+}
+.paper-agents-body form {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+.paper-agents-body :is(input:not([type="checkbox"]), select, textarea) {
+  box-sizing: border-box;
+  width: 100%;
+  min-width: 0;
+  padding: 7px 9px;
+  border: 1px solid var(--border-input);
+  border-radius: 7px;
+  background: var(--bg-input);
+  color: inherit;
+  font: inherit;
+}
+.paper-agents-body textarea {
+  resize: vertical;
+}
+.paper-agents-body summary {
+  margin-bottom: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+  cursor: pointer;
+}
+.paper-agents button.paper-agents-link {
+  min-width: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.paper-agents button.paper-agents-link:hover {
+  text-decoration: underline;
+}
+.paper-agents-body code {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.paper-agents-actions,
+.paper-agents-row,
+.paper-agents-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+.paper-agents-actions:empty {
+  display: none;
+}
+.paper-agents-row > :is(strong, span:not(.paper-agents-badge)) {
+  flex: 1;
+  min-width: 200px;
+}
+.paper-agents-busy {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.paper-agents-busy > span {
+  flex: 1;
+  min-width: 0;
+}
+.paper-agents-busy > svg {
+  flex-shrink: 0;
+  color: var(--accent);
+  animation: paper-agents-spin 1s linear infinite;
+}
+@keyframes paper-agents-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+.paper-agents-badge {
+  flex-shrink: 0;
+  padding: 2px 8px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-weight: 600;
+}
+.paper-agents-badge[data-tone="good"] {
+  color: var(--success);
+}
+.paper-agents-badge[data-tone="bad"] {
+  color: var(--danger);
+}
+.paper-agents-badge[data-tone="warn"] {
+  color: var(--warning);
+}
+.paper-agents-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.paper-agents-list > li {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+  padding: 12px 0;
+  border-top: 1px solid var(--border-subtle);
+}
+.paper-agents-list ul {
+  margin: 0;
+  padding-left: 18px;
+  line-height: 1.5;
+}
+.paper-agents-body blockquote {
+  margin: 0;
+  padding: 7px 10px;
+  border-left: 3px solid var(--border-default);
+  background: var(--bg-card);
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.paper-agents-body blockquote cite {
+  display: block;
+  margin-top: 3px;
+  color: var(--text-muted);
+  font-size: 11px;
+  font-style: normal;
+}
+.paper-agents-notes {
+  white-space: pre-wrap;
+}
+.paper-agents-rules {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 10px 12px 12px;
+  border: 1px solid var(--border-card);
+  border-radius: 8px;
+}
+.paper-agents-rules legend {
+  padding: 0 5px;
+  font-weight: 600;
+}
+.paper-agents-rules label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.paper-agents-rules label > input:not([type="checkbox"]) {
+  width: 150px;
+  margin-left: auto;
+}
+.paper-agents-rules label.paper-agents-names {
+  flex-direction: column;
+  align-items: stretch;
+}
+@media (prefers-reduced-motion: reduce) {
+  .paper-agents-busy > svg {
+    animation: none;
+  }
+}
+
+.paper-agents-body {
+  padding: 18px 20px 20px;
+}
+
+/* The pages on the left, as in Settings. */
+.paper-agents-side {
+  display: flex;
+  flex-direction: column;
+  padding: 18px 10px;
+  background: color-mix(in srgb, var(--text-primary) 4%, transparent);
+  gap: 12px;
+}
+.paper-agents-side h2 {
+  padding: 0 10px;
+  margin: 0;
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+.paper-agents-tabs {
+  display: grid;
+  gap: 2px;
+}
+.paper-agents .paper-agents-tabs button {
+  display: flex;
+  align-items: center;
+  padding: 8px 10px;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  font-size: 13px;
+  gap: 9px;
+  text-align: left;
+}
+.paper-agents .paper-agents-tabs button:hover {
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+.paper-agents .paper-agents-tabs button[aria-selected="true"] {
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.paper-agents .paper-agents-close {
+  position: absolute;
+  top: 12px;
+  right: 12px;
+  display: flex;
+  padding: 6px;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+}
+.paper-agents .paper-agents-close:hover {
+  background: var(--bg-row-hover);
+}
+.paper-agents-body {
+  padding: 36px 44px 28px;
+  gap: 14px;
+}
+.paper-agents-intro {
+  display: grid;
+  margin-bottom: 8px;
+  justify-items: center;
+  text-align: center;
+}
+.paper-agents-intro > span {
+  display: grid;
+  width: 60px;
+  height: 60px;
+  border-radius: 15px;
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
+  color: var(--accent);
+  place-items: center;
+}
+.paper-agents-intro h3 {
+  margin: 14px 0 6px;
+  font-size: 22px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+}
+.paper-agents-body .paper-agents-intro p {
+  max-width: 420px;
+  color: var(--text-secondary);
+  font-size: 13.5px;
+  text-wrap: pretty;
+}
+/* What belongs together stands on one card. */
+.paper-agents-fields,
+.paper-agents-setup,
+.paper-agents-rules {
+  border: 0;
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+}
+.paper-agents-fields {
+  display: grid;
+  overflow: hidden;
+  align-items: center;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+.paper-agents-fields > label {
+  align-self: stretch;
+  margin: 0;
+  padding: 13px 0 0 14px;
+  color: var(--text-primary);
+  font-size: 13px;
+}
+.paper-agents .paper-agents-body .paper-agents-fields > :is(input, textarea) {
+  padding: 13px 14px;
+  border: 0;
+  border-radius: 0;
+  background: none;
+}
+.paper-agents .paper-agents-body .paper-agents-fields > textarea {
+  resize: none;
+}
+.paper-agents .paper-agents-body .paper-agents-fields > input:not(:focus) {
+  text-align: right;
+}
+.paper-agents
+  .paper-agents-body
+  .paper-agents-fields
+  > :is(input, textarea):focus-visible {
+  outline-offset: -2px;
+  border-radius: 10px;
+}
+.paper-agents-fields > label ~ label,
+.paper-agents
+  .paper-agents-body
+  .paper-agents-fields
+  > label
+  ~ label
+  + :is(input, textarea),
+.paper-agents-fields > details {
+  border-top: 1px solid color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+.paper-agents-fields > details {
+  padding: 12px 14px;
+  grid-column: 1 / -1;
+}
+.paper-agents-fields summary {
+  margin: 0;
+  color: var(--accent);
+}
+.paper-agents-fields details[open] summary {
+  margin-bottom: 8px;
+}
+/* A question that needs a sentence for an answer. */
+.paper-agents-fields:has(> label:only-of-type) {
+  grid-template-columns: minmax(0, 1fr);
+}
+.paper-agents-setup {
+  display: flex;
+  align-items: center;
+  padding: 11px 14px;
+  gap: 12px;
+}
+.paper-agents-setup > svg {
+  flex: none;
+  color: var(--accent);
+}
+.paper-agents-setup > span {
+  flex: 1;
+}
+.paper-agents .paper-agents-setup button {
+  flex: none;
+  padding: 5px 14px;
+  border: 0;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 14%, transparent);
+  color: var(--accent);
+  font-weight: 600;
+}
+.paper-agents-note {
+  text-align: center;
+}
+.paper-agents-rules {
+  padding: 14px;
+}
+.paper-agents .paper-agents-actions button.paper-agents-primary {
+  min-height: 38px;
+  flex: 1 1 100%;
+  border: 0;
+  border-radius: 8px;
+  background: var(--accent-bg);
+  font-size: 14px;
+  font-weight: 600;
+}
+.paper-agents-body > .paper-agents-actions {
+  justify-content: center;
+}
+.paper-agents-body > .paper-agents-actions > button:not(.paper-agents-primary) {
+  border: 0;
+  background: none;
+  color: var(--accent);
+  font-size: 13px;
+}
+@media (width <= 760px) {
+  .paper-agents {
+    grid-template-columns: 150px minmax(0, 1fr);
+  }
+  .paper-agents-body {
+    padding-inline: 22px;
+  }
+}

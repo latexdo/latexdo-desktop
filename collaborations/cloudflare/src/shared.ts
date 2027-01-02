@@ -40,8 +40,8 @@ export const limits = {
   presenceTtlMs: 150_000,
   /** Live edits are saved this soon (well before a room can hibernate). */
   flushDelayMs: 4_000,
-  /** A project nobody opens for this long is deleted. */
-  inactiveProjectMs: 365 * 24 * 60 * 60 * 1000,
+  /** Maximum lifetime of the online copy, measured from creation. */
+  projectRetentionMs: 365 * 24 * 60 * 60 * 1000,
   cleanupCheckMs: 7 * 24 * 60 * 60 * 1000,
   /** Rows hold at most 2 MB; larger data is split into parts. */
   chunkBytes: 1_500_000,

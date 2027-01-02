@@ -1,4 +1,11 @@
-import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from "@testing-library/react";
 import { afterEach, beforeEach, describe, it, expect, vi } from "vitest";
 import { TourOverlay } from "./TourOverlay";
 import { emitProductEvent } from "../core/ProductEvents";
@@ -22,7 +29,6 @@ const tour: TourDefinition = {
       body: "Compile the paper",
       mode: "user-action",
       expectedEvent: "compile:succeeded",
-      success: "PDF ready",
     },
     {
       id: "finish",
@@ -31,8 +37,6 @@ const tour: TourDefinition = {
       title: "Keep writing",
       body: "Tour complete",
       mode: "explain",
-      cta: "Finish",
-      success: "Ready",
     },
   ],
 };
@@ -64,7 +68,7 @@ function setup(overrides: Partial<React.ComponentProps<typeof TourOverlay>> = {}
   return { ...view, onPrepare, onRestore };
 }
 function start() {
-  fireEvent.click(screen.getByRole("button", { name: "Start interactive tour" }));
+  fireEvent.click(screen.getByRole("button", { name: "Continue" }));
   act(() => vi.advanceTimersByTime(80));
 }
 describe("interactive onboarding tour", () => {
@@ -84,10 +88,10 @@ describe("interactive onboarding tour", () => {
     start();
     expect(view.onPrepare).toHaveBeenCalledOnce();
     expect(view.container.querySelector(".tour-spotlight")).toHaveStyle({
-      top: "12px",
-      left: "22px",
-      width: "116px",
-      height: "56px",
+      top: "16px",
+      left: "26px",
+      width: "108px",
+      height: "48px",
     });
     fireEvent.resize(window);
     fireEvent.scroll(window);
@@ -96,13 +100,10 @@ describe("interactive onboarding tour", () => {
     act(() => emitProductEvent({ type: "compile:failed" }));
     expect(getTourProgress(tour.id, 1).completedSteps).toEqual([]);
     act(() => emitProductEvent({ type: "compile:succeeded" }));
-    expect(screen.getByRole("status")).toHaveTextContent("PDF ready");
     expect(loadDiscoveryStore().features.compile.state).toBe("mastered");
-    act(() => vi.advanceTimersByTime(650));
     expect(screen.getByRole("heading", { name: "Keep writing" })).toBeInTheDocument();
     expect(view.container.querySelector(".tour-spotlight")).toBeNull();
-    fireEvent.click(screen.getByRole("button", { name: "Finish" }));
-    act(() => vi.advanceTimersByTime(650));
+    fireEvent.click(screen.getByRole("button", { name: "Done" }));
     expect(getTourProgress(tour.id, 1)).toMatchObject({
       state: "completed",
       completedSteps: ["compile", "finish"],
@@ -120,20 +121,23 @@ describe("interactive onboarding tour", () => {
     expect(loadDiscoveryStore().features.compile.state).toBe("introduced");
     expect(screen.getByRole("heading", { name: "Build a PDF" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    act(() => vi.advanceTimersByTime(650));
-    fireEvent.click(screen.getByRole("button", { name: "Skip step" }));
-    act(() => vi.advanceTimersByTime(180));
-    expect(getTourProgress(tour.id, 1).skippedSteps).toEqual(["finish"]);
-    expect(view.onRestore).toHaveBeenCalledOnce();
+    expect(onRevealStep).toHaveBeenLastCalledWith(tour.steps[1]);
+    expect(view.onRestore).not.toHaveBeenCalled();
   });
-  it("offers Next immediately so a step can never get stuck", () => {
+  it("asks for one thing at a time: Next, then Done", () => {
     setup();
     start();
-    expect(screen.queryByRole("button", { name: "Show me" })).not.toBeInTheDocument();
+    const names = () =>
+      within(screen.getByRole("dialog"))
+        .getAllByRole("button")
+        .map((button) => button.getAttribute("aria-label") ?? button.textContent);
+    expect(names()).toEqual(["Close tour", "Next"]);
+    expect(screen.getByRole("img", { name: "1 of 2" })).toBeInTheDocument();
     fireEvent.click(screen.getByRole("button", { name: "Next" }));
-    act(() => vi.advanceTimersByTime(650));
     expect(screen.getByRole("heading", { name: "Keep writing" })).toBeInTheDocument();
     expect(getTourProgress(tour.id, 1).completedSteps).toEqual(["compile"]);
+    expect(names()).toEqual(["Close tour", "Done"]);
+    expect(screen.getByRole("img", { name: "2 of 2" })).toBeInTheDocument();
   });
   it("highlights the fallback area when the control is not rendered", () => {
     const fallbackTour: TourDefinition = {
@@ -154,7 +158,7 @@ describe("interactive onboarding tour", () => {
     } as DOMRect);
     start();
     expect(view.container.querySelector(".tour-spotlight")).toHaveStyle({
-      top: "12px",
+      top: "16px",
     });
   });
   it("does not advance twice when multiple success events arrive together", () => {
@@ -164,7 +168,6 @@ describe("interactive onboarding tour", () => {
       emitProductEvent({ type: "compile:succeeded" });
       emitProductEvent({ type: "compile:succeeded" });
     });
-    act(() => vi.advanceTimersByTime(650));
     expect(screen.getByRole("heading", { name: "Keep writing" })).toBeInTheDocument();
     expect(
       loadDiscoveryStore().analytics.filter(
@@ -172,17 +175,15 @@ describe("interactive onboarding tour", () => {
       ),
     ).toHaveLength(1);
   });
-  it("cancels pending advancement when dismissed during success", () => {
+  it("closes with Escape", () => {
     const view = setup();
     start();
-    act(() => emitProductEvent({ type: "compile:succeeded" }));
-    fireEvent.click(screen.getByRole("button", { name: "Skip tour" }));
-    act(() => vi.advanceTimersByTime(1000));
+    fireEvent.keyDown(window, { key: "Escape" });
     expect(view.onRestore).toHaveBeenCalledOnce();
     expect(getTourProgress(tour.id, 1).state).toBe("dismissed");
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   });
-  it("ignores hidden duplicate targets and positions instructions away from the PDF", () => {
+  it("ignores hidden duplicate targets and points at the visible one", () => {
     const view = setup();
     const duplicate = document.createElement("button");
     duplicate.dataset.tourId = "compile";
@@ -197,18 +198,16 @@ describe("interactive onboarding tour", () => {
     } as DOMRect);
     start();
     expect(view.container.querySelector(".tour-spotlight")).toHaveStyle({
-      left: "692px",
+      left: "696px",
     });
-    expect(view.container.querySelector(".tour-coachmark")).toHaveClass(
-      "tour-coachmark-left",
-    );
+    expect(screen.getByRole("dialog")).toHaveAttribute("data-side", "below");
     duplicate.remove();
   });
   it.each([false, true])("dismisses the tour after starting=%s", (started) => {
     const view = setup();
     if (started) start();
     fireEvent.click(
-      screen.getByRole("button", { name: started ? "Skip tour" : "Skip for now" }),
+      screen.getByRole("button", { name: started ? "Close tour" : "Not Now" }),
     );
     expect(getTourProgress(tour.id, 1).state).toBe("dismissed");
     expect(view.onRestore).toHaveBeenCalledOnce();
@@ -256,12 +255,12 @@ describe("interactive onboarding tour", () => {
       .spyOn(screen.getByTestId("scroller"), "getBoundingClientRect")
       .mockReturnValue({ top: 0, left: 0, bottom: 50, right: 80 } as DOMRect);
     start();
-    // Intersected with the scroller (0..80 × 0..50), then padded by 8px.
+    // Intersected with the scroller (0..80 × 0..50), then padded by 4px.
     expect(view.container.querySelector(".tour-spotlight")).toHaveStyle({
-      top: "12px",
-      left: "22px",
-      width: "66px",
-      height: "46px",
+      top: "16px",
+      left: "26px",
+      width: "58px",
+      height: "38px",
     });
     scroller.mockReturnValue({ top: 0, left: 0, bottom: 50, right: 34 } as DOMRect);
     fireEvent.resize(window);
@@ -281,6 +280,6 @@ describe("interactive onboarding tour", () => {
     start();
     fireEvent.resize(window);
     expect(view.container.querySelector(".tour-spotlight")).toBeNull();
-    expect(screen.getByRole("button", { name: "Next" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Done" })).toBeInTheDocument();
   });
 });

@@ -1,3 +1,5 @@
+import { useLayoutEffect } from "react";
+import { AiIcon } from "../components/AiIcon";
 import {
   BookOpenText,
   Box,
@@ -9,6 +11,7 @@ import {
   Variable,
   Waypoints,
   Puzzle,
+  LibraryBig,
 } from "lucide-react";
 import { findCloudProvider } from "../features/ai/cloudProviders";
 import { localModelCatalog } from "../features/ai/aiModels";
@@ -34,7 +37,6 @@ const toolTabIcons: Record<ToolTabKey, typeof Pencil> = {
   tableGenerator: Box,
   notationManager: Variable,
   citationManager: BookOpenText,
-  extensionDetails: Puzzle,
 };
 import { pathForDisplay } from "../pathDisplay";
 import { gitDiffTabLabel } from "../features/git/gitUi";
@@ -54,13 +56,14 @@ import {
 } from "./appShared";
 import type { AppCtx15 } from "./appContext";
 
+/** The AI chat, when it is a tab. */
+export const aiChatTabId = "workspace:ai-chat";
+
 export function useAppDerivedState(ctx: AppCtx15) {
   const {
     activeDocument,
     activePath,
     activePathRef,
-    extensionCatalog,
-    extensionDetailsId,
     aiConfig,
     aiIsDesktop,
     aiSystemCapabilities,
@@ -81,6 +84,8 @@ export function useAppDerivedState(ctx: AppCtx15) {
     openToolTab,
     closeToolTab,
     knowledgeGraphOpen,
+    graphTabOpen,
+    graphInLibrary,
     latexDoAiDownload,
     legalAcceptanceRequired,
     localAiProviderMode,
@@ -294,7 +299,7 @@ export function useAppDerivedState(ctx: AppCtx15) {
             : false;
   const showLegalAcceptanceGate = legalAcceptanceRequired && !aiWizardOpen;
 
-  const workspaceTabs: WorkspaceTab[] = [
+  const contentTabs: WorkspaceTab[] = [
     ...(welcomeOpen
       ? [
           {
@@ -346,34 +351,64 @@ export function useAppDerivedState(ctx: AppCtx15) {
             label: "Knowledge Graph",
             icon: <Waypoints size={14} />,
             active: knowledgeGraphActive,
-            onSelect: openKnowledgeGraph,
+            // Chosen in the chat beside the library, it is on show already.
+            onSelect: graphInLibrary ? () => {} : openKnowledgeGraph,
             onClose: closeKnowledgeGraph,
           },
         ]
       : []),
-    ...(Object.keys(toolTabIds) as ToolTabKey[])
-      .filter((key) => toolTabOpen[key])
-      .map((key) => {
-        const id = toolTabIds[key];
-        const Icon = toolTabIcons[key];
-        return {
-          id,
-          label:
-            key === "extensionDetails"
-              ? `Extension: ${
-                  extensionCatalog.extensions.find(
-                    (extension) => extension.id === extensionDetailsId,
-                  )?.name ?? ""
-                }`
-              : toolTabLabels[key],
-          icon: <Icon size={14} />,
-          active: activePath === id,
-          onSelect: () => openToolTab(id),
-          onClose: () => closeToolTab(id),
-        };
-      }),
+    // Only in a browser; the other tools are an environment of their own.
+    ...(toolTabOpen.citationManager
+      ? [
+          {
+            id: toolTabIds.citationManager,
+            label: toolTabLabels.citationManager,
+            icon: <BookOpenText size={14} />,
+            active: activePath === toolTabIds.citationManager,
+            onSelect: () => openToolTab(toolTabIds.citationManager),
+            onClose: () => closeToolTab(toolTabIds.citationManager),
+          },
+        ]
+      : []),
   ];
-  const activeWorkspaceTab = workspaceTabs.find((tab) => tab.active)?.id ?? "";
+  // On its page in the library the graph is what the chat works on, tab or not.
+  const chatTabs = contentTabs;
+  /** What the assistant works on; with the chat in front, the tab behind it. */
+  const activeWorkspaceTab = graphInLibrary
+    ? knowledgeGraphTabId
+    : (contentTabs.find((tab) => tab.active)?.id ?? "");
+  const editorTabs = graphTabOpen
+    ? contentTabs
+    : contentTabs.filter((tab) => tab.id !== knowledgeGraphTabId);
+  const workspaceTabs: WorkspaceTab[] = !ctx.aiSidebarExpanded
+    ? editorTabs
+    : [
+        ...editorTabs.map((tab) => ({
+          ...tab,
+          active: tab.active && !ctx.aiTabInFront,
+        })),
+        {
+          id: aiChatTabId,
+          label: "AI chat",
+          icon: <AiIcon size={14} />,
+          active: ctx.aiTabInFront,
+          onSelect: () => ctx.setAiTabInFront(true),
+          onClose: () => {
+            ctx.setAiTabInFront(false);
+            ctx.setAiSidebarExpanded(false);
+          },
+        },
+      ];
+
+  // Anything that opens the assistant's panel shows its tab while it has one.
+  const chatPanelAsked =
+    ctx.aiSidebarExpanded && ctx.sidebarVisible && ctx.activeSidebar === "ai";
+  const { setActiveSidebar, setAiTabInFront } = ctx;
+  useLayoutEffect(() => {
+    if (!chatPanelAsked) return;
+    setActiveSidebar("explorer");
+    setAiTabInFront(true);
+  }, [chatPanelAsked, setActiveSidebar, setAiTabInFront]);
 
   return {
     updateBuildSummary,
@@ -408,6 +443,7 @@ export function useAppDerivedState(ctx: AppCtx15) {
     activeAiModelAvailable,
     showLegalAcceptanceGate,
     workspaceTabs,
+    chatTabs,
     activeWorkspaceTab,
   };
 }

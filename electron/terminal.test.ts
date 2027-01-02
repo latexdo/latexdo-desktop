@@ -46,8 +46,9 @@ vi.mock("node:fs/promises", async (importOriginal) => {
     },
   };
 });
-import { registerTerminalIpc } from "./terminal.js";
+import { allowPtyHelper, registerTerminalIpc } from "./terminal.js";
 let root: string;
+let allowed = true;
 let sender: EventEmitter & {
   id: number;
   send: ReturnType<typeof vi.fn>;
@@ -81,6 +82,7 @@ beforeEach(async () => {
       if (id !== "project") throw new Error("Unknown project");
       return root;
     },
+    allowed: () => allowed,
   });
 });
 afterEach(async () => {
@@ -162,8 +164,16 @@ describe("terminal ownership and lifecycle", () => {
     );
     const file = path.join(root, "file");
     await writeFile(file, "text");
-    registerTerminalIpc({ getProjectRoot: () => file });
+    registerTerminalIpc({ getProjectRoot: () => file, allowed: () => true });
     await expect(create(sender)).rejects.toThrow("not a directory");
+  });
+  it("starts nothing while Developer Mode is off", async () => {
+    allowed = false;
+    try {
+      await expect(create(sender)).rejects.toThrow("Turn on Developer Mode");
+    } finally {
+      allowed = true;
+    }
   });
   it("ignores malformed terminal messages and bounds input sizes", async () => {
     const { id } = await create(sender);
@@ -174,15 +184,13 @@ describe("terminal ownership and lifecycle", () => {
       { id: 1.5, data: "bad" },
       { id, data: 42 },
       { id, data: "" },
-      { id, data: "a".repeat(32769) },
+      { id, data: "a".repeat(4 * 1024 * 1024 + 1) },
     ])
       send("terminal:write", sender, payload);
     send("terminal:write", sender, { id, data: "bad" }, "extra");
     for (const [cols, rows] of [
-      [9, 24],
-      [301, 24],
-      [80, 4],
-      [80, 101],
+      [0, 24],
+      [80, -1],
       [1.5, 24],
       [80, NaN],
     ])
@@ -198,6 +206,23 @@ describe("terminal ownership and lifecycle", () => {
     sender.emit("destroyed");
     expect(terminal.kill).toHaveBeenCalledOnce();
   });
+  it("takes a long paste, and the nearest size for a very large or small panel", async () => {
+    const { id } = await create(sender);
+    const paste = "a".repeat(200_000);
+    send("terminal:write", sender, { id, data: paste });
+    expect(terminal.write).toHaveBeenCalledWith(paste);
+    send("terminal:resize", sender, { id, cols: 420, rows: 130 });
+    expect(terminal.resize).toHaveBeenLastCalledWith(420, 130);
+    send("terminal:resize", sender, { id, cols: 4, rows: 2 });
+    expect(terminal.resize).toHaveBeenLastCalledWith(10, 5);
+    // The shell ended, but its exit has not been handled yet.
+    terminal.resize.mockImplementation(() => {
+      throw new Error("ioctl(2) failed, EBADF");
+    });
+    expect(() =>
+      send("terminal:resize", sender, { id, cols: 90, rows: 30 }),
+    ).not.toThrow();
+  });
   it("falls back to pipes when PTY startup fails and forwards both output streams", async () => {
     mocks.pty.mockImplementation(() => {
       throw new Error("PTY unavailable");
@@ -205,7 +230,7 @@ describe("terminal ownership and lifecycle", () => {
     const child = Object.assign(new EventEmitter(), {
       stdout: new EventEmitter(),
       stderr: new EventEmitter(),
-      stdin: { write: vi.fn() },
+      stdin: Object.assign(new EventEmitter(), { write: vi.fn() }),
       kill: vi.fn(),
     });
     mocks.spawn.mockReturnValue(child);
@@ -216,6 +241,7 @@ describe("terminal ownership and lifecycle", () => {
     expect(sender.send).toHaveBeenCalledWith("terminal:data", { id, data: "err" });
     send("terminal:write", sender, { id, data: "pwd\n" });
     expect(child.stdin.write).toHaveBeenCalledWith("pwd\n");
+    expect(() => child.stdin.emit("error", new Error("write EPIPE"))).not.toThrow();
     send("terminal:resize", sender, { id, cols: 80, rows: 24 });
     expect(terminal.resize).not.toHaveBeenCalled();
     child.emit("exit", null);
@@ -228,7 +254,7 @@ describe("terminal ownership and lifecycle", () => {
     const child = Object.assign(new EventEmitter(), {
       stdout: new EventEmitter(),
       stderr: new EventEmitter(),
-      stdin: { write: vi.fn() },
+      stdin: Object.assign(new EventEmitter(), { write: vi.fn() }),
       kill: vi.fn(() => {
         throw new Error("already dead");
       }),
@@ -250,7 +276,7 @@ describe("terminal shell selection", () => {
     const child = Object.assign(new EventEmitter(), {
       stdout: new EventEmitter(),
       stderr: new EventEmitter(),
-      stdin: { write: vi.fn() },
+      stdin: Object.assign(new EventEmitter(), { write: vi.fn() }),
       kill: vi.fn(),
     });
     mocks.spawn.mockReturnValue(child);
@@ -259,10 +285,16 @@ describe("terminal shell selection", () => {
 
   it("uses PowerShell without login arguments on Windows", async () => {
     vi.spyOn(os, "platform").mockReturnValue("win32");
-    await create(sender);
+    const release = vi.spyOn(os, "release").mockReturnValue("10.0.22631");
+    await expect(create(sender)).resolves.toMatchObject({
+      shell: "PowerShell",
+      windowsBuild: 22631,
+    });
+    release.mockReturnValue("unknown");
+    expect((await create(sender)) as object).toMatchObject({ windowsBuild: undefined });
     const [shell, args, options] = mocks.pty.mock.calls[0];
     expect(shell).toBe("powershell.exe");
-    expect(args).toEqual([]);
+    expect(args).toEqual(["-NoLogo"]);
     expect(options.env.TERM_PROGRAM).toBe("LatexDo");
 
     failPty();
@@ -270,7 +302,7 @@ describe("terminal shell selection", () => {
     expect(mode).toBe("pipe");
     expect(mocks.spawn).toHaveBeenCalledWith(
       "powershell.exe",
-      [],
+      ["-NoLogo"],
       expect.objectContaining({ cwd: root, stdio: "pipe" }),
     );
   });
@@ -281,7 +313,10 @@ describe("terminal shell selection", () => {
     vi.stubEnv("SHELL", shell);
     fsMocks.allow = (file) => file === shell;
 
-    await create(sender);
+    await expect(create(sender)).resolves.toMatchObject({
+      shell: "fixture-shell",
+      windowsBuild: undefined,
+    });
     expect(mocks.pty).toHaveBeenLastCalledWith(
       shell,
       ["-l"],
@@ -318,12 +353,16 @@ describe("terminal shell selection", () => {
     vi.stubEnv("PS1", undefined);
     failPty();
     fsMocks.allow = (file) => file === "/bin/bash" || !file.startsWith("/");
-    await create(sender);
+    await expect(create(sender)).resolves.toMatchObject({ shell: "bash" });
     expect(mocks.spawn).toHaveBeenLastCalledWith(
       "/bin/bash",
       ["--noprofile", "--norc", "-i"],
       expect.anything(),
     );
+    // Colours outside \\[ \\] make bash wrap long commands in the wrong place.
+    const prompt: string = mocks.spawn.mock.calls.at(-1)![2].env.PS1;
+    expect(prompt).toContain("\\w");
+    expect(prompt.replace(/\\\[.*?\\\]/g, "")).not.toContain("\u001b");
 
     fsMocks.allow = (file) => file === "/bin/zsh";
     await create(sender);
@@ -366,12 +405,13 @@ describe("terminal shell selection", () => {
       COLORTERM: "truecolor",
       HOME: os.tmpdir(),
       ZDOTDIR: os.tmpdir(),
-      HISTFILE: `${os.tmpdir()}/latexdo-shell-history`,
       CLICOLOR: "0",
       FORCE_COLOR: "3",
       PS1: "$ ",
     });
     expect(env.LS_COLORS).toContain("di=1;34");
+    // The shell keeps its own history file, so earlier commands are there.
+    expect(env.HISTFILE).toBeUndefined();
   });
 
   it("reports exit code 0 when the PTY gives no exit details", async () => {
@@ -379,4 +419,51 @@ describe("terminal shell selection", () => {
     terminal.onExit.mock.calls[0][0](undefined);
     expect(sender.send).toHaveBeenCalledWith("terminal:exit", { id, exitCode: 0 });
   });
+});
+
+it.skipIf(process.platform === "win32")(
+  "makes node-pty's helper executable, also beside the app archive",
+  async () => {
+    const { chmod, mkdir, mkdtemp, rm, stat, writeFile } =
+      await import("node:fs/promises");
+    fsMocks.allow = null as never;
+    const base = await mkdtemp(path.join(os.tmpdir(), "latexdo-pty-"));
+    const folder = path.join(
+      base,
+      "app.asar.unpacked/node-pty/prebuilds",
+      `darwin-${process.arch}`,
+    );
+    await mkdir(folder, { recursive: true });
+    const helper = path.join(folder, "spawn-helper");
+    await writeFile(helper, "");
+    await chmod(helper, 0o644);
+    await allowPtyHelper(path.join(base, "app.asar/node-pty"));
+    expect((await stat(helper)).mode & 0o111).toBe(0o111);
+    await expect(allowPtyHelper(path.join(base, "none"))).resolves.toBeUndefined();
+    await rm(base, { recursive: true });
+  },
+);
+
+it("lets LatexDo start, with a simpler terminal, where node-pty cannot load", async () => {
+  // As on a Linux older than the system the installer was built on.
+  vi.resetModules();
+  vi.doMock("node-pty", () => {
+    throw new Error("version `GLIBC_2.43' not found");
+  });
+  try {
+    const fresh = await import("./terminal.js");
+    fresh.registerTerminalIpc({ getProjectRoot: () => root, allowed: () => true });
+    mocks.spawn.mockReturnValue(
+      Object.assign(new EventEmitter(), {
+        stdout: new EventEmitter(),
+        stderr: new EventEmitter(),
+        stdin: Object.assign(new EventEmitter(), { write: vi.fn() }),
+        kill: vi.fn(),
+      }),
+    );
+    expect((await create(sender)).mode).toBe("pipe");
+  } finally {
+    vi.doUnmock("node-pty");
+    vi.resetModules();
+  }
 });

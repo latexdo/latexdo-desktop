@@ -198,7 +198,7 @@
 
 .crash-report-primary {
   border: 0;
-  background: var(--accent);
+  background: var(--accent-bg);
   color: var(--text-on-accent, #fff);
 }
 
@@ -214,6 +214,20 @@
 
 .crash-report-secondary:hover:not(:disabled) {
   background: var(--bg-row-hover);
+}
+
+.crash-report-quiet {
+  margin-left: auto;
+  padding: 6px 4px;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+}
+
+.crash-report-quiet:hover:not(:disabled) {
+  color: var(--text-primary);
 }
 
 .crash-report-primary:disabled,

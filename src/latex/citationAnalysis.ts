@@ -1,3 +1,4 @@
+import { readCitations, visibleCode } from "../checks/paperView";
 import type { CitationEntry } from "./latexIndex";
 import { parseBibFile } from "./parseBib";
 
@@ -40,18 +41,12 @@ export type CitationProjectFile = {
   content: string;
 };
 
-const citationCommandRegex =
-  /\\((?:cite|citep|citet|citealp|citeauthor|citeyear|citeyearpar|parencite|textcite|autocite|footcite|supercite)[a-zA-Z]*\*?)(?:\s*\[[^\]]*\])*\s*\{([^}]*)\}/g;
+/** Source files whose citations and labels count. */
+export const isTexFile = (path: string) => /\.(?:tex|ltx)$/i.test(path);
+export const isBibFile = (path: string) => /\.bib$/i.test(path);
 
 function lineForIndex(content: string, index: number): number {
   return content.slice(0, index).split("\n").length;
-}
-
-function normalizeKeyList(value: string): string[] {
-  return value
-    .split(",")
-    .map((key) => key.trim())
-    .filter(Boolean);
 }
 
 function normalizedText(value: string | undefined): string {
@@ -70,6 +65,10 @@ function normalizeDoi(value: string | undefined): string {
     .replace(/^doi:/, "")
     .trim();
 }
+
+/** Types that have no venue: the work itself is the publication. */
+const venueless =
+  /^(?:online|electronic|www|misc|software|dataset|manual|unpublished|proceedings)$/i;
 
 function venueFor(entry: CitationEntry): string | undefined {
   return (
@@ -91,23 +90,11 @@ export function extractCitationUsages(
   content: string,
   sourceFile: string,
 ): CitationUsage[] {
-  const usages: CitationUsage[] = [];
-  let match: RegExpExecArray | null;
-  citationCommandRegex.lastIndex = 0;
-
-  while ((match = citationCommandRegex.exec(content)) !== null) {
-    const command = match[1];
-    for (const key of normalizeKeyList(match[2])) {
-      usages.push({
-        key,
-        command,
-        sourceFile,
-        line: lineForIndex(content, match.index),
-      });
-    }
-  }
-
-  return usages;
+  const code = visibleCode(content);
+  return readCitations(code).flatMap(({ command, keys, start }) => {
+    const line = lineForIndex(code, start);
+    return keys.map((key) => ({ key, command, sourceFile, line }));
+  });
 }
 
 export function citationKeysInText(content: string): string[] {
@@ -170,7 +157,9 @@ function findQualityIssues(
   const issues: CitationQualityIssue[] = [];
 
   for (const entry of entries) {
-    if (!entry.title) {
+    // The parent entry supplies what these leave out.
+    const inherits = /"(?:CROSSREF|XDATA)":/i.test(entry.raw ?? "");
+    if (!entry.title && !inherits) {
       issues.push({
         key: entry.key,
         sourceFile: entry.sourceFile,
@@ -178,7 +167,7 @@ function findQualityIssues(
         message: "Missing title",
       });
     }
-    if (!entry.author && !entry.editor) {
+    if (!entry.author && !entry.editor && !inherits) {
       issues.push({
         key: entry.key,
         sourceFile: entry.sourceFile,
@@ -186,7 +175,7 @@ function findQualityIssues(
         message: "Missing author or editor",
       });
     }
-    if (!entry.year) {
+    if (!entry.year && !inherits) {
       issues.push({
         key: entry.key,
         sourceFile: entry.sourceFile,
@@ -194,7 +183,7 @@ function findQualityIssues(
         message: "Missing year",
       });
     }
-    if (!venueFor(entry)) {
+    if (!venueFor(entry) && !inherits && !venueless.test(entry.type)) {
       issues.push({
         key: entry.key,
         sourceFile: entry.sourceFile,
@@ -257,31 +246,48 @@ export function analyzeCitationLibrary(
   currentYear = new Date().getFullYear(),
 ): CitationLibraryAnalysis {
   const bibFiles = files
-    .filter((file) => file.path.endsWith(".bib"))
+    .filter((file) => isBibFile(file.path))
     .map((file) => file.path);
   const texFiles = files
-    .filter((file) => file.path.endsWith(".tex"))
+    .filter((file) => isTexFile(file.path))
     .map((file) => file.path);
   const entries = files
-    .filter((file) => file.path.endsWith(".bib"))
+    .filter((file) => isBibFile(file.path))
     .flatMap((file) => parseBibFile(file.content, file.path));
   const usages = files
-    .filter((file) => file.path.endsWith(".tex"))
+    .filter((file) => isTexFile(file.path))
     .flatMap((file) => extractCitationUsages(file.content, file.path));
 
   const entryKeys = new Set(entries.map((entry) => entry.key));
-  const citedKeySet = new Set(usages.map((usage) => usage.key));
+  const citedKeySet = new Set(
+    usages.map((usage) => usage.key).filter((key) => key !== "*"),
+  );
+  // \nocite{*} prints the whole bibliography.
+  const allCited = usages.some(
+    (usage) => usage.key === "*" && usage.command.toLowerCase() === "nocite",
+  );
+  // References can also be written in the paper itself.
+  const inPaper = new Set(
+    files
+      .filter((file) => isTexFile(file.path))
+      .flatMap((file) => [
+        ...visibleCode(file.content).matchAll(
+          /\\bibitem\s*(?:\[[^\]]*\]\s*)?\{([^{}]+)\}/g,
+        ),
+      ])
+      .map((match) => match[1]!.trim()),
+  );
   const citedKeys = [...citedKeySet].sort((a, b) => a.localeCompare(b));
   const usedKeys = entries
-    .filter((entry) => citedKeySet.has(entry.key))
+    .filter((entry) => allCited || citedKeySet.has(entry.key))
     .map((entry) => entry.key)
     .sort((a, b) => a.localeCompare(b));
   const unusedKeys = entries
-    .filter((entry) => !citedKeySet.has(entry.key))
+    .filter((entry) => !allCited && !citedKeySet.has(entry.key))
     .map((entry) => entry.key)
     .sort((a, b) => a.localeCompare(b));
   const missingKeys = citedKeys
-    .filter((key) => !entryKeys.has(key))
+    .filter((key) => !entryKeys.has(key) && !inPaper.has(key))
     .sort((a, b) => a.localeCompare(b));
   const staleEntries = entries
     .filter((entry) => {

@@ -1,0 +1,570 @@
+.checks-panel {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+  padding: 12px;
+  color: var(--text-primary);
+  font-size: 13px;
+  gap: 14px;
+  overflow: hidden auto;
+}
+
+.checks-panel > * {
+  flex-shrink: 0;
+}
+
+.checks-panel button {
+  display: inline-flex;
+  align-items: center;
+  border: 0;
+  background: none;
+  color: inherit;
+  cursor: pointer;
+  font: inherit;
+  gap: 6px;
+}
+
+.checks-panel button:disabled {
+  cursor: default;
+  opacity: 0.5;
+}
+
+.checks-panel :is(button, input, textarea, select):focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 1px;
+}
+
+.checks-panel small {
+  color: var(--text-muted);
+  font-size: 11.5px;
+  line-height: 1.4;
+}
+
+.checks-empty {
+  display: grid;
+  margin: 60px 0;
+  color: var(--text-secondary);
+  gap: 8px;
+  justify-items: center;
+}
+
+.checks-summary {
+  display: grid;
+  align-items: center;
+  padding: 16px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  gap: 14px;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+}
+
+.checks-summary > div:first-of-type {
+  display: grid;
+  gap: 2px;
+}
+
+.checks-summary strong {
+  font-size: 15px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+}
+
+.checks-ring {
+  display: grid;
+  width: 48px;
+  height: 48px;
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+  font-weight: 600;
+  place-items: center;
+}
+
+.checks-ring > * {
+  display: grid;
+  grid-area: 1 / 1;
+}
+
+.checks-ring circle {
+  fill: none;
+  stroke: color-mix(in srgb, var(--text-primary) 12%, transparent);
+  stroke-width: 4;
+}
+
+.checks-ring circle + circle {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transform: rotate(-90deg);
+  transform-origin: center;
+  transition: stroke-dasharray 0.35s ease;
+}
+
+.checks-ring[data-turning] svg {
+  animation: checks-turn 1s linear infinite;
+}
+
+.checks-summary[data-done] .checks-ring {
+  color: var(--success);
+}
+
+.checks-summary[data-done] .checks-ring circle + circle {
+  stroke: var(--success);
+}
+
+.checks-buttons {
+  grid-column: 1 / -1;
+}
+
+.checks-buttons button {
+  flex: 1;
+  justify-content: center;
+  white-space: nowrap;
+}
+
+.checks-panel .checks-stop {
+  padding: 6px 14px;
+  border-radius: 8px;
+  background: var(--bg-button-secondary);
+  font-size: 12px;
+}
+
+.checks-buttons,
+.check-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.checks-panel :is(.checks-buttons, .check-actions) button {
+  padding: 6px 12px;
+  border-radius: 8px;
+  background: var(--bg-button-secondary);
+  font-size: 12px;
+}
+
+.checks-panel .checks-buttons .checks-primary {
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+  font-weight: 600;
+}
+
+.checks-list {
+  overflow: hidden;
+  padding: 0;
+  border-radius: 14px;
+  margin: 0;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  list-style: none;
+}
+
+.check-row + .check-row {
+  border-top: 1px solid var(--border-subtle);
+}
+
+.checks-panel .check-name {
+  width: 100%;
+  min-width: 0;
+  padding: 10px 12px;
+  gap: 9px;
+  text-align: left;
+}
+
+.checks-panel .check-name:hover,
+.checks-more button:hover {
+  background: var(--bg-row-hover);
+}
+
+.check-name > span:nth-child(2),
+.checks-more button > span:nth-child(2) {
+  display: grid;
+  min-width: 0;
+  flex: 1;
+}
+
+.check-name strong,
+.checks-more strong {
+  font-weight: 500;
+}
+
+.check-icon {
+  display: grid;
+  width: 22px;
+  flex: none;
+  color: var(--text-secondary);
+  place-items: center;
+}
+
+.check-mark {
+  display: grid;
+  color: var(--text-secondary);
+}
+
+.check-row[data-state="passed"] .check-mark {
+  color: var(--success);
+}
+
+.check-row[data-state="problems"] .check-mark {
+  color: var(--warning);
+}
+
+.check-row[data-state="errors"] .check-mark {
+  color: var(--danger);
+}
+.check-row[data-state="broken"] .check-mark {
+  color: var(--text-muted);
+}
+
+.check-hint svg {
+  vertical-align: -2px;
+}
+
+.check-name > svg {
+  transition: transform 0.15s ease;
+  color: var(--text-muted);
+}
+
+.check-name[aria-expanded="true"] > svg {
+  transform: rotate(90deg);
+}
+
+.check-row[data-stale] .check-mark {
+  opacity: 0.6;
+}
+
+.check-row[data-state="running"] {
+  background: color-mix(in srgb, var(--accent) 9%, transparent);
+}
+
+.check-row[data-state="running"] .check-mark,
+.check-row[data-state="running"] small {
+  color: var(--accent);
+}
+
+.check-body {
+  display: grid;
+  padding: 2px 12px 14px 43px;
+  gap: 10px;
+}
+
+.check-body p {
+  margin: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.check-body p[role="alert"] {
+  color: var(--danger);
+}
+
+.check-findings,
+.check-dismissed ul {
+  display: grid;
+  max-height: 420px;
+  padding: 0;
+  margin: 0;
+  gap: 8px;
+  list-style: none;
+  overflow-y: auto;
+}
+
+.check-findings li {
+  display: grid;
+  padding: 9px 11px;
+  border-radius: 9px;
+  background: var(--bg-surface);
+  box-shadow: inset 2px 0 var(--warning);
+  gap: 4px;
+}
+
+.check-findings li[data-severity="error"] {
+  box-shadow: inset 2px 0 var(--danger);
+}
+
+.check-findings strong {
+  font-size: 12px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.check-findings li > div,
+.check-dismissed li {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.checks-panel :is(.check-link, .check-dismiss) {
+  padding: 0;
+  color: var(--accent);
+  font-size: 11.5px;
+  overflow-wrap: anywhere;
+  text-align: left;
+}
+
+.checks-panel .check-dismiss {
+  margin-left: auto;
+  color: var(--text-secondary);
+}
+
+.checks-panel :is(.check-link, .check-dismiss):hover {
+  text-decoration: underline;
+}
+
+.check-dismissed {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.check-dismissed summary {
+  cursor: pointer;
+}
+
+.check-dismissed ul {
+  margin-top: 8px;
+}
+
+.check-dismissed button,
+.checks-skipped button {
+  flex: none;
+}
+
+.checks-skipped .check-row {
+  display: flex;
+  align-items: center;
+  padding: 9px 12px;
+  color: var(--text-secondary);
+  gap: 9px;
+}
+
+.checks-skipped .check-row > span:nth-child(2) {
+  flex: 1;
+}
+
+.checks-skipped h3 {
+  margin: 0 0 6px;
+}
+
+.checks-panel .checks-add {
+  justify-content: center;
+  padding: 10px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  color: var(--accent);
+  font-weight: 500;
+}
+
+.checks-panel .checks-add:hover {
+  background: var(--bg-row-hover);
+}
+
+.own-check {
+  display: grid;
+  padding: 12px;
+  border-radius: 14px;
+  background: color-mix(in srgb, var(--text-primary) 5%, transparent);
+  gap: 12px;
+}
+
+/* In a row, the row is already the card. */
+.check-row .own-check {
+  border-radius: 0;
+  background: none;
+}
+
+.own-check-how {
+  display: grid;
+  padding: 2px;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--text-primary) 9%, transparent);
+  grid-template-columns: 1fr 1fr;
+}
+
+.checks-panel .own-check-how button {
+  justify-content: center;
+  padding: 5px 8px;
+  border-radius: 6px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.checks-panel .own-check-how button[aria-checked="true"] {
+  background: light-dark(#fff, #5b606b);
+  box-shadow: 0 1px 3px rgb(0 0 0 / 20%);
+  color: var(--text-primary);
+  font-weight: 500;
+}
+
+.own-check fieldset {
+  display: grid;
+  min-width: 0;
+  align-items: center;
+  padding: 0;
+  border: 0;
+  margin: 0;
+  gap: 8px 10px;
+  grid-template-columns: auto minmax(0, 1fr);
+}
+
+.own-check fieldset label {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.own-check :is(input:not([type="checkbox"]), textarea, select) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  padding: 6px 9px;
+  border: 1px solid var(--border-default);
+  border-radius: 7px;
+  background-color: var(--bg-input);
+  color: var(--text-primary);
+  font: inherit;
+  font-size: 12px;
+}
+
+.own-check textarea {
+  resize: vertical;
+}
+
+.own-check textarea,
+.own-check label:has(+ textarea) {
+  align-self: start;
+}
+
+.own-check .account-switch {
+  justify-self: end;
+}
+
+.own-check-examples {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.checks-panel .own-check-examples button {
+  padding: 4px 10px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--accent) 11%, transparent);
+  color: var(--accent);
+  font-size: 11.5px;
+  text-align: left;
+}
+
+.own-check-found {
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.own-check-found:empty {
+  display: none;
+}
+
+.own-check-found strong {
+  color: var(--text-primary);
+  font-weight: 600;
+}
+
+.own-check-found ul {
+  display: grid;
+  padding: 0;
+  margin: 6px 0;
+  gap: 8px;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.own-check-found li {
+  display: grid;
+  gap: 2px;
+  justify-items: start;
+}
+
+.own-check-problem {
+  color: var(--danger);
+}
+
+.own-check .check-actions > span {
+  flex: 1;
+}
+
+.checks-panel .own-check .checks-primary {
+  background: var(--accent-bg);
+  color: var(--text-on-accent);
+  font-weight: 600;
+}
+
+.checks-part h3 {
+  margin: 0 0 6px;
+}
+
+.checks-note {
+  margin: 0 0 8px;
+  color: var(--text-secondary);
+  font-size: 12.5px;
+  line-height: 1.45;
+}
+
+.checks-part h3 small {
+  margin-left: 4px;
+  font-weight: 400;
+}
+
+.checks-part h3,
+.checks-skipped h3,
+.checks-more h3 {
+  margin-top: 0;
+  color: var(--text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.checks-more {
+  display: grid;
+  gap: 2px;
+}
+
+.checks-more h3 {
+  margin-bottom: 4px;
+}
+
+.checks-panel .checks-more button {
+  padding: 8px 10px;
+  border-radius: 9px;
+  gap: 10px;
+  text-align: left;
+}
+
+.checks-more button > svg {
+  color: var(--text-muted);
+}
+
+@keyframes checks-turn {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .checks-ring[data-turning] svg {
+    animation-duration: 4s;
+  }
+}
+
+/* In Problems, the way to what was dismissed. */
+.problems-dismissed {
+  padding: 2px 6px;
+  border: 0;
+  background: none;
+  color: var(--text-secondary);
+  cursor: pointer;
+  font: inherit;
+  font-size: 11.5px;
+}
+
+.problems-dismissed:hover {
+  text-decoration: underline;
+}

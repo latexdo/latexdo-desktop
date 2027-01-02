@@ -137,11 +137,12 @@ function sha256(buffer: Buffer): string {
   return createHash("sha256").update(buffer).digest("hex");
 }
 
-async function sha256OfFile(filePath: string): Promise<string> {
+async function sha256OfFile(filePath: string, signal?: AbortSignal): Promise<string> {
   const hash = createHash("sha256");
   const stream = createReadStream(filePath);
   try {
     for await (const chunk of stream) {
+      signal?.throwIfAborted();
       hash.update(chunk as Buffer);
     }
   } finally {
@@ -319,11 +320,13 @@ export async function installSpeechRuntime(events: {
       throw new Error("Speech model download looks incomplete.");
     }
     send("verifying", totalBytes, "Verifying speech model");
-    const modelHash = await sha256OfFile(modelPart);
+    const modelHash = await sha256OfFile(modelPart, events.signal);
     if (modelHash !== modelAsset.sha256) {
       throw new Error("Speech model checksum verification failed.");
     }
 
+    // The last moment to cancel: from here on, files are moved into place.
+    events.signal?.throwIfAborted();
     send("installing", totalBytes, "Installing local speech support");
     await rm(installedSpeechExecutablePath(), { force: true });
     await rm(installedSpeechModelPath(), { force: true });

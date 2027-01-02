@@ -270,6 +270,15 @@ export function electronModule() {
     },
     nativeTheme: {},
     protocol: { registerSchemesAsPrivileged: vi.fn(), handle: H.protocol },
+    session: {
+      defaultSession: {
+        webRequest: {
+          onSendHeaders: vi.fn(),
+          onCompleted: vi.fn(),
+          onErrorOccurred: vi.fn(),
+        },
+      },
+    },
     shell: {
       openExternal: H.external,
       showItemInFolder: H.showItemInFolder,
@@ -319,7 +328,6 @@ export interface BootOptions {
   env?: Record<string, string | undefined>;
   packaged?: boolean;
   lock?: boolean;
-  consent?: boolean;
   ready?: boolean;
   waitForWindow?: boolean;
   buildInfo?: unknown;
@@ -361,13 +369,6 @@ export async function bootMain(options: BootOptions = {}): Promise<MainBoot> {
   const root = await mkdtemp(path.join(os.tmpdir(), "latexdo-main-harness-"));
   const profile = path.join(root, "profile");
   await mkdir(profile, { recursive: true });
-  if (options.consent !== false) {
-    await writeFile(
-      path.join(profile, "privacy-consent.json"),
-      JSON.stringify({ schemaVersion: 1, acceptedAt: "2026-01-01T00:00:00.000Z" }),
-    );
-  }
-
   H.handlers.clear();
   H.appEvents.clear();
   H.windows = [];

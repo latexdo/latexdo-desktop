@@ -56,6 +56,57 @@ describe("triageDiagnostic", () => {
     });
   });
 
+  it("recognises bugs that read like something else", () => {
+    const verdict = (name: string, message: string, stack = appStack) =>
+      triageDiagnostic(event({ error: { name, message, stack } }));
+    expect(
+      verdict(
+        "TypeError",
+        "Failed to fetch dynamically imported module: latexdo://app/assets/a.js",
+        "",
+      ),
+    ).toMatchObject({ report: true });
+    expect(verdict("ReferenceError", "permission denied is not defined")).toMatchObject(
+      {
+        report: true,
+      },
+    );
+    expect(verdict("TypeError", "Failed to fetch")).toMatchObject({ report: false });
+    // Recorded where it happened, so not a second time from the window.
+    expect(
+      verdict(
+        "Error",
+        "Error invoking remote method 'git:status': TypeError: x is undefined",
+      ),
+    ).toMatchObject({ report: false });
+    expect(triageDiagnostic(event({ kind: "request-error" }))).toMatchObject({
+      report: true,
+    });
+    expect(triageDiagnostic(event({ kind: "previous-session-crash" }))).toMatchObject({
+      report: true,
+      category: "crash",
+    });
+  });
+
+  it("leaves out code being edited while it runs from source", () => {
+    const stack =
+      "ReferenceError: a\n    at f (http://127.0.0.1:5173/src/App.tsx?t=1:2:3)";
+    expect(
+      triageDiagnostic(
+        event({
+          error: { name: "ReferenceError", message: "a is not defined", stack },
+        }),
+      ),
+    ).toEqual({ report: false, reason: "running from source" });
+  });
+
+  it("counts a throw, a rejection and a failed panel as one bug", () => {
+    const error = event().error;
+    expect(fingerprintFor("renderer-react-error", error)).toBe(
+      fingerprintFor("renderer-error", error),
+    );
+  });
+
   it("treats uncaught main-process exceptions and React errors as crashes", () => {
     expect(
       triageDiagnostic(event({ kind: "uncaught-exception", processType: "main" })),

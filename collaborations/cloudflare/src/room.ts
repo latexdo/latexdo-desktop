@@ -35,6 +35,7 @@ import {
   type Role,
 } from "./shared";
 import type { UsageMeter } from "./usage";
+import type { OwnerIndex } from "./index";
 import {
   DiscussionError,
   advanceReceipt,
@@ -87,6 +88,10 @@ const messageUpdate = 10;
 const messageLog = 11;
 /** An encrypted cursor/selection, relayed as is. */
 const messageCursor = 12;
+/** client → room: (id). room → client: (id), once every update before it is stored. */
+const messageStored = 13;
+/** Sent after the role in `messageLog`: this server answers `messageStored` and "ping". */
+const serverFeatures = 1;
 /** The discussion changed (plaintext JSON: the latest sequence number only). */
 const messageDiscussion = 7;
 
@@ -171,6 +176,7 @@ interface TreeEntry {
 
 interface RoomEnv {
   USAGE: DurableObjectNamespace<UsageMeter>;
+  OWNERS: DurableObjectNamespace<OwnerIndex>;
 }
 
 const dayMs = 24 * 60 * 60 * 1000;
@@ -216,6 +222,7 @@ function decodeRecord(bytes: Uint8Array): Uint8Array[] {
 export class ProjectRoom extends DurableObject<RoomEnv> {
   private readonly sql: SqlStorage;
   private meta: ProjectMeta | null = null;
+  private deleted = false;
   private readonly presence = new Map<string, Presence>();
   /** Updates relayed but not yet saved, per file. */
   private readonly pending = new Map<
@@ -232,6 +239,8 @@ export class ProjectRoom extends DurableObject<RoomEnv> {
   constructor(ctx: DurableObjectState, env: RoomEnv) {
     super(ctx, env);
     this.sql = ctx.storage.sql;
+    // Answered by Cloudflare itself, without waking the room.
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair("ping", "pong"));
     this.sql.exec(`
       CREATE TABLE IF NOT EXISTS kv (key TEXT PRIMARY KEY, value TEXT NOT NULL);
       CREATE TABLE IF NOT EXISTS entries (
@@ -272,6 +281,9 @@ export class ProjectRoom extends DurableObject<RoomEnv> {
       const parts = url.pathname.split("/").filter(Boolean).map(decodeURIComponent);
       if (parts[0] === "internal" && parts[1] === "create") {
         return await this.create(request, url);
+      }
+      if (await this.expireProject()) {
+        throw new HttpError(404, "Project not found or expired.", "project-expired");
       }
       if (parts[0] === "api" && parts[1] === "projects") {
         return await this.projectRoute(request, url, parts);
@@ -904,6 +916,8 @@ export class ProjectRoom extends DurableObject<RoomEnv> {
   // --- Access --------------------------------------------------------------
 
   private readMeta(): ProjectMeta | null {
+    // deleteAll removes the SQL schema too; late socket events must not query it.
+    if (this.deleted) return null;
     if (this.meta) return this.meta;
     const row = this.sql
       .exec<{ value: string }>("SELECT value FROM kv WHERE key = 'meta'")
@@ -1032,7 +1046,7 @@ export class ProjectRoom extends DurableObject<RoomEnv> {
       };
       changed = true;
     }
-    // Activity keeps a project from being cleaned up (saved once a day).
+    // Record activity once a day; it never extends the retention deadline.
     if (now() - (meta.lastActiveAt ?? 0) > dayMs) {
       meta.lastActiveAt = now();
       changed = true;
@@ -1625,7 +1639,13 @@ export class ProjectRoom extends DurableObject<RoomEnv> {
   private scheduleFlush(): void {
     if (this.flushScheduled) return;
     this.flushScheduled = true;
-    void this.ctx.storage.setAlarm(now() + limits.flushDelayMs);
+    const meta = this.readMeta();
+    void this.ctx.storage.setAlarm(
+      Math.min(
+        now() + limits.flushDelayMs,
+        meta ? meta.createdAt + limits.projectRetentionMs : Infinity,
+      ),
+    );
   }
 
   private readBlob(path: string): Uint8Array {
@@ -1783,6 +1803,7 @@ export class ProjectRoom extends DurableObject<RoomEnv> {
 
   async alarm(): Promise<void> {
     this.flushScheduled = false;
+    if (!this.readMeta() || (await this.expireProject())) return;
     for (const path of [...this.pending.keys()]) this.flushPath(path);
     this.reportUsage();
     await this.scheduleCleanup();
@@ -1793,29 +1814,42 @@ export class ProjectRoom extends DurableObject<RoomEnv> {
     if (!meta) return;
     for (const socket of this.ctx.getWebSockets()) socket.close(1008, reason);
     this.pending.clear();
+    this.nextSeq.clear();
+    this.presence.clear();
+    this.discussionBursts.clear();
+    this.flushScheduled = false;
     await this.usage()
       .report(meta.id, 0)
       .catch(() => undefined);
+    await this.env.OWNERS.get(
+      this.env.OWNERS.idFromName(`owner:${meta.ownerSessionHash}`),
+    ).remove(meta.id);
     await this.ctx.storage.deleteAll();
+    this.deleted = true;
     this.meta = null;
     this.discussion = null;
   }
 
-  /**
-   * A project nobody has opened for a long time is deleted, so abandoned or
-   * junk projects cannot fill the account's storage.
-   */
+  /** Activity, including live edits, cannot extend the online copy's lifetime. */
+  private async expireProject(): Promise<boolean> {
+    const meta = this.readMeta();
+    if (!meta || now() < meta.createdAt + limits.projectRetentionMs) return false;
+    await this.deleteProject("Project expired after one year");
+    return true;
+  }
+
   private async scheduleCleanup(): Promise<void> {
+    if (await this.expireProject()) return;
     const meta = this.readMeta();
     if (!meta) return;
-    if (now() - (meta.lastActiveAt ?? meta.createdAt) > limits.inactiveProjectMs) {
-      await this.deleteProject("Project expired");
-      return;
-    }
     if (this.flushScheduled) return;
+    const deadline = Math.min(
+      now() + limits.cleanupCheckMs,
+      meta.createdAt + limits.projectRetentionMs,
+    );
     const next = (await this.ctx.storage.getAlarm()) ?? 0;
-    if (next > now()) return;
-    await this.ctx.storage.setAlarm(now() + limits.cleanupCheckMs);
+    if (next > now() && next <= deadline) return;
+    await this.ctx.storage.setAlarm(deadline);
   }
 
   // --- Live editing over WebSockets ----------------------------------------
@@ -1865,6 +1899,7 @@ export class ProjectRoom extends DurableObject<RoomEnv> {
     for (const update of updates) encoding.writeVarUint8Array(encoder, update);
     // The app needs the role to know whether it may send edits.
     encoding.writeVarString(encoder, auth.role);
+    encoding.writeVarUint(encoder, serverFeatures);
     this.send(server, encoding.toUint8Array(encoder));
     // An admin who (re)connects learns at once who is already waiting.
     if (auth.role === "admin" && Object.keys(auth.meta.pending).length) {
@@ -1910,6 +1945,11 @@ export class ProjectRoom extends DurableObject<RoomEnv> {
     socket: WebSocket,
     message: ArrayBuffer | string,
   ): Promise<void> {
+    if (await this.expireProject()) return;
+    if (!this.readMeta()) {
+      socket.close(1008, "Project no longer available");
+      return;
+    }
     if (typeof message === "string") return;
     const info = this.info(socket);
     if (!info) {
@@ -1940,6 +1980,21 @@ export class ProjectRoom extends DurableObject<RoomEnv> {
           error instanceof HttpError && error.status === 413 ? 1009 : 1008,
           error instanceof HttpError ? error.message.slice(0, 120) : "Update rejected",
         );
+      }
+      return;
+    }
+
+    if (type === messageStored) {
+      try {
+        const id = decoding.readVarUint(decoder);
+        this.flushPath(info.path);
+        const encoder = encoding.createEncoder();
+        encoding.writeVarUint(encoder, messageStored);
+        encoding.writeVarUint(encoder, id);
+        // Cloudflare holds messages back until the writes before them are durable.
+        this.send(socket, encoding.toUint8Array(encoder));
+      } catch {
+        // No answer: the client keeps the edits and does not call them saved.
       }
       return;
     }

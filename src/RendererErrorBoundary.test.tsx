@@ -33,9 +33,11 @@ describe("RendererErrorBoundary", () => {
     );
 
     expect(
-      screen.getByRole("heading", { name: "LatexDo hit a renderer error" }),
+      screen.getByRole("heading", { name: "Let’s start again." }),
     ).toBeInTheDocument();
-    expect(screen.getByRole("button", { name: "Reload Editor" })).toBeInTheDocument();
+    expect(screen.getByRole("button", { name: "Reload LatexDo" })).toHaveFocus();
+    // What failed is there for who wants it, and out of the way.
+    expect(screen.getByText("render failed")).not.toBeVisible();
 
     await waitFor(() => {
       expect(reportRendererIssue).toHaveBeenCalledWith(
@@ -49,31 +51,52 @@ describe("RendererErrorBoundary", () => {
     });
   });
 
-  it("reloads the window from the recovery state", () => {
+  it("keeps the look chosen in the app", () => {
+    window.localStorage.setItem("latexdo.settings", '{"appearanceMode":"light"}');
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(
+      <RendererErrorBoundary>
+        <BrokenChild />
+      </RendererErrorBoundary>,
+    );
+    expect(screen.getByRole("main").style.colorScheme).toBe("light");
+    window.localStorage.removeItem("latexdo.settings");
+  });
+
+  it("can be asked again when reloading fails", async () => {
     Object.defineProperty(window, "latexdo", {
       configurable: true,
-      value: { reportRendererIssue: vi.fn().mockResolvedValue(undefined) },
+      value: { reloadWindow: vi.fn().mockRejectedValue(new Error("no")) },
     });
     vi.spyOn(console, "error").mockImplementation(() => {});
-    const originalLocation = window.location;
-    const reload = vi.fn();
-    Object.defineProperty(window, "location", {
+    render(
+      <RendererErrorBoundary>
+        <BrokenChild />
+      </RendererErrorBoundary>,
+    );
+    const button = screen.getByRole("button", { name: "Reload LatexDo" });
+    fireEvent.click(button);
+    expect(button).toHaveAttribute("aria-busy", "true");
+    await waitFor(() => expect(button).toHaveAttribute("aria-busy", "false"));
+  });
+
+  it("reloads the window from the recovery state", () => {
+    // By the app: in its window, a page may not navigate by itself.
+    const reloadWindow = vi.fn().mockResolvedValue(undefined);
+    Object.defineProperty(window, "latexdo", {
       configurable: true,
-      value: { ...originalLocation, reload },
+      value: {
+        reportRendererIssue: vi.fn().mockResolvedValue(undefined),
+        reloadWindow,
+      },
     });
-    try {
-      render(
-        <RendererErrorBoundary>
-          <BrokenChild />
-        </RendererErrorBoundary>,
-      );
-      fireEvent.click(screen.getByRole("button", { name: "Reload Editor" }));
-      expect(reload).toHaveBeenCalledOnce();
-    } finally {
-      Object.defineProperty(window, "location", {
-        configurable: true,
-        value: originalLocation,
-      });
-    }
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    render(
+      <RendererErrorBoundary>
+        <BrokenChild />
+      </RendererErrorBoundary>,
+    );
+    fireEvent.click(screen.getByRole("button", { name: "Reload LatexDo" }));
+    expect(reloadWindow).toHaveBeenCalledOnce();
   });
 });

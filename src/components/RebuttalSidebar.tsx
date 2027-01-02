@@ -1,11 +1,23 @@
 import React from "react";
-import { FilePlus2, FileText, History, MessageSquarePlus, Trash2 } from "lucide-react";
+import {
+  FilePlus2,
+  FileText,
+  History,
+  ListChecks,
+  MessageSquarePlus,
+  Trash2,
+} from "lucide-react";
 import type { RebuttalItem } from "../types";
 import {
   defaultReviewerName,
   groupByReviewer,
   rebuttalLetterFileName,
 } from "../rebuttalGenerator";
+
+import {
+  RebuttalFeedbackView,
+  type RebuttalFeedbackTools,
+} from "../features/paperAgents/RebuttalFeedbackView";
 
 interface RebuttalSidebarProps {
   items: RebuttalItem[];
@@ -19,6 +31,8 @@ interface RebuttalSidebarProps {
   letterExists?: boolean;
   onOpenLetter?: () => void;
   onInsertItemIntoTex?: (id: string) => void;
+  /** The assistant's opinion of the responses. */
+  feedbackTools?: RebuttalFeedbackTools;
 }
 
 export const RebuttalSidebar: React.FC<RebuttalSidebarProps> = ({
@@ -32,6 +46,7 @@ export const RebuttalSidebar: React.FC<RebuttalSidebarProps> = ({
   letterExists = false,
   onOpenLetter,
   onInsertItemIntoTex,
+  feedbackTools,
 }) => {
   const reviewers = groupByReviewer(items);
   // "Reviewer 2 · Comment 2.3", numbered like the letter.
@@ -104,7 +119,22 @@ export const RebuttalSidebar: React.FC<RebuttalSidebarProps> = ({
           <FilePlus2 size={14} />
           <span>Add comment on selection</span>
         </button>
+        {feedbackTools && items.length ? (
+          <button
+            className="sidebar-primary-action"
+            onClick={
+              feedbackTools.checking ? feedbackTools.onStop : feedbackTools.onCheckAll
+            }
+            title="Ask AI whether each response answers its comment, how convincing it is, and whether the changes it names are in the paper"
+          >
+            <ListChecks size={14} />
+            <span>
+              {feedbackTools.checking ? "Stop checking" : "Check responses with AI"}
+            </span>
+          </button>
+        ) : null}
       </div>
+      {feedbackTools?.error ? <p role="alert">{feedbackTools.error}</p> : null}
 
       <datalist id="rebuttal-reviewer-names">
         {reviewerNames.map((name) => (
@@ -186,6 +216,34 @@ export const RebuttalSidebar: React.FC<RebuttalSidebarProps> = ({
                   placeholder="How you answer, or what you changed."
                 />
               </div>
+
+              {feedbackTools ? (
+                <div className="review-chat-footer">
+                  <button
+                    type="button"
+                    className="dialog-cancel"
+                    disabled={
+                      feedbackTools.checking !== null ||
+                      !item.reviewerComment.trim() ||
+                      !item.authorComment.trim()
+                    }
+                    onClick={() => feedbackTools.onCheck(item.id)}
+                  >
+                    {feedbackTools.checking === item.id
+                      ? "Checking…"
+                      : "Check this response"}
+                  </button>
+                </div>
+              ) : null}
+              {feedbackTools?.feedback[item.id] ? (
+                <RebuttalFeedbackView
+                  item={item}
+                  feedback={feedbackTools.feedback[item.id]!}
+                  onUseAnswer={(authorComment) =>
+                    onUpdateItem(item.id, { authorComment })
+                  }
+                />
+              ) : null}
 
               <div className="rebuttal-field">
                 <label htmlFor={`rebuttal-${item.id}-text`}>

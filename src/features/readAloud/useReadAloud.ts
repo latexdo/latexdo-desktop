@@ -104,6 +104,8 @@ async function loadPaperPages(data: Uint8Array): Promise<PaperPage[]> {
                   width: item.width,
                   height: item.height,
                   hasEOL: item.hasEOL,
+                  fontName: item.fontName,
+                  mono: content.styles?.[item.fontName]?.fontFamily === "monospace",
                 },
               ]
             : [],
@@ -165,6 +167,8 @@ const textOptionsKey = (settings: PaperTextOptions) =>
     settings.skipCitations,
     settings.skipReferences,
     settings.skipEquations,
+    settings.skipCaptions,
+    settings.skipFootnotes,
     settings.expandAbbreviations,
   ].join("|");
 

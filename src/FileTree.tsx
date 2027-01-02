@@ -1,3 +1,4 @@
+import { useEscape } from "./useEscape";
 import {
   ChevronDown,
   ChevronRight,
@@ -125,6 +126,7 @@ type TreeMenuItem =
 
 /** A plain, text-only context menu; empty groups and repeated separators collapse. */
 function TreeMenu({ items, onClose }: { items: TreeMenuItem[]; onClose: () => void }) {
+  useEscape(onClose);
   const visible = items.filter(
     (item, index) =>
       item !== "separator" ||
@@ -135,9 +137,6 @@ function TreeMenu({ items, onClose }: { items: TreeMenuItem[]; onClose: () => vo
       className="tree-row-menu"
       role="menu"
       onClick={(event) => event.stopPropagation()}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") onClose();
-      }}
     >
       {visible.map((item, index) =>
         item === "separator" ? (

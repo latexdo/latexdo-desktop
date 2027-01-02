@@ -1,8 +1,18 @@
-import { spawn } from "node:child_process";
+import { execFile, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { constants as fsConstants } from "node:fs";
-import { access, mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises";
+import {
+  access,
+  mkdir,
+  readFile,
+  readdir,
+  rm,
+  stat,
+  writeFile,
+} from "node:fs/promises";
+import os from "node:os";
 import path from "node:path";
+import { stampPdfFile } from "./pdfStamp/pdfStamp.js";
 import { analyzeLatexDiagnostic, rankLatexDiagnostics } from "./latexDiagnostics.js";
 import { assertProjectPath } from "./projectPaths.js";
 import {
@@ -15,6 +25,7 @@ type CompileLatexRequest = {
   projectPath: string;
   rootFile: string;
   engine: "pdflatex" | "xelatex" | "lualatex";
+  stamp?: boolean;
 };
 
 type CompileAsymptoteRequest = {
@@ -34,6 +45,8 @@ interface CompileRunOptions {
    * up-to-date.
    */
   onProgress?: (progress: number) => void;
+  /** Everything the tools print, as it arrives. */
+  onOutput?: (text: string) => void;
 }
 
 type CompileStopReason = "canceled" | "timeout";
@@ -501,11 +514,57 @@ function fallbackProblemBlock(
   return null;
 }
 
+/**
+ * latexmk runs LaTeX until references settle. Citations are always undefined
+ * in the first run; only the last run describes the PDF. What BibTeX and the
+ * other tools printed in between is kept.
+ */
+function withoutEarlierLatexRuns(output: string): string {
+  const lines = output.split(/\r?\n/);
+  const isLatexRun = (line: string) =>
+    /^Run number \d+ of rule '\w*latex\w*'/.test(line);
+  const last = lines.map(isLatexRun).lastIndexOf(true);
+  let skipping = false;
+  return lines
+    .filter((line, index) => {
+      if (index >= last) return true;
+      if (isLatexRun(line)) skipping = true;
+      else if (/^(?:Latexmk: |Run number )/.test(line)) skipping = false;
+      return !skipping;
+    })
+    .join("\n");
+}
+
+/**
+ * The .tex file LaTeX was reading at each line of its output. It prints
+ * "(./chapter.tex" when it opens a file and ")" when it closes it.
+ */
+function sourceFileByLine(lines: string[]): (string | null)[] {
+  const open: (string | null)[] = [];
+  return lines.map((line) => {
+    const before = [...open];
+    // Pieces of the paper's own text, printed with a box warning.
+    if (!/^(?:\[\]|\\\S+\/)/.test(line)) {
+      for (const match of line.matchAll(
+        /\(((?:\.{0,2}\/)?[^\s()<>[\]{}]+\.\w+)?|\)/g,
+      )) {
+        if (match[0] === ")") open.pop();
+        else open.push(match[1] ?? null);
+      }
+    }
+    // The file was open before this line, unless the line itself opens it.
+    const stack = /^\(/.test(line) ? open : before;
+    const papers = stack.filter((name) => name && /\.(?:tex|ltx)$/i.test(name));
+    return papers.at(-1) ?? null;
+  });
+}
+
 export function parseDiagnostics(
-  output: string,
+  fullOutput: string,
   projectPath: string,
   rootFile: string,
 ): Diagnostic[] {
+  const output = withoutEarlierLatexRuns(fullOutput);
   const diagnostics: Diagnostic[] = [];
   const seen = new Set<string>();
   const fileLinePattern = /^(.*?\.(?:tex|sty|cls|bib)):(\d+):(?:(\d+):)?\s*(.*)$/gm;
@@ -525,7 +584,11 @@ export function parseDiagnostics(
   for (const match of output.matchAll(fileLinePattern)) {
     const message = cleanLatexMessage(match[4]);
     const severity = /warning/i.test(message) ? "warning" : "error";
-    const file = normalizeDiagnosticFile(projectPath, match[1]);
+    // TeX names files relative to the folder it runs in.
+    const file = normalizeDiagnosticFile(
+      projectPath,
+      path.resolve(projectPath, path.dirname(rootFile), match[1]),
+    );
     addDiagnostic({
       file,
       line: Number(match[2]),
@@ -538,6 +601,14 @@ export function parseDiagnostics(
   }
 
   const outputLines = output.split(/\r?\n/);
+  const fileAt = sourceFileByLine(outputLines);
+  const sourceAt = (index: number) =>
+    normalizeDiagnosticFile(
+      projectPath,
+      fileAt[index]
+        ? path.resolve(projectPath, path.dirname(rootFile), fileAt[index]!)
+        : rootFile,
+    );
   for (let index = 0; index < outputLines.length; index += 1) {
     const warningMatch = outputLines[index].match(warningStartPattern);
     if (warningMatch) {
@@ -567,7 +638,7 @@ export function parseDiagnostics(
       const message = cleanWarningMessage(warningParts.join(" "));
       const { line, endLine } = warningLineRange(message);
       addDiagnostic({
-        file: normalizeDiagnosticFile(projectPath, rootFile),
+        file: sourceAt(index),
         line,
         endLine,
         column: 1,
@@ -584,7 +655,7 @@ export function parseDiagnostics(
       const message = cleanWarningMessage(boxWarningMatch[0]);
       const { line, endLine } = warningLineRange(message);
       addDiagnostic({
-        file: normalizeDiagnosticFile(projectPath, rootFile),
+        file: sourceAt(index),
         line,
         endLine,
         column: 1,
@@ -679,7 +750,37 @@ export function parseDiagnostics(
     }
   }
 
-  return diagnostics.slice(0, 100);
+  return withoutEchoes(diagnostics).slice(0, 100);
+}
+
+/**
+ * Lines that only repeat what another problem already says: LaTeX giving up
+ * after an error, and the counts it prints after the warnings themselves.
+ */
+function withoutEchoes(diagnostics: Diagnostic[]): Diagnostic[] {
+  const gaveUp =
+    /^(?:==> Fatal error occurred|Emergency stop|Fatal error occurred|Job aborted)/i;
+  const isReal = (diagnostic: Diagnostic) =>
+    diagnostic.severity === "error" && !gaveUp.test(diagnostic.message);
+  const has = (pattern: RegExp) =>
+    diagnostics.some((diagnostic) => pattern.test(diagnostic.message));
+  const failed = diagnostics.some(isReal);
+  const references = has(/^(?:Reference|Citation) .* undefined/i);
+  const labels = has(/^Label .* multiply defined/i);
+  let stopped = false;
+  return diagnostics.filter((diagnostic) => {
+    if (diagnostic.severity === "error" && gaveUp.test(diagnostic.message)) {
+      if (failed || stopped) return false;
+      stopped = true;
+      return true;
+    }
+    if (
+      references &&
+      /^There were undefined (?:references|citations)/i.test(diagnostic.message)
+    )
+      return false;
+    return !(labels && /^There were multiply-defined labels/i.test(diagnostic.message));
+  });
 }
 
 export interface CloudCompileFile {
@@ -987,7 +1088,145 @@ async function mirrorSourceDirectories(
   await visit("", 0);
 }
 
+/** Files named from the project folder are found too, after the paper's own. */
+function texSearchPaths(projectPath: string): Record<string, string> {
+  return Object.fromEntries(
+    ["TEXINPUTS", "BIBINPUTS", "BSTINPUTS"].map((name) => [
+      name,
+      // The empty last entry stands for TeX's own folders.
+      [".", projectPath, process.env[name] ?? ""].join(path.delimiter),
+    ]),
+  );
+}
+
+/** The project's latexmk settings, unless the paper's folder has its own. */
+async function projectLatexmkrc(
+  projectPath: string,
+  workingDirectory: string,
+): Promise<string | null> {
+  for (const folder of [workingDirectory, projectPath]) {
+    for (const name of [".latexmkrc", "latexmkrc"]) {
+      const file = path.join(folder, name);
+      if ((await stat(file).catch(() => null))?.isFile())
+        return folder === projectPath ? file : null;
+    }
+  }
+  return null;
+}
+
+/**
+ * The engine the file itself names in a "% !TEX program = lualatex" line, as TeXShop,
+ * Overleaf and VS Code write it. It only replaces pdfLaTeX, the default: a file that
+ * names another engine cannot be built with it. An imported file still builds with
+ * pdfLaTeX when a small TeX installation lacks the engine.
+ */
+export async function engineFor(
+  inputPath: string,
+  chosen: CompileLatexRequest["engine"],
+  latexmk: string,
+): Promise<CompileLatexRequest["engine"]> {
+  if (chosen !== "pdflatex") return chosen;
+  const source = await readFile(inputPath, "utf8").catch(() => "");
+  for (const line of source.split(/\r\n|\r|\n/, 20)) {
+    const named = /^\s*%+\s*!\s*TEX\s+(?:TS-)?program\s*=\s*(xe|lua)latex\s*$/i.exec(
+      line,
+    );
+    if (!named) continue;
+    const engine = named[1].toLowerCase() === "xe" ? "xelatex" : "lualatex";
+    const program = process.platform === "win32" ? `${engine}.exe` : engine;
+    for (const folder of texToolPath(latexmk).split(path.delimiter)) {
+      if (await isFile(path.join(folder, program))) return engine;
+    }
+    break;
+  }
+  return chosen;
+}
+
+async function isFile(filePath: string): Promise<boolean> {
+  return stat(filePath).then(
+    (entry) => entry.isFile(),
+    () => false,
+  );
+}
+
+/**
+ * The bitmap fonts a failed build asked for. The names come from the build log,
+ * which a document can write to, so only plain font requests are accepted.
+ */
+export function missingBitmapFonts(output: string): string[][] {
+  if (!/Font \S+ at \d+ not found/.test(output)) return [];
+  const requests =
+    /Running mktexpk --mfmode (\/|[\w-]+) --bdpi (\d{1,5}) --mag ([\d+/.]{1,24}) --dpi (\d{1,5}) ([A-Za-z0-9][\w-]{0,63})(?=\s|$)/g;
+  return [...output.matchAll(requests)].map((match) => [
+    "--mfmode",
+    match[1]!,
+    "--bdpi",
+    match[2]!,
+    "--mag",
+    match[3]!,
+    "--dpi",
+    match[4]!,
+    match[5]!,
+  ]);
+}
+
+const maxBitmapFonts = 24;
+
+/**
+ * TeX Live 2024 cannot create a bitmap font while it writes to a separate build
+ * folder, which LatexDo always uses. TeX stops at the first such font, so each
+ * one is created here and the build runs again.
+ */
 export async function compileLatex(
+  request: CompileLatexRequest,
+  options: CompileRunOptions = {},
+): Promise<CompileResult> {
+  const startedAt = performance.now();
+  const tried = new Set<string>();
+  let result = await runLatexmk(request, options);
+  while (!result.ok && !options.signal?.aborted && tried.size < maxBitmapFonts) {
+    const fonts = missingBitmapFonts(result.output).filter(
+      (font) => !tried.has(font.join(" ")),
+    );
+    if (!fonts.length) break;
+    const latexmk = options.executable ?? (await findLatexmk());
+    if (!latexmk) break;
+    let created = false;
+    for (const font of fonts) {
+      tried.add(font.join(" "));
+      created = (await createBitmapFont(latexmk, font, options.signal)) || created;
+    }
+    if (!created || options.signal?.aborted) break;
+    result = await runLatexmk(request, options);
+    result.durationMs = Math.round(performance.now() - startedAt);
+  }
+  if (request.stamp && result.ok && result.pdfPath && !options.signal?.aborted)
+    result.stamp = await stampPdfFile(result.pdfPath);
+  return result;
+}
+
+function createBitmapFont(
+  latexmk: string,
+  font: string[],
+  signal?: AbortSignal,
+): Promise<boolean> {
+  return new Promise((resolve) => {
+    execFile(
+      "mktexpk",
+      font,
+      {
+        cwd: os.tmpdir(),
+        env: { ...process.env, PATH: texToolPath(latexmk) },
+        timeout: 60_000,
+        windowsHide: true,
+        signal,
+      },
+      (error) => resolve(!error),
+    );
+  });
+}
+
+async function runLatexmk(
   request: CompileLatexRequest,
   options: CompileRunOptions = {},
 ): Promise<CompileResult> {
@@ -1015,15 +1254,25 @@ export async function compileLatex(
   );
   await assertProjectPath(request.projectPath, buildDirectory);
   await mkdir(buildDirectory, { recursive: true });
+  // TeX runs next to the main file, so \input{sections/intro}, ../figures and
+  // local style files work when the paper lives in a folder of the project.
+  const workingDirectory = path.dirname(inputPath);
+  const inSubfolder =
+    path.relative(path.resolve(request.projectPath), workingDirectory) !== "";
   await mirrorSourceDirectories(request.projectPath, buildDirectory);
+  if (inSubfolder) await mirrorSourceDirectories(workingDirectory, buildDirectory);
+  const projectSettings = inSubfolder
+    ? await projectLatexmkrc(request.projectPath, workingDirectory)
+    : null;
 
   const engineFlag = {
     pdflatex: "-pdf",
     xelatex: "-xelatex",
     lualatex: "-lualatex",
-  }[request.engine];
+  }[await engineFor(inputPath, request.engine, latexmk)];
 
   const args = [
+    ...(projectSettings ? ["-r", projectSettings] : []),
     engineFlag,
     "-g",
     "-synctex=1",
@@ -1056,9 +1305,10 @@ export async function compileLatex(
     let forceKillTimer: NodeJS.Timeout | null = null;
 
     const child = spawn(latexmk, args, {
-      cwd: request.projectPath,
+      cwd: workingDirectory,
       env: {
         ...process.env,
+        ...(inSubfolder ? texSearchPaths(request.projectPath) : {}),
         PATH: texToolPath(latexmk),
         // TeX wraps log lines at 79 columns, splitting "file:line: error"
         // for long project paths so the error was never reported.
@@ -1128,11 +1378,15 @@ export async function compileLatex(
     };
 
     child.stdout.on("data", (data: Buffer) => {
-      output += data.toString();
+      const text = data.toString();
+      output += text;
+      options.onOutput?.(text);
       emitProgress(estimateCompileProgress(output));
     });
     child.stderr.on("data", (data: Buffer) => {
-      output += data.toString();
+      const text = data.toString();
+      output += text;
+      options.onOutput?.(text);
       emitProgress(estimateCompileProgress(output));
     });
     child.on("error", (error) => {

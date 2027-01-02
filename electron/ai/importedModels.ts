@@ -4,9 +4,12 @@ import {
   mkdir,
   open,
   readFile,
+  rename,
   stat,
+  unlink,
   writeFile,
 } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
 import path from "node:path";
 import {
   getAiSystemCapabilities,
@@ -185,8 +188,12 @@ export async function findImportedModelManifest(
   );
 }
 
+/** The metadata goes on after the bytes that were read. */
+class PastEndError extends Error {}
+
 function readU64(buffer: Buffer, offset: number): { value: number; offset: number } {
-  if (offset + 8 > buffer.length) throw new Error("Unexpected end of GGUF metadata.");
+  if (offset + 8 > buffer.length)
+    throw new PastEndError("Unexpected end of GGUF metadata.");
   const raw = buffer.readBigUInt64LE(offset);
   if (raw > BigInt(Number.MAX_SAFE_INTEGER)) {
     throw new Error("GGUF metadata value is too large.");
@@ -197,7 +204,8 @@ function readU64(buffer: Buffer, offset: number): { value: number; offset: numbe
 function readString(buffer: Buffer, offset: number): { value: string; offset: number } {
   const length = readU64(buffer, offset);
   const end = length.offset + length.value;
-  if (end > buffer.length) throw new Error("GGUF metadata is too large to inspect.");
+  if (end > buffer.length)
+    throw new PastEndError("GGUF metadata is too large to inspect.");
   return {
     value: buffer.toString("utf8", length.offset, end),
     offset: end,
@@ -256,21 +264,21 @@ function readValue(
     }
     case 11: {
       if (offset + 8 > buffer.length)
-        throw new Error("Unexpected end of GGUF metadata.");
+        throw new PastEndError("Unexpected end of GGUF metadata.");
       return { value: Number(buffer.readBigInt64LE(offset)), offset: offset + 8 };
     }
     case 12:
       return { value: buffer.readDoubleLE(offset), offset: offset + 8 };
     case 9: {
       if (offset + 4 > buffer.length)
-        throw new Error("Unexpected end of GGUF metadata.");
+        throw new PastEndError("Unexpected end of GGUF metadata.");
       const itemType = buffer.readUInt32LE(offset);
       const count = readU64(buffer, offset + 4);
       const size = scalarSize(itemType);
       if (size !== null) {
         const end = count.offset + count.value * size;
         if (end > buffer.length)
-          throw new Error("GGUF metadata is too large to inspect.");
+          throw new PastEndError("GGUF metadata is too large to inspect.");
         return { value: undefined, offset: end };
       }
       let nextOffset = count.offset;
@@ -311,17 +319,27 @@ async function inspectGguf(filePath: string): Promise<GgufMetadata> {
     const metadataCount = readU64(buffer, offset);
     offset = metadataCount.offset;
     const metadata = new Map<string, unknown>();
-    for (let index = 0; index < metadataCount.value; index += 1) {
-      const key = readString(buffer, offset);
-      offset = key.offset;
-      if (offset + 4 > buffer.length) {
-        throw new Error("Unexpected end of GGUF metadata.");
+    try {
+      for (let index = 0; index < metadataCount.value; index += 1) {
+        const key = readString(buffer, offset);
+        offset = key.offset;
+        if (offset + 4 > buffer.length) {
+          throw new PastEndError("Unexpected end of GGUF metadata.");
+        }
+        const type = buffer.readUInt32LE(offset);
+        offset += 4;
+        const value = readValue(buffer, offset, type);
+        offset = value.offset;
+        metadata.set(key.value, value.value);
       }
-      const type = buffer.readUInt32LE(offset);
-      offset += 4;
-      const value = readValue(buffer, offset, type);
-      offset = value.offset;
-      metadata.set(key.value, value.value);
+    } catch (error) {
+      // The vocabulary of most models is longer than what was read. The name,
+      // architecture and context length come before it.
+      const cutOff =
+        info.size > length &&
+        metadata.size > 0 &&
+        (error instanceof PastEndError || error instanceof RangeError);
+      if (!cutOff) throw error;
     }
     const architecture = metadata.get("general.architecture");
     const modelName = metadata.get("general.name") ?? metadata.get("general.basename");
@@ -409,7 +427,15 @@ async function copyIntoModelStore(sourcePath: string): Promise<{
       break;
     }
   }
-  await copyFile(sourcePath, targetPath);
+  // A copy that stops halfway (a full disk) must not look like a model.
+  const partPath = `${targetPath}.${randomUUID()}.part`;
+  try {
+    await copyFile(sourcePath, partPath);
+    await rename(partPath, targetPath);
+  } catch (error) {
+    await unlink(partPath).catch(() => {});
+    throw error;
+  }
   const info = await stat(targetPath);
   return { fileName, path: targetPath, sizeBytes: info.size };
 }

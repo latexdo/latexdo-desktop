@@ -112,17 +112,19 @@ describe("tool settings sections", () => {
     expect((custom as HTMLInputElement).value).toBe("\\documentclass{article}");
   });
 
-  it("edits the PDF compliance limits, falling back to defaults", () => {
+  it("edits the PDF compliance limits, ignoring text that is not a number", () => {
     render(<Harness view={renderSettingsSectionHeading11} />);
     const [pages, words] = screen.getAllByRole("spinbutton") as HTMLInputElement[];
     fireEvent.change(pages, { target: { value: "12" } });
     expect(current.maxPages).toBe(12);
     fireEvent.change(pages, { target: { value: "" } });
-    expect(current.maxPages).toBe(8);
+    expect(current.maxPages).toBe(12);
+    fireEvent.blur(pages);
+    expect(pages.value).toBe("12");
     fireEvent.change(words, { target: { value: "150" } });
     expect(current.maxAbstractWords).toBe(150);
     fireEvent.change(words, { target: { value: "abc" } });
-    expect(current.maxAbstractWords).toBe(250);
+    expect(current.maxAbstractWords).toBe(150);
   });
 });
 
@@ -234,7 +236,13 @@ describe("settings footer", () => {
         initial={initial}
       />,
     );
+    const confirm = vi.spyOn(window, "confirm").mockReturnValueOnce(false);
     fireEvent.click(screen.getByRole("button", { name: "Reset defaults" }));
+    expect(current.maxPages).toBe(99);
+    expect(setEngine).not.toHaveBeenCalled();
+    confirm.mockReturnValueOnce(true);
+    fireEvent.click(screen.getByRole("button", { name: "Reset defaults" }));
+    confirm.mockRestore();
     expect(current.maxPages).toBe(defaultSettings.maxPages);
     expect(current.legalAccepted).toBe(true);
     expect(current.legalAcceptedAt).toBe("2026-01-01");
@@ -268,6 +276,7 @@ describe("editor and provider settings", () => {
           toggleFocusMode,
           toggleSidebar,
           togglePanel,
+          terminalAllowed: true,
           resetPaneSizes,
         }}
       />,
@@ -282,13 +291,15 @@ describe("editor and provider settings", () => {
       target: { value: "18" },
     });
     expect(current.editorFontSize).toBe(18);
-    fireEvent.change(screen.getByLabelText("Ignored project tree names"), {
-      target: { value: "generated\ncache\ngenerated" },
+    const hide = screen.getByLabelText("Hide a name in the project tree");
+    fireEvent.change(hide, { target: { value: "generated, cache, generated" } });
+    fireEvent.keyDown(hide, { key: "Enter" });
+    expect(current.projectTreeIgnoredNames.slice(-2)).toEqual(["generated", "cache"]);
+    fireEvent.change(screen.getByLabelText(/^Folder depth/), {
+      target: { value: "12" },
     });
-    expect(current.projectTreeIgnoredNames).toEqual(["generated", "cache"]);
-    fireEvent.change(screen.getByLabelText("Max depth"), { target: { value: "12" } });
     expect(current.projectTreeMaxDepth).toBe(12);
-    fireEvent.change(screen.getByLabelText("Max entries"), {
+    fireEvent.change(screen.getByLabelText(/^File limit/), {
       target: { value: "5000" },
     });
     expect(current.projectTreeMaxEntries).toBe(5000);
@@ -333,7 +344,7 @@ describe("editor and provider settings", () => {
     expect(ctx.setSettingsCloudKey).toHaveBeenCalledWith("new");
     expect(ctx.setSettingsCloudKeyError).toHaveBeenCalledWith("");
     fireEvent.keyDown(screen.getByLabelText("API key"), { key: "Enter" });
-    fireEvent.click(screen.getByText("Save"));
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
     expect(ctx.saveSettingsCloudKey).toHaveBeenCalledTimes(2);
     fireEvent.click(screen.getByText("Test"));
     expect(ctx.testCloudConnection).toHaveBeenCalledOnce();

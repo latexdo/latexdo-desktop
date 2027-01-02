@@ -1,503 +1,346 @@
+import type { CitationEntry } from "../latex/latexIndex";
 import type { Diagnostic, CitationAssistantSettings } from "../types";
+import { finding, readGroup, viewPaper, type PaperView } from "./paperView";
 
-function findLine(content: string, index: number): number {
-  return content.substring(0, index).split("\n").length;
+const report = (line: number, message: string, detail: string, suggestion: string) =>
+  finding("citation-assistant", line, message, detail, suggestion);
+
+// Sentences that lean on someone else's work, as opposed to the paper's own.
+const attribution =
+  /\bet\s+al\b|\b(?:previous|prior|earlier|recent|existing|several|many|numerous|past)\s+(?:studies|work|works|research|papers|authors|researchers)\s+(?:have|has|had|show\w*|found|report\w*|suggest\w*|demonstrat\w*|argu\w*|propos\w*|indicat\w*|observ\w*|focus\w*|explor\w*|investigat\w*)|\bstudies\s+(?:have\s+)?(?:show|shown|found|report|reported|suggest|demonstrated|indicate)\b|\bit\s+(?:is|has\s+been)\s+(?:well[- ]known|well[- ]established|widely\s+(?:known|accepted|reported)|shown|reported|demonstrated)\s+that\b/i;
+
+interface Sentence {
+  start: number;
+  end: number;
 }
 
-function makeDiagnostic(
-  line: number,
-  message: string,
-  detail: string,
-  suggestion?: string,
-): Diagnostic {
-  return {
-    file: "check",
-    line,
-    column: 1,
-    severity: "warning",
-    source: "citation-assistant" as Diagnostic["source"],
-    message,
-    detail,
-    suggestion,
-  };
+function sentences(view: PaperView): Sentence[] {
+  const found: Sentence[] = [];
+  let start = 0;
+  // Not after "et al.", "e.g." or an initial.
+  for (const match of view.prose.matchAll(
+    /(?<!\b(?:al|e\.g|i\.e|cf|vs|Fig|Sec|Eq|resp|etc|[A-Z]))[.!?]["')\]]*(?=\s)|\n[ \t]*\n/g,
+  )) {
+    const end = match.index + match[0].length;
+    found.push({ start, end });
+    start = end;
+  }
+  found.push({ start, end: view.prose.length });
+  return found;
 }
 
-function detectMissingCitationsImpl(content: string): Diagnostic[] {
-  const diagnostics: Diagnostic[] = [];
-
-  const sectionOrParaBreak =
-    /\n\s*\n|\\section\b|\\subsection\b|\\subsubsection\b|\\paragraph\b/;
-  const paragraphs = content.split(sectionOrParaBreak);
-
-  const claimWords =
-    /\b(proposed|method|approach|technique|achieves|outperforms|state.of.the.art|state-of-the-art|accuracy|experimental|results|demonstrate|introduce|novel|efficient|robust|improves|enhances|framework|algorithm|system|model)\b/i;
-  const citeRegex = /\\cite(?:[tp]?\*?)?\{[^}]*\}/g;
-
-  let cursor = 0;
-  for (const para of paragraphs) {
-    const paraStartIndex = content.indexOf(para, cursor);
-    cursor = paraStartIndex + para.length;
-    const line = findLine(content, paraStartIndex);
-
-    const trimmed = para.trim();
-    if (!trimmed) continue;
-    if (trimmed.startsWith("%")) continue;
-
-    const stripped = trimmed.replace(/\\[a-zA-Z]+(?:\[[^\]]*\])?\{[^}]*\}/g, "");
-    const hasClaim = claimWords.test(stripped);
-    claimWords.lastIndex = 0;
-
-    if (!hasClaim) continue;
-
-    let citeCount = 0;
-    citeRegex.lastIndex = 0;
-    while (citeRegex.test(trimmed)) {
-      citeCount++;
-    }
-
-    if (citeCount === 0) {
-      diagnostics.push(
-        makeDiagnostic(
-          line,
-          "Paragraph makes technical claims without supporting citations",
-          `This paragraph contains language indicating a substantive claim (e.g., "${trimmed.match(claimWords)?.[0] || "technical term"}") but no \\cite{} command was found`,
-          "Add one or more \\cite{...} references to support the claims made in this paragraph",
-        ),
-      );
-    }
-  }
-
-  return diagnostics;
-}
-
-function detectUnusedEntriesImpl(content: string): Diagnostic[] {
-  const diagnostics: Diagnostic[] = [];
-
-  const nociteStar = /\\nocite\s*\{\*\}/;
-  if (nociteStar.test(content)) {
-    return diagnostics;
-  }
-
-  const bibitemRegex = /\\bibitem\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/g;
-  const bibitemKeys: { key: string; line: number }[] = [];
-  let match: RegExpExecArray | null;
-  while ((match = bibitemRegex.exec(content)) !== null) {
-    bibitemKeys.push({
-      key: match[1].trim(),
-      line: findLine(content, match.index),
-    });
-  }
-
-  if (bibitemKeys.length === 0) {
-    const thebibliography = /\\begin\s*\{thebibliography\}/;
-    if (!thebibliography.test(content)) {
-      diagnostics.push(
-        makeDiagnostic(
-          1,
-          "No bibliography found in document",
-          "The document does not contain \\thebibliography, \\bibliography, or \\addbibresource",
-          "Add a bibliography using \\bibliography{refs} or \\begin{thebibliography}...\\end{thebibliography}",
-        ),
-      );
-    }
-    return diagnostics;
-  }
-
-  const usedCiteKeys = new Set<string>();
-  const citeRegex = /\\cite(?:[tp]?\*?)?\{([^}]+)\}/g;
-  while ((match = citeRegex.exec(content)) !== null) {
-    const keys = match[1].split(",").map((k) => k.trim());
-    for (const key of keys) {
-      usedCiteKeys.add(key);
-    }
-  }
-
-  for (const entry of bibitemKeys) {
-    if (!usedCiteKeys.has(entry.key)) {
-      diagnostics.push(
-        makeDiagnostic(
-          entry.line,
-          `Unused bibliography entry: "${entry.key}"`,
-          `The \\bibitem{${entry.key}} entry is defined but never cited with \\cite{} in the text`,
-          `Either add \\cite{${entry.key}} where relevant or remove the \\bibitem entry`,
-        ),
-      );
-    }
-  }
-
-  return diagnostics;
-}
-
-function detectDuplicateReferencesImpl(content: string): Diagnostic[] {
-  const diagnostics: Diagnostic[] = [];
-
-  const citeRegex = /\\cite(?:[tp]?\*?)?\{([^}]+)\}/g;
-  const allCitedKeys: string[] = [];
-  let match: RegExpExecArray | null;
-  while ((match = citeRegex.exec(content)) !== null) {
-    const keys = match[1]
-      .split(",")
-      .map((k) => k.trim())
-      .filter(Boolean);
-    allCitedKeys.push(...keys);
-  }
-
-  const citedKeyCounts = new Map<string, number>();
-  for (const key of allCitedKeys) {
-    citedKeyCounts.set(key, (citedKeyCounts.get(key) || 0) + 1);
-  }
-
-  const bibitemRegex = /\\bibitem\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}/g;
-  const bibitemEntries: { key: string; index: number }[] = [];
-  while ((match = bibitemRegex.exec(content)) !== null) {
-    bibitemEntries.push({ key: match[1].trim(), index: match.index });
-  }
-
-  const seenBibitem = new Map<string, number>();
-  for (let i = 0; i < bibitemEntries.length; i++) {
-    const { key, index } = bibitemEntries[i];
-    if (seenBibitem.has(key)) {
-      const line = findLine(content, index);
-      diagnostics.push(
-        makeDiagnostic(
-          line,
-          `Duplicate \\bibitem definition: "${key}" appears multiple times`,
-          `The bibliography key "${key}" is defined more than once in \\thebibliography; LaTeX will only use the first definition`,
-          `Remove the duplicate \\bibitem{${key}} entry and merge the references`,
-        ),
-      );
-    } else {
-      seenBibitem.set(key, i);
-    }
-  }
-
-  const citeKeySet = new Set(allCitedKeys);
-  const similarPairs: Array<[string, string]> = [];
-  const keysArray = Array.from(citeKeySet);
-  for (let i = 0; i < keysArray.length; i++) {
-    for (let j = i + 1; j < keysArray.length; j++) {
-      const a = keysArray[i].toLowerCase();
-      const b = keysArray[j].toLowerCase();
-      if (a === b) continue;
-
-      if (levenshteinDistance(a, b) <= 3 && a.length > 4 && b.length > 4) {
-        similarPairs.push([keysArray[i], keysArray[j]]);
-      }
-    }
-  }
-
-  for (const [keyA, keyB] of similarPairs) {
-    const citeLine = findLine(content, content.indexOf(`\\cite`));
-    diagnostics.push(
-      makeDiagnostic(
-        citeLine,
-        `Potentially duplicate references: "${keyA}" and "${keyB}" may refer to the same work`,
-        `Citation keys "${keyA}" and "${keyB}" are very similar (Levenshtein distance <= 3); they might reference the same paper with inconsistent keys`,
-        `Consider merging "${keyA}" and "${keyB}" into a single consistent key`,
+function detectMissingCitations(view: PaperView): Diagnostic[] {
+  if (!view.english || view.kind === "slides" || view.kind === "other") return [];
+  const all = sentences(view);
+  const cites = (sentence: Sentence | undefined) =>
+    Boolean(
+      sentence &&
+      view.citations.some(
+        (citation) => citation.start >= sentence.start && citation.start < sentence.end,
       ),
     );
-  }
-
+  const diagnostics: Diagnostic[] = [];
+  all.forEach((sentence, index) => {
+    if (
+      view.abstract &&
+      sentence.start < view.abstract.end &&
+      sentence.end > view.abstract.start
+    )
+      return;
+    const match = attribution.exec(view.prose.slice(sentence.start, sentence.end));
+    if (!match) return;
+    // Advice for later work is not a claim about earlier work.
+    if (/\bfuture\b/i.test(view.prose.slice(sentence.start, sentence.end))) return;
+    // "These studies show" sums up works that were cited just before.
+    if (
+      /\b(?:these|those|such|both|our|two|three|all)\s+$/i.test(
+        view.prose.slice(0, sentence.start + match.index).slice(-12),
+      )
+    )
+      return;
+    // "Prior studies found two things. One … [4]. The other … [5]." is fine,
+    // and so is a sentence that follows up on a work cited just before.
+    if (cites(sentence) || cites(all[index + 1]) || cites(all[index + 2])) return;
+    if (cites(all[index - 1])) return;
+    diagnostics.push(
+      report(
+        view.lineAt(sentence.start + match.index),
+        `"${match[0].replace(/\s+/g, " ")}" has no citation nearby`,
+        "The sentence refers to other people's work, and neither it nor the sentences around it cite anything.",
+        "Cite the work it refers to, or reword it as your own claim.",
+      ),
+    );
+  });
   return diagnostics;
 }
 
-function levenshteinDistance(a: string, b: string): number {
-  const m = a.length;
-  const n = b.length;
-  const dp: number[][] = Array.from({ length: m + 1 }, () => Array(n + 1).fill(0));
-  for (let i = 0; i <= m; i++) dp[i][0] = i;
-  for (let j = 0; j <= n; j++) dp[0][j] = j;
-  for (let i = 1; i <= m; i++) {
-    for (let j = 1; j <= n; j++) {
-      dp[i][j] =
-        a[i - 1] === b[j - 1]
-          ? dp[i - 1][j - 1]
-          : 1 + Math.min(dp[i - 1][j], dp[i][j - 1], dp[i - 1][j - 1]);
-    }
-  }
-  return dp[m][n];
+interface BibItem {
+  key: string;
+  line: number;
+  text: string;
 }
 
-function detectBrokenLinksImpl(content: string): Diagnostic[] {
+export function readBibItems(view: PaperView): BibItem[] {
+  const items: BibItem[] = [];
+  const matches = [...view.body.matchAll(/\\bibitem\b/g)];
+  matches.forEach((match, index) => {
+    const option = readGroup(view.body, match.index + match[0].length, "[");
+    const key = readGroup(view.body, option?.next ?? match.index + match[0].length);
+    if (!key) return;
+    const limit = matches[index + 1]?.index ?? view.body.length;
+    items.push({
+      key: view.body.slice(key.start, key.end).trim(),
+      line: view.lineAt(match.index),
+      text: view.body.slice(key.next, limit).split(/\\end\s*\{thebibliography\}/)[0]!,
+    });
+  });
+  return items;
+}
+
+/** \bibitem entries print even when nothing cites them; .bib entries do not. */
+export function findUncitedBibItems(
+  view: PaperView,
+  source: Diagnostic["source"],
+): Diagnostic[] {
+  const cited = new Set(view.citations.flatMap((citation) => citation.keys));
+  if (cited.has("*")) return [];
+  return readBibItems(view)
+    .filter((item) => !cited.has(item.key))
+    .map((item) =>
+      finding(
+        source,
+        item.line,
+        `Reference "${item.key}" is never cited`,
+        `It is printed in the reference list, but no citation command in the paper uses "${item.key}".`,
+        "Cite it where it is relevant, or remove it from the list.",
+      ),
+    );
+}
+
+const plain = (text: string) =>
+  text
+    .replace(/\\[A-Za-z]+/g, " ")
+    .toLowerCase()
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .trim();
+
+function detectDuplicateReferences(
+  view: PaperView,
+  bibliography: CitationEntry[],
+): Diagnostic[] {
   const diagnostics: Diagnostic[] = [];
-
-  const hrefRegex = /\\href\s*\{([^}]+)\}/g;
-  let match: RegExpExecArray | null;
-  while ((match = hrefRegex.exec(content)) !== null) {
-    const url = match[1].trim();
-    const line = findLine(content, match.index);
-
-    if (!/^https?:\/\//.test(url) && !/^ftp:\/\//.test(url) && !/^mailto:/.test(url)) {
+  const items = readBibItems(view);
+  const keys = new Set<string>();
+  const texts = new Map<string, string>();
+  for (const item of items) {
+    if (keys.has(item.key)) {
       diagnostics.push(
-        makeDiagnostic(
-          line,
-          `URL in \\href missing scheme: "${url}"`,
-          `The URL "${url}" does not start with http://, https://, ftp://, or mailto:`,
-          `Add a scheme prefix: \\href{https://${url}}{...}`,
+        report(
+          item.line,
+          `Reference "${item.key}" is defined twice`,
+          "LaTeX uses only one of the two entries.",
+          `Remove one \\bibitem{${item.key}}, or give it another key.`,
         ),
       );
+      continue;
     }
-
-    if (/\s/.test(url)) {
+    keys.add(item.key);
+    const text = plain(item.text);
+    const other = texts.get(text);
+    if (text.length > 30 && other)
       diagnostics.push(
-        makeDiagnostic(
-          line,
-          `URL in \\href contains spaces: "${url}"`,
-          "URLs should not contain unencoded whitespace characters",
-          `Replace spaces with %20 or remove them: \\href{${url.replace(/\s+/g, "%20")}}{...}`,
+        report(
+          item.line,
+          `"${other}" and "${item.key}" are the same reference`,
+          "Both entries have the same text, so the work is listed twice.",
+          `Keep one, and cite it everywhere the other is cited.`,
         ),
       );
-    }
-
-    if (url.includes("doi.org/10.")) {
-      const doiPart = url.match(/doi\.org\/(10\.\d{4,}\/[^\s,;}]+)/);
-      if (doiPart) {
-        const doi = doiPart[1];
-        const doiValidation = /^10\.\d{4,}\/[^\s]+$/;
-        if (!doiValidation.test(doi)) {
-          diagnostics.push(
-            makeDiagnostic(
-              line,
-              `Malformed DOI in URL: "${doi}"`,
-              `The DOI "${doi}" does not follow the standard pattern 10.NNNN/...`,
-              `Verify the DOI string is correct: https://doi.org/${doi}`,
-            ),
-          );
-        }
-      }
-    }
+    else texts.set(text, item.key);
   }
 
-  const urlRegex = /\\url\s*\{([^}]+)\}/g;
-  while ((match = urlRegex.exec(content)) !== null) {
-    const url = match[1].trim();
-    const line = findLine(content, match.index);
+  // Two .bib keys for one work matter only when both are cited: the reference
+  // list then prints the same work twice.
+  const firstCite = new Map<string, number>();
+  for (const citation of view.citations)
+    for (const key of citation.keys)
+      if (!firstCite.has(key)) firstCite.set(key, citation.start);
+  const works = new Map<string, CitationEntry>();
+  const reported = new Set<string>();
+  const cited = new Map(
+    bibliography
+      .filter((entry) => firstCite.has(entry.key))
+      .map((entry) => [entry.key, entry]),
+  );
+  for (const entry of cited.values()) {
+    const doi = entry.doi
+      ?.toLowerCase()
+      .replace(/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)/, "")
+      .trim();
+    const title = plain(entry.title ?? "");
+    const author = plain(entry.author ?? "").split(" ")[0] ?? "";
+    const identities = [
+      ...(doi ? [`doi:${doi}`] : []),
+      ...(title.length > 20 && author
+        ? [`title:${title}:${plain(entry.author!).slice(0, 12)}:${entry.year ?? ""}`]
+        : []),
+    ];
+    for (const identity of identities) {
+      const other = works.get(identity);
+      if (!other) {
+        works.set(identity, entry);
+        continue;
+      }
+      if (other.key === entry.key || reported.has(entry.key)) continue;
+      reported.add(entry.key);
+      diagnostics.push(
+        report(
+          view.lineAt(firstCite.get(entry.key)!),
+          `"${other.key}" and "${entry.key}" are the same work`,
+          `They have the same ${identity.startsWith("doi:") ? "DOI" : "title, authors and year"}, and both are cited, so the reference list shows the work twice.`,
+          `Cite only one of them.`,
+        ),
+      );
+    }
+  }
+  return diagnostics;
+}
 
-    if (
-      !/^https?:\/\//.test(url) &&
-      !/^ftp:\/\//.test(url) &&
-      !url.startsWith("www.")
+function detectBrokenLinks(view: PaperView): Diagnostic[] {
+  const diagnostics: Diagnostic[] = [];
+  for (const match of view.body.matchAll(/\\(url|href|doi)\b\s*(?=[{[])/g)) {
+    const command = match[1]!;
+    const option = readGroup(view.body, match.index + match[0].length, "[");
+    const group = readGroup(view.body, option?.next ?? match.index + match[0].length);
+    if (!group) continue;
+    const address = view.body.slice(group.start, group.end).trim();
+    // Built from macros, or a place inside this PDF: nothing to judge.
+    if (/\\(?![%#&_~])/.test(address) || address.startsWith("#")) continue;
+    const line = view.lineAt(match.index);
+    if (command === "doi") {
+      if (
+        !/^(?:https?:\/\/(?:dx\.)?doi\.org\/|doi:\s*)?10\.\d{4,9}(?:\.\d+)*\/\S+$/i.test(
+          address,
+        )
+      )
+        diagnostics.push(
+          report(
+            line,
+            `"${address}" is not a valid DOI`,
+            "A DOI starts with 10., then a number, a slash and a suffix.",
+            "Copy the DOI from the publisher's page, e.g. \\doi{10.1145/1234567}.",
+          ),
+        );
+      continue;
+    }
+    if (!address) {
+      diagnostics.push(
+        report(
+          line,
+          `Empty address in \\${command}`,
+          "The link goes nowhere.",
+          "Add the address.",
+        ),
+      );
+    } else if (
+      /^(?:https?|ftp)(?::\/?(?!\/)|\/\/|;)|^(?:htp|htps|http?s?p|hhtps?|htttps?):\/\//i.test(
+        address,
+      )
     ) {
       diagnostics.push(
-        makeDiagnostic(
+        report(
           line,
-          `URL in \\url may be missing scheme: "${url}"`,
-          `The URL "${url}" does not start with a protocol or www.`,
-          `Consider: \\url{https://${url}}`,
+          `"${address}" has a mistyped beginning`,
+          "Links start with https:// or http://.",
+          "Correct the beginning of the address.",
         ),
       );
-    }
-
-    if (/\s/.test(url)) {
+    } else if (/\S\s+\S/.test(address)) {
       diagnostics.push(
-        makeDiagnostic(
+        report(
           line,
-          `URL in \\url contains spaces: "${url}"`,
-          "URLs should not contain whitespace characters",
-          `Use \\url{${url.replace(/\s+/g, "")}} or encode spaces as %20`,
+          `"${address}" contains a space`,
+          "A space ends an address, so the link will be cut there.",
+          "Remove the space, or write it as \\%20.",
+        ),
+      );
+    } else if (
+      command === "href" &&
+      /^(?:www\.|[\w-]+\.(?:com|org|net|io|edu|dev)(?:\/|$))/i.test(address)
+    ) {
+      diagnostics.push(
+        report(
+          line,
+          `"${address}" needs https:// to work as a link`,
+          "Without it, PDF readers look for a file with that name.",
+          `Write \\href{https://${address}}{…}.`,
+        ),
+      );
+    } else if (
+      /^https?:\/\/(?:www\.)?(?:example\.(?:com|org)|todo|xxx+)\b|\b(?:TODO|XXXX+)\b/i.test(
+        address,
+      )
+    ) {
+      diagnostics.push(
+        report(
+          line,
+          `"${address}" looks like a placeholder`,
+          "The address does not seem to be the real one yet.",
+          "Replace it with the final address.",
         ),
       );
     }
   }
-
-  const doiCmdRegex = /\\doi\s*\{([^}]+)\}/g;
-  while ((match = doiCmdRegex.exec(content)) !== null) {
-    const doi = match[1].trim();
-    const line = findLine(content, match.index);
-
-    const doiPattern = /^10\.\d{4,}\/[^\s]+$/;
-    if (!doiPattern.test(doi)) {
-      diagnostics.push(
-        makeDiagnostic(
-          line,
-          `Malformed \\doi command: "${doi}"`,
-          `The DOI "${doi}" does not match the standard pattern (e.g., 10.1234/abcd)`,
-          `Correct the DOI or use a full URL: \\href{https://doi.org/${doi}}{link}`,
-        ),
-      );
-    }
-  }
-
-  const doiInlineRegex = /(?:^|[^\\])(10\.\d{4,}\/[^\s,;.}+\)]+)/g;
-  while ((match = doiInlineRegex.exec(content)) !== null) {
-    const doi = match[1];
-    if (!content.includes(`\\doi{${doi}}`) && !content.includes(`doi.org/${doi}`)) {
-      const line = findLine(content, match.index + 1);
-      diagnostics.push(
-        makeDiagnostic(
-          line,
-          `Bare DOI found in text: "${doi}"`,
-          `The DOI "${doi}" appears as plain text rather than inside \\doi{} or \\href{}`,
-          `Wrap it: \\doi{${doi}} or \\href{https://doi.org/${doi}}{link}`,
-        ),
-      );
-    }
-  }
-
   return diagnostics;
 }
 
-function suggestCitationKeysImpl(content: string): Diagnostic[] {
-  const diagnostics: Diagnostic[] = [];
-
-  const sentenceSplit = /(?<=[.!?])\s+/;
-  const sentences = content.split(sentenceSplit);
-
-  const relatedWorkSection = /\\section\s*\{[^}]*[Rr]elated\s+[Ww]ork[^}]*\}/;
-  const inRelatedWork = relatedWorkSection.test(content);
-
-  const citeRegex = /\\cite(?:[tp]?\*?)?\{[^}]*\}/g;
-  const claimPatterns = [
-    /\bas\s+shown\s+in\b/i,
-    /\bdemonstrated\s+that\b/i,
-    /\bachieved?\b/i,
-    /\bproposed\s+by\b/i,
-    /\bintroduced\b/i,
-    /\breported\b/i,
-    /\baccording\s+to\b/i,
-    /\bprevious\s+work\b/i,
-    /\bprior\s+work\b/i,
-    /\brecent\s+(stud|work|research|paper)s?\b/i,
-    /\bit\s+(has\s+been|was)\s+(shown|demonstrated|reported|found|observed|established)\b/i,
-    /\bstudies?\s+(have|has)\s+(shown|demonstrated|reported|found|indicated)\b/i,
-    /\bextensive\s+(research|studies|work|literature)\b/i,
-    /\bnumerous\s+(studies|works|papers|reports)\b/i,
-    /\bexperimental\s+(results|evidence|data|findings)\b/i,
+function warnOldCitations(
+  view: PaperView,
+  bibliography: CitationEntry[],
+): Diagnostic[] {
+  const cited = new Set(view.citations.flatMap((citation) => citation.keys));
+  const latestPossible = new Date().getFullYear();
+  const years = [
+    ...readBibItems(view).flatMap(
+      (item) => item.text.match(/\b(?:19|20)\d{2}\b/g) ?? [],
+    ),
+    ...bibliography
+      .filter((entry) => cited.has(entry.key))
+      .flatMap((entry) => entry.year?.match(/\b(?:19|20)\d{2}\b/) ?? []),
+  ]
+    .map(Number)
+    .filter((year) => year <= latestPossible + 1);
+  // Citing an old paper is normal; citing nothing recent is worth a look.
+  if (years.length < 5) return [];
+  const newest = Math.max(...years);
+  if (newest >= latestPossible - 5) return [];
+  const related = view.sections.find((section) => /related work/i.test(section.title));
+  return [
+    report(
+      related ? view.lineAt(related.start) : 1,
+      `The newest work cited is from ${newest}`,
+      `None of the ${years.length} dated references is from the last five years.`,
+      "Check whether recent work on the topic should be cited.",
+    ),
   ];
-
-  let sentenceStartIndex = 0;
-  for (const sentence of sentences) {
-    const line = findLine(content, sentenceStartIndex);
-    sentenceStartIndex += sentence.length + 1;
-
-    const trimmed = sentence.trim();
-    if (!trimmed || trimmed.length < 20) continue;
-    if (trimmed.startsWith("%")) continue;
-
-    if (inRelatedWork) continue;
-
-    citeRegex.lastIndex = 0;
-    if (citeRegex.test(trimmed)) continue;
-
-    const stripped = trimmed.replace(/\\[a-zA-Z]+(?:\[[^\]]*\])?\{[^}]*\}/g, "");
-    let matchedPattern = false;
-    let matchedText = "";
-    for (const pattern of claimPatterns) {
-      pattern.lastIndex = 0;
-      const pm = pattern.exec(stripped);
-      if (pm) {
-        matchedPattern = true;
-        matchedText = pm[0];
-        break;
-      }
-    }
-
-    if (matchedPattern) {
-      diagnostics.push(
-        makeDiagnostic(
-          line,
-          `Sentence may need a citation (contains "${matchedText}")`,
-          `This sentence uses language ("${matchedText}") that typically requires a supporting citation`,
-          `Add \\cite{ref} to cite the relevant work for this claim`,
-        ),
-      );
-    }
-  }
-
-  return diagnostics;
-}
-
-function warnOldCitationsImpl(content: string): Diagnostic[] {
-  const diagnostics: Diagnostic[] = [];
-
-  const yearRegex = /\(?(19\d{2}|20\d{2})\)?/g;
-  const bibitemRegex =
-    /\\bibitem\s*(?:\[[^\]]*\])?\s*\{[^}]+\}\s*([^]*?)(?=\\bibitem|\n\s*\\end\{thebibliography\}|$)/gi;
-
-  const years: { year: number; line: number; key?: string }[] = [];
-  let match: RegExpExecArray | null;
-
-  const inlineYearRegex =
-    /\\bibitem\s*(?:\[[^\]]*\])?\s*\{([^}]+)\}\s*([^]*?)(?=\\bibitem|\\end\{thebibliography\}|$)/g;
-  while ((match = inlineYearRegex.exec(content)) !== null) {
-    const key = match[1].trim();
-    const entryText = match[2];
-    const line = findLine(content, match.index);
-
-    yearRegex.lastIndex = 0;
-    const yearMatch = yearRegex.exec(entryText);
-    if (yearMatch) {
-      const year = parseInt(yearMatch[1], 10);
-      years.push({ year, line, key });
-    }
-  }
-
-  for (const entry of years) {
-    if (entry.year < 2020 && entry.year >= 1900) {
-      diagnostics.push(
-        makeDiagnostic(
-          entry.line,
-          `Old citation (${entry.year}): "${entry.key || "unknown"}" predates 2020`,
-          `Reference "${entry.key || "unknown"}" is from ${entry.year}; a more recent survey or updated results may exist`,
-          `Check if there is a newer version or survey that supersedes this ${entry.year} reference`,
-        ),
-      );
-    }
-  }
-
-  if (years.length > 0) {
-    const allOld = years.every((y) => y.year < new Date().getFullYear() - 5);
-    if (allOld) {
-      const lastYear = Math.max(...years.map((y) => y.year));
-      diagnostics.push(
-        makeDiagnostic(
-          1,
-          `All citations are from ${lastYear} or earlier; consider checking for recent work`,
-          "All bibliographic references are more than 5 years old, which may indicate the paper has not incorporated recent developments",
-          "Search for surveys or recent papers published after " +
-            (lastYear + 1) +
-            " to ensure the literature review is current",
-        ),
-      );
-    }
-  }
-
-  return diagnostics;
 }
 
 export function runCitationChecks(
   content: string,
   settings: CitationAssistantSettings,
+  bibliography: CitationEntry[] = [],
 ): Diagnostic[] {
+  if (!settings.enabled || !content) return [];
+  const view = viewPaper(content);
   const diagnostics: Diagnostic[] = [];
-
-  if (!settings.enabled || !content) {
-    return diagnostics;
-  }
-
-  if (settings.detectMissingCitations) {
-    diagnostics.push(...detectMissingCitationsImpl(content));
-  }
-
-  if (settings.detectUnusedEntries) {
-    diagnostics.push(...detectUnusedEntriesImpl(content));
-  }
-
-  if (settings.detectDuplicateReferences) {
-    diagnostics.push(...detectDuplicateReferencesImpl(content));
-  }
-
-  if (settings.detectBrokenLinks) {
-    diagnostics.push(...detectBrokenLinksImpl(content));
-  }
-
-  if (settings.suggestCitationKeys) {
-    diagnostics.push(...suggestCitationKeysImpl(content));
-  }
-
-  if (settings.warnOldCitations) {
-    diagnostics.push(...warnOldCitationsImpl(content));
-  }
-
+  if (settings.detectMissingCitations)
+    diagnostics.push(...detectMissingCitations(view));
+  if (settings.detectUnusedEntries)
+    diagnostics.push(...findUncitedBibItems(view, "citation-assistant"));
+  if (settings.detectDuplicateReferences)
+    diagnostics.push(...detectDuplicateReferences(view, bibliography));
+  if (settings.detectBrokenLinks) diagnostics.push(...detectBrokenLinks(view));
+  if (settings.warnOldCitations)
+    diagnostics.push(...warnOldCitations(view, bibliography));
   return diagnostics;
 }

@@ -8,7 +8,12 @@
  */
 
 import { DurableObject } from "cloudflare:workers";
-import { compareVersions, reportLimits, type StoredReport } from "./report";
+import {
+  compareVersions,
+  isRegression,
+  reportLimits,
+  type StoredReport,
+} from "./report";
 
 export type IssueStatus = "open" | "fixed" | "ignored" | "regressed";
 
@@ -27,6 +32,9 @@ export interface IssueSummary {
   lastVersion: string;
   fixedIn: string | null;
   githubIssue: string | null;
+  /** When it was last marked fixed, and when it last came back after that. */
+  fixedAt: number | null;
+  regressedAt: number | null;
 }
 
 /** Report counts for the admin dashboard; every count is exact, not sampled. */
@@ -73,6 +81,8 @@ interface IssueRow {
   last_version: string;
   fixed_in: string | null;
   github_issue: string | null;
+  fixed_at: number | null;
+  regressed_at: number | null;
   [key: string]: SqlStorageValue;
 }
 
@@ -92,6 +102,8 @@ function summary(row: IssueRow): IssueSummary {
     lastVersion: row.last_version,
     fixedIn: row.fixed_in,
     githubIssue: row.github_issue,
+    fixedAt: row.fixed_at,
+    regressedAt: row.regressed_at,
   };
 }
 
@@ -147,7 +159,22 @@ export class ReportStore extends DurableObject<Record<string, unknown>> {
       );
       CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
     `);
+    this.addMissingColumns();
     this.backfillDailyCounts();
+  }
+
+  /** Columns added after the first deploy; existing problems keep their data. */
+  private addMissingColumns(): void {
+    const present = new Set(
+      this.sql
+        .exec<{ name: string }>("SELECT name FROM pragma_table_info('issues')")
+        .toArray()
+        .map((column) => column.name),
+    );
+    for (const column of ["fixed_at", "regressed_at"]) {
+      if (!present.has(column))
+        this.sql.exec(`ALTER TABLE issues ADD COLUMN ${column} INTEGER`);
+    }
   }
 
   /**
@@ -260,18 +287,23 @@ export class ReportStore extends DurableObject<Record<string, unknown>> {
       // Seen again in a version that should have the fix: it came back.
       const regressed =
         existingIssue.status === "fixed" &&
-        existingIssue.fixed_in !== null &&
-        compareVersions(version, existingIssue.fixed_in) >= 0;
+        isRegression(report.environment, {
+          fixedIn: existingIssue.fixed_in,
+          fixedAt: existingIssue.fixed_at,
+        });
       this.sql.exec(
         `UPDATE issues SET last_seen = ?, occurrences = occurrences + ?, reports = reports + 1,
            last_version = CASE WHEN ? THEN ? ELSE last_version END,
-           status = CASE WHEN ? THEN 'regressed' ELSE status END
+           status = CASE WHEN ? THEN 'regressed' ELSE status END,
+           regressed_at = CASE WHEN ? THEN ? ELSE regressed_at END
          WHERE fingerprint = ?`,
         now,
         report.occurrences,
         compareVersions(version, existingIssue.last_version) >= 0 ? 1 : 0,
         version,
         regressed ? 1 : 0,
+        regressed ? 1 : 0,
+        now,
         report.fingerprint,
       );
     }
@@ -336,18 +368,24 @@ export class ReportStore extends DurableObject<Record<string, unknown>> {
     );
   }
 
-  listIssues(status: IssueStatus | null, limit: number): IssueSummary[] {
-    const rows = status
-      ? this.sql.exec<IssueRow>(
-          "SELECT * FROM issues WHERE status = ? ORDER BY last_seen DESC LIMIT ?",
-          status,
-          limit,
-        )
-      : this.sql.exec<IssueRow>(
-          "SELECT * FROM issues ORDER BY last_seen DESC LIMIT ?",
-          limit,
-        );
-    return rows.toArray().map(summary);
+  listIssues(
+    status: IssueStatus | null,
+    limit: number,
+    offset = 0,
+  ): { issues: IssueSummary[]; total: number } {
+    const rows = this.sql.exec<IssueRow>(
+      `SELECT * FROM issues WHERE (?1 IS NULL OR status = ?1)
+       ORDER BY last_seen DESC, fingerprint LIMIT ?2 OFFSET ?3`,
+      status,
+      limit,
+      offset,
+    );
+    const total = this.sql
+      .exec<{
+        n: number;
+      }>("SELECT COUNT(*) AS n FROM issues WHERE (?1 IS NULL OR status = ?1)", status)
+      .one().n;
+    return { issues: rows.toArray().map(summary), total };
   }
 
   issue(fingerprint: string): { issue: IssueSummary; samples: StoredReport[] } | null {
@@ -374,8 +412,9 @@ export class ReportStore extends DurableObject<Record<string, unknown>> {
     const row = this.issueRow(fingerprint);
     if (!row) return null;
     this.sql.exec(
-      "UPDATE issues SET status = ?, fixed_in = ?, github_issue = ? WHERE fingerprint = ?",
+      "UPDATE issues SET status = ?, fixed_at = ?, fixed_in = ?, github_issue = ? WHERE fingerprint = ?",
       changes.status ?? row.status,
+      changes.status === "fixed" ? Date.now() : row.fixed_at,
       changes.fixedIn === undefined ? row.fixed_in : changes.fixedIn,
       changes.githubIssue === undefined ? row.github_issue : changes.githubIssue,
       fingerprint,
@@ -462,10 +501,11 @@ export class ReportStore extends DurableObject<Record<string, unknown>> {
       )
       .toArray();
     const totals = this.sql
-      .exec<{
-        reports: number | null;
-        reporters: number | null;
-      }>("SELECT SUM(reports) AS reports, SUM(reporters) AS reporters FROM issues")
+      .exec<{ reports: number | null; reporters: number }>(
+        // Someone who hit three problems is one person.
+        `SELECT (SELECT SUM(reports) FROM issues) AS reports,
+           (SELECT COUNT(DISTINCT reporter) FROM reporters) AS reporters`,
+      )
       .one();
     const samples = this.sql
       .exec<{ n: number }>("SELECT COUNT(*) AS n FROM reports")
@@ -482,7 +522,7 @@ export class ReportStore extends DurableObject<Record<string, unknown>> {
       top,
       totals: {
         reports: totals.reports ?? 0,
-        reporters: totals.reporters ?? 0,
+        reporters: totals.reporters,
         samples,
       },
     };

@@ -1,3 +1,4 @@
+import { uiLocale } from "../../uiLocale";
 import { describe, expect, it } from "vitest";
 import * as ui from "./gitUi";
 import type { GitChangeEntry } from "../../types";
@@ -62,7 +63,7 @@ describe("Git change summaries", () => {
     expect(ui.formatGitDate("unknown")).toBe("unknown");
     const date = "2026-10-20T12:00:00Z";
     expect(ui.formatGitDate(date)).toBe(
-      new Intl.DateTimeFormat(undefined, {
+      new Intl.DateTimeFormat(uiLocale(), {
         year: "numeric",
         month: "short",
         day: "2-digit",

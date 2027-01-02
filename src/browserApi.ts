@@ -41,9 +41,6 @@ type BrowserTreeNode = {
 };
 
 const browserStoreKey = "latexdo.browser.workspace.v1";
-const extensionStoreCatalogUrl =
-  import.meta.env?.VITE_LATEXDO_EXTENSION_CATALOG_URL?.trim() ||
-  "https://latexdo.org/store/extensions/catalog.json";
 const starterDocument = String.raw`\documentclass[11pt]{article}
 
 \usepackage[margin=1in]{geometry}
@@ -441,6 +438,26 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
     async restoreCloudProject() {
       return null;
     },
+    async listOnlineProjects() {
+      return [];
+    },
+    async listLocalProjects() {
+      return [];
+    },
+    async forgetLocalProject() {
+      throw browserUnavailable("Local project library");
+    },
+    async openLocalProject() {
+      throw browserUnavailable("Local projects");
+    },
+    async openOnlineProject() {
+      throw new Error(
+        "Online project recovery is available in the LatexDo desktop app.",
+      );
+    },
+    async deleteOnlineProject() {
+      throw browserUnavailable("Online project deletion");
+    },
 
     async createProject(options) {
       const store = readStore();
@@ -564,6 +581,10 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
 
     async importPdf() {
       throw browserUnavailable("PDF import");
+    },
+
+    async pdfToProject() {
+      throw browserUnavailable("Turning a PDF into LaTeX");
     },
 
     async moveEntry(projectId, fromRelativePath, toRelativePath) {
@@ -703,6 +724,9 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
     usesCollaborationBridge() {
       return false;
     },
+    isAlwaysOnServer() {
+      return false;
+    },
 
     hostsProjectsLocally: false,
 
@@ -787,6 +811,14 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
 
     async runGitAction() {
       throw browserUnavailable("Git");
+    },
+
+    async listPaperVersions() {
+      return [];
+    },
+
+    async exportPaperVersion() {
+      throw browserUnavailable("Paper versions");
     },
 
     async getGitGraph() {
@@ -909,6 +941,18 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
       return () => {};
     },
 
+    // The library is a file on the person's computer; a browser has none, and
+    // the window hides it there.
+    library: new Proxy({} as LatexDoApi["library"], {
+      get: () => async () => {
+        throw new Error("The reference library is available in the LatexDo app.");
+      },
+    }),
+
+    async setAppIcon() {
+      // The browser tab's icon is changed on the page itself.
+    },
+
     async setUnreadBadge() {
       // A browser tab has no app icon to badge.
     },
@@ -948,6 +992,57 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
       // The web editor has no folders to export into.
       return { exported: false, notShared: true } as const;
     },
+
+    // Developer Mode belongs to the desktop app.
+    async getDeveloperState() {
+      return {
+        enabled: false,
+        borders: false,
+        network: "normal",
+        vision: "none",
+        slowComputer: false,
+        reducedMotion: false,
+        recording: false,
+      };
+    },
+    async setDeveloperMode() {
+      throw browserUnavailable("Developer Mode");
+    },
+    async getDeveloperReport() {
+      throw browserUnavailable("Developer Mode");
+    },
+    async getDeveloperProblems() {
+      return [];
+    },
+    async openDeveloperProblemIssue() {
+      throw browserUnavailable("Developer Mode");
+    },
+    async getSharingStatus() {
+      return "unknown";
+    },
+    async getDeveloperNetwork() {
+      return [];
+    },
+    async getDeveloperConsole() {
+      return [];
+    },
+    async clearDeveloperList() {
+      throw browserUnavailable("Developer Mode");
+    },
+    async changeDeveloperTrial() {
+      throw browserUnavailable("Developer Mode");
+    },
+    async inspectDeveloperElement() {
+      throw browserUnavailable("Developer Mode");
+    },
+    async compareDeveloperEngines() {
+      throw browserUnavailable("Developer Mode");
+    },
+    async getDeveloperCompiles() {
+      return [];
+    },
+    onDeveloperChanged: () => () => {},
+    onDeveloperOpen: () => () => {},
 
     async getMenuShortcuts() {
       // The web editor has no application menu.
@@ -1006,6 +1101,9 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
       );
     },
 
+    // The browser has its own zoom.
+    setTextScale() {},
+
     async openExternalUrl(url) {
       window.open(url, "_blank", "noopener,noreferrer");
     },
@@ -1023,17 +1121,21 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
 
     fetchOrcidProfile: fetchOrcidProfileDirect,
 
-    async fetchExtensionCatalog() {
-      const response = await fetch(extensionStoreCatalogUrl, {
-        headers: {
-          Accept: "application/json",
-        },
-        cache: "no-store",
-      });
-      if (!response.ok) {
-        throw new Error(`Store catalog returned HTTP ${response.status}`);
-      }
-      return (await response.json()) as unknown;
+    // Extensions run in the desktop app, or on their own website.
+    async fetchExtensions() {
+      return [];
+    },
+    async listExtensionFiles() {
+      return [];
+    },
+    async runExtension() {
+      throw new Error("Extensions need the LatexDo desktop app.");
+    },
+    async applyExtensionEdits() {
+      throw new Error("Extensions need the LatexDo desktop app.");
+    },
+    async saveExtensionDownload() {
+      return null;
     },
 
     async getSpellCheckerSettings() {
@@ -1117,6 +1219,97 @@ function createBrowserLatexDoApi(): BrowserLatexDoApi {
 
     async readPdf() {
       return new Uint8Array();
+    },
+
+    async getLinkedResults() {
+      return { exists: false, results: [], problems: [] };
+    },
+
+    async runLinkedResults() {
+      throw new Error("Linked results need the desktop app.");
+    },
+
+    async inspectPdfResults() {
+      throw new Error("Linked results need the desktop app.");
+    },
+
+    async addBaselines() {
+      throw new Error("Linked results need the desktop app.");
+    },
+
+    async openPaperFromPdf() {
+      throw new Error("Reusing a paper needs the desktop app.");
+    },
+
+    async reproducePdfResults() {
+      throw new Error("Reproducing a paper needs the desktop app.");
+    },
+
+    async cancelReproduction() {
+      return false;
+    },
+
+    onReproductionProgress: () => () => {},
+
+    async fetchPaperText() {
+      return null;
+    },
+
+    async fetchWebText() {
+      throw browserUnavailable("Reading a web page");
+    },
+
+    async checkArtifactLinks() {
+      throw browserUnavailable("Checking links");
+    },
+
+    async openExperimentPaper() {
+      throw new Error("Running an experiment needs the desktop app.");
+    },
+
+    async openGivenExperimentPaper() {
+      throw new Error("Running an experiment needs the desktop app.");
+    },
+
+    async fetchExperimentCode() {
+      throw new Error("Running an experiment needs the desktop app.");
+    },
+
+    async readExperimentFiles() {
+      throw new Error("Running an experiment needs the desktop app.");
+    },
+
+    async runExperiment() {
+      throw new Error("Running an experiment needs the desktop app.");
+    },
+
+    async cancelExperiment() {
+      return false;
+    },
+
+    async closeExperiment() {},
+
+    async setNightShift() {},
+    async closeCancelled() {},
+    async finishClose() {
+      window.close();
+    },
+    async reloadWindow() {
+      window.location.reload();
+    },
+
+    onExperimentProgress: () => () => {},
+
+    async cancelLinkedResultsRun() {
+      return false;
+    },
+
+    async acceptLinkedResults() {
+      throw new Error("Linked results need the desktop app.");
+    },
+
+    async recordLinkedResults() {
+      throw new Error("Linked results need the desktop app.");
     },
 
     async collectGarbage() {

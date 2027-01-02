@@ -1,11 +1,5 @@
-import {
-  act,
-  fireEvent,
-  render,
-  screen,
-  waitFor,
-  within,
-} from "@testing-library/react";
+import type React from "react";
+import { act, cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ProjectSearchPanel } from "./ProjectSearchPanel";
 import type { ProjectSearchFile } from "../search/projectSearch";
@@ -36,107 +30,109 @@ const files: ProjectSearchFile[] = [
   },
 ];
 
+const find = (value: string) =>
+  fireEvent.change(screen.getByRole("textbox", { name: "Find" }), {
+    target: { value },
+  });
+const button = (name: string | RegExp) => screen.getByRole("button", { name });
+const openOptions = () => fireEvent.click(button("Search options"));
+
+function renderPanel(
+  props: Partial<React.ComponentProps<typeof ProjectSearchPanel>> = {},
+) {
+  const onOpenMatch = vi.fn();
+  const onClose = vi.fn();
+  render(
+    <ProjectSearchPanel
+      files={files}
+      onOpenMatch={onOpenMatch}
+      onClose={onClose}
+      {...props}
+    />,
+  );
+  return { onOpenMatch, onClose };
+}
+
 describe("ProjectSearchPanel", () => {
   beforeEach(() => {
     installClipboardMock();
   });
 
-  it("searches project files and opens an exact match", async () => {
-    const onOpenMatch = vi.fn();
-    render(<ProjectSearchPanel files={files} onOpenMatch={onOpenMatch} />);
-
-    fireEvent.change(screen.getByPlaceholderText(/search every project file/i), {
-      target: { value: "cite" },
-    });
-
-    expect(await screen.findByText(/1 matches in 1 files/i)).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: /3:14/i }));
-
-    expect(onOpenMatch).toHaveBeenCalledWith(
-      expect.objectContaining({
-        path: "main.tex",
-        line: 3,
-        column: 14,
-      }),
-    );
+  it("shows one line to type in until something is found", async () => {
+    renderPanel();
+    expect(screen.getByRole("textbox", { name: "Find" })).toHaveFocus();
+    expect(screen.getAllByRole("button")).toHaveLength(2);
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(document.querySelector(".project-search-results")).toBeNull();
+    find("zzz-none");
+    expect(await screen.findByText("No results")).toBeVisible();
+    expect(document.querySelector(".project-search-results")).toBeNull();
   });
 
-  it("supports whole-word and include filters", async () => {
-    render(<ProjectSearchPanel files={files} onOpenMatch={vi.fn()} />);
+  it("searches project files and opens an exact match", async () => {
+    const { onOpenMatch } = renderPanel();
+    find("cite");
+    expect(await screen.findByText("0 of 1")).toBeVisible();
+    fireEvent.click(button(/Method uses/));
+    expect(onOpenMatch).toHaveBeenCalledWith(
+      expect.objectContaining({ path: "main.tex", line: 3, column: 14 }),
+    );
+    expect(screen.getByText("1 of 1")).toBeVisible();
+  });
 
-    fireEvent.change(screen.getByPlaceholderText(/search every project file/i), {
-      target: { value: "alpha" },
+  it("finds whole words, in the chosen files, in the right case", async () => {
+    renderPanel();
+    openOptions();
+    find("Alpha");
+    expect(await screen.findByText("0 of 5")).toBeVisible();
+    fireEvent.click(screen.getByRole("switch", { name: "Whole words" }));
+    expect(await screen.findByText("0 of 4")).toBeVisible();
+    fireEvent.click(screen.getByRole("switch", { name: "Match case" }));
+    expect(await screen.findByText("0 of 3")).toBeVisible();
+    fireEvent.change(screen.getByRole("textbox", { name: "Leave out" }), {
+      target: { value: "*.bib" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Word" }));
-    fireEvent.change(screen.getByPlaceholderText("*.tex, chapters/**"), {
+    expect(await screen.findByText("0 of 2")).toBeVisible();
+    fireEvent.change(screen.getByRole("textbox", { name: "Only in" }), {
       target: { value: "chapters/**/*.tex" },
     });
+    expect(await screen.findByText("0 of 1")).toBeVisible();
+    expect(screen.getByRole("heading", { name: /method\.tex/ })).toBeVisible();
+    expect(screen.queryByRole("heading", { name: /main\.tex/ })).toBeNull();
 
-    expect(await screen.findByText(/1 matches in 1 files/i)).toBeVisible();
-    expect(screen.getByText("method.tex")).toBeVisible();
-    expect(screen.queryByText("main.tex")).not.toBeInTheDocument();
+    // Closed, the button still says that something is set.
+    openOptions();
+    expect(screen.queryByRole("switch")).toBeNull();
+    expect(button("Search options")).toHaveClass("changed");
   });
 
-  it("copies formatted results", async () => {
-    const { writeText } = installClipboardMock();
-    render(<ProjectSearchPanel files={files} onOpenMatch={vi.fn()} />);
+  it("asks for no files when only one is searched", async () => {
+    renderPanel({ files: [files[0]], singleFile: true });
+    openOptions();
+    expect(screen.queryByRole("textbox", { name: "Only in" })).toBeNull();
+    find("alpha");
+    expect(await screen.findByText("0 of 2")).toBeVisible();
+    expect(screen.queryByRole("heading")).toBeNull();
+  });
 
-    fireEvent.change(screen.getByPlaceholderText(/search every project file/i), {
-      target: { value: "cite" },
-    });
-
-    const summary = await screen.findByText(/1 matches in 1 files/i);
-    const summaryRow = summary.closest(".project-search-summary");
-    expect(summaryRow).not.toBeNull();
-    fireEvent.click(
-      within(summaryRow as HTMLElement).getByRole("button", { name: /copy/i }),
+  it("says what is wrong with a pattern", async () => {
+    renderPanel();
+    openOptions();
+    fireEvent.click(screen.getByRole("switch", { name: "Regular expression" }));
+    find("(");
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /Invalid regular expression/i,
     );
+    expect(screen.queryByText("No results")).toBeNull();
+  });
 
-    await waitFor(() => {
-      expect(writeText).toHaveBeenCalledWith(
-        "main.tex:3:14: Method uses \\cite{smith20}.",
-      );
+  it("steps through matches with the keyboard and the arrows, and closes", async () => {
+    const { onOpenMatch, onClose } = renderPanel({
+      initialQuery: "alpha",
+      activePath: "main.tex",
     });
-  });
-
-  it("shows invalid regex errors without opening stale results", async () => {
-    const onOpenMatch = vi.fn();
-    render(<ProjectSearchPanel files={files} onOpenMatch={onOpenMatch} />);
-
-    fireEvent.click(screen.getByRole("button", { name: ".*" }));
-    fireEvent.change(screen.getByPlaceholderText(/search every project file/i), {
-      target: { value: "(" },
-    });
-
-    expect(await screen.findByText(/Invalid regular expression/i)).toBeVisible();
-    expect(screen.getByText(/Fix the query/i)).toBeVisible();
-    expect(onOpenMatch).not.toHaveBeenCalled();
-  });
-});
-
-describe("ProjectSearchPanel navigation and filters", () => {
-  beforeEach(() => {
-    installClipboardMock();
-  });
-
-  it("steps through matches with Enter and Shift+Enter and closes on Escape", async () => {
-    const onOpenMatch = vi.fn();
-    const onClose = vi.fn();
-    render(
-      <ProjectSearchPanel
-        files={files}
-        onOpenMatch={onOpenMatch}
-        compact
-        autoFocus
-        initialQuery="alpha"
-        activePath="main.tex"
-        onClose={onClose}
-      />,
-    );
     const input = screen.getByRole("textbox", { name: "Find" });
-    expect(input).toHaveFocus();
     expect(await screen.findByText("0 of 5")).toBeVisible();
-
     fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
     expect(onOpenMatch).toHaveBeenLastCalledWith(
       expect.objectContaining({ path: "references.bib" }),
@@ -147,27 +143,24 @@ describe("ProjectSearchPanel navigation and filters", () => {
     expect(document.querySelector(".project-search-match.current")).toHaveClass(
       "active-file",
     );
-    fireEvent.keyDown(input, { key: "Enter", shiftKey: true });
+    fireEvent.click(button("Previous result"));
     expect(screen.getByText("5 of 5")).toBeVisible();
+    fireEvent.click(button("Next result"));
+    expect(screen.getByText("1 of 5")).toBeVisible();
 
     fireEvent.keyDown(input, { key: "a" });
     expect(onClose).not.toHaveBeenCalled();
     fireEvent.keyDown(input, { key: "Escape" });
-    expect(onClose).toHaveBeenCalledTimes(1);
+    fireEvent.click(button("Close find"));
+    expect(onClose).toHaveBeenCalledTimes(2);
   });
 
   it("starts at the first match on Enter and does nothing without matches", async () => {
-    const onOpenMatch = vi.fn();
-    render(<ProjectSearchPanel files={files} onOpenMatch={onOpenMatch} />);
+    const { onOpenMatch } = renderPanel({ initialQuery: "zzz-none" });
     const input = screen.getByRole("textbox", { name: "Find" });
-    fireEvent.keyDown(input, { key: "Escape" });
-    fireEvent.change(input, { target: { value: "zzz-none" } });
-    expect(await screen.findByText("No results")).toBeVisible();
-    expect(screen.getByText(/No matches. Try clearing filters/)).toBeVisible();
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onOpenMatch).not.toHaveBeenCalled();
-
-    fireEvent.change(input, { target: { value: "precise" } });
+    find("precise");
     expect(await screen.findByText("0 of 1")).toBeVisible();
     fireEvent.keyDown(input, { key: "Enter" });
     expect(onOpenMatch).toHaveBeenCalledWith(
@@ -175,100 +168,69 @@ describe("ProjectSearchPanel navigation and filters", () => {
     );
   });
 
-  it("clears the query, toggles case and filters, and hides compact filters", async () => {
-    render(<ProjectSearchPanel files={files} onOpenMatch={vi.fn()} compact />);
-    expect(screen.queryByText("Project Search")).not.toBeInTheDocument();
-    expect(screen.queryByPlaceholderText("*.log, draft/**")).not.toBeInTheDocument();
-    const filters = screen.getByRole("button", { name: "Search filters" });
-    fireEvent.click(filters);
-    expect(filters).toHaveAttribute("aria-pressed", "true");
-    expect(filters).toHaveClass("active");
-
-    const input = screen.getByRole("textbox", { name: "Find" });
-    fireEvent.change(input, { target: { value: "Alpha" } });
-    expect(await screen.findByText(/5 matches in 3 files/)).toBeVisible();
-    fireEvent.click(screen.getByRole("button", { name: "Aa" }));
-    expect(screen.getByRole("button", { name: "Aa" })).toHaveClass("active");
-    expect(await screen.findByText(/3 matches in 3 files/)).toBeVisible();
-
-    fireEvent.change(screen.getByPlaceholderText("*.log, draft/**"), {
-      target: { value: "*.bib" },
+  it("shows the lines around, and that there are more results", async () => {
+    renderPanel({
+      files: [
+        { path: "big.tex", content: Array.from({ length: 120 }, () => "x").join("\n") },
+        { path: "ctx.tex", content: "first\n\nhit here\n\nlast" },
+      ],
     });
-    expect(await screen.findByText(/2 matches in 2 files/)).toBeVisible();
-
-    fireEvent.click(screen.getByRole("button", { name: "Clear search" }));
-    expect(input).toHaveValue("");
-    expect(await screen.findByText("3 searchable files")).toBeVisible();
-    fireEvent.click(filters);
-    expect(screen.queryByPlaceholderText("*.log, draft/**")).not.toBeInTheDocument();
-  });
-
-  it("shows context lines, blank lines and the truncation notice", async () => {
-    const many: ProjectSearchFile[] = [
-      { path: "big.tex", content: Array.from({ length: 120 }, () => "x").join("\n") },
-      { path: "ctx.tex", content: "first\n\nhit here\n\nlast" },
-    ];
-    const onRefresh = vi.fn();
-    render(
-      <ProjectSearchPanel files={many} onOpenMatch={vi.fn()} onRefresh={onRefresh} />,
-    );
-    fireEvent.click(screen.getByRole("button", { name: "Rescan project files" }));
-    expect(onRefresh).toHaveBeenCalled();
-    const [contextSelect, limitSelect] = screen.getAllByRole("combobox");
-    fireEvent.change(contextSelect, { target: { value: "1" } });
-    fireEvent.change(limitSelect, { target: { value: "100" } });
-    fireEvent.change(screen.getByRole("textbox", { name: "Find" }), {
-      target: { value: "hit" },
+    openOptions();
+    fireEvent.change(screen.getByRole("combobox", { name: "Most results" }), {
+      target: { value: "100" },
     });
-    expect(await screen.findByText(/1 matches in 1 files/)).toBeVisible();
-    const contextLines = [
-      ...document.querySelectorAll(".project-search-context-line"),
-    ].map((node) => node.textContent);
-    expect(contextLines).toEqual(["2:  ", "4:  "]);
-
-    fireEvent.change(screen.getByRole("textbox", { name: "Find" }), {
-      target: { value: "x" },
+    find("hit");
+    expect(await screen.findByText("0 of 1")).toBeVisible();
+    const around = () =>
+      [...document.querySelectorAll(".project-search-context-line")].map(
+        (node) => node.textContent,
+      );
+    expect(around()).toEqual([]);
+    fireEvent.change(screen.getByRole("combobox", { name: "Lines around" }), {
+      target: { value: "1" },
     });
-    expect(await screen.findByText(/Results stopped at 100/)).toBeVisible();
+    expect(around()).toEqual(["2 ", "4 "]);
+    find("x");
+    expect(await screen.findByText("0 of 100+")).toBeVisible();
   });
 
   it("shows the error passed by the caller and a scanning state", () => {
-    render(
+    const { container } = render(
       <ProjectSearchPanel
         files={files}
         onOpenMatch={vi.fn()}
+        onClose={vi.fn()}
         loading
-        error="Disk gone"
       />,
     );
-    expect(screen.getByText("Disk gone")).toBeVisible();
-    expect(screen.getByText("Searching...")).toBeVisible();
-    expect(screen.getByRole("button", { name: "Rescan project files" })).toBeDisabled();
+    find("alpha");
+    expect(container).toHaveTextContent("Searching…");
+    cleanup();
+    renderPanel({ error: "Disk gone" });
+    expect(screen.getByRole("alert")).toHaveTextContent("Disk gone");
   });
 
-  it("does not copy without a clipboard and resets the Copied label", async () => {
+  it("copies the results, and says so for a moment", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });
     try {
       const { writeText } = installClipboardMock();
-      render(
-        <ProjectSearchPanel files={files} onOpenMatch={vi.fn()} initialQuery="cite" />,
-      );
-      const copy = await screen.findByRole("button", { name: /copy/i });
-      fireEvent.click(copy);
+      renderPanel({ initialQuery: "cite" });
+      openOptions();
+      fireEvent.click(await screen.findByRole("button", { name: "Copy results" }));
       expect(await screen.findByText("Copied")).toBeVisible();
-      expect(writeText).toHaveBeenCalled();
+      expect(writeText).toHaveBeenCalledWith(
+        "main.tex:3:14: Method uses \\cite{smith20}.",
+      );
       await act(async () => {
         await vi.advanceTimersByTimeAsync(1600);
       });
-      expect(await screen.findByRole("button", { name: /^copy$/i })).toBeVisible();
-
       Object.defineProperty(navigator, "clipboard", {
         configurable: true,
         value: undefined,
       });
-      fireEvent.click(screen.getByRole("button", { name: /copy/i }));
+      fireEvent.click(button("Copy results"));
       await vi.advanceTimersByTimeAsync(10);
-      expect(screen.queryByText("Copied")).not.toBeInTheDocument();
+      expect(screen.queryByText("Copied")).toBeNull();
     } finally {
       vi.useRealTimers();
     }

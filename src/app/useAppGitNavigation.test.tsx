@@ -26,6 +26,7 @@ function setup(overrides = {}) {
       projectEntriesRef: { current: [entry] },
       projectId: "p",
       projectIdRef: { current: "p" },
+      projectPathRef: { current: "/p" },
       rootFileRef: { current: "main.tex" },
       gitFileHistoryPathRef: { current: "" },
       gitRefreshTimerRef: { current: null },
@@ -87,6 +88,10 @@ function setup(overrides = {}) {
     ],
   );
   ctx.refreshProject.mockResolvedValue([entry]);
+  // The panel's messages also go to the status line, which these tests read.
+  ctx.notifyScm = vi.fn((text: string) => ctx.setStatusMessage(text));
+  ctx.failScm = vi.fn((text: string) => ctx.setStatusMessage(text));
+  ctx.askScm ??= vi.fn().mockResolvedValue(null);
   return {
     ...renderHook(() => useAppGitNavigation(ctx as AppCtx12)),
     ctx,
@@ -156,6 +161,20 @@ describe("Git navigation", () => {
     await h.result.current.discardAllGitEntries();
     expect(h.state.statusMessage).toBe("denied");
   });
+  it("reloads open tabs that another program changed, but not shared copies", () => {
+    const h = setup();
+    const reload = h.ctx.reloadOpenDocumentsFromDisk;
+    h.ctx.projectPathRef.current = "";
+    window.dispatchEvent(new Event("focus"));
+    expect(reload).not.toHaveBeenCalled();
+    h.ctx.projectPathRef.current = "/p";
+    window.dispatchEvent(new Event("focus"));
+    expect(reload).toHaveBeenCalledWith({ keepMissing: true });
+    const changed = api.onGitChanged.mock.calls.at(-1)![0];
+    changed({ projectId: "p", reason: "repository" });
+    changed({ projectId: "p", reason: "working-tree" });
+    expect(reload).toHaveBeenCalledTimes(2);
+  });
   it("opens commit details and revision diffs", async () => {
     const h = setup();
     await h.result.current.openGitCommitDetails("abcdef123");
@@ -207,8 +226,35 @@ describe("Git navigation", () => {
     expect(h.state.statusMessage).toContain("not present");
     await h.result.current.openGitDiffEditor({ path: "main.tex" } as any, "changes");
     expect(api.getGitEditorDiff).toHaveBeenCalledWith("p", "main.tex", "changes");
+  });
+  it("shows a file's history and opens the chosen commit", async () => {
+    const askScm = vi.fn().mockResolvedValue({ item: { id: "abc" }, value: "" });
+    const h = setup({ askScm });
+    const commit = {
+      hash: "abc",
+      shortHash: "abc",
+      subject: "Fix intro",
+      parents: ["def"],
+      authorName: "Ada",
+      authoredAt: "2026-01-01T00:00:00Z",
+    };
+    api.getGitHistory.mockResolvedValue({ commits: [commit] });
+    api.getGitCommitFileDiff = vi.fn().mockResolvedValue({});
     await h.result.current.openGitFileHistory("main.tex");
     expect(api.getGitHistory).toHaveBeenCalledWith("p", "main.tex");
+    expect(askScm.mock.calls[0][0].items[0]).toMatchObject({ label: "Fix intro" });
+    expect(api.getGitCommitFileDiff).toHaveBeenCalledWith(
+      "p",
+      "main.tex",
+      "abc",
+      "def",
+    );
+    api.getGitCommitFileDiff.mockRejectedValue(new Error("gone"));
+    await h.result.current.openGitFileHistory("main.tex");
+    expect(h.ctx.failScm).toHaveBeenCalledWith(expect.stringContaining("gone"));
+    api.getGitHistory.mockResolvedValue({ commits: [] });
+    await h.result.current.openGitFileHistory("main.tex");
+    expect(h.ctx.notifyScm).toHaveBeenLastCalledWith("main.tex has no commits yet.");
   });
   it("reveals paths, copies paths and reports reveal failures", async () => {
     const h = setup();

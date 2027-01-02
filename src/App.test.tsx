@@ -1,3 +1,5 @@
+import { forgetEnvironment } from "./features/environments/environment";
+import { forgetReviewedPapers } from "./features/reviewing/reviewedPapers";
 import {
   act,
   fireEvent,
@@ -7,22 +9,28 @@ import {
   within,
 } from "@testing-library/react";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { savePdfAnnotation } from "./features/pdfResearch/annotations/AnnotationStore";
+import type { PdfAnnotation } from "./features/pdfResearch/domain/PdfAnnotation";
+import {
+  localPdfPath,
+  researchDocumentId,
+} from "./features/pdfResearch/domain/ResearchDocument";
 import App from "./App";
 import * as aiClient from "./features/ai/aiClient";
 import { createEditorHarness } from "./__tests__/editorHarness";
-import { fallbackExtensionCatalog, type LatexDoExtensionCatalog } from "./extensions";
 import { aiConfigStorageKey, defaultAiConfig } from "./features/ai/aiConfig";
 import { findLocalModel } from "./features/ai/aiModels";
 import {
   bookmarkKey,
   bookmarksStorageKey,
   defaultSettings,
-  installedExtensionsStorageKey,
   legalPolicyVersion,
   legalPrivacyUrl,
   legalTermsUrl,
   settingsStorageKey,
 } from "./features/settings/settings";
+import { saveTipsState, tipPacing } from "./features/onboarding/tips/featureTips";
+import { tipTickMs } from "./features/onboarding/tips/useFeatureTips";
 import type { AiSystemCapabilities } from "./features/ai/aiTypes";
 import type {
   GitDiffSession,
@@ -173,6 +181,14 @@ vi.mock("./collaboration/CollaborationContext", () => ({
     clientName: "",
     color: "#2f6fdb",
   }),
+}));
+
+// jsdom has no database to keep the PDFs in.
+const keptPdfs = vi.hoisted(() => new Map<string, Uint8Array>());
+vi.mock("./features/reviewing/pdfStore", () => ({
+  keepPdf: async (id: string, data: Uint8Array) => void keptPdfs.set(id, data),
+  readKeptPdf: async (id: string) => keptPdfs.get(id) ?? null,
+  dropPdf: async (id: string) => void keptPdfs.delete(id),
 }));
 
 vi.mock("./PdfPreview", () => ({
@@ -338,7 +354,6 @@ const stagedDiffSession: GitDiffSession = {
 };
 
 function installLatexDoMock(options?: {
-  extensionCatalog?: LatexDoExtensionCatalog;
   gitStatus?: GitStatusSummary;
   proofreadingSettings?: ProofreadingSettings;
   updateResult?: UpdateCheckResult;
@@ -354,6 +369,15 @@ function installLatexDoMock(options?: {
     } satisfies UpdateInstallResult);
   const api = {
     runtime: "desktop",
+    library: {
+      snapshot: vi.fn().mockResolvedValue({
+        libraries: [{ id: "MAIN2222", name: "My library" }],
+        items: [],
+        collections: [],
+        storagePath: "",
+      }),
+      onChanged: vi.fn(() => () => undefined),
+    },
     openProject: vi.fn().mockResolvedValue(project),
     createProject: vi.fn().mockResolvedValue(project),
     createResearchSpace: vi.fn().mockResolvedValue(researchSpaceProject),
@@ -382,6 +406,10 @@ function installLatexDoMock(options?: {
     importDocx: vi.fn().mockResolvedValue(null),
     importMarkdown: vi.fn().mockResolvedValue(null),
     importPdf: vi.fn().mockResolvedValue(null),
+    pdfToProject: vi.fn().mockResolvedValue(null),
+    // The panel with the output is a part of Developer Mode.
+    getDeveloperState: vi.fn().mockResolvedValue({ enabled: true, borders: false }),
+    onDeveloperChanged: vi.fn(() => () => undefined),
     moveEntry: vi.fn().mockResolvedValue("main.tex"),
     cancelCompile: vi.fn().mockResolvedValue(true),
     compileAsymptote: vi.fn().mockResolvedValue({
@@ -523,9 +551,16 @@ function installLatexDoMock(options?: {
     openExternalUrl: vi.fn().mockResolvedValue(undefined),
     fetchScholarlyJson: vi.fn().mockResolvedValue({}),
     getSpellCheckerSettings: vi.fn().mockResolvedValue(defaultSpellCheckerSettings),
-    fetchExtensionCatalog: vi
-      .fn()
-      .mockResolvedValue(options?.extensionCatalog ?? fallbackExtensionCatalog),
+    fetchExtensions: vi.fn().mockResolvedValue([
+      {
+        id: "count-todos",
+        name: "Count To-dos",
+        description: "Lists every TODO.",
+        author: "ada",
+        iconSvg: '<path d="M4 4h16"/>',
+        options: [],
+      },
+    ]),
     updateSpellCheckerSettings: vi.fn(
       async (settings: SpellCheckerSettings) => settings,
     ),
@@ -549,6 +584,9 @@ function installLatexDoMock(options?: {
     }),
     readAsset: vi.fn().mockResolvedValue(new Uint8Array()),
     readPdf: vi.fn().mockResolvedValue(new Uint8Array()),
+    getLinkedResults: vi
+      .fn()
+      .mockResolvedValue({ exists: false, results: [], problems: [] }),
     forwardSyncTex: vi.fn().mockResolvedValue(null),
     backwardSyncTex: vi.fn().mockResolvedValue(null),
     onOpenSpellCheckerSettings: vi.fn(() => vi.fn()),
@@ -574,6 +612,31 @@ function installLatexDoMock(options?: {
   return api;
 }
 
+/** Account and settings are behind someone's picture. */
+function openFromPicture(name: string | RegExp) {
+  fireEvent.click(screen.getByRole("button", { name: "Account and settings" }));
+  fireEvent.click(screen.getByRole("menuitem", { name }));
+}
+
+/** A tool of the Tools environment, once that is open. */
+const toolButton = (name: string) =>
+  within(screen.getByRole("navigation", { name: "Tools" })).queryByRole("button", {
+    name,
+  });
+async function openTool(name: string) {
+  fireEvent.click(screen.getByRole("button", { name: "Tools" }));
+  await screen.findByRole("navigation", { name: "Tools" });
+  fireEvent.click(toolButton(name)!);
+}
+
+/** A page of the paper being written, in the library. */
+async function openPaperPage(name: "Citations" | "Graph") {
+  fireEvent.click(screen.getByRole("button", { name: "Library" }));
+  const paper = await screen.findByRole("region", { name: "This paper" });
+  fireEvent.click(within(paper).getByRole("button", { name }));
+  return paper;
+}
+
 async function openProjectFromWelcome({ showOutput = true } = {}) {
   fireEvent.click(screen.getByRole("button", { name: /open folder/i }));
   await waitFor(() => {
@@ -597,7 +660,7 @@ function openOutputPanel() {
 }
 
 function createReviewPdfFile(name = "attention.pdf") {
-  const bytes = new Uint8Array([37, 80, 68, 70]);
+  const bytes = new Uint8Array([37, 80, 68, 70, 45]);
   const file = new File([bytes], name, {
     type: "application/pdf",
   });
@@ -649,6 +712,8 @@ describe("App critical UI controls", () => {
     editorChangeHandlers.clear();
     editorOptionsByPath.clear();
     window.localStorage.clear();
+    forgetEnvironment();
+    forgetReviewedPapers();
     storeAcceptedSettings();
     Object.defineProperty(window, "aiApi", {
       configurable: true,
@@ -717,6 +782,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Import and more" }));
     fireEvent.click(screen.getByRole("button", { name: /new research space/i }));
 
     await waitFor(() => {
@@ -767,11 +833,7 @@ describe("App critical UI controls", () => {
     render(<App />);
     await openProjectFromWelcome({ showOutput: false });
 
-    expect(document.querySelector(".title-actions")).toHaveTextContent("Review");
-    expect(
-      screen.getByRole("button", { name: "Review this paper with AI" }),
-    ).toHaveClass("title-history-button");
-    fireEvent.click(screen.getByRole("button", { name: "Review this paper with AI" }));
+    act(() => menuCommandListener?.("tools.reviewPaper"));
 
     expect(await screen.findByText("Review this paper")).toBeVisible();
     await screen.findByText(/A short paper\./);
@@ -792,7 +854,7 @@ describe("App critical UI controls", () => {
     render(<App />);
     await openProjectFromWelcome();
 
-    fireEvent.click(screen.getByRole("button", { name: "Review this paper with AI" }));
+    act(() => menuCommandListener?.("tools.reviewPaper"));
 
     expect(
       await screen.findByText("Choose an AI provider to review the paper.", {
@@ -879,17 +941,11 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    // Tidy sits with the LaTeX formatting tools, so it appears with a TeX file.
-    expect(
-      screen.queryByRole("button", { name: /tidy up the latex layout/i }),
-    ).not.toBeInTheDocument();
-
     await openProjectFromWelcome();
     const editor = await screen.findByLabelText("mock editor");
 
-    const prettierButton = screen.getByRole("button", {
-      name: /tidy up the latex layout/i,
-    });
+    fireEvent.click(screen.getByRole("button", { name: /share, update/ }));
+    const prettierButton = screen.getByRole("menuitem", { name: /^Tidy/ });
     expect(prettierButton).toBeEnabled();
     fireEvent.click(prettierButton);
 
@@ -947,9 +1003,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    expect(
-      screen.getByRole("dialog", { name: /set up your latexdo workspace/i }),
-    ).toBeVisible();
+    expect(screen.getByRole("dialog", { name: /welcome to latexdo/i })).toBeVisible();
     expect(screen.queryByRole("dialog", { name: /terms and privacy/i })).toBeNull();
     expect(screen.getByRole("button", { name: /^continue$/i })).toBeDisabled();
 
@@ -962,6 +1016,7 @@ describe("App critical UI controls", () => {
     expect(api.openExternalUrl).toHaveBeenCalledWith(legalPrivacyUrl);
 
     fireEvent.click(screen.getByLabelText("Accept Terms of Use and Privacy Policy"));
+    fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
     fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
 
     await waitFor(() => {
@@ -1005,13 +1060,12 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     fireEvent.click(screen.getByRole("button", { name: "Language" }));
 
-    expect(await screen.findByText(/Proofreading is disabled/i)).toBeVisible();
-    expect(screen.getByRole("button", { name: /proofread now/i })).toBeDisabled();
-
-    const grammarToggle = screen.getByLabelText(/Grammar and style checking/i);
+    const grammarToggle = await screen.findByLabelText(/Grammar and style checking/i);
+    await waitFor(() => expect(grammarToggle).toBeEnabled());
+    expect(screen.queryByRole("button", { name: "Check now" })).toBeNull();
     expect(grammarToggle).not.toBeChecked();
 
     fireEvent.click(grammarToggle);
@@ -1030,9 +1084,9 @@ describe("App critical UI controls", () => {
     render(<App />);
     await openProjectFromWelcome();
 
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     fireEvent.click(screen.getByRole("button", { name: "Language" }));
-    fireEvent.click(await screen.findByRole("button", { name: /proofread now/i }));
+    fireEvent.click(await screen.findByRole("button", { name: "Check now" }));
 
     await waitFor(() => {
       expect(api.proofreadDocument).toHaveBeenCalled();
@@ -1054,6 +1108,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Import and more" }));
     const welcomeImport = screen.getByText("Import DOCX").closest("button");
     expect(welcomeImport).not.toBeNull();
     fireEvent.click(welcomeImport as HTMLButtonElement);
@@ -1068,12 +1123,17 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    const welcomeImport = screen.getByText("Convert PDF to LaTeX").closest("button");
-    expect(welcomeImport).not.toBeNull();
-    fireEvent.click(welcomeImport as HTMLButtonElement);
+    fireEvent.click(screen.getByRole("button", { name: "Import and more" }));
+    // Adding to a project needs one. Without it, the PDF becomes a new project.
+    expect(screen.queryByText("Add a PDF as LaTeX")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Choose a PDF to turn into LaTeX"), {
+      target: { files: [createReviewPdfFile("1706.03762.pdf")] },
+    });
 
     await waitFor(() => {
-      expect(api.importPdf).toHaveBeenCalledWith(undefined);
+      expect(api.pdfToProject).toHaveBeenCalledWith(
+        expect.objectContaining({ fileName: "1706.03762.pdf" }),
+      );
     });
   });
 
@@ -1102,8 +1162,7 @@ describe("App critical UI controls", () => {
     await waitFor(() => {
       expect(api.importDocx).toHaveBeenCalledWith(undefined);
     });
-    expect(screen.getByText("Start")).toBeVisible();
-    expect(screen.getByText("Import DOCX")).toBeVisible();
+    expect(screen.getByText("What are you writing?")).toBeVisible();
     expect(screen.queryByText("No project is open")).not.toBeInTheDocument();
   });
 
@@ -1138,7 +1197,7 @@ describe("App critical UI controls", () => {
     const welcomeTab = screen.getByRole("tab", { name: "Welcome" });
     expect(welcomeTab).not.toBeNull();
     fireEvent.click(welcomeTab as HTMLElement);
-    expect(screen.getByText("Start")).toBeVisible();
+    expect(screen.getByText("What are you writing?")).toBeVisible();
 
     const closeWelcome = screen.getByRole("button", { name: "Close Welcome" });
     expect(closeWelcome).not.toBeNull();
@@ -1267,7 +1326,7 @@ describe("App critical UI controls", () => {
       expect.objectContaining({
         acceptSuggestionOnEnter: "on",
         tabCompletion: "on",
-        inlineSuggest: expect.objectContaining({ enabled: false }),
+        inlineSuggest: expect.objectContaining({ enabled: true }),
         suggest: expect.objectContaining({
           preview: false,
           showInlineDetails: true,
@@ -1303,7 +1362,7 @@ describe("App critical UI controls", () => {
     await openProjectFromWelcome();
     await screen.findByLabelText("mock editor");
 
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     const dialog = await screen.findByRole("dialog", { name: /settings/i });
 
     fireEvent.click(within(dialog).getByRole("radio", { name: /Editor only/i }));
@@ -1588,10 +1647,12 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByRole("button", { name: /open folder/i }));
+    await act(async () =>
+      fireEvent.click(screen.getByRole("button", { name: /open folder/i })),
+    );
 
     openOutputPanel();
-    expect(await screen.findByText("Folder picker failed.")).toBeVisible();
+    expect((await screen.findAllByText("Folder picker failed."))[0]).toBeVisible();
   });
 
   it("passes project tree settings when listing a project", async () => {
@@ -1599,11 +1660,10 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByLabelText(/open settings/i));
-    const ignoredNames = screen.getByLabelText("Ignored project tree names");
-    fireEvent.change(ignoredNames, {
-      target: { value: "vendor\nbuild-cache" },
-    });
+    openFromPicture(/^Settings/);
+    const box = screen.getByLabelText("Hide a name in the project tree");
+    fireEvent.change(box, { target: { value: "vendor, build-cache" } });
+    fireEvent.keyDown(box, { key: "Enter" });
     fireEvent.click(screen.getByRole("button", { name: /open folder/i }));
 
     await waitFor(() => {
@@ -1612,7 +1672,7 @@ describe("App critical UI controls", () => {
     expect(api.listProject).toHaveBeenLastCalledWith(
       "project-1",
       expect.objectContaining({
-        ignoredNames: ["vendor", "build-cache"],
+        ignoredNames: expect.arrayContaining(["dist", "vendor", "build-cache"]),
         maxDepth: 8,
         maxEntries: 5000,
       }),
@@ -1709,6 +1769,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Import and more" }));
     fireEvent.click(screen.getByText("Import DOCX").closest("button")!);
 
     await waitFor(() => {
@@ -1737,25 +1798,11 @@ describe("App critical UI controls", () => {
       },
     ];
 
-    api.importPdf.mockResolvedValue({
-      sourcePath: "/Users/omar/Desktop/paper.pdf",
+    api.pdfToProject.mockResolvedValue({
       relativePath: "paper.tex",
-      bibRelativePath: null,
-      assetDirectory: null,
-      mediaFiles: [],
-      converter: "built-in",
+      from: "pdf",
+      stats: null,
       pageCount: 1,
-      stats: {
-        sections: 1,
-        equations: 2,
-        figures: 0,
-        tables: 0,
-        references: 0,
-        citations: 0,
-        crossReferences: 0,
-        lowConfidenceMath: 0,
-      },
-      warnings: [],
       project: importedProject,
     });
     api.listProject.mockImplementation(async (projectId: string) =>
@@ -1767,7 +1814,9 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByText("Convert PDF to LaTeX").closest("button")!);
+    fireEvent.change(screen.getByLabelText("Choose a PDF to turn into LaTeX"), {
+      target: { files: [createReviewPdfFile("paper.pdf")] },
+    });
 
     await waitFor(() => {
       expect(api.readFile).toHaveBeenCalledWith(importedProject.id, "paper.tex");
@@ -1775,32 +1824,9 @@ describe("App critical UI controls", () => {
     expect(
       ((await screen.findByLabelText("mock editor")) as HTMLTextAreaElement).value,
     ).toContain("Rebuilt");
-    openOutputPanel();
-    expect(screen.getByText(/Reconstructed paper\.pdf to paper\.tex/i)).toBeVisible();
-  });
-
-  it("reviews a paper from the welcome screen as a standalone PDF", async () => {
-    const api = installLatexDoMock();
-
-    render(<App />);
-
-    const reviewPaper = screen
-      .getByText("Read, annotate, highlight, and ask AI about a PDF")
-      .closest("button");
-    expect(reviewPaper).not.toBeNull();
-    fireEvent.click(reviewPaper as HTMLButtonElement);
-
-    expect(api.createResearchSpace).not.toHaveBeenCalled();
-    expect(api.createFolder).not.toHaveBeenCalled();
-    expect(api.chooseImportExternalFiles).not.toHaveBeenCalled();
-    expect(api.importPdf).not.toHaveBeenCalled();
-
-    choosePdfForReview(createReviewPdfFile("attention.pdf"));
-
-    await expect(screen.findByTestId("mock-pdf-preview")).resolves.toBeInTheDocument();
-    openOutputPanel();
-    expect(screen.getByText(/Reviewing attention\.pdf in Reader Mode/i)).toBeVisible();
-    expect(api.readAsset).not.toHaveBeenCalled();
+    expect((await screen.findAllByText(/rebuilt from 1 page/)).length).toBeGreaterThan(
+      0,
+    );
   });
 
   it("reviews a paper from the Tools menu without importing it into the current project", async () => {
@@ -1823,10 +1849,10 @@ describe("App critical UI controls", () => {
     expect(api.importPdf).not.toHaveBeenCalled();
     expect(api.readAsset).not.toHaveBeenCalled();
     await expect(screen.findByTestId("mock-pdf-preview")).resolves.toBeInTheDocument();
-    openOutputPanel();
-    expect(
-      screen.getByText(/Reviewing standalone-paper\.pdf in Reader Mode/i),
-    ).toBeVisible();
+    expect(screen.getByRole("tab", { name: "standalone-paper" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
   });
 
   it("opens a standalone PDF for review in the browser runtime without a project", async () => {
@@ -1835,11 +1861,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    fireEvent.click(
-      screen
-        .getByText("Read, annotate, highlight, and ask AI about a PDF")
-        .closest("button")!,
-    );
+    fireEvent.click(screen.getByText("Review Paper").closest("button")!);
 
     expect(api.createResearchSpace).not.toHaveBeenCalled();
     expect(api.chooseImportExternalFiles).not.toHaveBeenCalled();
@@ -1847,8 +1869,41 @@ describe("App critical UI controls", () => {
     choosePdfForReview(createReviewPdfFile("attention.pdf"));
 
     await expect(screen.findByTestId("mock-pdf-preview")).resolves.toBeInTheDocument();
-    openOutputPanel();
-    expect(screen.getByText(/Reviewing attention\.pdf in Reader Mode/i)).toBeVisible();
+    expect(screen.getByRole("tab", { name: "attention" })).toHaveAttribute(
+      "aria-selected",
+      "true",
+    );
+  });
+
+  it("finds the notes again when the same PDF is reviewed a second time", async () => {
+    installLatexDoMock();
+    const documentId = researchDocumentId(
+      undefined,
+      await localPdfPath(new Uint8Array([37, 80, 68, 70, 45])),
+    );
+    savePdfAnnotation({
+      id: "saved-note",
+      documentId,
+      userId: "local-user",
+      type: "note",
+      pageNumber: 1,
+      anchor: {
+        quote: { exact: "a passage", prefix: "", suffix: "" },
+        geometry: [],
+      } as unknown as PdfAnnotation["anchor"],
+      comment: "check this",
+      createdAt: 1,
+      updatedAt: 1,
+    });
+
+    render(<App />);
+    await openProjectFromWelcome();
+    act(() => menuCommandListener?.("tools.reviewPdf"));
+    choosePdfForReview();
+
+    expect(
+      await screen.findByRole("button", { name: "Notes and review, 1 note" }),
+    ).toBeInTheDocument();
   });
 
   it("starts the updater from the available update banner", async () => {
@@ -1891,7 +1946,7 @@ describe("App critical UI controls", () => {
     });
     render(<App />);
     expect(api.checkForUpdates).toHaveBeenCalledTimes(1);
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     fireEvent.click(screen.getByRole("button", { name: "About" }));
     fireEvent.click(await screen.findByRole("button", { name: /check for updates/i }));
     openOutputPanel();
@@ -2031,7 +2086,7 @@ describe("App critical UI controls", () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     fireEvent.click(screen.getByRole("button", { name: "About" }));
 
     const updateButton = await screen.findByRole("button", {
@@ -2060,7 +2115,7 @@ describe("App critical UI controls", () => {
     });
 
     render(<App />);
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     fireEvent.click(screen.getByRole("button", { name: "About" }));
 
     fireEvent.click(await screen.findByRole("button", { name: /^update$/i }));
@@ -2101,6 +2156,34 @@ describe("App critical UI controls", () => {
     });
     openOutputPanel();
     expect(await screen.findByText("Opened LatexDo 0.3.0 downloads.")).toBeVisible();
+  });
+
+  it("says that a new major version replaces the one in use", async () => {
+    installLatexDoMock({
+      updateResult: {
+        currentVersion: "2.4.1",
+        latestVersion: "3.0.0",
+        releaseUrl: "https://latexdo.org/downloads/",
+        updateAvailable: true,
+      },
+    });
+
+    render(<App />);
+
+    expect(await screen.findByText("LatexDo 3.0 is ready for you")).toBeVisible();
+    expect(screen.getByText(/gets no more updates/)).toBeVisible();
+  });
+
+  it("has a page for the reference library in Settings", async () => {
+    installLatexDoMock();
+    render(<App />);
+    await screen.findByRole("button", { name: "Account and settings" });
+    openFromPicture(/^Settings/);
+    const dialog = await screen.findByRole("dialog", { name: /settings/i });
+    fireEvent.click(within(dialog).getByRole("button", { name: "Reference Library" }));
+    expect(
+      within(dialog).getByRole("heading", { name: "Reference Library" }),
+    ).toBeVisible();
   });
 
   it("hides the update notice with Later", async () => {
@@ -2262,71 +2345,40 @@ describe("App critical UI controls", () => {
     });
   });
 
-  it("shows the built-in writing tools, and the TikZ converter only once installed", async () => {
+  it("shows the built-in writing tools, and extensions once installed", async () => {
     installLatexDoMock();
 
     render(<App />);
 
-    expect(screen.getByTitle("Citation Manager")).toBeVisible();
-    expect(screen.getByTitle("Table Generator")).toBeVisible();
-    expect(screen.getByTitle("Notation Manager")).toBeVisible();
-    // Figure → TikZ is a store extension, not part of the app.
-    expect(screen.queryByTitle("Figure → TikZ Converter")).not.toBeInTheDocument();
+    // What belongs elsewhere is not in this bar.
+    for (const title of [
+      "Citation Manager",
+      "Extensions",
+      "TikZ drawing",
+      "Table Generator",
+      "Notation Manager",
+    ])
+      expect(screen.queryByTitle(title)).toBeNull();
+    await openTool("Tables");
+    expect(screen.getByRole("region", { name: "Tables" })).toBeVisible();
+    expect(toolButton("Tables")).toHaveAttribute("aria-current", "page");
+    expect(toolButton("Notation")).toBeVisible();
+    expect(toolButton("Figure to TikZ")).toBeVisible();
 
-    fireEvent.click(screen.getByTitle("Extensions"));
-    expect(await screen.findByText("Plots and Figures")).toBeVisible();
-    expect(screen.queryByText("Citation Workbench")).not.toBeInTheDocument();
-    expect(screen.queryByText("Table Generator", { selector: "article *" })).toBeNull();
-
-    const converter = screen.getByText("Figure → TikZ Converter").closest("article")!;
+    // An installed extension is a tool like the others.
+    fireEvent.click(toolButton("Extensions")!);
     fireEvent.click(
-      within(converter as HTMLElement).getByRole("button", { name: "Install" }),
+      await screen.findByRole("button", { name: "Install Count To-dos" }),
     );
-    expect(await screen.findByTitle("Figure → TikZ Converter")).toBeVisible();
+    fireEvent.click(screen.getByRole("button", { name: "Open Count To-dos" }));
+    expect(screen.getByRole("region", { name: "Count To-dos" })).toBeVisible();
+    expect(toolButton("Count To-dos")).toHaveAttribute("aria-current", "page");
+    fireEvent.click(toolButton("Tables")!);
+    expect(screen.queryByRole("region", { name: "Count To-dos" })).toBeNull();
   });
 
-  it("opens the TikZ converter's store page from the menu until it is installed", async () => {
+  it("keeps the citations of the paper when citation checks are disabled", async () => {
     installLatexDoMock();
-    render(<App />);
-
-    act(() => menuCommandListener?.("view.tool.tikzConverter"));
-    const details = await screen.findByRole("region", { name: "Extension details" });
-    expect(within(details).getByText("latexdo.figure-to-tikz")).toBeVisible();
-  });
-
-  it("shows extension manifest details from the sidebar list", async () => {
-    installLatexDoMock();
-
-    render(<App />);
-
-    fireEvent.click(screen.getByTitle("Extensions"));
-    const card = (await screen.findByText("Plots and Figures")).closest("article");
-    expect(card).not.toBeNull();
-
-    fireEvent.click(
-      within(card as HTMLElement).getByRole("button", {
-        name: /view plots and figures details/i,
-      }),
-    );
-
-    const details = screen.getByRole("region", { name: /extension details/i });
-    expect(
-      within(details).getByRole("heading", { name: "Plots and Figures" }),
-    ).toBeVisible();
-    expect(within(details).getByText("Identifier")).toBeVisible();
-    expect(within(details).getByText("LatexDo")).toBeVisible();
-    expect(within(details).getByText("latexdo.plots")).toBeVisible();
-    expect(
-      within(details).getByText("lineplot", { selector: "li code" }),
-    ).toBeVisible();
-  });
-
-  it("keeps Citation Manager visible when citation checks are disabled", async () => {
-    installLatexDoMock();
-    window.localStorage.setItem(
-      installedExtensionsStorageKey,
-      JSON.stringify(["latexdo.citation-workbench"]),
-    );
     window.localStorage.setItem(
       settingsStorageKey,
       JSON.stringify(
@@ -2339,15 +2391,17 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    expect(screen.getByTitle("Citation Manager")).toBeVisible();
+    await openProjectFromWelcome();
+    await openPaperPage("Citations");
+    expect(await screen.findByRole("heading", { name: "Bibliography" })).toBeVisible();
   });
 
-  it("closes settings with Escape and opens the citation manager as a tab", async () => {
+  it("closes settings with Escape", async () => {
     installLatexDoMock();
 
     render(<App />);
 
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     expect(screen.getByRole("dialog", { name: /settings/i })).toBeVisible();
 
     fireEvent.keyDown(window, { key: "Escape" });
@@ -2357,24 +2411,78 @@ describe("App critical UI controls", () => {
         screen.queryByRole("dialog", { name: /settings/i }),
       ).not.toBeInTheDocument();
     });
+  });
 
-    fireEvent.click(screen.getByTitle("Citation Manager"));
+  it("has the paper's citations in the library, beside one's own papers", async () => {
+    installLatexDoMock();
+    render(<App />);
+    // Without a paper there is nothing to show of one.
+    fireEvent.click(screen.getByRole("button", { name: "Library" }));
+    const library = await screen.findByRole("region", { name: "Library" });
+    expect(within(library).queryByText("This paper")).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    await openProjectFromWelcome();
+    const paper = await openPaperPage("Citations");
     expect(await screen.findByRole("heading", { name: "Bibliography" })).toBeVisible();
-    // A tab, not an overlay: Escape leaves it open, its tab closes it.
-    expect(screen.getByRole("tab", { name: "Citation Manager" })).toHaveAttribute(
+    expect(within(paper).getByRole("button", { name: "Citations" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.queryByRole("tab", { name: "Citation Manager" })).toBeNull();
+    // A library is one click away again.
+    fireEvent.click(within(library).getByRole("button", { name: /^My library/ }));
+    expect(screen.queryByRole("heading", { name: "Bibliography" })).toBeNull();
+    // The menu goes to the same place.
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    act(() => menuCommandListener?.("view.tool.citationManager"));
+    expect(await screen.findByRole("heading", { name: "Bibliography" })).toBeVisible();
+    expect(library).not.toHaveAttribute("inert");
+  });
+
+  it("keeps the citations and the graph as tabs in a browser", async () => {
+    const api = installLatexDoMock();
+    // The graph moves by itself; here it stands still.
+    Object.defineProperty(window, "requestAnimationFrame", {
+      configurable: true,
+      value: () => 0,
+    });
+    Object.assign(api, { runtime: "browser" });
+    render(<App />);
+    // It opens its project by itself.
+    await screen.findByLabelText("mock editor");
+    fireEvent.click(screen.getByTitle("Citation Manager"));
+    expect(
+      await screen.findByRole("tab", { name: "Citation Manager" }),
+    ).toHaveAttribute("aria-selected", "true");
+    fireEvent.click(screen.getByRole("button", { name: "Close Citation Manager" }));
+    fireEvent.click(screen.getByTitle("Knowledge graph"));
+    expect(screen.getByRole("tab", { name: "Knowledge Graph" })).toHaveAttribute(
       "aria-selected",
       "true",
     );
-    fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.getByRole("heading", { name: "Bibliography" })).toBeInTheDocument();
+    fireEvent.click(screen.getByRole("button", { name: "Close Knowledge Graph" }));
+    expect(screen.queryByRole("tab", { name: "Knowledge Graph" })).toBeNull();
+    expect(screen.getByLabelText("mock editor")).toBeVisible();
+  });
 
-    fireEvent.click(screen.getByRole("button", { name: "Close Citation Manager" }));
-
-    await waitFor(() => {
-      expect(
-        screen.queryByRole("heading", { name: "Bibliography" }),
-      ).not.toBeInTheDocument();
-    });
+  it("hides the open panel when its icon is clicked again, leaving the tabs", async () => {
+    installLatexDoMock();
+    const { container } = render(<App />);
+    const explorer = screen.getByTitle("Explorer");
+    if (!container.querySelector(".sidebar")) fireEvent.click(explorer);
+    expect(explorer).toHaveAttribute("aria-pressed", "true");
+    fireEvent.click(explorer);
+    expect(container.querySelector(".sidebar")).toBeNull();
+    expect(explorer).toHaveAttribute("aria-pressed", "false");
+    // Also the next time the app starts.
+    expect(localStorage.getItem("latexdo.sidebar-visible")).toBe("false");
+    // Another one opens its own panel, and does not close anything.
+    fireEvent.click(screen.getByTitle("Checks"));
+    fireEvent.click(explorer);
+    expect(container.querySelector(".sidebar")).toHaveAttribute(
+      "data-view",
+      "explorer",
+    );
   });
 
   it("closes the account dialog with Escape", async () => {
@@ -2382,7 +2490,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByTitle("Account"));
+    openFromPicture("Account");
     expect(await screen.findByRole("dialog", { name: /^account$/i })).toBeVisible();
 
     fireEvent.keyDown(window, { key: "Escape" });
@@ -2402,23 +2510,21 @@ describe("App critical UI controls", () => {
       selection: { mode: "off" },
     });
     render(<App />);
+    // Every page once, without changing anything.
+    while (!screen.queryByRole("radiogroup", { name: "Assistant" }))
+      fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
     fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
-    fireEvent.click(await screen.findByRole("button", { name: /skip setup/i }));
-    fireEvent.click(await screen.findByRole("button", { name: "Start writing" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Start Writing" }));
     await waitFor(() =>
-      expect(
-        screen.queryByText("Set up your LatexDo workspace"),
-      ).not.toBeInTheDocument(),
+      expect(screen.queryByText("Welcome to LatexDo")).not.toBeInTheDocument(),
     );
     await openProjectFromWelcome();
     const editor = await screen.findByRole("textbox", { name: "mock editor" });
     const original = (editor as HTMLTextAreaElement).value;
     fireEvent.change(editor, { target: { value: original + "% unsaved before tour" } });
-    fireEvent.click(
-      await screen.findByRole("button", { name: "Start interactive tour" }),
-    );
+    fireEvent.click(await screen.findByRole("button", { name: "Continue" }));
     await waitFor(() =>
-      expect(screen.getByRole("button", { name: "Skip step" })).toBeEnabled(),
+      expect(screen.getByRole("button", { name: "Next" })).toBeEnabled(),
     );
     expect(screen.getByRole("textbox", { name: "mock editor" })).toHaveValue(
       original + "% unsaved before tour",
@@ -2426,7 +2532,7 @@ describe("App critical UI controls", () => {
     fireEvent.change(screen.getByRole("textbox", { name: "mock editor" }), {
       target: { value: original + "% edited during tour" },
     });
-    fireEvent.click(screen.getByRole("button", { name: "Skip tour" }));
+    fireEvent.click(screen.getByRole("button", { name: "Close tour" }));
     expect(screen.getByRole("textbox", { name: "mock editor" })).toHaveValue(
       original + "% edited during tour",
     );
@@ -2438,8 +2544,12 @@ describe("App critical UI controls", () => {
   });
 
   it("shows enabled reporting checks for the active manuscript in Problems", async () => {
-    installLatexDoMock();
-    storeAcceptedSettings({ reproducibilityEnabled: true, checkCodeLink: true });
+    const api = installLatexDoMock();
+    api.readFile.mockResolvedValue(
+      "\\documentclass{article}\n\\begin{document}\n\\begin{abstract}A\\end{abstract}\n" +
+        "\\begin{figure}\\caption{C}\\label{fig:a}\\end{figure}\n\\end{document}\n",
+    );
+    storeAcceptedSettings({ checkUnreferencedFigures: true });
     render(<App />);
     await openProjectFromWelcome();
     fireEvent.click(screen.getByRole("button", { name: "Close bottom panel" }));
@@ -2457,9 +2567,47 @@ describe("App critical UI controls", () => {
     ).toBeVisible();
     openOutputPanel();
     fireEvent.click(screen.getByRole("button", { name: /^Problems/ }));
-    expect(await screen.findByText("Code availability link not found")).toBeVisible();
+    expect(await screen.findByText('Figure "fig:a" is never referenced')).toBeVisible();
     expect(screen.getByRole("region", { name: "Problems" })).toBeVisible();
   });
+
+  it.each([true, false])(
+    "shows help for a compile error only with Error Doctor on (%s)",
+    async (errorDoctorEnabled) => {
+      const api = installLatexDoMock();
+      api.compile.mockResolvedValue({
+        ok: false,
+        durationMs: 1,
+        output: "! Undefined control sequence.",
+        diagnostics: [
+          {
+            file: "main.tex",
+            line: 1,
+            column: 1,
+            severity: "error",
+            source: "latex",
+            message: "Undefined control sequence",
+            title: "Unknown LaTeX command",
+            detail: "LaTeX does not know this command.",
+            suggestion: "Check how it is spelled.",
+          },
+        ],
+      });
+      storeAcceptedSettings({ errorDoctorEnabled });
+      render(<App />);
+      await openProjectFromWelcome();
+      fireEvent.click(screen.getByRole("button", { name: "Compile" }));
+      const problems = await screen.findByRole("region", { name: "Problems" });
+      fireEvent.click(await within(problems).findByText("Unknown LaTeX command"));
+      for (const help of [
+        "LaTeX does not know this command.",
+        "Check how it is spelled.",
+      ])
+        expect(within(problems).queryAllByText(help)).toHaveLength(
+          errorDoctorEnabled ? 1 : 0,
+        );
+    },
+  );
 
   it("opens real AI settings from the unconfigured AI sidebar", async () => {
     installLatexDoMock();
@@ -2478,29 +2626,24 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    expect(screen.getByText("Set up your LatexDo workspace")).toBeVisible();
+    expect(screen.getByText("Welcome to LatexDo")).toBeVisible();
     fireEvent.keyDown(window, { key: "Escape" });
-    expect(screen.getByText("Set up your LatexDo workspace")).toBeVisible();
+    expect(screen.getByText("Welcome to LatexDo")).toBeVisible();
 
     fireEvent.click(screen.getByRole("button", { name: /^continue$/i }));
-    fireEvent.click(await screen.findByRole("button", { name: /skip setup/i }));
     await waitFor(() => {
-      expect(
-        screen.queryByText("Set up your LatexDo workspace"),
-      ).not.toBeInTheDocument();
+      expect(screen.queryByText("Welcome to LatexDo")).not.toBeInTheDocument();
     });
 
     fireEvent.click(screen.getByTitle("AI assistant"));
-    fireEvent.click(await screen.findByTitle("AI settings"));
+    fireEvent.click(await screen.findByRole("button", { name: "AI settings" }));
 
     const dialog = await screen.findByRole("dialog", { name: /settings/i });
-    expect(within(dialog).getByLabelText("AI selection")).toHaveValue("customize");
+    expect(within(dialog).getByRole("radio", { name: "Another AI" })).toBeChecked();
     expect(within(dialog).getByLabelText("Custom provider")).toHaveValue(
       `cloud:${defaultAiConfig.cloud.providerId}`,
     );
-    expect(
-      within(dialog).queryByText("Set up your LatexDo workspace"),
-    ).not.toBeInTheDocument();
+    expect(within(dialog).queryByText("Welcome to LatexDo")).not.toBeInTheDocument();
   });
 
   it("opens API key and ORCID links through the app external URL API", async () => {
@@ -2516,7 +2659,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     const settingsDialog = await screen.findByRole("dialog", { name: /settings/i });
     fireEvent.click(
       within(settingsDialog).getByRole("button", { name: "AI Assistant" }),
@@ -2542,7 +2685,7 @@ describe("App critical UI controls", () => {
     }
 
     fireEvent.click(within(settingsDialog).getByRole("button", { name: "Done" }));
-    fireEvent.click(screen.getByTitle("Account"));
+    openFromPicture("Account");
     const profileDialog = await screen.findByRole("dialog", {
       name: /^account$/i,
     });
@@ -2551,7 +2694,7 @@ describe("App critical UI controls", () => {
     );
     fireEvent.click(
       within(profileDialog).getByRole("button", {
-        name: /Create one at orcid\.org/i,
+        name: "Get an iD",
       }),
     );
 
@@ -2605,7 +2748,7 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     const dialog = await screen.findByRole("dialog", { name: /settings/i });
     fireEvent.click(within(dialog).getByRole("button", { name: "AI Assistant" }));
 
@@ -2726,33 +2869,27 @@ describe("App critical UI controls", () => {
 
     render(<App />);
 
-    fireEvent.click(screen.getByLabelText(/open settings/i));
+    openFromPicture(/^Settings/);
     const dialog = await screen.findByRole("dialog", { name: /settings/i });
     fireEvent.click(within(dialog).getByRole("button", { name: "AI Assistant" }));
 
-    const providerSelect = within(dialog).getByLabelText(
-      "AI selection",
-    ) as HTMLSelectElement;
-    expect(providerSelect).toHaveValue("latexdo-tier:latexdo-ai-plus");
-    expect(
-      await within(dialog).findByRole("option", { name: "LatexDo AI" }),
-    ).toBeVisible();
-    expect(
-      await within(dialog).findByRole("option", { name: "LatexDo AI Plus" }),
-    ).toBeVisible();
-    expect(within(dialog).getByRole("option", { name: "Customize" })).toBeVisible();
+    const model = (name: string) => within(dialog).getByRole("radio", { name });
+    expect(model("LatexDo AI Plus")).toBeChecked();
+    expect(model("LatexDo AI")).not.toBeChecked();
     expect(within(dialog).queryByLabelText("Model")).not.toBeInTheDocument();
     expect(
       within(dialog).queryByRole("button", { name: /Import/i }),
     ).not.toBeInTheDocument();
 
-    fireEvent.click(await within(dialog).findByRole("button", { name: /Download/i }));
+    fireEvent.click(
+      await within(dialog).findByRole("button", { name: /Download LatexDo AI Plus/ }),
+    );
     await waitFor(() => {
       expect(downloadModel).toHaveBeenCalledWith("latexdo-ai-plus");
     });
 
-    fireEvent.change(providerSelect, { target: { value: "customize" } });
-    expect(providerSelect).toHaveValue("customize");
+    fireEvent.click(model("Another AI"));
+    expect(model("Another AI")).toBeChecked();
     const customProviderSelect = within(dialog).getByLabelText(
       "Custom provider",
     ) as HTMLSelectElement;
@@ -2774,7 +2911,7 @@ describe("App critical UI controls", () => {
     });
   });
 
-  it("opens the knowledge graph as a reorderable tab and returns to the unsaved document", async () => {
+  it("opens the graph of the paper in the library and returns to the unsaved document", async () => {
     installLatexDoMock();
     Object.defineProperty(window, "requestAnimationFrame", {
       configurable: true,
@@ -2785,26 +2922,47 @@ describe("App critical UI controls", () => {
     fireEvent.change(await screen.findByLabelText("mock editor"), {
       target: { value: "Unsaved paper prose" },
     });
+    const paper = await openPaperPage("Graph");
+    expect(screen.getByRole("tabpanel", { name: "Knowledge Graph" })).toBeVisible();
+    expect(within(paper).getByRole("button", { name: "Graph" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    expect(screen.queryByRole("tab", { name: "Knowledge Graph" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    expect(screen.getByLabelText("mock editor")).toHaveValue("Unsaved paper prose");
+  });
+
+  it("has the graph beside the text too, as a tab, and draws it only once", async () => {
+    installLatexDoMock();
+    Object.defineProperty(window, "requestAnimationFrame", {
+      configurable: true,
+      value: vi.fn(() => 1),
+    });
+    render(<App />);
     fireEvent.click(screen.getByTitle("Knowledge graph"));
-    expect(screen.getByRole("tab", { name: "Knowledge Graph" })).toHaveAttribute(
-      "aria-selected",
+    expect(screen.queryByRole("tab", { name: "Knowledge Graph" })).toBeNull();
+    await openProjectFromWelcome();
+    fireEvent.click(screen.getByTitle("Knowledge graph"));
+    const tab = () => screen.queryByRole("tab", { name: "Knowledge Graph" });
+    expect(tab()).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("button", { name: "Write" })).toHaveAttribute(
+      "aria-pressed",
       "true",
     );
-    expect(screen.getByRole("tabpanel", { name: "Knowledge Graph" })).toBeVisible();
-    expect(document.querySelector(".kg-modal-overlay")).toBeNull();
-    fireEvent.click(screen.getByTitle("Knowledge graph"));
-    expect(screen.getAllByRole("tab", { name: "Knowledge Graph" })).toHaveLength(1);
-    fireEvent.keyDown(screen.getByRole("tab", { name: "Knowledge Graph" }), {
-      key: "ArrowLeft",
-      altKey: true,
-      shiftKey: true,
-    });
-    fireEvent.click(screen.getByRole("tab", { name: "main.tex" }));
-    expect(screen.getByLabelText("mock editor")).toHaveValue("Unsaved paper prose");
-    fireEvent.click(screen.getByRole("tab", { name: "Knowledge Graph" }));
+    const drawn = () => document.querySelectorAll(".knowledge-graph-tab");
+    expect(drawn()).toHaveLength(1);
+
+    await openPaperPage("Graph");
+    expect(drawn()).toHaveLength(1);
+    expect(drawn()[0]!.closest(".library-environment")).not.toBeNull();
+    // Its tab is still there after the visit to the library.
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    expect(tab()).toHaveAttribute("aria-selected", "true");
+    expect(drawn()).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Close Knowledge Graph" }));
-    expect(screen.queryByRole("tab", { name: "Knowledge Graph" })).toBeNull();
-    expect(screen.getByLabelText("mock editor")).toHaveValue("Unsaved paper prose");
+    expect(tab()).toBeNull();
+    expect(screen.getByLabelText("mock editor")).toBeVisible();
   });
 
   it("lets chat target the graph and actually filters its entries using unsaved paper text", async () => {
@@ -2853,9 +3011,9 @@ describe("App critical UI controls", () => {
     fireEvent.change(await screen.findByLabelText("mock editor"), {
       target: { value: "We study graph neural networks for citation recommendation." },
     });
-    fireEvent.click(screen.getByTitle("Knowledge graph"));
+    const paper = await openPaperPage("Graph");
     await screen.findByText(/2 papers/);
-    fireEvent.click(screen.getByTitle("AI assistant"));
+    fireEvent.click(within(paper).getByRole("button", { name: "AI assistant" }));
     fireEvent.change(await screen.findByLabelText("AI target tab"), {
       target: { value: "workspace:knowledge-graph" },
     });
@@ -2876,11 +3034,9 @@ describe("App critical UI controls", () => {
       ),
     ).toBe(false);
     expect(api.writeFile).not.toHaveBeenCalled();
-    fireEvent.click(screen.getByRole("tab", { name: "main.tex" }));
-    expect(screen.getByLabelText("AI target tab")).toHaveValue(
-      "workspace:knowledge-graph",
-    );
-    fireEvent.click(screen.getByRole("tab", { name: "Knowledge Graph" }));
+    // The filter is still there after a look at the text.
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+    await openPaperPage("Graph");
     expect(document.querySelectorAll(".kg-node")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "Show all entries" }));
     act(() => {
@@ -2927,7 +3083,7 @@ describe("App critical UI controls", () => {
     fireEvent.change(composer, { target: { value: "Read this tab" } });
     fireEvent.keyDown(composer, { key: "Enter" });
     await waitFor(() => expect(generate).toHaveBeenCalledOnce());
-    fireEvent.click(screen.getByTitle("Knowledge graph"));
+    await openPaperPage("Graph");
     await act(async () =>
       respond({
         type: "tool_calls",
@@ -2941,10 +3097,7 @@ describe("App critical UI controls", () => {
         ?.content,
     ).toBe("Unsaved target document");
     expect(screen.getByLabelText("AI target tab")).toHaveValue(entries[0].path);
-    expect(screen.getByRole("tab", { name: "Knowledge Graph" })).toHaveAttribute(
-      "aria-selected",
-      "true",
-    );
+    expect(screen.getByRole("tabpanel", { name: "Knowledge Graph" })).toBeVisible();
     generate.mockRestore();
   });
 
@@ -3017,6 +3170,49 @@ describe("App critical UI controls", () => {
     );
   });
 
+  it("has the same chats in the AI environment, and keeps a draft on the way", async () => {
+    installLatexDoMock();
+    window.localStorage.setItem(
+      aiConfigStorageKey,
+      JSON.stringify({ ...defaultAiConfig, setupComplete: true }),
+    );
+    render(<App />);
+    const go = (name: string) =>
+      fireEvent.click(
+        within(screen.getByRole("group", { name: "Environments" })).getByRole(
+          "button",
+          { name },
+        ),
+      );
+    go("AI");
+    const place = await screen.findByRole("region", { name: "AI" });
+    const composer = await within(place).findByPlaceholderText(
+      "Ask a research question…",
+    );
+    expect(composer).toHaveFocus();
+    // Research is on here, and it is about no tab.
+    expect(within(place).queryByLabelText("AI target tab")).toBeNull();
+    expect(within(place).getByRole("button", { name: "Research" })).toBeVisible();
+    fireEvent.change(composer, { target: { value: "Half a question" } });
+
+    // Beside the paper it is the very same one.
+    go("Write");
+    expect(screen.queryByRole("region", { name: "AI" })).toBeNull();
+    fireEvent.click(screen.getByTitle("AI assistant"));
+    expect(await screen.findByDisplayValue("Half a question")).toBe(composer);
+
+    go("AI");
+    const chats = await screen.findByRole("navigation", { name: "Chats" });
+    fireEvent.click(within(chats).getByRole("button", { name: "New chat" }));
+    expect(within(chats).getByRole("button", { name: "Chat 2" })).toHaveAttribute(
+      "aria-current",
+      "page",
+    );
+    fireEvent.click(within(chats).getByRole("button", { name: "Close Chat 2" }));
+    expect(within(chats).queryByRole("button", { name: "Chat 2" })).toBeNull();
+    expect(screen.getByDisplayValue("Half a question")).toBe(composer);
+  });
+
   it("restores saved AI chat tabs and messages", async () => {
     installLatexDoMock();
     Object.defineProperty(HTMLElement.prototype, "scrollTo", {
@@ -3086,11 +3282,82 @@ describe("App critical UI controls", () => {
     expect(screen.getByText("saved answer")).toBeVisible();
   });
 
+  it("opens a library from the account window", async () => {
+    const api = installLatexDoMock();
+    api.library.snapshot.mockResolvedValue({
+      libraries: [
+        { id: "MAIN2222", name: "My library" },
+        { id: "WWWW2222", name: "Work" },
+      ],
+      items: [],
+      collections: [],
+      storagePath: "",
+    });
+    render(<App />);
+    fireEvent.click(
+      await screen.findByRole("button", { name: "Account and settings" }),
+    );
+    fireEvent.click(screen.getByRole("menuitem", { name: "Account" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Open Work" }));
+    expect(screen.queryByRole("dialog", { name: "Account" })).toBeNull();
+    expect(
+      await screen.findByRole("heading", { name: "Work" }, { timeout: 10_000 }),
+    ).toBeVisible();
+  });
+
+  it("shows who you are on the account button: your picture, else your initials", async () => {
+    installLatexDoMock();
+    const key = "latexdo.ai.config.v1";
+    const button = () => screen.findByRole("button", { name: "Account and settings" });
+    const saveProfile = (profile: object) =>
+      window.localStorage.setItem(
+        key,
+        JSON.stringify({
+          ...JSON.parse(window.localStorage.getItem(key) ?? "{}"),
+          profile,
+        }),
+      );
+    const picture = "data:image/jpeg;base64,AAAA";
+    saveProfile({ displayName: "Ada Lovelace", picture });
+    const view = render(<App />);
+    expect((await button()).querySelector("img")).toHaveAttribute("src", picture);
+    view.unmount();
+    saveProfile({ displayName: "Ada Lovelace" });
+    render(<App />);
+    expect(await button()).toHaveTextContent("AL");
+  });
+
+  it("opens the AI chat in a tab, keeps the draft, and moves it back", async () => {
+    installLatexDoMock();
+    render(<App />);
+    fireEvent.click(screen.getByTitle("AI assistant"));
+    const draft = await screen.findByPlaceholderText("Ask the AI anything");
+    fireEvent.change(draft, { target: { value: "half a question" } });
+
+    fireEvent.click(screen.getByTitle("Open the chat in a tab"));
+    const tab = await screen.findByRole("tab", { name: /AI chat/ });
+    expect(tab).toHaveAttribute("aria-selected", "true");
+    expect(screen.getByRole("region", { name: "AI chat" })).toContainElement(draft);
+    expect(draft).toHaveValue("half a question");
+
+    // Another tab comes forward; the toolbar button brings the chat back.
+    fireEvent.click(screen.getByRole("tab", { name: /Welcome/ }));
+    expect(tab).toHaveAttribute("aria-selected", "false");
+    fireEvent.click(screen.getByTitle("AI assistant"));
+    expect(tab).toHaveAttribute("aria-selected", "true");
+
+    fireEvent.click(screen.getByTitle("Move the chat back to the side"));
+    expect(screen.queryByRole("tab", { name: /AI chat/ })).toBeNull();
+    expect(document.querySelector('.sidebar[data-view="ai"]')).toContainElement(draft);
+    expect(draft).toHaveValue("half a question");
+  });
+
   it("creates a project from a welcome template", async () => {
     const api = installLatexDoMock();
 
     render(<App />);
 
+    fireEvent.click(screen.getByRole("button", { name: "Start from a template" }));
     fireEvent.click(screen.getByRole("button", { name: /research paper/i }));
 
     await waitFor(() => {
@@ -3232,26 +3499,24 @@ describe("App critical UI controls", () => {
 
   it("saves unsaved tabs before the window closes instead of losing them (#229)", async () => {
     const api = installLatexDoMock();
-    const close = vi.spyOn(window, "close").mockImplementation(() => undefined);
-    try {
-      render(<App />);
-      await openProjectFromWelcome();
-      const editor = await screen.findByRole("textbox", { name: "mock editor" });
-      const edited =
-        (editor as HTMLTextAreaElement).value + "% written just before closing";
-      fireEvent.change(editor, { target: { value: edited } });
+    // The app closes the window, not the page: a waiting reload needs that.
+    const finishClose = vi.fn(async () => undefined);
+    Object.assign(api, { finishClose });
+    render(<App />);
+    await openProjectFromWelcome();
+    const editor = await screen.findByRole("textbox", { name: "mock editor" });
+    const edited =
+      (editor as HTMLTextAreaElement).value + "% written just before closing";
+    fireEvent.change(editor, { target: { value: edited } });
 
-      const event = new Event("beforeunload", { cancelable: true });
-      window.dispatchEvent(event);
+    const event = new Event("beforeunload", { cancelable: true });
+    window.dispatchEvent(event);
 
-      expect(event.defaultPrevented).toBe(true);
-      await waitFor(() =>
-        expect(api.writeFile).toHaveBeenCalledWith("project-1", "main.tex", edited),
-      );
-      await waitFor(() => expect(close).toHaveBeenCalled());
-    } finally {
-      close.mockRestore();
-    }
+    expect(event.defaultPrevented).toBe(true);
+    await waitFor(() =>
+      expect(api.writeFile).toHaveBeenCalledWith("project-1", "main.tex", edited),
+    );
+    await waitFor(() => expect(finishClose).toHaveBeenCalled());
   });
 
   it("reopens the tabs a project had when it was last open (#229)", async () => {
@@ -3273,6 +3538,41 @@ describe("App critical UI controls", () => {
       expect(saved.open).toContain("main.tex");
       expect(saved.savedAt).toBeGreaterThan(1);
     });
+  });
+
+  it("leaves the previous project's files behind when switching projects", async () => {
+    window.localStorage.setItem(
+      "latexdo.session.tabs.v1",
+      JSON.stringify({
+        "/Users/omar/second": { open: ["main.tex"], active: "main.tex", savedAt: 1 },
+      }),
+    );
+    const api = installLatexDoMock();
+    api.listProject.mockImplementation(async (id: string) => {
+      // Real listings take a moment, while the old file list is still there.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      return id === "project-2"
+        ? [{ ...entries[0]!, path: "/Users/omar/second/main.tex" }]
+        : entries;
+    });
+    render(<App />);
+    await openProjectFromWelcome();
+    api.openProject.mockResolvedValue({
+      id: "project-2",
+      name: "second",
+      rootPath: "/Users/omar/second",
+    });
+    const [openFromMenu] = api.onOpenProjectMenu.mock.calls.at(-1) as unknown as [
+      () => void,
+    ];
+    act(() => openFromMenu());
+    await waitFor(() =>
+      expect(api.readFile).toHaveBeenCalledWith("project-2", "main.tex"),
+    );
+    await screen.findByText("Ready", { selector: ".status-message" });
+    expect(
+      await screen.findAllByRole("button", { name: "Close main.tex" }),
+    ).toHaveLength(1);
   });
 
   it("offers a quiet way to support LatexDo from the welcome page (#181)", async () => {
@@ -3642,11 +3942,10 @@ describe("App critical UI controls", () => {
     render(<App />);
     await openProjectFromWelcome();
 
-    fireEvent.click(screen.getByTitle("Notation Manager"));
+    await openTool("Notation");
 
-    expect(screen.getAllByText("Notation Manager")).toHaveLength(1);
-    expect(screen.getByText("Detected Notation")).toBeVisible();
-    expect(screen.getByRole("region", { name: "Detected notation" })).toBeVisible();
+    expect(screen.queryByText("Notation Manager")).toBeNull();
+    expect(screen.getByRole("region", { name: "Notation tools" })).toBeVisible();
   });
 
   it("project workflow saves dirty content before sharing and rotates the token", async () => {
@@ -3661,7 +3960,8 @@ describe("App critical UI controls", () => {
     fireEvent.change(await screen.findByLabelText("mock editor"), {
       target: { value: "Unsaved paper" },
     });
-    fireEvent.click(screen.getAllByTitle("Share project")[0]);
+    fireEvent.click(screen.getByRole("button", { name: /share, update/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Share" }));
     await waitFor(() =>
       expect(api.createCollaborationLink).toHaveBeenCalledWith(project.id),
     );
@@ -3733,7 +4033,8 @@ describe("App critical UI controls", () => {
     await openProjectFromWelcome();
 
     // Nothing is exposed until the owner chooses how to share.
-    fireEvent.click(screen.getAllByTitle("Share project")[0]);
+    fireEvent.click(screen.getByRole("button", { name: /share, update/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Share" }));
     const dialog = await screen.findByRole("dialog", { name: "Share Project" });
     expect(api.createCollaborationLink).not.toHaveBeenCalled();
     fireEvent.click(within(dialog).getByRole("button", { name: "Create link" }));
@@ -3792,7 +4093,8 @@ describe("App critical UI controls", () => {
       message: "Waiting for the project owner to let you in.",
     });
     render(<App />);
-    fireEvent.click(screen.getByTitle("Join shared project"));
+    // Without a project the title bar has no such button; the menu has it.
+    act(() => menuCommandListener?.("file.share"));
     fireEvent.change(screen.getByLabelText("Join collaboration token"), {
       target: { value: "latexdo-invite:abc" },
     });
@@ -3810,7 +4112,8 @@ describe("App critical UI controls", () => {
     const api = installLatexDoMock();
     api.joinCollaboration.mockRejectedValueOnce(new Error("Link expired"));
     render(<App />);
-    fireEvent.click(screen.getByTitle("Join shared project"));
+    // Without a project the title bar has no such button; the menu has it.
+    act(() => menuCommandListener?.("file.share"));
     fireEvent.change(screen.getByLabelText("Join collaboration token"), {
       target: { value: " expired " },
     });
@@ -3837,7 +4140,8 @@ describe("App critical UI controls", () => {
     fireEvent.change(await screen.findByLabelText("mock editor"), {
       target: { value: "Retain me" },
     });
-    fireEvent.click(screen.getAllByTitle("Share project")[0]);
+    fireEvent.click(screen.getByRole("button", { name: /share, update/ }));
+    fireEvent.click(screen.getByRole("menuitem", { name: "Share" }));
     await screen.findByText("Sharing unavailable", { selector: ".status-message" });
     expect(screen.getByLabelText("mock editor")).toHaveValue("Retain me");
   });
@@ -4354,39 +4658,883 @@ describe("App critical UI controls", () => {
     });
     return { api, ...harness };
   }
-  it.each([false, true])(
-    "returns graph citations to the original editor through undoable edits (stale=%s)",
-    async (stale) => {
+  // Each setting is changed with its own control and must change the app. The
+  // titles are checked by everySetting.test.tsx: keep "setting <key>:".
+  async function openSettingsPage(page: string) {
+    if (!screen.queryByRole("dialog", { name: /settings/i }))
+      openFromPicture(/^Settings/);
+    const dialog = await screen.findByRole("dialog", { name: /settings/i });
+    fireEvent.click(within(dialog).getByRole("button", { name: page }));
+    return dialog;
+  }
+  function settingControl<T extends HTMLElement = HTMLInputElement>(
+    label: string,
+    selector = "input",
+  ): T {
+    const row = [...document.querySelectorAll(".settings-row")].find(
+      (item) => item.querySelector("strong")?.textContent === label,
+    );
+    const control = row?.querySelector<T>(selector);
+    if (!control) throw new Error(`No "${label}" in Settings`);
+    return control;
+  }
+  async function flipSetting(page: string, label: string) {
+    await openSettingsPage(page);
+    await act(async () => void fireEvent.click(settingControl(label)));
+  }
+  const mainTex = "/Users/omar/project/main.tex";
+  const editorOptions = () => editorOptionsByPath.get(mainTex) as any;
+  const compileButton = () => screen.getByRole("button", { name: "Compile" });
+
+  it.each([
+    [
+      "setting wordWrap: wraps long lines",
+      "Word wrap",
+      () => editorOptions().wordWrap === "on",
+      true,
+    ],
+    [
+      "setting minimap: shows the overview",
+      "Minimap",
+      () => editorOptions().minimap.enabled,
+      true,
+    ],
+  ] as const)("%s", async (_title, label, works, startsOn) => {
+    installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    await waitFor(() => expect(editorOptions()).toBeDefined());
+    expect(works()).toBe(startsOn);
+    await flipSetting("General", label);
+    expect(works()).toBe(!startsOn);
+    await flipSetting("General", label);
+    expect(works()).toBe(startsOn);
+  });
+
+  it.each([
+    [
+      "setting easyReading: spaces out the text",
+      "Easier reading",
+      () =>
+        editorOptions().letterSpacing > 0 &&
+        document.documentElement.hasAttribute("data-easy-reading"),
+      false,
+    ],
+    [
+      "setting highContrast: strengthens the colors",
+      "Strong contrast",
+      () => document.documentElement.hasAttribute("data-high-contrast"),
+      false,
+    ],
+    [
+      "setting reduceMotion: stops the movement",
+      "Less motion",
+      () =>
+        !editorOptions().smoothScrolling &&
+        document.documentElement.hasAttribute("data-reduce-motion"),
+      false,
+    ],
+    [
+      "setting screenReader: opens the editor to screen readers",
+      "I use a screen reader",
+      () => editorOptions().accessibilitySupport === "on",
+      false,
+    ],
+    [
+      "setting readPapersAloud: opens the listening bar",
+      "Read my paper aloud",
+      () =>
+        screen
+          .getByRole("button", { name: "Listen to paper", hidden: true })
+          .getAttribute("aria-pressed") === "true",
+      false,
+    ],
+    [
+      "setting largeControls: makes buttons bigger",
+      "Bigger buttons",
+      () => document.documentElement.hasAttribute("data-large-controls"),
+      false,
+    ],
+    [
+      "setting clearFocus: outlines where the keyboard is",
+      "Show where the keyboard is",
+      () => document.documentElement.hasAttribute("data-clear-focus"),
+      false,
+    ],
+    [
+      "setting speakToWrite: has a large microphone for the paper",
+      "Speak instead of typing",
+      () => document.documentElement.hasAttribute("data-speak-to-write"),
+      false,
+    ],
+    [
+      "setting largePointer: makes the pointer bigger",
+      "Bigger pointer",
+      () => document.documentElement.hasAttribute("data-large-pointer"),
+      false,
+    ],
+  ] as const)("%s", async (_title, label, works, startsOn) => {
+    installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    await waitFor(() => expect(editorOptions()).toBeDefined());
+    expect(works()).toBe(startsOn);
+    await flipSetting("Accessibility", label);
+    expect(works()).toBe(!startsOn);
+    await flipSetting("Accessibility", label);
+    expect(works()).toBe(startsOn);
+  });
+
+  it("setting largeText: makes the whole window bigger, once per change", async () => {
+    const setTextScale = vi.fn();
+    Object.assign(installLatexDoMock(), { setTextScale });
+    render(<App />);
+    await openProjectFromWelcome();
+    expect(setTextScale).not.toHaveBeenCalled();
+    await flipSetting("Accessibility", "Larger text");
+    expect(setTextScale.mock.calls).toEqual([[1.25]]);
+    await flipSetting("Accessibility", "Larger text");
+    expect(setTextScale.mock.calls).toEqual([[1.25], [1]]);
+  });
+
+  it("setting intelligentCompletion: shows grey text, as word completion does", async () => {
+    installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    await waitFor(() => expect(editorOptions()).toBeDefined());
+    const shows = () => editorOptions().inlineSuggest.enabled;
+    expect(shows()).toBe(true);
+    await flipSetting("General", "Word completion");
+    expect(shows()).toBe(false);
+    await flipSetting("General", "Intelligent completion");
+    expect(shows()).toBe(true);
+    await flipSetting("General", "Intelligent completion");
+    expect(shows()).toBe(false);
+  });
+
+  it("setting editorFontSize: resizes the text and its lines", async () => {
+    installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    await waitFor(() => expect(editorOptions()).toBeDefined());
+    expect(editorOptions()).toMatchObject({ fontSize: 13.5, lineHeight: 22 });
+    await openSettingsPage("General");
+    fireEvent.change(settingControl("Editor font size"), { target: { value: "20" } });
+    expect(editorOptions()).toMatchObject({ fontSize: 20, lineHeight: 33 });
+  });
+
+  it("setting livePreview: compiles after typing, only when on", async () => {
+    const api = installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    const type = async (text: string) => {
+      await act(async () => editorChangeHandlers.get(mainTex)!(text));
+      await act(() => new Promise((resolve) => setTimeout(resolve, 250)));
+    };
+    await type("one");
+    expect(api.compile).not.toHaveBeenCalled();
+    await flipSetting("General", "Live preview");
+    await type("two");
+    await waitFor(() => expect(api.compile).toHaveBeenCalled());
+    await flipSetting("General", "Live preview");
+    api.compile.mockClear();
+    await type("three");
+    expect(api.compile).not.toHaveBeenCalled();
+  });
+
+  it("setting pdfStamp: stamps the PDF, and at once the one that is open", async () => {
+    const api = installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    await flipSetting("General", "Stamp my PDF");
+    expect(api.compile).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    fireEvent.click(compileButton());
+    await waitFor(() =>
+      expect(api.compile).toHaveBeenLastCalledWith(
+        expect.objectContaining({ stamp: true }),
+      ),
+    );
+    await waitFor(() => expect(compileButton()).toBeEnabled());
+    api.compile.mockClear();
+    await flipSetting("General", "Stamp my PDF");
+    await waitFor(() => expect(api.compile).toHaveBeenCalledOnce());
+    expect(api.compile.mock.lastCall![0]).not.toHaveProperty("stamp");
+  });
+
+  it("keeps the account and the settings in one place, wherever someone is", async () => {
+    installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    const places = ["Write", "Library", "Review"].map((name) => {
+      fireEvent.click(screen.getByRole("button", { name }));
+      const [settings, ...others] = document.querySelectorAll(
+        '[aria-label="Account and settings"]',
+      );
+      expect(others).toEqual([]);
+      // Last in the title bar, which is the same for all of them.
+      const corner = document.querySelector(".titlebar")!.lastElementChild!;
+      expect(corner.contains(settings!)).toBe(true);
+      return [...corner.querySelectorAll("button")].map((button) =>
+        button.getAttribute("aria-label"),
+      );
+    });
+    expect(places).toEqual(Array(3).fill(["Account and settings"]));
+    // Everything else about the window is as it was.
+    fireEvent.click(screen.getByRole("button", { name: "Write" }));
+  });
+
+  it("setting defaultEngine: compiles with the chosen program", async () => {
+    const api = installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    for (const engine of ["xelatex", "lualatex", "pdflatex"]) {
+      await openSettingsPage("General");
+      fireEvent.change(settingControl("Default compiler", "select"), {
+        target: { value: engine },
+      });
+      fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+      api.compile.mockClear();
+      await act(async () => void fireEvent.click(compileButton()));
+      await waitFor(() => expect(api.compile).toHaveBeenCalled());
+      expect(JSON.stringify(api.compile.mock.lastCall)).toContain(engine);
+    }
+  });
+
+  it.each([
+    "setting colorTheme: recolors the app",
+    "setting appearanceMode: switches between light and dark",
+  ])("%s", async () => {
+    installLatexDoMock();
+    render(<App />);
+    await openSettingsPage("General");
+    const shell = document.querySelector<HTMLElement>("[data-theme]")!;
+    for (const [look, theme, appearance] of [
+      ["Black", "graphite", "dark"],
+      ["Glass Light", "glass", "light"],
+      ["Glass Dark", "glass", "dark"],
+      ["White", "graphite", "light"],
+    ]) {
+      fireEvent.click(screen.getByRole("radio", { name: look }));
+      expect(shell.dataset).toMatchObject({ theme, appearance });
+    }
+  });
+
+  it.each([
+    "setting customColors: keeps three colors of one's own",
+    "setting colorSlot: recolors the app with one of them",
+    "setting colorIcon: recolors the logo too",
+  ])("%s", async () => {
+    installLatexDoMock();
+    render(<App />);
+    await openSettingsPage("General");
+    const shell = document.querySelector<HTMLElement>("[data-theme]")!;
+    const fill = () => shell.style.getPropertyValue("--accent-fill");
+    const logo = () => document.querySelector<HTMLImageElement>("img.app-mark")!.src;
+    const blueLogo = logo();
+    expect(fill()).toBe("");
+
+    fireEvent.click(screen.getByRole("radio", { name: "Create my color 1" }));
+    const green = fill();
+    expect(green).toMatch(/^#/);
+    const greenLogo = logo();
+    expect(greenLogo).not.toBe(blueLogo);
+
+    fireEvent.click(screen.getByRole("radio", { name: "Create my color 2" }));
+    fireEvent.change(screen.getByLabelText("Code"), { target: { value: "#AA0033" } });
+    expect(fill()).toBe("#aa0033");
+    fireEvent.click(screen.getByLabelText("Tint the app icon"));
+    expect(logo()).toBe(blueLogo);
+    fireEvent.click(screen.getByLabelText("Tint the app icon"));
+
+    fireEvent.click(screen.getByRole("radio", { name: "My color 1" }));
+    expect(fill()).toBe(green);
+    expect(logo()).toBe(greenLogo);
+    fireEvent.click(screen.getByRole("button", { name: "Remove" }));
+    expect(fill()).toBe("");
+    expect(logo()).toBe(blueLogo);
+    expect(screen.getByRole("radio", { name: "Create my color 1" })).toBeVisible();
+    expect(screen.getByRole("radio", { name: "My color 2" })).toBeVisible();
+  });
+
+  it("setting pdfReadingTheme: recolors PDF pages", async () => {
+    installLatexDoMock();
+    render(<App />);
+    await openSettingsPage("General");
+    const themes = screen.getByRole("radiogroup", { name: "PDF reading theme" });
+    const seen = within(themes)
+      .getAllByRole("radio")
+      .map((choice) => {
+        fireEvent.click(choice);
+        return document.querySelector<HTMLElement>("[data-pdf-theme]")!.dataset
+          .pdfTheme;
+      });
+    expect(seen).toEqual(["original", "sepia", "dark", "midnight", "system"]);
+  });
+
+  it.each([
+    [
+      "setting projectTreeMaxDepth: limits the tree's depth",
+      /^Folder depth/,
+      "maxDepth",
+      4,
+    ],
+    [
+      "setting projectTreeMaxEntries: limits the tree's size",
+      /^File limit/,
+      "maxEntries",
+      1000,
+    ],
+    [
+      "setting projectTreeIgnoredNames: leaves files out of the tree",
+      "Hide a name in the project tree",
+      "ignoredNames",
+      "drafts",
+    ],
+  ] as const)("%s", async (_title, label, option, value) => {
+    const api = installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    await openSettingsPage("General");
+    api.listProject.mockClear();
+    await act(async () => {
+      const field = screen.getByLabelText(label);
+      fireEvent.change(field, { target: { value: String(value) } });
+      fireEvent.blur(field);
+    });
+    await waitFor(() =>
+      expect(api.listProject).toHaveBeenLastCalledWith(
+        project.id,
+        expect.objectContaining({
+          [option]:
+            typeof value === "string" ? expect.arrayContaining(["dist", value]) : value,
+        }),
+      ),
+    );
+  });
+
+  it("setting tikzConverterEnabled: shows its button", async () => {
+    installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    fireEvent.click(screen.getByRole("button", { name: "Tools" }));
+    const button = () => toolButton("Figure to TikZ");
+    expect(button()).toBeInTheDocument();
+    await flipSetting("TikZ Converter", "Enable TikZ converter");
+    expect(button()).toBeNull();
+    await flipSetting("TikZ Converter", "Enable TikZ converter");
+    expect(button()).toBeInTheDocument();
+  });
+
+  it("shows the Notation Manager button only while it is enabled", async () => {
+    installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    fireEvent.click(screen.getByRole("button", { name: "Tools" }));
+    const button = () => toolButton("Notation");
+    expect(button()).toBeInTheDocument();
+    await flipSetting("Notation", "Enable notation manager");
+    expect(button()).toBeNull();
+    await flipSetting("Notation", "Enable notation manager");
+    expect(button()).toBeInTheDocument();
+  });
+
+  it.each([true, false])(
+    "setting tableGeneratorEnabled: shows its button (%s)",
+    async (tableGeneratorEnabled) => {
+      installLatexDoMock();
+      storeAcceptedSettings({ tableGeneratorEnabled });
+      render(<App />);
+      await openProjectFromWelcome();
+      fireEvent.click(screen.getByRole("button", { name: "Tools" }));
+      expect(Boolean(toolButton("Tables"))).toBe(tableGeneratorEnabled);
+    },
+  );
+
+  it("setting wordCompletion: suggests words", async () => {
+    const h = await mountEditorIntegration("The gardener waters. The garde");
+    const suggested = async () => {
+      const position = { lineNumber: 1, column: h.model.getValue().length + 1 };
+      const lists = await Promise.all(
+        h.providers
+          .get("latex:CompletionItem")!
+          .map((provider) =>
+            provider.provideCompletionItems(
+              h.model,
+              position,
+              { triggerKind: 0 },
+              { isCancellationRequested: false },
+            ),
+          ),
+      );
+      return lists
+        .flatMap((list: any) => list?.suggestions ?? [])
+        .some((item: any) => (item.label.label ?? item.label) === "gardener");
+    };
+    expect(await suggested()).toBe(true);
+    await flipSetting("General", "Word completion");
+    expect(await suggested()).toBe(false);
+    await flipSetting("General", "Word completion");
+    expect(await suggested()).toBe(true);
+  });
+
+  it("setting showRawLatex: fades commands when off", async () => {
+    const h = await mountEditorIntegration("Text \\section{Title}");
+    const faded = () =>
+      (h.editor.deltaDecorations.mock.calls as any[][]).some((call) =>
+        call[1].some(
+          (item: any) => item.options.inlineClassName === "latex-command-hidden",
+        ),
+      );
+    expect(faded()).toBe(false);
+    await flipSetting("General", "Show raw LaTeX source");
+    expect(faded()).toBe(true);
+    h.editor.deltaDecorations.mockClear();
+    await flipSetting("General", "Show raw LaTeX source");
+    // Turned back on: the fading is taken away and not drawn again.
+    expect(h.editor.deltaDecorations).toHaveBeenCalled();
+    expect(faded()).toBe(false);
+  });
+
+  it("setting inlineBlame: names who changed the line", async () => {
+    const h = await mountEditorIntegration("One line");
+    const drawn = () => JSON.stringify(h.editor.deltaDecorations.mock.calls);
+    h.api.getGitBlame.mockResolvedValue([
+      {
+        line: 1,
+        hash: "a".repeat(40),
+        shortHash: "aaaaaaa",
+        author: "Ada Example",
+        authorTime: "2026-07-11T12:00:00.000Z",
+        summary: "Start",
+      },
+    ]);
+    const changed = h.api.onGitChanged.mock.calls as unknown as [
+      (event: { projectId: string; reason: string }) => void,
+    ][];
+    await act(async () => {
+      for (const [listener] of changed)
+        listener({ projectId: project.id, reason: "repository" });
+    });
+    await waitFor(() => expect(drawn()).toContain("Ada Example"));
+    h.editor.deltaDecorations.mockClear();
+    await flipSetting("General", "Inline Git blame");
+    expect(h.editor.deltaDecorations).toHaveBeenCalled();
+    expect(drawn()).not.toContain("Ada Example");
+    await flipSetting("General", "Inline Git blame");
+    expect(drawn()).toContain("Ada Example");
+  });
+
+  it("setting featureTips: offers a tip at a quiet moment, only when on", async () => {
+    installLatexDoMock();
+    storeCompleteAiConfig();
+    saveTipsState({
+      firstSeenAt: Date.now() - 30 * 24 * 60 * 60 * 1000,
+      activeMs: tipPacing.minActiveMs,
+      lastTipAt: null,
+      tips: {},
+    });
+    const focus = vi.spyOn(document, "hasFocus").mockReturnValue(true);
+    // Only the tips tick once a minute: run those ticks by hand.
+    const ticks = new Set<() => void>();
+    const start = window.setInterval.bind(window);
+    const timers = vi.spyOn(window, "setInterval").mockImplementation(((
+      callback: () => void,
+      delay?: number,
+      ...rest: unknown[]
+    ) => {
+      const id = start(callback, delay, ...rest);
+      if (delay === tipTickMs) ticks.add(callback);
+      return id;
+    }) as typeof window.setInterval);
+    const minute = () => act(async () => [...ticks].forEach((tick) => tick()));
+    const closeSettings = () =>
+      fireEvent.click(screen.getByRole("button", { name: "Close settings" }));
+    try {
+      render(<App />);
+      await flipSetting("General", "Feature tips");
+      closeSettings();
+      // Turning it off stops the timer; ticks of the old one do not count.
+      ticks.clear();
+      await minute();
+      expect(screen.queryByText("Did you know?")).toBeNull();
+
+      await flipSetting("General", "Feature tips");
+      closeSettings();
+      expect(ticks.size).toBeGreaterThan(0);
+      await minute();
+      expect(screen.getByText("Did you know?")).toBeVisible();
+
+      await flipSetting("General", "Feature tips");
+      expect(screen.queryByText("Did you know?")).toBeNull();
+    } finally {
+      timers.mockRestore();
+      focus.mockRestore();
+    }
+  });
+
+  it.each([
+    ["Chat history", "chatHistory"],
+    ["Current editor", "currentEditor"],
+    ["Project files", "projectFiles"],
+    ["Bibliography and citations", "bibliography"],
+    ["Researcher profile", "researcherProfile"],
+    ["Online research", "onlineResearch"],
+  ] as const)("saves the AI access switch %s", async (label, key) => {
+    installLatexDoMock();
+    storeCompleteAiConfig();
+    render(<App />);
+    const saved = () => JSON.parse(localStorage.getItem(aiConfigStorageKey)!).access;
+    await flipSetting("AI Assistant", label);
+    await waitFor(() =>
+      expect(saved()).toEqual({ ...defaultAiConfig.access, [key]: false }),
+    );
+    await flipSetting("AI Assistant", label);
+    await waitFor(() => expect(saved()).toEqual(defaultAiConfig.access));
+  });
+
+  it("saves whether the assistant asks before it edits", async () => {
+    installLatexDoMock();
+    storeCompleteAiConfig();
+    render(<App />);
+    const saved = () =>
+      JSON.parse(localStorage.getItem(aiConfigStorageKey)!).autoApproveEdits;
+    const label = "Ask before the assistant edits files";
+    await openSettingsPage("AI Assistant");
+    expect(settingControl(label).checked).toBe(true);
+    await flipSetting("AI Assistant", label);
+    await waitFor(() => expect(saved()).toBe(true));
+    await flipSetting("AI Assistant", label);
+    await waitFor(() => expect(saved()).toBe(false));
+  });
+
+  it("applies every spelling and grammar setting", async () => {
+    const api = installLatexDoMock();
+    render(<App />);
+    await openSettingsPage("Language");
+    await waitFor(() =>
+      expect(settingControl("Check spelling while typing")).toBeEnabled(),
+    );
+    const spelling = () => api.updateSpellCheckerSettings.mock.lastCall![0];
+    for (const enabled of [false, true]) {
+      await flipSetting("Language", "Check spelling while typing");
+      expect(spelling().enabled).toBe(enabled);
+    }
+    await act(async () => void fireEvent.click(screen.getByLabelText("en-GB")));
+    expect(spelling().languages).toEqual(["en-US", "en-GB"]);
+    const word = screen.getByLabelText("Add a custom word");
+    fireEvent.change(word, { target: { value: "qubit" } });
+    await act(async () => void fireEvent.submit(word.closest("form")!));
+    expect(spelling().customWords).toEqual(["qubit"]);
+    await act(
+      async () =>
+        void fireEvent.click(
+          screen.getByRole("button", { name: 'Remove "qubit" from the dictionary' }),
+        ),
+    );
+    expect(spelling().customWords).toEqual([]);
+
+    const grammar = () => api.updateProofreadingSettings.mock.lastCall![0];
+    for (const enabled of [false, true]) {
+      await flipSetting("Language", "Grammar and style checking");
+      expect(grammar().enabled).toBe(enabled);
+    }
+    // Each is kept at once: a menu and a switch when chosen, a field when left.
+    const leave = async (field: HTMLElement, value: string) => {
+      fireEvent.change(field, { target: { value } });
+      await act(async () => void fireEvent.blur(field));
+    };
+    await leave(
+      screen.getByPlaceholderText("https://api.languagetool.org/v2/check"),
+      "http://127.0.0.1:8010/v2/check",
+    );
+    expect(grammar().serverUrl).toBe("http://127.0.0.1:8010/v2/check");
+    await act(
+      async () =>
+        void fireEvent.change(settingControl("Language", "select"), {
+          target: { value: "de" },
+        }),
+    );
+    expect(grammar().language).toBe("de");
+    await leave(screen.getByPlaceholderText("For example fr"), "fr");
+    await act(async () => void fireEvent.click(screen.getByLabelText(/Stricter/)));
+    expect(grammar()).toEqual({
+      enabled: true,
+      serverUrl: "http://127.0.0.1:8010/v2/check",
+      language: "de",
+      motherTongue: "fr",
+      picky: true,
+    });
+  });
+
+  it("shows no grammar marks from a check that ends after it is turned off", async () => {
+    const api = installLatexDoMock();
+    render(<App />);
+    await openProjectFromWelcome();
+    let answer!: (result: unknown) => void;
+    api.proofreadDocument.mockImplementation(
+      () => new Promise((resolve) => (answer = resolve)) as never,
+    );
+    await act(async () => editorChangeHandlers.get(mainTex)!("This are wrong."));
+    await waitFor(() => expect(answer).toBeDefined(), { timeout: 3000 });
+    await flipSetting("Language", "Grammar and style checking");
+    await act(async () =>
+      answer({ diagnostics: [], output: "1 late suggestion", error: "" }),
+    );
+    expect(screen.queryByText("1 late suggestion")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Check now" })).toBeNull();
+  });
+
+  it("sends no text to the grammar service while it is off", async () => {
+    const api = installLatexDoMock({
+      proofreadingSettings: { ...defaultProofreadingSettings, enabled: false },
+    });
+    render(<App />);
+    await openProjectFromWelcome();
+    await act(async () => editorChangeHandlers.get(mainTex)!("Some new text here."));
+    await act(() => new Promise((resolve) => setTimeout(resolve, 2500)));
+    expect(api.proofreadDocument).not.toHaveBeenCalled();
+  });
+
+  it("resets every page's settings but not the AI's", async () => {
+    installLatexDoMock();
+    storeAcceptedSettings({ wordWrap: false, checkMargins: false, maxPages: 20 });
+    storeCompleteAiConfig({ autoApproveEdits: true });
+    render(<App />);
+    await openSettingsPage("General");
+    fireEvent.click(screen.getByRole("button", { name: "Reset defaults" }));
+    expect(vi.mocked(window.confirm).mock.lastCall![0]).toContain("stay as they are");
+    await waitFor(() =>
+      expect(JSON.parse(localStorage.getItem(settingsStorageKey)!)).toEqual(
+        acceptedSettings(),
+      ),
+    );
+    expect(JSON.parse(localStorage.getItem(aiConfigStorageKey)!)).toMatchObject({
+      autoApproveEdits: true,
+    });
+  });
+
+  // A control that is added or removed must be tested or missed on purpose.
+  it("has exactly these controls in Settings", async () => {
+    installLatexDoMock();
+    storeCompleteAiConfig();
+    render(<App />);
+    const dialog = await openSettingsPage("General");
+    const pages = [
+      ...dialog.querySelectorAll(".settings-nav-item > .settings-page-icon + span"),
+    ].map((item) => item.textContent!.trim());
+    const controls: Record<string, string[]> = {};
+    for (const page of pages) {
+      await openSettingsPage(page);
+      controls[page] = [
+        ...new Set(
+          [...dialog.querySelectorAll(".settings-row strong")].map(
+            (item) => item.textContent!,
+          ),
+        ),
+      ];
+    }
+    expect(controls).toMatchInlineSnapshot(`
+      {
+        "AI Assistant": [
+          "Chat history",
+          "Current editor",
+          "Project files",
+          "Bibliography and citations",
+          "Researcher profile",
+          "Online research",
+          "Intelligent completion",
+          "Clean up what I say",
+          "Address",
+          "Model name",
+          "Find it for me",
+          "Ask before the assistant edits files",
+        ],
+        "About": [
+          "LatexDo updates",
+          "Sharing status",
+        ],
+        "Accessibility": [
+          "Larger text",
+          "Strong contrast",
+          "Bigger pointer",
+          "I use a screen reader",
+          "Bigger buttons",
+          "Show where the keyboard is",
+          "Speak instead of typing",
+          "Read my paper aloud",
+          "Easier reading",
+          "Less motion",
+        ],
+        "Acronym Manager": [
+          "Enable acronym manager",
+          "Undefined acronyms",
+          "Duplicate definitions",
+          "Unused acronyms",
+          "Conflicting definitions",
+        ],
+        "Citation Assistant": [
+          "Enable citation assistant",
+          "Detect missing citations",
+          "Detect unused entries",
+          "Detect duplicate references",
+          "Detect broken links",
+          "No recent citations",
+        ],
+        "Conference Checker": [
+          "Enable conference checker",
+          "Select template",
+          "Margins",
+          "Font size",
+          "Abstract length",
+          "Missing keywords",
+          "Figure references",
+          "Table references",
+          "Bibliography style",
+          "Author information",
+          "Anonymous review",
+          "Figure formats",
+          "Compiler selection",
+        ],
+        "Error Doctor": [
+          "Enable Error Doctor",
+          "Explain errors",
+          "Suggest fixes",
+          "One-click fixes",
+        ],
+        "Extensions": [],
+        "General": [
+          "Theme",
+          "Black",
+          "White",
+          "Glass Dark",
+          "Glass Light",
+          "Wallpaper",
+          "PDF reading theme",
+          "Workspace layout",
+          "LatexDo Lite",
+          "Default compiler",
+          "Live preview",
+          "Stamp my PDF",
+          "Editor font size",
+          "Word wrap",
+          "Word completion",
+          "Intelligent completion",
+          "Feature tips",
+          "Minimap",
+          "Inline Git blame",
+          "Show raw LaTeX source",
+          "Hidden items",
+          "Folder depth",
+          "File limit",
+        ],
+        "Language": [
+          "Check spelling while typing",
+          "Spell checker languages",
+          "Custom words",
+          "Grammar and style checking",
+          "Language",
+          "Mother tongue",
+          "Stricter suggestions",
+          "Proofreading service",
+          "Check the open file",
+        ],
+        "News": [
+          "New papers for me",
+          "My interests",
+          "Learned from you",
+          "Citations of my papers",
+        ],
+        "Notation": [
+          "Enable notation manager",
+          "Detect notation conflicts",
+          "Detect undefined notation",
+        ],
+        "PDF Compliance": [
+          "Enable PDF compliance checks",
+          "Check page count",
+          "Maximum pages",
+          "Check unreferenced figures",
+          "Check uncited citations",
+          "Check sections with no citations",
+          "Check for Type 3 fonts",
+          "Check abstract word count",
+          "Max abstract words",
+        ],
+        "Reference Library": [],
+        "Reproducibility": [
+          "Enable reproducibility checks",
+          "Code availability",
+          "Dataset availability",
+          "License information",
+          "Hyperparameters",
+          "Hardware details",
+          "Random seeds",
+          "Evaluation metrics",
+        ],
+        "Structure Assistant": [
+          "Enable structure assistant",
+          "Abstract structure",
+          "Introduction structure",
+          "Related work length",
+          "Results without evidence",
+          "Numbers match the paper",
+        ],
+        "TikZ Converter": [
+          "Enable TikZ converter",
+        ],
+        "Well-being": [
+          "Say hello",
+          "Remind me to take a break",
+          "Dark in the evening",
+        ],
+      }
+    `);
+  });
+
+  it.each([
+    [false, "library"],
+    [true, "library"],
+    [false, "editor"],
+    [true, "editor"],
+  ] as const)(
+    "returns graph citations to the original editor through undoable edits (stale=%s, from the %s)",
+    async (stale, from) => {
       const h = await mountEditorIntegration("A computing claim.");
       h.select(18);
       Object.defineProperty(window, "requestAnimationFrame", {
         configurable: true,
         value: vi.fn(() => 1),
       });
-      fireEvent.click(screen.getByTitle("Knowledge graph"));
+      if (from === "library") await openPaperPage("Graph");
+      else fireEvent.click(screen.getByTitle("Knowledge graph"));
       await screen.findByText(/1 papers/);
       act(() => {
         vi.mocked(window.requestAnimationFrame).mock.calls.at(-1)?.[0](0);
       });
       fireEvent.pointerDown(document.querySelector(".kg-node")!, { pointerId: 1 });
-      fireEvent.click(screen.getByRole("button", { name: "Insert citation" }));
-      await screen.findByLabelText("mock editor");
-      expect(h.editor.executeEdits).not.toHaveBeenCalled();
-      if (stale) h.setText("Newer source content");
+      if (stale) await act(async () => h.setText("Newer source content"));
       h.editor.executeEdits.mockImplementationOnce(() => true);
-      await act(async () => {
-        editorLifecycle.onMount!(h.editor);
-      });
+      fireEvent.click(screen.getByRole("button", { name: "Insert citation" }));
+      // The tab took the editor's place: the text opens again.
+      if (from === "editor")
+        await act(async () => void editorLifecycle.onMount!(h.editor));
       if (stale) {
-        expect(h.editor.executeEdits).not.toHaveBeenCalled();
-        expect(screen.getByText(/source changed or is read-only/i)).toBeVisible();
+        expect(h.editor.executeEdits).not.toHaveBeenCalledWith(
+          "knowledge-graph",
+          expect.anything(),
+        );
       } else {
         expect(h.editor.executeEdits).toHaveBeenCalledWith("knowledge-graph", [
           expect.objectContaining({ text: expect.stringContaining("ada2026") }),
         ]);
         expect(h.editor.pushUndoStop).toHaveBeenCalledTimes(2);
+        // Back at the text, to see where it went.
+        expect(screen.getByRole("button", { name: "Write" })).toHaveAttribute(
+          "aria-pressed",
+          "true",
+        );
       }
-      expect(screen.getByRole("tab", { name: "Knowledge Graph" })).toBeInTheDocument();
     },
   );
 
@@ -4405,6 +5553,16 @@ describe("App critical UI controls", () => {
     expect(folds).toEqual(
       expect.arrayContaining([expect.objectContaining({ start: 2, end: 4 })]),
     );
+    // Go to Section shows this list.
+    const sections = h.providers
+      .get("latex:DocumentSymbol")![0]
+      .provideDocumentSymbols(h.model);
+    expect(sections).toEqual([
+      expect.objectContaining({
+        name: "Intro",
+        range: expect.objectContaining({ startLineNumber: 1, startColumn: 1 }),
+      }),
+    ]);
     const links = h.providers.get("latex:Link")![0].provideLinks(h.model).links;
     expect(links[0].url).toBe("https://latexdo.org");
     h.select(h.model.getValue().indexOf("https") + 3);
@@ -4505,7 +5663,9 @@ describe("App critical UI controls", () => {
       h.run("latexdo.ai.reformulateSelection");
     });
     openOutputPanel();
-    expect(screen.getByText("Select text to reformulate.")).toBeVisible();
+    expect(
+      screen.getByRole("button", { name: "Select text to reformulate." }),
+    ).toBeVisible();
     h.select(0, 8);
     await act(async () => h.run("latexdo.ai.reformulateSelection"));
     openOutputPanel();

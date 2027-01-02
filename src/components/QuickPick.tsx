@@ -7,6 +7,7 @@
  * Copyright (c) Microsoft Corporation).
  */
 
+import { useEscape } from "../useEscape";
 import React from "react";
 
 export interface QuickPickItemButton {
@@ -83,6 +84,8 @@ export function QuickPick({ request }: { request: QuickPickRequest }) {
       ?.scrollIntoView?.({ block: "nearest" });
   }, [highlight]);
 
+  useEscape(request.onCancel);
+
   const accept = (item: QuickPickItem | null) => {
     if (isInput) {
       if (validation) return;
@@ -111,11 +114,7 @@ export function QuickPick({ request }: { request: QuickPickRequest }) {
           aria-expanded={isInput ? undefined : true}
           onChange={(event) => setValue(event.target.value)}
           onKeyDown={(event) => {
-            if (event.key === "Escape") {
-              event.preventDefault();
-              event.stopPropagation();
-              request.onCancel();
-            } else if (event.key === "Enter") {
+            if (event.key === "Enter") {
               event.preventDefault();
               accept(current ?? null);
             } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {

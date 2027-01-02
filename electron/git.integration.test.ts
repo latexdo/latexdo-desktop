@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { mkdtemp, mkdir, rm, writeFile, rename } from "node:fs/promises";
 import path from "node:path";
 import os from "node:os";
@@ -200,6 +200,25 @@ describe("real repository history and revisions", () => {
       runGitBuffer(root, ["hash-object", "--stdin"], { input: "hello", maxBytes: 1 }),
     ).rejects.toBeInstanceOf(GitOutputLimitError);
     await expect(git("not-a-real-command")).rejects.toBeInstanceOf(GitCommandError);
+  });
+  it("survives Git ending before it has read everything it is sent", async () => {
+    const uncaught = vi.fn();
+    process.on("uncaughtException", uncaught);
+    try {
+      await writeFile(path.join(root, "main.tex"), "first\n");
+      await commit("Initial paper");
+      // Staged, but in no commit yet: Git has nobody to name.
+      await writeFile(path.join(root, "new.tex"), "A long line of text.\n".repeat(2e5));
+      await git("add", "new.tex");
+      expect(await readGitBlame(root, "new.tex", { kind: "index" })).toEqual([]);
+      await expect(
+        runGitText(root, ["no-such-command"], { input: "x".repeat(5_000_000) }),
+      ).rejects.toBeInstanceOf(GitCommandError);
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    } finally {
+      process.off("uncaughtException", uncaught);
+    }
+    expect(uncaught).not.toHaveBeenCalled();
   });
   it("waits for a repository lock to clear instead of failing", async () => {
     await writeFile(path.join(root, "main.tex"), "first\n");

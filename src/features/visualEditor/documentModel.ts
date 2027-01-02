@@ -193,8 +193,10 @@ export function parseList(
 ): ListNode | null {
   const open = listBegin.exec(lines[start] ?? "");
   if (!open) return null;
-  if (!new RegExp(`^\\s*\\\\end\\{${open[2]}\\}\\s*$`).test(lines[end] ?? ""))
-    return null;
+  const close = /^\s*\\end\{(itemize|enumerate|description)\}\s*$/.exec(
+    lines[end] ?? "",
+  );
+  if (close?.[1] !== open[2]) return null;
   const options = open[3] ?? "";
   if (options.trim() && !/^\s*\[[^\]]*\]\s*$/.test(options)) return null;
   const list: ListNode = {
@@ -488,7 +490,7 @@ export function mathPreviewTex(parts: MathParts): string {
   const body = parts.body
     .replace(/\\label\{[^}]*\}/g, "")
     .replace(/\\(?:nonumber|notag)\b/g, "");
-  const base = parts.environment.replace("*", "");
+  const base = parts.environment.replace(/\*/g, "");
   if (base === "align" || base === "flalign" || base === "eqnarray") {
     return `\\begin{aligned}${body}\\end{aligned}`;
   }

@@ -21,7 +21,7 @@ export interface PermissionManagementProps {
   /** Admins other than the owner may hand over their own admin role. */
   canTransferAdmin?: boolean;
   onWithdrawAdminOffer?: (clientId: string) => Promise<void>;
-  /** Clicking an online person's emoji takes you to their file and cursor. */
+  /** Clicking an online person's initials takes you to their file and cursor. */
   onGoTo?: (clientId: string) => void;
 }
 
@@ -202,7 +202,7 @@ export function PermissionManagement({
           <tbody>
             {permissions.map((perm) => {
               const isCurrent = perm.isCurrent === true;
-              const look = collaboratorLook(perm.clientId);
+              const look = collaboratorLook(perm.clientId, perm.name);
               const online = presence.find((user) => user.clientId === perm.clientId);
               return (
                 <tr key={perm.clientId}>
@@ -211,7 +211,7 @@ export function PermissionManagement({
                       {online && onGoTo && online.currentFile && !isCurrent ? (
                         <button
                           type="button"
-                          className="collaborator-avatar collaborator-emoji"
+                          className="collaborator-avatar collaborator-initials"
                           style={{
                             borderColor: look.color,
                             background: `${look.color}33`,
@@ -220,18 +220,18 @@ export function PermissionManagement({
                           title={`Go to ${perm.name} in ${online.currentFile}`}
                           aria-label={`Go to ${perm.name}`}
                         >
-                          {look.emoji}
+                          {look.initials}
                         </button>
                       ) : (
                         <span
-                          className="collaborator-avatar collaborator-emoji"
+                          className="collaborator-avatar collaborator-initials"
                           style={{
                             borderColor: look.color,
                             background: `${look.color}33`,
                           }}
                           aria-hidden="true"
                         >
-                          {look.emoji}
+                          {look.initials}
                         </span>
                       )}
                       <span className="permission-person-text">

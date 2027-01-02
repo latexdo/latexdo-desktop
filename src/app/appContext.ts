@@ -15,10 +15,11 @@ import type { useAppReviewActions } from "./useAppReviewActions";
 import type { useAppRebuttalAndHistory } from "./useAppRebuttalAndHistory";
 import type { useAppDerivedState } from "./useAppDerivedState";
 import type { useAppCitationAssistant } from "./useAppCitationAssistant";
-import type { useAppSessionRestore } from "./useAppSessionRestore";
 import type { useAppPaperReview } from "./useAppPaperReview";
 import type { useAppViewLayout } from "./useAppViewLayout";
 import type { useAppMenuCommands } from "./useAppMenuCommands";
+import type { useAppChecks } from "./useAppChecks";
+import type { useAppPaperAgents } from "./useAppPaperAgents";
 import type { useAppDiscussion } from "./useAppDiscussion";
 
 export type AppCtx01 = ReturnType<typeof useAppWorkspaceState>;
@@ -38,11 +39,12 @@ export type AppCtx14 = AppCtx13 & ReturnType<typeof useAppReviewActions>;
 export type AppCtx15 = AppCtx14 & ReturnType<typeof useAppRebuttalAndHistory>;
 export type AppCtx16 = AppCtx15 & ReturnType<typeof useAppDerivedState>;
 export type AppCtx17 = AppCtx16 & ReturnType<typeof useAppCitationAssistant>;
-export type AppCtx18 = AppCtx17 & ReturnType<typeof useAppSessionRestore>;
+export type AppCtx18 = AppCtx17;
 export type AppCtx19 = AppCtx18 & ReturnType<typeof useAppPaperReview>;
 export type AppCtx20 = AppCtx19 & ReturnType<typeof useAppViewLayout>;
 export type AppCtx21 = AppCtx20 & ReturnType<typeof useAppMenuCommands>;
 export type AppCtx22 = AppCtx21 & ReturnType<typeof useAppDiscussion>;
+export type AppCtx23 = AppCtx22 & ReturnType<typeof useAppPaperAgents>;
 
 /** Everything the App component's state hooks provide to its views. */
-export type AppCtx = AppCtx22;
+export type AppCtx = AppCtx23 & ReturnType<typeof useAppChecks>;

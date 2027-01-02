@@ -4,6 +4,7 @@ import {
   generateTikzCode,
   parseTikzCode,
   parseTikzCodeWithReport,
+  asFullDocument,
   type DrawShape,
   type ShapeKind,
 } from "./tikzGenerator";
@@ -205,6 +206,12 @@ describe("TikZ generator and parser edge cases", () => {
     expect(code).not.toMatch(/thin|thick/);
   });
 
+  it("keeps a plain drawing black, as LaTeX prints it", () => {
+    const shapes = parseTikzCode("\\draw (0,16) rectangle (2,14);", 1200, 800);
+    expect(shapes[0]).toMatchObject({ kind: "rect", stroke: "#000000" });
+    expect(generateTikzCode(shapes, 1200, 800)).not.toContain("draw=");
+  });
+
   it("parses option fallbacks: unknown colours, rgb colours, bad rotation and fonts", () => {
     const [rect] = parseTikzCode(
       "\\draw[draw=mystery, fill={rgb,255:red,1;green,2;blue,255}, rotate=abc, font=\\small] (0,16) rectangle (2,14);",
@@ -213,7 +220,7 @@ describe("TikZ generator and parser edge cases", () => {
     );
     expect(rect).toMatchObject({
       kind: "rect",
-      stroke: "#d6dae2",
+      stroke: "#000000",
       fill: "#0102ff",
       rotation: 0,
       fontSize: 14,
@@ -315,6 +322,16 @@ describe("parseTikzCodeWithReport", () => {
     expect(report.unsupported.map((entry) => entry.line)).toContain(4);
     expect(report.unsupported.map((entry) => entry.line)).toContain(6);
     expect(report.unsupported.map((entry) => entry.line)).not.toContain(3);
+  });
+
+  it("ignores the document around the picture, but not its other lines", () => {
+    const document = asFullDocument(
+      "\\begin{tikzpicture}\n\\draw (1,1) rectangle (2,2);\n\\foreach \\i in {1} {}\n\\end{tikzpicture}",
+    );
+    const report = parseTikzCodeWithReport(document, 1200, 800);
+    expect(report.shapes).toHaveLength(1);
+    expect(report.unsupported).toEqual([{ line: 7, text: "\\foreach \\i in {1} {}" }]);
+    expect(document.split("\n")[6]).toContain("\\foreach");
   });
 
   it("reports nothing for code the canvas fully understands", () => {

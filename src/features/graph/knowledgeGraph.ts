@@ -113,7 +113,7 @@ export function normalizeKnowledgeGraphParams(value: unknown): KnowledgeGraphPar
 
 export interface GraphNode {
   key: string;
-  /** Short human label, e.g. "Vaswani 2017". */
+  /** Short human label, e.g. "Author 2026". */
   label: string;
   title?: string;
   authors: string[];
@@ -201,28 +201,92 @@ function stripBraces(value: string): string {
   return value.replace(/[{}]/g, "").trim();
 }
 
+const texLetters: Record<string, string> = {
+  ss: "ß",
+  o: "ø",
+  O: "Ø",
+  l: "ł",
+  L: "Ł",
+  ae: "æ",
+  AE: "Æ",
+  oe: "œ",
+  OE: "Œ",
+  aa: "å",
+  AA: "Å",
+  i: "i",
+  j: "j",
+};
+
+/** TeX's accents and special letters to plain text: `G{\"o}del` → "Godel". */
+function readTex(value: string): string {
+  return value
+    .replace(/\\(ss|ae|AE|oe|OE|aa|AA|[oOlLij])(?![a-zA-Z])\s*/g, (_, name: string) => {
+      return texLetters[name];
+    })
+    .replace(/\\(?:["'`^~=.]|[uvHtcdbkr](?=[\s{]))\s*/g, "")
+    .replace(/[{}]/g, "")
+    .trim();
+}
+
+/** Lower case without accents, in any script: "Müller" → "muller". */
+function plainLetters(value: string): string {
+  return value
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
+    .toLowerCase()
+    .replace(/ß/g, "ss")
+    .replace(/æ/g, "ae")
+    .replace(/œ/g, "oe")
+    .replace(/ø/g, "o")
+    .replace(/ł/g, "l")
+    .replace(/[^\p{L}]/gu, "");
+}
+
+interface AuthorName {
+  /** As written, for labels. */
+  shown: string;
+  last: string;
+  /** The first name, or its initial; "" when only a surname is given. */
+  given: string;
+}
+
+function authorNames(author: string | undefined): AuthorName[] {
+  if (!author) return [];
+  return author.split(/\s+and\s+/i).flatMap((name) => {
+    const cleaned = readTex(name);
+    const words = cleaned.split(/\s+/).filter(Boolean);
+    // "Last, First" -> Last ; otherwise take the final whitespace token.
+    const comma = cleaned.indexOf(",");
+    const shown = (comma >= 0 ? cleaned.slice(0, comma) : (words.at(-1) ?? "")).trim();
+    const given =
+      (comma >= 0
+        ? cleaned
+            .slice(comma + 1)
+            .split(/[\s.]+/)
+            .find(Boolean)
+        : words.length > 1
+          ? words[0]
+          : "") ?? "";
+    const last = plainLetters(shown);
+    // One letter is noise, except in scripts where it is a whole name.
+    if (last.length < 2 && /^\p{Script=Latin}*$/u.test(last)) return [];
+    return [{ shown, last, given: plainLetters(given) }];
+  });
+}
+
 /** Normalized last names for every author in an entry's author field. */
 export function authorLastNames(author: string | undefined): string[] {
-  if (!author) return [];
-  return author
-    .split(/\s+and\s+/i)
-    .map((name) => {
-      const cleaned = stripBraces(name);
-      // "Last, First" -> Last ; otherwise take the final whitespace token.
-      const last = cleaned.includes(",")
-        ? cleaned.split(",")[0]
-        : (cleaned.split(/\s+/).filter(Boolean).pop() ?? "");
-      return last.toLowerCase().replace(/[^a-z]/g, "");
-    })
-    .filter((name) => name.length >= 2);
+  return authorNames(author).map((name) => name.last);
 }
 
 export function titleTokens(title: string | undefined): Set<string> {
   if (!title) return new Set();
   const tokens = title
+    .normalize("NFKD")
+    .replace(/\p{M}/gu, "")
     .toLowerCase()
     .replace(/\\[a-z]+/gi, " ")
-    .replace(/[^a-z0-9]+/g, " ")
+    .replace(/[^\p{L}\p{N}]+/gu, " ")
     .split(" ")
     .filter((token) => token.length >= 3 && !titleStopWords.has(token));
   return new Set(tokens);
@@ -247,8 +311,111 @@ function venueOf(entry: CitationEntry): string | undefined {
 function normalizedVenue(venue: string | undefined): string {
   return (venue ?? "")
     .toLowerCase()
-    .replace(/[^a-z0-9]+/g, "")
+    .replace(/[^\p{L}\p{N}]+/gu, "")
     .trim();
+}
+
+/** The venue of a preprint says where it was put, not what it is about. */
+const repositories = /^(arxiv|biorxiv|medrxiv|ssrn|corr|zenodo|hal|preprint)/;
+
+function sharedVenue(venue: string | undefined): string {
+  const name = normalizedVenue(venue);
+  return repositories.test(name) ? "" : name;
+}
+
+/** Words of an abstract that say little about its subject. */
+const abstractStopWords = new Set(
+  (
+    "abstract also although among been being best better between both could different does each " +
+    "existing experiments first further given has have here high however improve improved including " +
+    "into its large many may more most much number often one only other out over paper performance " +
+    "present problem propose proposed provide recent result results several show shows simple since " +
+    "some state such task tasks than that their them then there these they this through time two " +
+    "under use used was well were when where whether which while who will within without work works"
+  ).split(" "),
+);
+/** The words that tell a paper apart; more only slow the comparison down. */
+const maxTopicTerms = 40;
+/**
+ * Two abstracts on one subject share far fewer of their words than two titles
+ * do. Measured on real papers: this puts both on the same threshold.
+ */
+const abstractScale = 2.4;
+
+/**
+ * What each paper is about, from its title, keywords and abstract: every word
+ * weighs more the rarer it is among these papers. Returns how alike one paper
+ * is to each of them, on the scale of title overlap. Papers without an abstract
+ * are compared by title alone.
+ */
+function topicLikeness(entries: CitationEntry[]): (paper: number) => Float64Array {
+  const counts = entries.map((entry) => {
+    const count = new Map<string, number>();
+    if (!entry.abstract) return count;
+    const add = (text: string | undefined, weight: number) => {
+      for (const token of titleTokens(text))
+        if (!abstractStopWords.has(token))
+          count.set(token, (count.get(token) ?? 0) + weight);
+    };
+    add(entry.title, 2);
+    add(entry.keywords, 2);
+    add(entry.abstract, 1);
+    return count;
+  });
+  const documents = counts.filter((count) => count.size).length;
+  const spread = new Map<string, number>();
+  for (const count of counts)
+    for (const token of count.keys()) spread.set(token, (spread.get(token) ?? 0) + 1);
+  const vectors = counts.map((count) => {
+    const terms = [...count]
+      .map(([token, weight]): [string, number] => [
+        token,
+        weight * Math.log(documents / spread.get(token)!),
+      ])
+      .filter(([, weight]) => weight > 0)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, maxTopicTerms);
+    const length = Math.hypot(...terms.map(([, weight]) => weight)) || 1;
+    return terms.map(([token, weight]): [string, number] => [token, weight / length]);
+  });
+  const holders = new Map<string, Array<[paper: number, weight: number]>>();
+  vectors.forEach((vector, paper) => {
+    for (const [token, weight] of vector) {
+      const held = holders.get(token);
+      if (held) held.push([paper, weight]);
+      else holders.set(token, [[paper, weight]]);
+    }
+  });
+  const scores = new Float64Array(entries.length);
+  return (paper) => {
+    scores.fill(0);
+    for (const [token, weight] of vectors[paper])
+      for (const [other, theirs] of holders.get(token)!)
+        scores[other] += weight * theirs * abstractScale;
+    return scores;
+  };
+}
+
+/** "J. Doe" can be "Jane Doe"; "John Doe" cannot. */
+const samePerson = (a: AuthorName, b: AuthorName) =>
+  a.last === b.last && (a.given.startsWith(b.given) || b.given.startsWith(a.given));
+
+/** From this many papers on, whoever wrote most of them links nothing. */
+const minForCommonAuthor = 6;
+
+/**
+ * Someone on more than half of the papers: in one's own library, oneself. That
+ * two papers share them says nothing, and would link everything to everything.
+ */
+function commonAuthors(papers: AuthorName[][]): (author: AuthorName) => boolean {
+  if (papers.length < minForCommonAuthor) return () => false;
+  // By initial, for the papers that have only that.
+  const keyOf = ({ last, given }: AuthorName) => `${last} ${[...given][0] ?? ""}`;
+  const count = new Map<string, number>();
+  for (const authors of papers)
+    for (const key of new Set(authors.map(keyOf)))
+      count.set(key, (count.get(key) ?? 0) + 1);
+  return (author) => count.get(keyOf(author))! > papers.length / 2;
 }
 
 function jaccard(a: Set<string>, b: Set<string>): number {
@@ -262,7 +429,7 @@ function jaccard(a: Set<string>, b: Set<string>): number {
 }
 
 function shortLabel(entry: CitationEntry, year: number | null): string {
-  const last = authorLastNames(entry.author)[0];
+  const last = authorNames(entry.author)[0]?.shown;
   if (last) {
     const capped = last.charAt(0).toUpperCase() + last.slice(1);
     return year ? `${capped} ${year}` : capped;
@@ -336,9 +503,13 @@ export function buildKnowledgeGraph(
   });
 
   // Precompute per-node features once to keep the pair loop cheap.
-  const features = nodes.map((node) => ({
-    authors: new Set(node.authors),
-    venue: normalizedVenue(node.venue),
+  const people = uniqueEntries.map((entry) => authorNames(entry.author));
+  const isCommon = commonAuthors(people);
+  const likenessTo = topicLikeness(uniqueEntries);
+  const features = nodes.map((node, index) => ({
+    authors: people[index].filter((author) => !isCommon(author)),
+    lastNames: new Set(node.authors),
+    venue: sharedVenue(node.venue),
     year: node.year,
     titleTokens: titleTokens(node.title),
   }));
@@ -347,6 +518,7 @@ export function buildKnowledgeGraph(
   const candidateEdges: GraphEdge[] = [];
 
   for (let i = 0; i < nodes.length; i += 1) {
+    const likeness = likenessTo(i);
     for (let j = i + 1; j < nodes.length; j += 1) {
       const a = features[i];
       const b = features[j];
@@ -356,7 +528,11 @@ export function buildKnowledgeGraph(
       if (relations["shared-author"]) {
         let shared = 0;
         for (const author of a.authors) {
-          if (b.authors.has(author)) shared += 1;
+          if (
+            b.lastNames.has(author.last) &&
+            b.authors.some((other) => samePerson(author, other))
+          )
+            shared += 1;
         }
         if (shared > 0) {
           weight += weights["shared-author"] * Math.min(shared, 3);
@@ -372,7 +548,10 @@ export function buildKnowledgeGraph(
         edgeRelations.push("shared-year");
       }
       if (relations["title-similarity"]) {
-        const similarity = jaccard(a.titleTokens, b.titleTokens);
+        const similarity = Math.min(
+          1,
+          Math.max(jaccard(a.titleTokens, b.titleTokens), likeness[j]),
+        );
         if (similarity >= titleSimilarityThreshold) {
           weight += weights["title-similarity"] * similarity * 4;
           edgeRelations.push("title-similarity");

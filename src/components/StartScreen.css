@@ -1,0 +1,102 @@
+/* An empty place: in the middle, a picture, a title, and ways to begin. */
+.start-screen {
+  display: flex;
+  width: 100%;
+  max-width: 600px;
+  box-sizing: border-box;
+  flex-direction: column;
+  align-items: center;
+  padding: 24px;
+  margin: auto;
+  color: var(--text-primary);
+  text-align: center;
+}
+
+/* The same drawing of the place as on its name in the title bar. */
+.start-screen-picture > .environment-picture {
+  width: min(260px, 60vw);
+}
+
+.start-screen-picture {
+  display: grid;
+  min-width: 72px;
+  min-height: 72px;
+  color: var(--text-primary);
+  place-items: center;
+}
+
+/* Twice the name: the pages have rules of their own for titles and text. */
+.start-screen.start-screen > :is(h1, h2) {
+  margin: 16px 0 0;
+  color: var(--text-primary);
+  font-size: 28px;
+  font-weight: 700;
+  letter-spacing: -0.022em;
+  line-height: 1.2;
+  text-wrap: balance;
+}
+
+.start-screen.start-screen > p {
+  margin: 6px 0 0;
+  color: var(--text-secondary);
+  font-size: 15px;
+}
+
+.start-screen-ways {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 28px;
+  gap: 12px;
+}
+
+.start-screen .start-screen-way {
+  display: flex;
+  min-width: 0;
+  max-width: 176px;
+  flex: 1 1 140px;
+  flex-direction: column;
+  align-items: center;
+  padding: 22px 10px 18px;
+  border: 0;
+  border-radius: 16px;
+  background: color-mix(in srgb, var(--text-primary) 6%, transparent);
+  color: var(--text-primary);
+  cursor: pointer;
+  font: inherit;
+}
+
+.start-screen-way > svg {
+  margin-bottom: 12px;
+  color: var(--text-secondary);
+}
+
+.start-screen-way strong {
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.start-screen-way small {
+  margin-top: 3px;
+  color: var(--text-secondary);
+  font-size: 12px;
+}
+
+.start-screen .start-screen-way:hover:not(:disabled) {
+  background: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+.start-screen .start-screen-way:focus-visible {
+  outline: 2px solid var(--border-focus);
+  outline-offset: 2px;
+}
+
+.start-screen .start-screen-way:disabled {
+  cursor: default;
+  opacity: 0.6;
+}
+
+.start-screen > .private-note {
+  margin-top: 20px;
+}

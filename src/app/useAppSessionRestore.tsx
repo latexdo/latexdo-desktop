@@ -1,12 +1,9 @@
-import { useCallback, useEffect, useRef } from "react";
-import { extensionLaunchTarget } from "../features/extensions/extensionLaunch";
-import type { LatexDoExtensionManifest } from "../extensions";
+import { useEffect, useRef } from "react";
 import {
   flattenEntries,
   normalizeRelativePath,
 } from "../features/project/projectUtils";
 import { isTextDocument } from "./appShared";
-import { toolTabIds } from "../features/workspace/toolTabs";
 import type { AppCtx17 } from "./appContext";
 
 const tabsStorageKey = "latexdo.session.tabs.v1";
@@ -52,17 +49,13 @@ export function useAppSessionRestore(ctx: AppCtx17) {
     activePathRef,
     documents,
     documentsRef,
-    extensionToolAvailability,
     openDocument,
     projectEntries,
     projectId,
     projectPath,
     saveDocument,
     setActivePath,
-    setSettingsOpen,
-    setSettingsTab,
     setStatusMessage,
-    openToolTab,
   } = ctx;
   const restoredProjectRef = useRef<string | null>(null);
   const closingRef = useRef(false);
@@ -88,6 +81,7 @@ export function useAppSessionRestore(ctx: AppCtx17) {
           for (const document of unsaved) await saveDocumentRef.current(document);
         } catch (error) {
           closingRef.current = false;
+          void window.latexdo.closeCancelled().catch(() => undefined);
           setStatusMessage(
             `LatexDo stayed open: ${
               error instanceof Error ? error.message : "a file could not be saved"
@@ -95,7 +89,7 @@ export function useAppSessionRestore(ctx: AppCtx17) {
           );
           return;
         }
-        window.close();
+        await window.latexdo.finishClose();
       })();
     };
     window.addEventListener("beforeunload", onBeforeUnload);
@@ -156,44 +150,4 @@ export function useAppSessionRestore(ctx: AppCtx17) {
       documents.find((document) => document.path === activePath)?.relativePath ?? "";
     writeSavedTabs(projectPath, { open, active, savedAt: Date.now() });
   }, [activePath, documents, projectId, projectPath]);
-
-  /** Opens the tool or Settings page an installed extension adds (#225). */
-  const openInstalledExtension = useCallback(
-    (extension: LatexDoExtensionManifest): boolean => {
-      let target = extensionLaunchTarget(extension);
-      if (!target) return false;
-      // A tool switched off in Settings opens its Settings page instead.
-      const toolSettings = {
-        tikzConverter: "tikz",
-        notationManager: "notation",
-        citationManager: "citation",
-        tableGenerator: "editor",
-      } as const;
-      const available = {
-        tikzConverter: extensionToolAvailability.tikzConverter,
-        notationManager: extensionToolAvailability.notationManager,
-        citationManager: extensionToolAvailability.projectBibliography,
-        tableGenerator: extensionToolAvailability.tableGenerator,
-      };
-      if (target.kind === "tool" && !available[target.tool]) {
-        target = { kind: "settings", tab: toolSettings[target.tool] };
-      }
-      if (target.kind === "settings") {
-        setSettingsTab(target.tab);
-        setSettingsOpen(true);
-      } else if (target.tool === "tikzConverter") {
-        openToolTab(toolTabIds.tikzConverter);
-      } else if (target.tool === "notationManager") {
-        openToolTab(toolTabIds.notationManager);
-      } else if (target.tool === "citationManager") {
-        openToolTab(toolTabIds.citationManager);
-      } else {
-        openToolTab(toolTabIds.tableGenerator);
-      }
-      return true;
-    },
-    [extensionToolAvailability, setSettingsOpen, setSettingsTab, openToolTab],
-  );
-
-  return { openInstalledExtension };
 }

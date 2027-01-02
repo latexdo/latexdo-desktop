@@ -80,7 +80,7 @@ describe("ShareProjectDialog", () => {
 
   it("warns about a missing name without a Profile shortcut", () => {
     render(<ShareProjectDialog {...props({ displayName: "  " })} />);
-    expect(screen.getByText(/Collaborators will see you as Guest/)).toBeTruthy();
+    expect(screen.getByText("How others will see you")).toBeTruthy();
     expect(screen.queryByRole("button", { name: "Add your name" })).toBeNull();
   });
 
@@ -206,7 +206,7 @@ describe("ShareProjectDialog", () => {
     fireEvent.click(screen.getByRole("button", { name: /Create link/ }));
     expect(
       screen.getByLabelText<HTMLInputElement>("Join collaboration token").placeholder,
-    ).toBe("Paste an invite to join");
+    ).toBe("Paste the link you received");
   });
 
   it("shows link creation progress while busy", () => {

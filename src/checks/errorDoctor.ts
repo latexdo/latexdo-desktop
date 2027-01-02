@@ -353,3 +353,25 @@ export function analyzeCompileOutput(
 
   return result;
 }
+
+/**
+ * What the Error Doctor switches leave visible of the compiler's own problems:
+ * the explanation, the suggestion and the one-click fixes. The problem itself
+ * always stays.
+ */
+export function applyErrorDoctorSettings(
+  diagnostics: Diagnostic[],
+  settings: ErrorDoctorSettings,
+): Diagnostic[] {
+  const explain = settings.enabled && settings.explainErrors;
+  const suggest = settings.enabled && settings.suggestFixes;
+  const fix = settings.enabled && settings.autoFixCommon;
+  if (explain && suggest && fix) return diagnostics;
+  return diagnostics.map((diagnostic) => ({
+    ...diagnostic,
+    detail: explain ? diagnostic.detail : undefined,
+    originReason: explain ? diagnostic.originReason : undefined,
+    suggestion: suggest ? diagnostic.suggestion : undefined,
+    fixes: fix ? diagnostic.fixes : undefined,
+  }));
+}

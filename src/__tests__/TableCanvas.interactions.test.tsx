@@ -88,7 +88,7 @@ describe("table spreadsheet interactions", () => {
   it("inserts, deletes, transposes, resizes and resets rows and columns", () => {
     render(<TableCanvas />);
     fireEvent.click(screen.getAllByTitle("Insert column to the right")[0]);
-    expect(screen.getByLabelText("Cols")).toHaveValue(4);
+    expect(screen.getByLabelText("Columns")).toHaveValue(4);
     fireEvent.click(screen.getAllByTitle("Delete column")[0]);
     fireEvent.click(screen.getByTitle("Add column"));
     fireEvent.click(screen.getAllByTitle("Insert row below")[0]);
@@ -97,12 +97,13 @@ describe("table spreadsheet interactions", () => {
     fireEvent.change(screen.getByLabelText("Rows"), { target: { value: "2" } });
     fireEvent.click(screen.getByRole("button", { name: "Transpose" }));
     expect(screen.getByLabelText("Rows")).toHaveValue(4);
-    expect(screen.getByLabelText("Cols")).toHaveValue(2);
-    fireEvent.change(screen.getByLabelText("Cols"), { target: { value: "0" } });
-    expect(screen.getByLabelText("Cols")).toHaveValue(1);
+    expect(screen.getByLabelText("Columns")).toHaveValue(2);
+    fireEvent.change(screen.getByLabelText("Columns"), { target: { value: "0" } });
+    fireEvent.blur(screen.getByLabelText("Columns"));
+    expect(screen.getByLabelText("Columns")).toHaveValue(1);
     fireEvent.click(screen.getByRole("button", { name: "Reset table" }));
     expect(screen.getByLabelText("Rows")).toHaveValue(3);
-    expect(screen.getByLabelText("Cols")).toHaveValue(3);
+    expect(screen.getByLabelText("Columns")).toHaveValue(3);
   });
   it("configures LaTeX output, cycles alignment and copies or inserts code", async () => {
     const insert = vi.fn();

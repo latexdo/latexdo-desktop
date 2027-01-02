@@ -15,7 +15,7 @@ const ai = vi.hoisted(() => ({
   subscribeDownload: vi.fn(),
   generateStepCloud: vi.fn(),
   loadCloudCredential: vi.fn(),
-  migrateLegacyCloudApiKey: vi.fn(),
+  cleanLegacyAiConfig: vi.fn(),
   removeCloudCredential: vi.fn(),
   saveCloudCredential: vi.fn(),
 }));
@@ -34,7 +34,7 @@ vi.mock("../features/ai/aiClient", () => ({
 vi.mock("../features/ai/aiCloud", () => ({ generateStepCloud: ai.generateStepCloud }));
 vi.mock("../features/ai/cloudCredentials", () => ({
   loadCloudCredential: ai.loadCloudCredential,
-  migrateLegacyCloudApiKey: ai.migrateLegacyCloudApiKey,
+  cleanLegacyAiConfig: ai.cleanLegacyAiConfig,
   removeCloudCredential: ai.removeCloudCredential,
   saveCloudCredential: ai.saveCloudCredential,
 }));
@@ -61,7 +61,7 @@ beforeEach(() => {
   progressListener = null;
   ai.getSystemCapabilities.mockResolvedValue(capable);
   ai.listModels.mockResolvedValue([]);
-  ai.migrateLegacyCloudApiKey.mockResolvedValue(null);
+  ai.cleanLegacyAiConfig.mockResolvedValue(null);
   ai.subscribeDownload.mockImplementation((cb: (p: DownloadProgress) => void) => {
     progressListener = cb;
     return () => {
@@ -107,16 +107,16 @@ describe("workspace basics", () => {
 
   it("migrates a legacy key and tolerates a failing migration", async () => {
     localStorage.setItem(aiConfigStorageKey, '{"legacy":true}');
-    ai.migrateLegacyCloudApiKey.mockResolvedValueOnce('{"migrated":true}');
+    ai.cleanLegacyAiConfig.mockResolvedValueOnce('{"migrated":true}');
     const setItem = vi.spyOn(Storage.prototype, "setItem");
     const first = await renderState();
     await waitFor(() =>
       expect(setItem).toHaveBeenCalledWith(aiConfigStorageKey, '{"migrated":true}'),
     );
     first.unmount();
-    ai.migrateLegacyCloudApiKey.mockRejectedValueOnce(new Error("vault"));
+    ai.cleanLegacyAiConfig.mockRejectedValueOnce(new Error("vault"));
     await renderState();
-    expect(ai.migrateLegacyCloudApiKey).toHaveBeenCalledTimes(2);
+    expect(ai.cleanLegacyAiConfig).toHaveBeenCalledTimes(2);
   });
 
   it("toggles AI access flags and opens AI settings", async () => {
@@ -128,7 +128,7 @@ describe("workspace basics", () => {
     expect(result.current.settingsTab).toBe("ai");
   });
 
-  it("closes tools whose features get disabled and leaves unavailable settings tabs", async () => {
+  it("closes tools whose features get disabled", async () => {
     const { result } = await renderState();
     act(() => {
       result.current.setTableCanvasOpen(true);
@@ -136,39 +136,25 @@ describe("workspace basics", () => {
       result.current.setTikzConverterOpen(true);
       result.current.setCitationManagerOpen(true);
     });
-    // The converter is a store extension that is not installed.
-    expect(result.current.tikzConverterOpen).toBe(false);
+    expect(result.current.tikzConverterOpen).toBe(true);
     expect(result.current.citationManagerOpen).toBe(true);
     act(() =>
       result.current.setSettings((current) => ({
         ...current,
         tableGeneratorEnabled: false,
         notationManagerEnabled: false,
+        tikzConverterEnabled: false,
       })),
     );
+    expect(result.current.tikzConverterOpen).toBe(false);
     expect(result.current.tableCanvasOpen).toBe(false);
     expect(result.current.notationManagerOpen).toBe(false);
-    act(() => result.current.setSettingsTab("tikz"));
-    expect(result.current.settingsTab).toBe("editor");
-    act(() => result.current.setSettingsTab("citation"));
-    expect(result.current.settingsTab).toBe("citation");
   });
 });
 
 describe("installed tools", () => {
-  it("offers the TikZ converter once its extension is installed and enabled", async () => {
-    localStorage.setItem(
-      "latexdo.extensions.installed.v1",
-      JSON.stringify(["latexdo.figure-to-tikz"]),
-    );
+  it("offers the TikZ converter while it is turned on", async () => {
     const { result } = await renderState();
-    expect(result.current.extensionToolInstallation.tikzConverter).toBe(true);
-    act(() =>
-      result.current.setSettings((current) => ({
-        ...current,
-        tikzConverterEnabled: true,
-      })),
-    );
     expect(result.current.extensionToolAvailability.tikzConverter).toBe(true);
     act(() => result.current.setTikzConverterOpen(true));
     expect(result.current.tikzConverterOpen).toBe(true);
@@ -319,9 +305,7 @@ describe("system capabilities and local models", () => {
 
     ai.downloadModel.mockResolvedValueOnce({ ok: true });
     await act(() => result.current.downloadLatexDoAiModel(tier));
-    expect(result.current.latexDoAiModelMessage).toBe(
-      `${tier.name} is ready on this machine.`,
-    );
+    expect(result.current.latexDoAiModelMessage).toBe("");
     expect(result.current.aiConfig).toMatchObject({
       provider: "local",
       modelId: tier.runtime.modelId,

@@ -1,3 +1,5 @@
+import { setEnvironment } from "../../features/environments/environment";
+import { toolTabIds } from "../../features/workspace/toolTabs";
 import {
   Bookmark,
   BookOpenText,
@@ -24,8 +26,9 @@ import {
   X,
 } from "lucide-react";
 import { TableSizePicker } from "../../components/TableSizePicker";
-import { KnowledgeGraphView } from "../../components/KnowledgeGraphView";
+import { ProjectGraph } from "../../features/library/ProjectGraph";
 import { pathForDisplay } from "../../pathDisplay";
+import { setPaperPage } from "../../features/library/paperPage";
 import type { AppCtx } from "../appContext";
 import {
   CommitContextMenu,
@@ -133,6 +136,8 @@ export function renderSidebarPanel(ctx: AppCtx) {
     refreshSourceControl,
     runScmAction,
     scmError,
+    scmNotice,
+    abortOperation,
     setGitCommitMessage,
     setGitContextMenu,
     setScmError,
@@ -172,6 +177,8 @@ export function renderSidebarPanel(ctx: AppCtx) {
         loading={gitLoading}
         busy={gitActionBusy}
         error={scmError}
+        notice={scmNotice}
+        onAbortOperation={() => void abortOperation()}
         onDismissError={() => setScmError("")}
         message={gitCommitMessage}
         onMessageChange={setGitCommitMessage}
@@ -275,6 +282,7 @@ export function renderSourceToolbar(ctx: AppCtx) {
         <span className="control-label">ROOT</span>
         <div className="select-wrap">
           <select
+            aria-label="Main file"
             value={rootFile}
             onChange={(event) => setRootFile(event.target.value)}
           >
@@ -593,7 +601,16 @@ export function renderKnowledgeGraphTab(ctx: AppCtx) {
   } = ctx;
   return (
     <div className="knowledge-graph-tab" role="tabpanel" aria-label="Knowledge Graph">
-      <KnowledgeGraphView
+      <ProjectGraph
+        onOpenLibrary={
+          // A browser has no library of its own.
+          window.latexdo?.runtime === "browser"
+            ? undefined
+            : () => {
+                setPaperPage(null);
+                setEnvironment("library");
+              }
+        }
         graph={knowledgeGraph}
         params={knowledgeGraphParams}
         onParamsChange={setKnowledgeGraphParams}

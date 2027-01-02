@@ -11,7 +11,9 @@ export interface PaperRef {
 }
 
 export type ProfileMode = "anonymous" | "orcid";
-export type AcademicTitle = "" | "Dr" | "Prof" | "Prof. Dr" | "Mx";
+export type AcademicTitle = "" | "Dr" | "Prof" | "Prof. Dr" | "Mr" | "Ms" | "Mx";
+/** "" means nothing was chosen yet. */
+export type Gender = "" | "male" | "female" | "undisclosed";
 export type ExternalProviderId = "overleaf" | "zotero" | "mendeley" | "readcube";
 
 export interface ExternalProviderConnection {
@@ -35,6 +37,10 @@ export interface ResearcherProfile {
   displayName: string;
   title: AcademicTitle;
   affiliation: string;
+  /** Only changes the account's look here; never part of what the AI is told. */
+  gender?: Gender;
+  /** The profile picture, a small data URL. */
+  picture?: string;
   externalProviders: ExternalProviderConnection[];
   papers: PaperRef[];
   papersFetchedAt: number;
@@ -212,7 +218,17 @@ function str(value: unknown, fallback: string): string {
   return typeof value === "string" ? value : fallback;
 }
 
-const academicTitles = new Set<AcademicTitle>(["", "Dr", "Prof", "Prof. Dr", "Mx"]);
+const academicTitles = new Set<AcademicTitle>([
+  "",
+  "Dr",
+  "Prof",
+  "Prof. Dr",
+  "Mr",
+  "Ms",
+  "Mx",
+]);
+const genders = new Set<unknown>(["male", "female", "undisclosed"]);
+const maxPictureLength = 400_000;
 const externalProviderIds = new Set<ExternalProviderId>([
   "overleaf",
   "zotero",
@@ -355,6 +371,12 @@ export function normalizeResearcherProfile(raw: unknown): ResearcherProfile {
     displayName: str(saved.displayName, "").slice(0, 120),
     title: normalizeAcademicTitle(saved.title),
     affiliation: str(saved.affiliation, "").slice(0, 200),
+    ...(genders.has(saved.gender) ? { gender: saved.gender } : {}),
+    ...(typeof saved.picture === "string" &&
+    saved.picture.length <= maxPictureLength &&
+    /^data:image\/(?:jpeg|png|webp);base64,[a-z0-9+/=]+$/i.test(saved.picture)
+      ? { picture: saved.picture }
+      : {}),
     externalProviders: normalizeExternalProviders(saved.externalProviders),
     papers: normalizePapers(saved.papers),
     papersFetchedAt:

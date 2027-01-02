@@ -26,6 +26,9 @@ import {
   isPotentialLatexDoCommandPrefix,
 } from "../features/commands/commandParser";
 
+import { terminalKeyAction, terminalPlatform } from "./terminalKeys";
+import { readTerminalTheme, watchTerminalTheme } from "./terminalTheme";
+
 import "@xterm/xterm/css/xterm.css";
 
 type TerminalPanelProps = {
@@ -47,12 +50,15 @@ type TerminalSessionState = "starting" | "ready" | "exited" | "error";
 
 type TerminalSessionMeta = {
   key: string;
+  index: number;
   label: string;
   mode: "pty" | "pipe";
   status: string;
   state: TerminalSessionState;
   hasSelection: boolean;
 };
+
+type TerminalSessionPatch = Partial<TerminalSessionMeta> & { shell?: string };
 
 type TerminalSessionHandle = {
   clear: () => void;
@@ -68,35 +74,11 @@ type TerminalSessionViewProps = {
   active: boolean;
   commandService?: LatexDoCommandService;
   onCommandSettled?: () => void;
-  onStateChange: (key: string, patch: Partial<TerminalSessionMeta>) => void;
+  onStateChange: (key: string, patch: TerminalSessionPatch) => void;
 };
 
 const terminalFontFamily =
   "'SFMono-Regular', 'Cascadia Code', 'Fira Code', Menlo, Monaco, Consolas, monospace";
-
-const terminalTheme = {
-  background: "#0f131a",
-  foreground: "#d6deeb",
-  cursor: "#d6deeb",
-  cursorAccent: "#0f131a",
-  selectionBackground: "#2f4f76",
-  black: "#1f2430",
-  red: "#ff6b7a",
-  green: "#7ee787",
-  yellow: "#f4c95d",
-  blue: "#79a8ff",
-  magenta: "#c792ea",
-  cyan: "#6bdfff",
-  white: "#d6deeb",
-  brightBlack: "#5f6b7a",
-  brightRed: "#ff8b98",
-  brightGreen: "#9ef0a8",
-  brightYellow: "#ffe08a",
-  brightBlue: "#9ec1ff",
-  brightMagenta: "#d7a7ff",
-  brightCyan: "#9df0ff",
-  brightWhite: "#ffffff",
-};
 
 function compactTerminalPath(path?: string): string {
   if (!path) {
@@ -112,17 +94,22 @@ function compactTerminalPath(path?: string): string {
   return `${parts[0]}/.../${parts.slice(-2).join("/")}`;
 }
 
+function numberedLabel(name: string, index: number): string {
+  return index === 1 ? name : `${name} ${index}`;
+}
+
 function defaultTerminalLabel(index: number): string {
-  const platform = navigator.platform.toLowerCase();
-  const base = platform.includes("win") ? "PowerShell" : "zsh";
-  return index === 1 ? base : `${base} ${index}`;
+  // Linux has no usual shell: its name arrives once it has started.
+  const base = { mac: "zsh", windows: "PowerShell", linux: "Terminal" }[
+    terminalPlatform()
+  ];
+  return numberedLabel(base, index);
 }
 
 function createTerminalSessionMeta(index: number): TerminalSessionMeta {
   return {
-    key: `terminal-${index}-${Date.now().toString(36)}-${Math.random()
-      .toString(36)
-      .slice(2, 7)}`,
+    key: `terminal-${index}-${crypto.randomUUID()}`,
+    index,
     label: defaultTerminalLabel(index),
     mode: "pty",
     status: "Starting shell",
@@ -173,7 +160,7 @@ const TerminalSessionView = forwardRef<TerminalSessionHandle, TerminalSessionVie
     }, [commandService]);
 
     const patchSession = useCallback(
-      (patch: Partial<TerminalSessionMeta>) => {
+      (patch: TerminalSessionPatch) => {
         onStateChange(sessionKey, patch);
       },
       [onStateChange, sessionKey],
@@ -249,7 +236,8 @@ const TerminalSessionView = forwardRef<TerminalSessionHandle, TerminalSessionVie
     );
 
     useEffect(() => {
-      if (!containerRef.current) return;
+      const container = containerRef.current;
+      if (!container) return;
 
       patchSession({
         mode: "pty",
@@ -271,13 +259,18 @@ const TerminalSessionView = forwardRef<TerminalSessionHandle, TerminalSessionVie
         rightClickSelectsWord: true,
         scrollback: 10000,
         tabStopWidth: 2,
-        theme: terminalTheme,
+        // Prompts and programs choose their own colours for a dark window.
+        minimumContrastRatio: 4.5,
+        theme: readTerminalTheme(container),
       });
 
       const fitAddon = new FitAddon();
 
       terminal.loadAddon(fitAddon);
-      terminal.open(containerRef.current);
+      terminal.open(container);
+      const stopWatchingTheme = watchTerminalTheme(container, () => {
+        terminal.options.theme = readTerminalTheme(container);
+      });
       requestAnimationFrame(() => {
         fitAndResize();
         if (activeRef.current) {
@@ -292,6 +285,7 @@ const TerminalSessionView = forwardRef<TerminalSessionHandle, TerminalSessionVie
       let removeExitListener: (() => void) | undefined;
       let disposed = false;
       const initialFitTimer = window.setTimeout(fitAndResize, 80);
+      const platform = terminalPlatform();
       let ptyInputBuffer = "";
       let ptyInputMode: "candidate" | "local" | "passthrough" = "candidate";
 
@@ -402,7 +396,8 @@ const TerminalSessionView = forwardRef<TerminalSessionHandle, TerminalSessionVie
             }
 
             flushCandidateToShell();
-            shellData += "\n";
+            // As typed: PowerShell takes a line feed for Ctrl+Enter, not Enter.
+            shellData += chunk;
             resetPtyInput();
             continue;
           }
@@ -481,14 +476,20 @@ const TerminalSessionView = forwardRef<TerminalSessionHandle, TerminalSessionVie
       });
 
       terminal.attachCustomKeyEventHandler((event) => {
-        const modifier = event.metaKey || event.ctrlKey;
-        if (modifier && event.key.toLowerCase() === "k") {
-          if (event.type === "keydown") {
+        const action = terminalKeyAction(event, platform, terminal.hasSelection());
+        if (!action) return true;
+        // Otherwise the browser pastes a second time.
+        event.preventDefault();
+        if (event.type === "keydown") {
+          if (action === "clear") {
             terminal.clear();
+          } else if (action === "copy") {
+            void copySelection().then(() => terminal.clearSelection());
+          } else {
+            void pasteClipboard();
           }
-          return false;
         }
-        return true;
+        return false;
       });
 
       if (!projectId) {
@@ -497,7 +498,7 @@ const TerminalSessionView = forwardRef<TerminalSessionHandle, TerminalSessionVie
       } else {
         window.terminalApi
           .create({ projectId })
-          .then(({ id, mode }) => {
+          .then(({ id, mode, shell, windowsBuild }) => {
             if (disposed) {
               window.terminalApi.dispose(id);
               return;
@@ -505,8 +506,16 @@ const TerminalSessionView = forwardRef<TerminalSessionHandle, TerminalSessionVie
 
             terminalIdRef.current = id;
             sessionModeRef.current = mode;
+            if (mode === "pty" && windowsBuild) {
+              // Windows wraps lines itself, differently in each version.
+              terminal.options.windowsPty = {
+                backend: "conpty",
+                buildNumber: windowsBuild,
+              };
+            }
             patchSession({
               mode,
+              shell,
               state: "ready",
               status: mode === "pty" ? "PTY shell ready" : "Fallback shell ready",
             });
@@ -548,12 +557,13 @@ const TerminalSessionView = forwardRef<TerminalSessionHandle, TerminalSessionVie
         }
       });
 
-      resizeObserver.observe(containerRef.current);
+      resizeObserver.observe(container);
 
       return () => {
         disposed = true;
         window.clearTimeout(initialFitTimer);
         resizeObserver.disconnect();
+        stopWatchingTheme();
 
         removeDataListener?.();
         removeExitListener?.();
@@ -568,7 +578,15 @@ const TerminalSessionView = forwardRef<TerminalSessionHandle, TerminalSessionVie
 
         terminal.dispose();
       };
-    }, [fitAndResize, patchSession, projectId, sessionKey, sessionNonce]);
+    }, [
+      copySelection,
+      fitAndResize,
+      pasteClipboard,
+      patchSession,
+      projectId,
+      sessionKey,
+      sessionNonce,
+    ]);
 
     useEffect(() => {
       if (!active) return;
@@ -619,10 +637,16 @@ export function TerminalPanel({
   }, [projectId, workspacePath]);
 
   const updateSessionState = useCallback(
-    (key: string, patch: Partial<TerminalSessionMeta>) => {
+    (key: string, { shell, ...patch }: TerminalSessionPatch) => {
       setSessions((current) =>
         current.map((session) =>
-          session.key === key ? { ...session, ...patch } : session,
+          session.key === key
+            ? {
+                ...session,
+                ...patch,
+                ...(shell ? { label: numberedLabel(shell, session.index) } : {}),
+              }
+            : session,
         ),
       );
     },

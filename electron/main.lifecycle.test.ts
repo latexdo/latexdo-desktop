@@ -19,6 +19,10 @@ vi.mock("electron", async () =>
 vi.mock("./terminal.js", async () =>
   (await import("./__tests__/mainMocks.js")).terminalMock(),
 );
+vi.mock("./linkedResultsRun.js", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./linkedResultsRun.js")>()),
+  cancelAllLinkedResultsRuns: vi.fn(() => null),
+}));
 vi.mock("./peerCollabIpc.js", async () =>
   (await import("./__tests__/mainMocks.js")).peerCollabMock(),
 );
@@ -95,41 +99,16 @@ afterAll(async () => {
 const crashed = (reason: string, exitCode = 1) => ({ reason, exitCode });
 
 describe("main process startup", () => {
-  it("boots a sandboxed window and asks for privacy consent until accepted", async () => {
-    const boot = await bootMain({
-      consent: false,
-      before: () => {
-        H.message
-          .mockResolvedValueOnce({ response: 1 })
-          .mockResolvedValueOnce({ response: 0 });
-      },
-    });
-    await vi.waitFor(() => expect(H.message).toHaveBeenCalledTimes(2));
-    expect(H.external).toHaveBeenCalledWith("https://www.latexdo.org/privacy");
-    await vi.waitFor(async () =>
-      expect(
-        JSON.parse(
-          await readFile(path.join(boot.profile, "privacy-consent.json"), "utf8"),
-        ),
-      ).toMatchObject({ schemaVersion: 1, appVersion: "0.3.0" }),
-    );
+  it("boots a sandboxed window and leaves the questions to the setup in it", async () => {
+    const boot = await bootMain();
+    await vi.waitFor(() => expect(H.appEvents.has("activate")).toBe(true));
+    expect(H.message).not.toHaveBeenCalled();
     expect(boot.window.options.webPreferences).toMatchObject({ sandbox: true });
     expect(boot.window.options.title).toBe("LatexDo");
     expect(H.dockSetIcon).toHaveBeenCalled();
     expect(H.protocol).toHaveBeenCalledWith("latexdo", expect.any(Function));
     expect(H.quit).not.toHaveBeenCalled();
     expect(boot.window.webContents.windowOpenHandler?.()).toEqual({ action: "deny" });
-  });
-
-  it("quits when privacy consent is declined", async () => {
-    await bootMain({
-      consent: false,
-      before: () => {
-        H.message.mockResolvedValueOnce({ response: 2 });
-      },
-    });
-    await vi.waitFor(() => expect(H.quit).toHaveBeenCalledOnce());
-    expect(H.appEvents.has("activate")).toBe(false);
   });
 
   it("reopens a window on activate only when none is left", async () => {
@@ -140,6 +119,55 @@ describe("main process startup", () => {
     boot.window.destroy();
     boot.appEvent("activate");
     expect(H.createdWindows).toHaveLength(2);
+  });
+
+  it("reloads, not closes, a window that had unsaved work", async () => {
+    const boot = await bootMain();
+    const { window } = boot;
+    const reload = vi.fn();
+    const reloadIgnoringCache = vi.fn();
+    Object.assign(window.webContents, { reload, reloadIgnoringCache });
+    const items = (list: any[]): any[] =>
+      list.flatMap((item) => [
+        item,
+        ...(Array.isArray(item.submenu) ? items(item.submenu) : []),
+      ]);
+    const item = (label: string) =>
+      items(H.menu.mock.lastCall![0] as any[]).find((entry) => entry.label === label);
+    const close = () => {
+      const preventDefault = vi.fn();
+      window.emit("close", { preventDefault });
+      return preventDefault.mock.calls.length > 0;
+    };
+
+    // The page saves its files first, then closes its window.
+    item("Reload Window").click();
+    expect(close()).toBe(true);
+    expect(reload).toHaveBeenCalledTimes(2);
+    window.webContents.emit("did-finish-load");
+    expect(close()).toBe(false);
+
+    // Tools that go deeper wait for Developer Mode.
+    expect(item("Force Reload Window")).toBeUndefined();
+    item("Developer Mode…").click();
+    expect(window.webContents.send).toHaveBeenCalledWith(
+      "app:developer-open",
+      "consent",
+    );
+    await boot.call("app:developer-set", true);
+    expect(item("Developer Mode…")).toBeUndefined();
+    item("Force Reload Window").click();
+    expect(close()).toBe(true);
+    expect(reloadIgnoringCache).toHaveBeenCalledTimes(2);
+    window.webContents.emit("did-finish-load");
+
+    // Asked long ago: this close is meant.
+    item("Reload Window").click();
+    vi.spyOn(Date, "now").mockReturnValue(Date.now() + 60_000);
+    expect(close()).toBe(false);
+    vi.mocked(Date.now).mockRestore();
+    H.focusedWindow = null;
+    expect(() => item("Reload Window").click()).not.toThrow();
   });
 
   it("keeps the app alive without windows on macOS only", async () => {
@@ -195,8 +223,10 @@ describe("main process startup", () => {
     await boot.call("app:open-external", "https://privacy.example.edu/terms");
     await boot.call("app:open-external", "https://downloads.example.edu/latest");
     expect(H.external).toHaveBeenCalledTimes(2);
-    H.fetch.mockResolvedValueOnce(new Response(JSON.stringify({ extensions: [] })));
-    expect(await boot.call("extensions:get-catalog")).toEqual({ extensions: [] });
+    H.fetch.mockResolvedValueOnce(
+      new Response(JSON.stringify({ version: 1, extensions: [] })),
+    );
+    expect(await boot.call("extensions:get-catalog")).toEqual([]);
     expect(H.fetch.mock.calls[0][0]).toBe("https://store.example.edu/catalog.json");
   });
 
@@ -484,7 +514,6 @@ describe("renderer windows", () => {
 
   it("forces a hung window closed but leaves a responsive one alone", async () => {
     const boot = await bootMain();
-    // Window creation precedes the asynchronous privacy-consent check.
     // Wait for startup to finish before destroying and reactivating windows.
     await vi.waitFor(() => expect(H.appEvents.has("activate")).toBe(true));
     const window = boot.window;
@@ -512,8 +541,103 @@ describe("renderer windows", () => {
     await new Promise((resolve) => setImmediate(resolve));
     expect(third.destroy).not.toHaveBeenCalled();
     boot.appEvent("before-quit");
+    third.emit("close");
     third.emit("unresponsive");
     expect(third.destroy).toHaveBeenCalledOnce();
+  });
+
+  it("never destroys a window that is still saving or could not save", async () => {
+    const boot = await bootMain();
+    await vi.waitFor(() => expect(H.appEvents.has("activate")).toBe(true));
+    const window = boot.window;
+    boot.appEvent("before-quit");
+    window.emit("close");
+    window.webContents.emit("will-prevent-unload");
+    // Electron says this 5 s after any close that did not close the window.
+    window.emit("unresponsive");
+    expect(window.destroy).not.toHaveBeenCalled();
+    // Nor does the next close treat it as hung.
+    window.emit("close");
+    await new Promise((resolve) => setImmediate(resolve));
+    expect(window.destroy).not.toHaveBeenCalled();
+    // Without an answer it really is.
+    window.emit("unresponsive");
+    expect(window.destroy).toHaveBeenCalledOnce();
+  });
+
+  it("reloads the window that asks for it", async () => {
+    const boot = await bootMain();
+    const reload = vi.fn();
+    Object.assign(boot.window.webContents, { reload });
+    await boot.call("app:reload-window");
+    expect(reload).toHaveBeenCalledOnce();
+  });
+
+  it("forgets a quit or reload whose save failed", async () => {
+    const boot = await bootMain();
+    const { window } = boot;
+    Object.assign(window.webContents, { reload: vi.fn() });
+    H.quit.mockClear();
+    boot.appEvent("before-quit");
+    window.emit("close");
+    window.webContents.emit("will-prevent-unload");
+    await boot.call("app:close-cancelled");
+    // Closing a window later is only that.
+    window.emit("closed");
+    expect(H.quit).not.toHaveBeenCalled();
+    boot.appEvent("before-quit");
+    window.emit("closed");
+    expect(H.quit).toHaveBeenCalledOnce();
+
+    const items = (list: any[]): any[] =>
+      list.flatMap((item) => [
+        item,
+        ...(Array.isArray(item.submenu) ? items(item.submenu) : []),
+      ]);
+    items(H.menu.mock.lastCall![0] as any[])
+      .find((entry) => entry.label === "Reload Window")
+      .click();
+    await boot.call("app:close-cancelled");
+    const preventDefault = vi.fn();
+    window.emit("close", { preventDefault });
+    expect(preventDefault).not.toHaveBeenCalled();
+  });
+
+  it("ends sharing after the windows closed, and waits for the last edits", async () => {
+    const boot = await bootMain();
+    const { disposePeerCollab } = await import("./peerCollabIpc.js");
+    const dispose = vi.mocked(disposePeerCollab);
+    dispose.mockClear();
+    boot.appEvent("before-quit");
+    expect(dispose).not.toHaveBeenCalled();
+    let sent!: () => void;
+    dispose.mockReturnValueOnce(new Promise<void>((resolve) => (sent = resolve)));
+    const event = { preventDefault: vi.fn() };
+    H.quit.mockClear();
+    boot.appEvent("will-quit", event);
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(H.quit).not.toHaveBeenCalled();
+    sent();
+    await vi.waitFor(() => expect(H.quit).toHaveBeenCalledOnce());
+    boot.appEvent("will-quit", event);
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(dispose).toHaveBeenCalledOnce();
+  });
+
+  it("waits until a stopped script's values are out of the paper", async () => {
+    const boot = await bootMain();
+    const { cancelAllLinkedResultsRuns } = await import("./linkedResultsRun.js");
+    let restored!: () => void;
+    vi.mocked(cancelAllLinkedResultsRuns).mockReturnValueOnce(
+      new Promise<void>((resolve) => (restored = resolve)),
+    );
+    const event = { preventDefault: vi.fn() };
+    H.quit.mockClear();
+    boot.appEvent("will-quit", event);
+    expect(event.preventDefault).toHaveBeenCalledOnce();
+    expect(H.quit).not.toHaveBeenCalled();
+    restored();
+    await vi.waitFor(() => expect(H.quit).toHaveBeenCalledOnce());
   });
 
   it("keeps working when the spell checker cannot be initialized", async () => {
@@ -665,6 +789,7 @@ describe("automated release checks", () => {
   const e2eBoot = (options: {
     child?: () => unknown;
     recovery?: unknown;
+    steps?: () => Promise<unknown>;
     crash?: (contents: any, boot: () => any) => void;
   }) => {
     let current: any;
@@ -679,7 +804,7 @@ describe("automated release checks", () => {
         let calls = 0;
         H.executeJavaScript = async () =>
           ++calls === 1
-            ? [{ name: "list-project", status: "passed" }]
+            ? (options.steps?.() ?? [{ name: "list-project", status: "passed" }])
             : (options.recovery ?? recovered);
         H.crashRenderer =
           options.crash === undefined
@@ -777,16 +902,18 @@ describe("automated release checks", () => {
   });
 
   it("does not treat an unrequested renderer crash as part of the recovery check", async () => {
-    const { promise } = e2eBoot({ crash: () => undefined });
+    const crash = vi.fn();
+    // The first steps never end, so the check never asks for a crash.
+    const { promise } = e2eBoot({ crash, steps: () => new Promise(() => undefined) });
     const boot = await promise;
-    H.executeJavaScript = () => new Promise(() => undefined);
     boot.appEvent(
       "render-process-gone",
       {},
       boot.window.webContents,
       crashed("killed"),
     );
-    await vi.waitFor(() => expect(H.exit).toHaveBeenCalledWith(1));
+    await vi.waitFor(() => expect(H.exit).toHaveBeenCalledWith(1), { timeout: 10_000 });
+    expect(crash).not.toHaveBeenCalled();
   });
 });
 
@@ -934,6 +1061,7 @@ describe("platform differences", () => {
       keys: "Ctrl+S",
       editorOnly: false,
       id: "file.save",
+      accelerator: "CmdOrCtrl+S",
     });
     expect(shortcuts).toContainEqual(
       expect.objectContaining({ label: "Zoom In", keys: "Ctrl++" }),
@@ -948,6 +1076,15 @@ describe("platform differences", () => {
     expect(boot.window.close).toHaveBeenCalled();
     H.focusedWindow = null;
     expect(() => close.click()).not.toThrow();
+    // A dialog or the developer tools can hold the focus; commands still arrive.
+    template
+      .find((item: any) => item.label === "File")
+      .submenu.find((item: any) => item.label === "Save")
+      .click(null, null, {});
+    expect(boot.window.webContents.send).toHaveBeenCalledWith(
+      "menu:command",
+      "file.save",
+    );
   });
 
   it("chooses spell checker languages from the system locale", async () => {

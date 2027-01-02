@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { analyzeCompileOutput } from "../errorDoctor";
+import { analyzeCompileOutput, applyErrorDoctorSettings } from "../errorDoctor";
 import type { ErrorDoctorSettings } from "../../types";
 
 const defaultSettings: ErrorDoctorSettings = {
@@ -103,5 +103,59 @@ describe("analyzeCompileOutput", () => {
     const output = "Clean output.";
     const result = analyzeCompileOutput(output, "content", defaultSettings);
     expect(typeof result.explain).toBe("string");
+  });
+});
+
+describe("applyErrorDoctorSettings", () => {
+  const problem = {
+    file: "main.tex",
+    line: 3,
+    column: 1,
+    severity: "error" as const,
+    message: "Undefined control sequence",
+    detail: "LaTeX does not know \\foo.",
+    originReason: "It is on this line.",
+    suggestion: "Check the spelling.",
+    fixes: [
+      {
+        title: "Remove",
+        expectedText: "\\foo",
+        replacement: "",
+        line: 3,
+        column: 1,
+        endLine: 3,
+        endColumn: 5,
+        confidence: 1,
+      },
+    ],
+  };
+  const shown = (change: Partial<ErrorDoctorSettings>) =>
+    applyErrorDoctorSettings([problem], { ...defaultSettings, ...change })[0]!;
+
+  it("leaves everything when all switches are on", () => {
+    expect(shown({})).toBe(problem);
+  });
+
+  it("hides only what its switch covers", () => {
+    expect(shown({ explainErrors: false })).toEqual({
+      ...problem,
+      detail: undefined,
+      originReason: undefined,
+    });
+    expect(shown({ suggestFixes: false })).toEqual({
+      ...problem,
+      suggestion: undefined,
+    });
+    expect(shown({ autoFixCommon: false })).toEqual({ ...problem, fixes: undefined });
+  });
+
+  it("keeps the problem itself when Error Doctor is off", () => {
+    expect(shown({ enabled: false })).toMatchObject({
+      message: problem.message,
+      line: 3,
+      detail: undefined,
+      suggestion: undefined,
+      fixes: undefined,
+    });
   });
 });

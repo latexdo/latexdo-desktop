@@ -4,7 +4,14 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useAppWorkspaceLayout } from "./useAppWorkspaceLayout";
 import type { AppCtx11 } from "./appContext";
 import { hookContext, deferred } from "./__tests__/hookHarness";
-vi.mock("./useAppScm", () => ({ useAppScm: () => ({}) }));
+vi.mock("./useAppScm", () => ({
+  // The panel's messages also go to the status line, which these tests read.
+  useAppScm: (ctx: any) => ({
+    notifyScm: (text: string) => ctx.setStatusMessage(text),
+    failScm: (text: string) => ctx.setStatusMessage(text),
+    setScmError: () => {},
+  }),
+}));
 vi.mock("../components/AiSidebar", () => ({
   isAiConfigured: (config: any) => config.provider !== "off",
 }));
@@ -267,8 +274,14 @@ describe("workspace settings and menu integration", () => {
     h.result.current.clearSpellCheckerWords();
     expect(h.ctx.saveSpellCheckerSettings).toHaveBeenCalledOnce();
   });
-  it("opens panels and applies setup and tour choices", () => {
+  it("opens no terminal while Developer Mode is off", () => {
     const h = setup();
+    h.result.current.openPanel("terminal");
+    expect(h.state.terminalStarted).not.toBe(true);
+    expect(h.state.activePanel).not.toBe("terminal");
+  });
+  it("opens panels and applies setup and tour choices", () => {
+    const h = setup({ terminalAllowed: true });
     h.result.current.toggleSidebar();
     expect(h.state.sidebarVisible).toBe(false);
     h.result.current.togglePanel();
@@ -406,7 +419,8 @@ describe("Git refresh and working buffers", () => {
     await act(() => vi.advanceTimersByTimeAsync(1));
     expect(api.getGitStatus).toHaveBeenCalledWith("p");
     expect(api.getGitHistory).toHaveBeenCalledWith("p", "main.tex");
-    expect(h.state.gitLoading).toBe(false);
+    // In the background: nothing on screen may start turning.
+    expect(h.state.gitLoading).not.toBe(true);
   });
   it("refreshes diffs without remounting and ignores results after switching projects", async () => {
     const original = session();
@@ -473,6 +487,25 @@ describe("Git refresh and working buffers", () => {
       content: "disk",
       savedContent: "disk",
     });
+  });
+  it("keeps what was typed while the files were read", async () => {
+    const h = setup();
+    const pending = deferred<string>();
+    api.readFile.mockReturnValue(pending.promise);
+    const reload = h.result.current.reloadOpenDocumentsFromDisk();
+    h.ctx.documentsRef.current = [
+      { ...h.ctx.documentsRef.current[0], content: "typed meanwhile" },
+    ];
+    pending.resolve("disk");
+    await reload;
+    expect(h.ctx.setDocuments).not.toHaveBeenCalled();
+  });
+  it("can leave a tab open while its file is replaced", async () => {
+    const h = setup();
+    api.readFile.mockRejectedValue(new Error("missing"));
+    api.fileExists.mockResolvedValue(false);
+    await h.result.current.reloadOpenDocumentsFromDisk({ keepMissing: true });
+    expect(h.ctx.closeDocument).not.toHaveBeenCalled();
   });
   it("ignores reload results after the project changes", async () => {
     const h = setup();

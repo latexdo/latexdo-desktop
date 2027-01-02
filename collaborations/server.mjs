@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import { replaceLiveText } from "./liveText.mjs";
 import { isReviewDataPath, mergeReviewContent } from "./reviewData.mjs";
 import {
   HistoryError,
@@ -73,6 +74,7 @@ const maxWebSocketFrameBytes = numberEnv(
   "LATEXDO_COLLAB_MAX_WS_FRAME_BYTES",
   512 * 1024,
 );
+const maxWebSocketFragments = 1024;
 const presenceTtlMs = numberEnv("LATEXDO_COLLAB_PRESENCE_TTL_MS", 45_000);
 const roomPersistDelayMs = numberEnv("LATEXDO_COLLAB_ROOM_PERSIST_DELAY_MS", 250);
 
@@ -261,7 +263,7 @@ async function atomicWriteJson(filePath, value) {
   }
 }
 
-async function atomicWriteText(filePath, value) {
+async function atomicWriteFile(filePath, value) {
   await mkdir(path.dirname(filePath), { recursive: true });
   const temporaryPath = `${filePath}.${randomToken()}.tmp`;
   try {
@@ -276,11 +278,36 @@ async function atomicWriteText(filePath, value) {
   }
 }
 
+/**
+ * What a file holds, or null when there is none. Any other failure is thrown:
+ * a file that cannot be read for a moment must not pass for an empty one, or
+ * the next save would replace everything in it.
+ */
+async function readIfPresent(filePath) {
+  try {
+    return await readFile(filePath);
+  } catch (error) {
+    if (error.code === "ENOENT") return null;
+    throw error;
+  }
+}
+
+/** A stored JSON file; a damaged one is set aside, not written over. */
+async function readStoredJson(filePath) {
+  const bytes = await readIfPresent(filePath);
+  if (!bytes) return null;
+  const parsed = safeJsonParse(bytes.toString("utf8"), undefined);
+  if (parsed !== undefined) return parsed;
+  console.error("Set a damaged file aside", { file: path.basename(filePath) });
+  await rename(filePath, `${filePath}.damaged`).catch((error) => {
+    // Another request may have done it already.
+    if (error.code !== "ENOENT") throw error;
+  });
+  return null;
+}
+
 async function readSharesIndex() {
-  const parsed = safeJsonParse(
-    await readFile(sharesIndexPath(), "utf8").catch(() => "{}"),
-    {},
-  );
+  const parsed = await readStoredJson(sharesIndexPath());
   return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : {};
 }
 
@@ -717,6 +744,11 @@ async function stopShare(meta) {
         conn.close(1008, "Sharing stopped");
       }
     }
+    // The owner's app copies the files home next: the last words typed must be
+    // in them, not still waiting to be saved.
+    if (room.persistTimer && room.text.length <= maxCollabDocChars) {
+      await persistRoom(room);
+    }
   }
 }
 
@@ -814,17 +846,46 @@ async function bumpRevision(projectId) {
   }
 }
 
-function closeRoomsUnder(projectId, relativePath, reason) {
-  for (const [key, room] of rooms) {
+async function closeRoomsUnder(projectId, relativePath, reason) {
+  for (const [key, room] of [...rooms]) {
     if (
       room.projectId === projectId &&
       (room.relativePath === relativePath ||
         room.relativePath.startsWith(`${relativePath}/`))
     ) {
+      await persistRoomState(room);
       rooms.delete(key);
       room.closeAll(1012, reason);
     }
   }
+}
+
+/*
+ * A live document's edit history, kept beside the project's files. Editors
+ * keep their own copy of it; a room rebuilt from the plain text alone would
+ * be a second, unrelated history, and merging the two repeats the whole text.
+ * It outlives the file, which may be deleted and created again.
+ */
+function roomStatePath(projectId, relativePath) {
+  const name = createHash("sha256").update(relativePath).digest("hex");
+  return path.join(projectDir(projectId), "live", `${name}.yjs`);
+}
+
+async function persistRoomState(room) {
+  await atomicWriteFile(
+    roomStatePath(room.projectId, room.relativePath),
+    Y.encodeStateAsUpdate(room.doc),
+  );
+}
+
+/** The text first: a stop in between repeats a last edit, never drops one. */
+async function persistRoom(room) {
+  const state = Y.encodeStateAsUpdate(room.doc);
+  await atomicWriteFile(
+    filePathFor(room.projectId, room.relativePath),
+    room.text.toString(),
+  );
+  await atomicWriteFile(roomStatePath(room.projectId, room.relativePath), state);
 }
 
 async function flushRoomsUnder(projectId, relativePath) {
@@ -834,7 +895,7 @@ async function flushRoomsUnder(projectId, relativePath) {
       (room.relativePath === relativePath ||
         room.relativePath.startsWith(`${relativePath}/`))
     ) {
-      await atomicWriteText(
+      await atomicWriteFile(
         filePathFor(projectId, room.relativePath),
         room.text.toString(),
       );
@@ -867,7 +928,7 @@ async function writeProjectBinary(projectId, relativePath, bytes) {
   const fullPath = filePathFor(projectId, relativePath);
   const created = !(await exists(fullPath));
   await mkdir(path.dirname(fullPath), { recursive: true });
-  closeRoomsUnder(projectId, relativePath, "Replaced by a binary file");
+  await closeRoomsUnder(projectId, relativePath, "Replaced by a binary file");
   const temporaryPath = `${fullPath}.${randomToken()}.tmp`;
   try {
     await writeFile(temporaryPath, bytes, { mode: 0o600, flag: "wx" });
@@ -917,7 +978,7 @@ async function projectBundle(projectId) {
 async function deleteEntry(projectId, relativePath) {
   const fullPath = filePathFor(projectId, relativePath);
   if (!(await exists(fullPath))) throw new HttpError(404, "File not found.");
-  closeRoomsUnder(projectId, relativePath, "File deleted");
+  await closeRoomsUnder(projectId, relativePath, "File deleted");
   await rm(fullPath, { recursive: true, force: true });
   await bumpRevision(projectId);
 }
@@ -1005,7 +1066,9 @@ async function readProjectFile(projectId, relativePath) {
   let fileStat;
   try {
     fileStat = await stat(fullPath);
-  } catch {
+  } catch (error) {
+    // Anything else is not "no such file": a live document would open empty.
+    if (error.code !== "ENOENT" && error.code !== "ENOTDIR") throw error;
     throw new HttpError(404, "File not found.");
   }
   if (!fileStat.isFile()) throw new HttpError(400, "Path is not a file.");
@@ -1048,10 +1111,10 @@ async function writeProjectFileContent(projectId, relativePath, content) {
     throw new HttpError(413, "File is too large.");
   }
   await assertProjectQuota(projectId, relativePath, Buffer.byteLength(content, "utf8"));
-  await atomicWriteText(filePathFor(projectId, relativePath), content);
+  await atomicWriteFile(filePathFor(projectId, relativePath), content);
   const room = rooms.get(roomKey(projectId, relativePath));
   if (room) {
-    setRoomText(room, content, "http-write");
+    replaceLiveText(room.text, content, "http-write");
   }
 }
 
@@ -1181,23 +1244,14 @@ async function moveEntry(projectId, fromRelativePath, toRelativePath) {
       (room.relativePath === fromRelativePath ||
         room.relativePath.startsWith(`${fromRelativePath}/`))
     ) {
-      await atomicWriteText(
+      await atomicWriteFile(
         filePathFor(projectId, room.relativePath),
         room.text.toString(),
       );
     }
   }
   await rename(fromPath, toPath);
-  for (const [key, room] of rooms) {
-    if (
-      room.projectId === projectId &&
-      (room.relativePath === fromRelativePath ||
-        room.relativePath.startsWith(`${fromRelativePath}/`))
-    ) {
-      rooms.delete(key);
-      room.closeAll(1012, "File moved");
-    }
-  }
+  await closeRoomsUnder(projectId, fromRelativePath, "File moved");
   return toRelativePath;
 }
 
@@ -1767,10 +1821,7 @@ async function handleShareRoute(request, response, url, parts) {
 async function loadDiscussion(projectId) {
   const cached = discussions.get(projectId);
   if (cached) return cached;
-  const raw = safeJsonParse(
-    await readFile(projectDiscussionPath(projectId), "utf8").catch(() => ""),
-    null,
-  );
+  const raw = await readStoredJson(projectDiscussionPath(projectId));
   const state = raw ? normalizeDiscussion(raw) : emptyDiscussion();
   discussions.set(projectId, state);
   return state;
@@ -1785,10 +1836,7 @@ async function saveDiscussion(projectId, state) {
 async function loadHistory(projectId) {
   const cached = histories.get(projectId);
   if (cached) return cached;
-  const raw = safeJsonParse(
-    await readFile(projectHistoryPath(projectId), "utf8").catch(() => ""),
-    null,
-  );
+  const raw = await readStoredJson(projectHistoryPath(projectId));
   const state = raw ? normalizeHistory(raw) : emptyHistory();
   histories.set(projectId, state);
   return state;
@@ -1948,7 +1996,16 @@ async function getRoom(projectId, relativePath) {
       throw error;
     },
   );
-  doc.transact(() => text.insert(0, initialContent), "initial-load");
+  const saved = await readIfPresent(roomStatePath(projectId, relativePath));
+  if (saved) {
+    try {
+      Y.applyUpdate(doc, saved, "initial-load");
+    } catch (error) {
+      console.error("Could not read a document's edit history", { projectId, error });
+    }
+  }
+  // The file may have changed while nobody had it open.
+  replaceLiveText(text, initialContent, "initial-load");
   const awareness = new Awareness(doc);
   const conns = new Set();
   const room = {
@@ -2015,16 +2072,10 @@ async function getRoom(projectId, relativePath) {
     broadcastRoom(room, encoding.toUint8Array(encoder), origin);
   });
 
+  // Before anyone receives this history: it must be the one found next time.
+  await persistRoomState(room);
   rooms.set(key, room);
   return room;
-}
-
-function setRoomText(room, content, origin) {
-  if (room.text.toString() === content) return;
-  room.doc.transact(() => {
-    room.text.delete(0, room.text.length);
-    room.text.insert(0, content);
-  }, origin);
 }
 
 function scheduleRoomPersist(room) {
@@ -2043,10 +2094,7 @@ function scheduleRoomPersist(room) {
     }
     void withLock(`project:${room.projectId}`, async () => {
       if (rooms.get(roomKey(room.projectId, room.relativePath)) !== room) return;
-      await atomicWriteText(
-        filePathFor(room.projectId, room.relativePath),
-        room.text.toString(),
-      );
+      await persistRoom(room);
     }).catch((error) => {
       console.error("Could not persist collaboration room", {
         projectId: room.projectId,
@@ -2068,10 +2116,9 @@ function evictRoom(room) {
     clearTimeout(room.persistTimer);
     room.persistTimer = null;
     if (room.text.length <= maxCollabDocChars) {
-      void atomicWriteText(
-        filePathFor(room.projectId, room.relativePath),
-        room.text.toString(),
-      ).catch(() => {});
+      void withLock(`project:${room.projectId}`, () => persistRoom(room)).catch(
+        () => {},
+      );
     }
   }
   rooms.delete(key);
@@ -2142,6 +2189,9 @@ function closeClientConnections(projectId, clientId, code, reason) {
 }
 
 async function handleUpgrade(request, socket, head) {
+  // Someone can drop off before the checks below are done. An error nobody
+  // listens for would stop the server, and sharing for everyone with it.
+  socket.on("error", () => socket.destroy());
   try {
     const url = new URL(
       request.url || "/",
@@ -2179,6 +2229,10 @@ async function handleUpgrade(request, socket, head) {
       ) {
         throw new HttpError(503, "This document has too many active collaborators.");
       }
+      if (!socket.writable) {
+        if (room.conns.size === 0) scheduleRoomEviction(room);
+        return;
+      }
       socket.write(
         [
           "HTTP/1.1 101 Switching Protocols",
@@ -2208,6 +2262,10 @@ async function handleUpgrade(request, socket, head) {
       if (head?.byteLength) conn.receive(head);
     });
   } catch (error) {
+    if (!socket.writable) {
+      socket.destroy();
+      return;
+    }
     socket.write(
       `HTTP/1.1 ${error.status || 500} ${http.STATUS_CODES[error.status || 500] || "Error"}\r\nConnection: close\r\n\r\n`,
     );
@@ -2222,6 +2280,8 @@ class CollaborationConnection {
     this.identity = identity;
     this.role = role;
     this.buffer = Buffer.alloc(0);
+    // The parts so far of a message that arrives in several frames.
+    this.fragments = null;
     this.controlledAwarenessIds = new Set();
     this.closed = false;
     this.pendingBytes = 0;
@@ -2229,6 +2289,11 @@ class CollaborationConnection {
     this.lastActivityAt = now();
 
     socket.on("data", (chunk) => this.receive(chunk));
+    // Node leaves these sockets half open: without this, someone who dropped off
+    // stays in the document until the next ping. Their last edits come first.
+    socket.on("end", () => {
+      void withLock(`project:${room.projectId}`, async () => socket.end());
+    });
     socket.on("close", () => void this.destroy());
     socket.on("error", () => void this.destroy());
   }
@@ -2241,13 +2306,15 @@ class CollaborationConnection {
     while (this.buffer.length) {
       let frame;
       try {
-        frame = parseWebSocketFrame(this.buffer);
+        const part = parseWebSocketFrame(this.buffer);
+        if (!part) return;
+        this.buffer = this.buffer.subarray(part.bytesRead);
+        frame = this.joinFragments(part);
       } catch (error) {
         this.close(error.status === 1009 ? 1009 : 1003, error.message);
         return;
       }
-      if (!frame) return;
-      this.buffer = this.buffer.subarray(frame.bytesRead);
+      if (!frame) continue;
       this.pendingBytes += frame.payload.length;
       this.pendingFrames += 1;
       if (this.pendingBytes > maxWebSocketFrameBytes * 4 || this.pendingFrames > 256) {
@@ -2261,6 +2328,29 @@ class CollaborationConnection {
           this.pendingFrames -= 1;
         });
     }
+  }
+
+  // Chromium, and so the desktop app, splits messages over about 128 KB.
+  // Returns the whole message once its last part is here.
+  joinFragments(part) {
+    if (part.opcode >= 8) return part;
+    if ((part.opcode === 0) !== Boolean(this.fragments)) {
+      throw new HttpError(1002, "Unexpected WebSocket fragment.");
+    }
+    if (part.fin && !this.fragments) return part;
+    this.fragments ??= { opcode: part.opcode, payloads: [], length: 0 };
+    this.fragments.payloads.push(part.payload);
+    this.fragments.length += part.payload.length;
+    if (
+      this.fragments.length > maxWebSocketFrameBytes ||
+      this.fragments.payloads.length > maxWebSocketFragments
+    ) {
+      throw new HttpError(1009, "Message is too large.");
+    }
+    if (!part.fin) return null;
+    const { opcode, payloads } = this.fragments;
+    this.fragments = null;
+    return { opcode, payload: Buffer.concat(payloads) };
   }
 
   async handleFrame(frame) {
@@ -2466,8 +2556,12 @@ function parseWebSocketFrame(buffer) {
   const masked = (second & 0x80) !== 0;
   let length = second & 0x7f;
   let offset = 2;
-  if (!fin) throw new HttpError(1003, "Fragmented frames are not supported.");
-  if (!masked || (first & 0x70) !== 0 || ![2, 8, 9, 10].includes(opcode)) {
+  if (
+    !masked ||
+    (first & 0x70) !== 0 ||
+    ![0, 2, 8, 9, 10].includes(opcode) ||
+    (!fin && opcode >= 8)
+  ) {
     throw new HttpError(1002, "Invalid WebSocket frame.");
   }
   if (length === 126) {
@@ -2499,7 +2593,7 @@ function parseWebSocketFrame(buffer) {
       payload[index] ^= mask[index % 4];
     }
   }
-  return { opcode, payload, bytesRead: offset + length };
+  return { fin, opcode, payload, bytesRead: offset + length };
 }
 
 function encodeWebSocketFrame(opcode, payload) {
@@ -2609,18 +2703,14 @@ function shutdown(signal) {
   );
   clearInterval(heartbeatTimer);
   clearInterval(rateBucketTimer);
+  const writes = [];
   for (const room of rooms.values()) {
     if (room.persistTimer) {
       clearTimeout(room.persistTimer);
-      if (room.text.length <= maxCollabDocChars) {
-        void atomicWriteText(
-          filePathFor(room.projectId, room.relativePath),
-          room.text.toString(),
-        ).catch(() => {});
-      }
+      if (room.text.length <= maxCollabDocChars) writes.push(persistRoom(room));
     }
   }
-  server.close(() => process.exit(0));
+  void Promise.allSettled(writes).then(() => server.close(() => process.exit(0)));
   setTimeout(() => process.exit(0), 5_000).unref?.();
 }
 

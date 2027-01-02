@@ -344,3 +344,13 @@ describe("title", () => {
     );
   });
 });
+
+describe("environment names", () => {
+  it.each(["a(", "a[", "a+", "a\\", "a.b", "align*"])("reads \\begin{%s}", (name) => {
+    const source = `Text\n\n\\begin{${name}}\nx\n\\end{${name}}\n\nMore`;
+    const parsed = parseDocument(source);
+    // Everything between begin and end is one block.
+    expect(parsed.blocks).toHaveLength(3);
+    expect(serializeDocument(parsed)).toBe(source);
+  });
+});

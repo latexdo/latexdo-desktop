@@ -4,6 +4,7 @@
 // booted repeatedly under different platforms, arguments and environments.
 import { afterAll, afterEach, describe, expect, it, vi } from "vitest";
 import { mkdir, readFile, writeFile, readdir } from "node:fs/promises";
+import { writeFileSync } from "node:fs";
 import path from "node:path";
 import { bootMain, fakeChild, H, teardownMain } from "./__tests__/mainHarness.js";
 
@@ -112,6 +113,7 @@ async function bootUpdater(
     checksum?: string;
     spawnFailure?: boolean;
     extension?: string;
+    feedPlatform?: string;
   } = {},
 ) {
   const ext =
@@ -121,7 +123,12 @@ async function bootUpdater(
     id: "installer",
     label: "Installer",
     platform:
-      platform === "darwin" ? "macos" : platform === "win32" ? "windows" : platform,
+      options.feedPlatform ??
+      (platform === "darwin"
+        ? "macos"
+        : platform === "win32"
+          ? "windows-v2"
+          : platform),
     arch: "arm64",
     filename: `LatexDo.${ext}`,
     url: `https://latexdo.org/downloads/v0.4.0/LatexDo.${ext}`,
@@ -152,9 +159,12 @@ async function bootUpdater(
       ),
     },
   };
-  const spawn = vi.fn(() =>
-    fakeChild(options.spawnFailure ? { error: new Error("spawn denied") } : {}),
-  );
+  const spawn = vi.fn((_command: string, _args: string[], spawnOptions?: any) => {
+    // The Windows helper reports that it runs through a file beside its script.
+    const helper = spawnOptions?.env?.LATEXDO_UPDATE_HELPER;
+    if (helper) writeFileSync(path.join(path.dirname(helper), "started"), "");
+    return fakeChild(options.spawnFailure ? { error: new Error("spawn denied") } : {});
+  });
   const boot = await bootMain({
     platform,
     arch: "arm64",
@@ -233,10 +243,11 @@ describe("verified automatic update installation", () => {
         string[],
         any,
       ];
-      expect(command).toBe(platform === "win32" ? "powershell.exe" : "/bin/sh");
+      if (platform === "win32") expect(command).toMatch(/\\cmd\.exe$/);
+      else expect(command).toBe("/bin/sh");
       expect(options.env.LATEXDO_UPDATE_EXPECTED_VERSION).toBe("0.4.0");
       if (platform === "win32") expect(options.cwd).toBe(H.paths.temp);
-      const helper = args.at(-1)!;
+      const helper = options.env.LATEXDO_UPDATE_HELPER ?? args.at(-1)!;
       expect(await readFile(helper, "utf8")).toContain("LATEXDO_UPDATE");
       const progress = boot.window.webContents.send.mock.calls
         .filter(([channel]: any[]) => channel === "app:update-progress")
@@ -261,6 +272,14 @@ describe("verified automatic update installation", () => {
     );
     expect(options.env.LATEXDO_UPDATE_APP_PID).toBe(String(process.pid));
   });
+  it("opens the downloads page when the feed has no Windows installer for this version", async () => {
+    const { boot, spawn } = await bootUpdater("win32", { feedPlatform: "windows" });
+    expect(await boot.call("app:update-now")).toMatchObject({
+      manualDownload: true,
+      opened: true,
+    });
+    expect(spawn).not.toHaveBeenCalled();
+  });
   it("gives the Windows helper the canonical install path for process matching", async () => {
     const { boot, spawn } = await bootUpdater("win32");
     await boot.call("app:update-now");
@@ -281,7 +300,7 @@ describe("verified automatic update installation", () => {
     expect(await readdir(H.paths.temp)).toEqual([]);
   });
   it.each([
-    ["HTTP error", () => new Response("down", { status: 503 }), "503"],
+    ["HTTP error", () => new Response("", { status: 404 }), "404"],
     ["missing body", () => new Response(null), "response body"],
     [
       "untrusted redirect",
@@ -351,6 +370,49 @@ describe("verified automatic update installation", () => {
     expect(progress).toContain(
       "The automatic update could not be verified. Opening downloads page",
     );
+  });
+  it("counts down to 0 for the update screen, then quits", async () => {
+    const { boot } = await bootUpdater("win32");
+    await boot.call("app:update-now");
+    const counts = () =>
+      boot.window.webContents.send.mock.calls
+        .filter(([channel]: any[]) => channel === "app:update-progress")
+        .map(([, payload]: any[]) => payload.restartInSeconds)
+        .filter((seconds: unknown) => seconds !== undefined);
+    await vi.advanceTimersByTimeAsync(4500);
+    expect(counts()).toEqual([5, 4, 3, 2, 1]);
+    expect(H.quit).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(counts()).toEqual([5, 4, 3, 2, 1, 0]);
+    expect(H.quit).toHaveBeenCalledOnce();
+  });
+  it("takes the update screen away when a file could not be saved", async () => {
+    const { boot } = await bootUpdater("win32");
+    const last = () => boot.window.webContents.send.mock.calls.at(-1);
+    await boot.call("app:close-cancelled");
+    expect(last()?.[1]?.status).not.toBe("error");
+    await boot.call("app:update-now");
+    await vi.advanceTimersByTimeAsync(6000);
+    await boot.call("app:close-cancelled");
+    expect(last()).toEqual([
+      "app:update-progress",
+      expect.objectContaining({
+        status: "error",
+        message: expect.stringContaining("Save it, then quit LatexDo"),
+      }),
+    ]);
+    expect(last()![1]).not.toHaveProperty("restartInSeconds");
+  });
+  it("still quits for the update when the window was closed first", async () => {
+    const { boot } = await bootUpdater("win32");
+    await boot.call("app:update-now");
+    const { webContents } = boot.window;
+    webContents.isDestroyed = vi.fn(() => true);
+    webContents.send.mockImplementation(() => {
+      throw new Error("Object has been destroyed");
+    });
+    await vi.advanceTimersByTimeAsync(6000);
+    expect(H.quit).toHaveBeenCalledOnce();
   });
   it("refuses a second update while the first is handed to the installer", async () => {
     const { boot, spawn } = await bootUpdater("win32");

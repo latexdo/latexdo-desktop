@@ -1,6 +1,9 @@
+import { useEscape } from "../useEscape";
 import React from "react";
 import { Check, ChevronDown, Settings2 } from "lucide-react";
 import type { ChatModelOption } from "../features/ai/chatModelOptions";
+import { ModelDial } from "./ModelDial";
+import "./ModelPicker.css";
 
 interface ModelPickerProps {
   label: string;
@@ -13,9 +16,9 @@ interface ModelPickerProps {
   disabled?: boolean;
 }
 
-const menuWidth = 280;
+const menuWidth = 300;
 
-/** The chat's model menu: every model the person can switch to, by group. */
+/** The chat's models: LatexDo's own on a line, the others in a list below. */
 export const ModelPicker: React.FC<ModelPickerProps> = ({
   label,
   options,
@@ -49,18 +52,17 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
     const onMouseDown = (event: MouseEvent) => {
       if (!rootRef.current?.contains(event.target as Node)) setOpen(false);
     };
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === "Escape") setOpen(false);
-    };
     window.addEventListener("mousedown", onMouseDown);
-    window.addEventListener("keydown", onKeyDown);
     return () => {
       window.removeEventListener("mousedown", onMouseDown);
-      window.removeEventListener("keydown", onKeyDown);
     };
   }, [open]);
 
-  const groups = options.reduce<{ name: string; items: ChatModelOption[] }[]>(
+  useEscape(open && (() => setOpen(false)));
+
+  const own = options.filter(({ id }) => id.startsWith("tier:"));
+  const others = options.filter((option) => !own.includes(option));
+  const groups = others.reduce<{ name: string; items: ChatModelOption[] }[]>(
     (all, option) => {
       const group = all.find((entry) => entry.name === option.group);
       if (group) group.items.push(option);
@@ -70,6 +72,11 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
     [],
   );
 
+  const manage = () => {
+    setOpen(false);
+    onManage();
+  };
+
   return (
     <div className={`model-picker ${placement} ${className}`} ref={rootRef}>
       <button
@@ -77,7 +84,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
         type="button"
         className="model-picker-trigger"
         onClick={() => setOpen((value) => !value)}
-        aria-haspopup="menu"
+        aria-haspopup="dialog"
         aria-expanded={open}
         aria-label={`Model: ${label}. Change model`}
         disabled={disabled}
@@ -88,15 +95,27 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
       {open ? (
         <div
           className="model-picker-menu"
-          role="menu"
+          role="dialog"
           aria-label="Choose a model"
           style={position}
         >
+          <button
+            type="button"
+            className="model-picker-manage"
+            aria-label="Manage models"
+            title="Manage models"
+            onClick={manage}
+          >
+            <Settings2 size={16} aria-hidden="true" />
+          </button>
+          {own.length ? (
+            <ModelDial models={own} onSelect={onSelect} onDownload={manage} />
+          ) : null}
           {groups.map((group) => (
             <div
               key={group.name}
               className="model-picker-group"
-              role="group"
+              role="radiogroup"
               aria-label={group.name}
             >
               <div className="model-picker-group-title">{group.name}</div>
@@ -104,7 +123,7 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
                 <button
                   key={option.id}
                   type="button"
-                  role="menuitemradio"
+                  role="radio"
                   aria-checked={option.active}
                   className={`model-picker-item ${option.active ? "active" : ""}`}
                   disabled={!option.available}
@@ -123,21 +142,9 @@ export const ModelPicker: React.FC<ModelPickerProps> = ({
               ))}
             </div>
           ))}
-          {groups.length === 0 ? (
+          {options.length === 0 ? (
             <p className="model-picker-empty">No model is set up yet.</p>
           ) : null}
-          <button
-            type="button"
-            role="menuitem"
-            className="model-picker-manage"
-            onClick={() => {
-              setOpen(false);
-              onManage();
-            }}
-          >
-            <Settings2 size={14} aria-hidden="true" />
-            Manage models…
-          </button>
         </div>
       ) : null}
     </div>

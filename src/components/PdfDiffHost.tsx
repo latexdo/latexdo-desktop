@@ -1,5 +1,6 @@
+import { useEscape } from "../useEscape";
 import { ArrowLeftRight, LoaderCircle, RotateCw, X } from "lucide-react";
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import type { GitCommitEntry } from "../types";
 import {
   closePdfDiff,
@@ -224,6 +225,10 @@ function ComparePicker({
     request.modified ?? (context?.currentPdf ? { kind: "current" } : undefined),
   );
   const projectId = context?.projectId ?? null;
+  const panelRef = useRef<HTMLElement>(null);
+
+  // Escape only reaches this window from inside it.
+  useEffect(() => panelRef.current?.focus(), []);
 
   useEffect(() => {
     if (!projectId) return;
@@ -280,6 +285,7 @@ function ComparePicker({
     });
   };
 
+  useEscape(closePdfDiff);
   const ready =
     Boolean(original && modified) &&
     (context !== null || (original?.kind === "file" && modified?.kind === "file"));
@@ -291,11 +297,10 @@ function ComparePicker({
       onMouseDown={(event) => {
         if (event.target === event.currentTarget) closePdfDiff();
       }}
-      onKeyDown={(event) => {
-        if (event.key === "Escape") closePdfDiff();
-      }}
     >
       <section
+        ref={panelRef}
+        tabIndex={-1}
         className="modal-panel pdf-compare-dialog"
         role="dialog"
         aria-modal="true"

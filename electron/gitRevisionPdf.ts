@@ -146,11 +146,13 @@ async function listRevisionTree(
   const staged = parseLsFilesStageOutput(
     context,
     (
-      await runGitBuffer(
-        context.repositoryRoot,
-        ["ls-files", "-s", "-z", "--full-name", ...prefixPathspec(context)],
-        { optionalLocks: false },
-      )
+      await runGitBuffer(context.repositoryRoot, [
+        "ls-files",
+        "-s",
+        "-z",
+        "--full-name",
+        ...prefixPathspec(context),
+      ])
     ).toString("utf8"),
   );
   const entries: RevisionTreeEntry[] = [];

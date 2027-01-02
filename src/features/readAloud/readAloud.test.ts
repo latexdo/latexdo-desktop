@@ -42,6 +42,26 @@ describe("voices", () => {
     ]);
   });
 
+  it("never starts with a singing voice on a Mac in another language", () => {
+    const french = [
+      voice("Albert"),
+      voice("Bonnes nouvelles"),
+      voice("Eddy (anglais (États-Unis))"),
+      voice("Trinoïdes".normalize("NFD")),
+      voice("Samantha"),
+      voice("Daniel", "en-GB"),
+    ];
+    expect(rankVoices(french).map((v) => v.name)).toEqual(["Samantha", "Daniel"]);
+    // A name nobody listed is offered, but not chosen.
+    expect(pickVoice([voice("Gute Nachrichten"), ...french], "")?.name).toBe(
+      "Samantha",
+    );
+    expect(pickVoice([...french, voice("Zoe (améliorée)")], "")?.name).toBe(
+      "Zoe (améliorée)",
+    );
+    expect(voiceDisplayName(voice("Zoe (améliorée)"))).toBe("Zoe");
+  });
+
   it("keeps a saved voice and falls back to the best one", () => {
     expect(pickVoice(voices, "uri:Samantha")?.name).toBe("Samantha");
     expect(pickVoice(voices, "uri:gone")?.name).toBe("Ava (Premium)");

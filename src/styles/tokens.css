@@ -64,6 +64,9 @@
   --radius-2xl: 16px;
   --radius-pill: 999px;
 
+  /* Every sidebar view has this width until the person drags the edge. */
+  --sidebar-width: 300px;
+
   /* Elevation ------------------------------------------------------------- */
   --shadow-sm: 0 1px 2px rgb(0 0 0 / 12%);
   --shadow-md: 0 4px 12px rgb(0 0 0 / 18%);
@@ -71,6 +74,8 @@
   --shadow-xl: 0 24px 64px rgb(0 0 0 / 38%);
 
   /* Motion ---------------------------------------------------------------- */
+  --select-arrow: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='12' viewBox='0 0 24 24' fill='none' stroke='%237b8698' stroke-width='2.6' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E");
+  --select-room: 26px;
   --motion-fast: 120ms;
   --motion-med: 200ms;
   --motion-slow: 320ms;
@@ -82,36 +87,42 @@
   --focus-ring: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
 
   /* Semantic surfaces (light, dark) ---------------------------------------- */
-  --surface-window: light-dark(#f3f6fb, #111318);
-  --surface-canvas: light-dark(#ffffff, #15181e);
+  --surface-window: light-dark(#e7eaee, #111318);
+  --surface-canvas: light-dark(#ebedf1, #15181e);
   --surface-raised: light-dark(#f8fafc, #191c22);
   --surface-raised-hover: light-dark(#eef3f8, #1c2127);
-  --surface-overlay: light-dark(#ffffff, #1b1f26);
-  --surface-elevated: light-dark(#ffffff, #1d222a);
+  --surface-overlay: light-dark(#fafbfe, #1b1f26);
+  --surface-elevated: light-dark(#fafbfe, #1d222a);
   --surface-chrome: light-dark(#f6f8fc, #17191f);
-  --surface-field: light-dark(#ffffff, #20242b);
+  --surface-field: light-dark(#fbfcfe, #20242b);
 
   /* Semantic text (light, dark) -------------------------------------------- */
   --color-text-primary: light-dark(#1f2937, #e0e4eb);
   --color-text-secondary: light-dark(#374151, #bdc2cb);
-  --color-text-tertiary: light-dark(#667085, #8d939e);
-  --color-text-quaternary: light-dark(#7b8493, #727985);
-  --color-text-placeholder: light-dark(#a0a8b4, #4f5663);
+  --color-text-tertiary: light-dark(#5a6577, #8d939e);
+  --color-text-quaternary: light-dark(#667085, #727985);
+  --color-text-placeholder: light-dark(#8b94a2, #4f5663);
   --color-on-accent: #ffffff;
   --color-heading: light-dark(#111827, #d7dde6);
-  --color-soft: light-dark(#6b7280, #858e9c);
+  --color-soft: light-dark(#5e6675, #858e9c);
 
   /* Semantics separators (light, dark) ------------------------------------- */
-  --separator-strong: light-dark(#d7dee8, #292d35);
-  --separator-subtle: light-dark(#e6eaf1, #252931);
-  --separator-input: light-dark(#cbd5e1, #343944);
-  --separator-card: light-dark(#d9e1ec, #2e343f);
+  --separator-strong: light-dark(#ccd3dd, #292d35);
+  --separator-subtle: light-dark(#dadfe7, #252931);
+  --separator-input: light-dark(#c0c9d6, #343944);
+  --separator-card: light-dark(#ced6e1, #2e343f);
   --separator-overlay: light-dark(#b8c4d4, #3a414e);
-  --separator-activity: light-dark(#dfe6ef, #262a31);
+  --separator-activity: light-dark(#d4dbe5, #262a31);
 
   /* Selection -------------------------------------------------------------- */
   --selection-bg: light-dark(#dce8fb, rgb(66 109 155 / 32%));
   --selection-bg-inactive: light-dark(#e3ecfb, rgb(48 83 135 / 28%));
+
+  /* Drawing canvas --------------------------------------------------------- */
+  --tikz-paper: light-dark(#fdfdfe, #15181e);
+  --tikz-grid: light-dark(#e3e8f1, #252a34);
+  --tikz-outline: light-dark(#b8c4d4, #3a3f49);
+  --tikz-ink: light-dark(#000000, #d6dae2);
 
   /* Status colors (light, dark) -------------------------------------------- */
   --status-destructive: light-dark(#b42318, #e18a8a);
@@ -160,6 +171,9 @@
   /* While a paper is read aloud. */
   --bg-statusbar-reading: #9b2c6f;
   --bg-modal-backdrop: light-dark(rgb(15 23 42 / 36%), rgb(5 7 11 / 62%));
+  --bg-app: var(--bg-root);
+  --bg-secondary: var(--bg-card);
+  --bg-hover: var(--surface-raised-hover);
   --bg-row-hover: var(--surface-raised-hover);
   --bg-row-active: var(--selection-bg);
   --bg-menu: var(--surface-overlay);
@@ -168,7 +182,7 @@
   --bg-drop-target: color-mix(in srgb, var(--accent) 16%, transparent);
   --bg-badge: var(--status-destructive-bg);
   --bg-badge-soft: var(--accent-soft);
-  --editor-bg: light-dark(#f6f8fd, #15181e);
+  --editor-bg: light-dark(#ebedf1, #15181e);
   --editor-chrome-bg: color-mix(in srgb, var(--editor-bg) 92%, var(--surface-chrome));
   --editor-control-bg: color-mix(in srgb, var(--editor-bg) 82%, var(--surface-field));
   --editor-control-hover: color-mix(
@@ -181,6 +195,7 @@
   --text-primary: var(--color-text-primary);
   --text-secondary: var(--color-text-secondary);
   --text-muted: var(--color-text-tertiary);
+  --text-subtle: var(--color-text-tertiary);
   --text-dim: var(--color-text-quaternary);
   --text-placeholder: var(--color-text-placeholder);
   --text-on-accent: var(--color-on-accent);
@@ -200,11 +215,12 @@
   --border-focus: var(--accent);
 
   --accent-dim: color-mix(in srgb, var(--accent) 84%, light-dark(#000000, #ffffff));
-  --accent-bg: var(--accent);
-  --accent-hover: color-mix(in srgb, var(--accent) 92%, light-dark(#000000, #ffffff));
+  --accent-bg: var(--accent-fill);
+  --accent-hover: color-mix(in srgb, var(--accent-fill) 90%, #000000);
   --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
   --accent-panel: color-mix(in srgb, var(--accent) 13%, var(--bg-surface));
 
+  --danger: var(--status-destructive);
   --error: var(--status-destructive);
   --error-border: var(--status-destructive-border);
   --error-bg: var(--status-destructive-bg);
@@ -213,8 +229,10 @@
   --success: var(--status-success);
   --info: var(--status-info);
 
-  --theme-tint: light-dark(#f3f6fb, #111318);
-  --accent: light-dark(#2f6fdb, #729bf0);
+  --theme-tint: light-dark(#e7eaee, #111318);
+  --accent: light-dark(#2a63c8, #729bf0);
+  /* Behind white text, so darker than the accent where that is pale. */
+  --accent-fill: light-dark(#2f6fdb, #3d6fd8);
 
   color: var(--text-secondary);
   background: var(--bg-root);
@@ -243,36 +261,46 @@
 /* Theme personalities --------------------------------------------------------
    Each theme contributes an accent and a barely-there atmosphere tint for the
    document canvas. Everything else is owned by the appearance system.       */
-.app-shell[data-theme="graphite"] {
-  --accent: light-dark(#2f6fdb, #729bf0);
-  --theme-tint: light-dark(#f3f6fb, #111318);
+.app-shell:is([data-theme="graphite"], [data-theme="glass"]) {
+  --accent: light-dark(#2a63c8, #729bf0);
+  --theme-tint: light-dark(#e7eaee, #111318);
+  --accent-fill: light-dark(#2f6fdb, #3d6fd8);
 }
 
 .app-shell[data-theme="midnight"] {
   --accent: light-dark(#2458c8, #5fa8ff);
   --theme-tint: light-dark(#e8f0fb, #0a1526);
+  --accent-fill: light-dark(#2458c8, #2a6fd0);
 }
 
 .app-shell[data-theme="forest"] {
-  --accent: light-dark(#2f8f6b, #65c28f);
+  --accent: light-dark(#23704f, #65c28f);
   --theme-tint: light-dark(#f2f7f3, #0f1a15);
+  --accent-fill: light-dark(#277a5b, #2b7d58);
 }
 
 .app-shell[data-theme="sepia"] {
-  --accent: light-dark(#a06a26, #d69a5b);
+  --accent: light-dark(#85561a, #d69a5b);
   --theme-tint: light-dark(#fbf5ec, #191309);
+  --accent-fill: light-dark(#94601f, #99652c);
 }
 
-.app-shell[data-theme="graphite"][data-resolved-appearance="light"] {
-  --editor-bg: #f6f8fd;
+.app-shell:is(
+    [data-theme="graphite"],
+    [data-theme="glass"]
+  )[data-resolved-appearance="light"] {
+  --editor-bg: #ebedf1;
 }
 
-.app-shell[data-theme="graphite"][data-resolved-appearance="dark"] {
+.app-shell:is(
+    [data-theme="graphite"],
+    [data-theme="glass"]
+  )[data-resolved-appearance="dark"] {
   --editor-bg: #15181e;
 }
 
 .app-shell[data-theme="midnight"][data-resolved-appearance="light"] {
-  --editor-bg: #f3f8ff;
+  --editor-bg: #e6edf7;
 }
 
 .app-shell[data-theme="midnight"][data-resolved-appearance="dark"] {
@@ -280,7 +308,7 @@
 }
 
 .app-shell[data-theme="forest"][data-resolved-appearance="light"] {
-  --editor-bg: #f4f8f5;
+  --editor-bg: #e8eeea;
 }
 
 .app-shell[data-theme="forest"][data-resolved-appearance="dark"] {
@@ -288,11 +316,152 @@
 }
 
 .app-shell[data-theme="sepia"][data-resolved-appearance="light"] {
-  --editor-bg: #faf5ec;
+  --editor-bg: #f1eadd;
 }
 
 .app-shell[data-theme="sepia"][data-resolved-appearance="dark"] {
   --editor-bg: #1b1510;
+}
+
+/* Buttons, focus and highlights take the theme's own colour. As with the
+   surfaces below, :root cannot see the theme, so they are derived again. */
+.app-shell {
+  /* Inherited text would otherwise keep :root's colour, which follows the
+     computer's dark mode instead of the theme chosen here. */
+  color: var(--text-secondary);
+  --accent-dim: color-mix(in srgb, var(--accent) 84%, light-dark(#000000, #ffffff));
+  --accent-bg: var(--accent-fill);
+  --accent-hover: color-mix(in srgb, var(--accent-fill) 90%, #000000);
+  --accent-soft: color-mix(in srgb, var(--accent) 16%, transparent);
+  --accent-panel: color-mix(in srgb, var(--accent) 13%, var(--bg-surface));
+  --border-hover: color-mix(in srgb, var(--accent) 82%, var(--bg-canvas));
+  --border-focus: var(--accent);
+  --focus-ring-color: var(--accent);
+  --focus-ring: 0 0 0 2px color-mix(in srgb, var(--accent) 35%, transparent);
+  --status-info: var(--accent);
+  --info: var(--accent);
+  --bg-drop-target: color-mix(in srgb, var(--accent) 16%, transparent);
+  --bg-badge-soft: var(--accent-soft);
+}
+
+/* Light surfaces follow the page being written on: panels, menus and fields are
+   the editor's own tone, a little lighter as they rise, never plain white.
+   Values computed on :root cannot see a theme, so they are derived again here. */
+.app-shell[data-resolved-appearance="light"] {
+  --surface-window: color-mix(in srgb, var(--editor-bg) 97%, #64748b);
+  --surface-canvas: var(--editor-bg);
+  --surface-chrome: var(--editor-bg);
+  --surface-raised: color-mix(in srgb, var(--editor-bg) 80%, #ffffff);
+  --surface-raised-hover: color-mix(in srgb, var(--editor-bg) 96%, var(--accent));
+  --surface-overlay: color-mix(in srgb, var(--editor-bg) 55%, #ffffff);
+  --surface-elevated: var(--surface-overlay);
+  --surface-field: color-mix(in srgb, var(--editor-bg) 40%, #ffffff);
+}
+
+/* Dark surfaces do the same once the page has a color of the person's own. */
+.app-shell[data-own-color][data-resolved-appearance="dark"] {
+  --surface-window: color-mix(in srgb, var(--editor-bg) 88%, #000000);
+  --surface-canvas: var(--editor-bg);
+  --surface-chrome: var(--editor-bg);
+  --surface-raised: color-mix(in srgb, var(--editor-bg) 97%, #ffffff);
+  --surface-raised-hover: color-mix(in srgb, var(--editor-bg) 93%, #ffffff);
+  --surface-overlay: color-mix(in srgb, var(--editor-bg) 96%, #ffffff);
+  --surface-elevated: var(--surface-overlay);
+  --surface-field: color-mix(in srgb, var(--editor-bg) 92%, #ffffff);
+}
+
+.app-shell[data-own-color] {
+  --bg-tree-row-active: var(--selection-bg);
+  --bg-row-active: var(--selection-bg);
+}
+
+.app-shell:is([data-resolved-appearance="light"], [data-own-color]) {
+  --bg-root: var(--surface-window);
+  --bg-app: var(--surface-window);
+  --bg-canvas: var(--surface-canvas);
+  --bg-panel: var(--surface-canvas);
+  --bg-dialog-content: var(--surface-canvas);
+  --bg-tab-active: var(--surface-canvas);
+  --bg-activity-bar: var(--surface-chrome);
+  --bg-titlebar: var(--surface-chrome);
+  --bg-surface: var(--surface-raised);
+  --bg-sidebar: var(--surface-raised);
+  --bg-button-secondary: var(--surface-raised);
+  --bg-surface-hover: var(--surface-raised-hover);
+  --bg-settings-row: var(--surface-raised-hover);
+  --bg-tab-inactive: var(--surface-raised-hover);
+  --bg-tree-row-hover: var(--surface-raised-hover);
+  --bg-row-hover: var(--surface-raised-hover);
+  --bg-hover: var(--surface-raised-hover);
+  --bg-dialog: var(--surface-overlay);
+  --bg-select: var(--surface-overlay);
+  --bg-card: var(--surface-overlay);
+  --bg-secondary: var(--surface-overlay);
+  --bg-menu: var(--surface-overlay);
+  --bg-elevated: var(--surface-overlay);
+  --bg-input: var(--surface-field);
+  --editor-chrome-bg: var(--surface-canvas);
+  --editor-control-bg: var(--surface-field);
+  --editor-control-hover: var(--surface-raised-hover);
+  --editor-border: color-mix(in srgb, var(--editor-bg) 70%, var(--border-default));
+}
+
+/* Glass: a soft wash of the color behind see-through panels. The page being
+   written on stays solid, so reading and writing are as easy as elsewhere. */
+.app-shell[data-theme="glass"] {
+  --glass: color-mix(in srgb, var(--editor-bg) 58%, transparent);
+  --glass-window: color-mix(in srgb, var(--surface-overlay) 80%, transparent);
+  background:
+    radial-gradient(
+      60% 70% at 0% 0%,
+      color-mix(in srgb, var(--accent) 48%, transparent),
+      transparent
+    ),
+    radial-gradient(
+      55% 65% at 18% 100%,
+      color-mix(in oklch, var(--accent) 42%, #e879c6 22%),
+      transparent
+    ),
+    radial-gradient(
+      60% 60% at 100% 0%,
+      color-mix(in oklch, var(--accent) 30%, #2dd4bf 22%),
+      transparent
+    ),
+    var(--bg-root);
+}
+
+.app-shell[data-theme="glass"]
+  :is(.titlebar, .activity-bar, .sidebar, .document-tabs, .statusbar) {
+  border-color: color-mix(in srgb, var(--text-primary) 10%, transparent);
+}
+
+.app-shell[data-theme="glass"] > .titlebar,
+.app-shell[data-theme="glass"] .activity-bar,
+.app-shell[data-theme="glass"] .workbench > .sidebar {
+  background: var(--glass);
+}
+
+.app-shell[data-theme="glass"] .workbench > .sidebar {
+  --bg-sidebar: transparent;
+}
+
+.app-shell[data-theme="glass"]
+  :is(.settings-shell, .sheet, .ai-wizard, .command-palette) {
+  background: var(--glass-window);
+  backdrop-filter: blur(28px) saturate(170%);
+}
+
+@media (prefers-reduced-transparency: reduce) {
+  .app-shell[data-theme="glass"] {
+    --glass: var(--editor-bg);
+    --glass-window: var(--surface-overlay);
+  }
+}
+
+@media (max-width: 1100px) {
+  :root {
+    --sidebar-width: 270px;
+  }
 }
 
 /* Accessibility environment overrides ------------------------------------- */
@@ -313,8 +482,8 @@
     --separator-strong: light-dark(#7c8798, #4b5261);
     --separator-subtle: light-dark(#9aa4b3, #3a414d);
     --separator-input: light-dark(#6b7686, #4f5866);
-    --text-quaternary: var(--text-tertiary);
-    --text-placeholder: var(--text-tertiary);
+    --text-dim: var(--text-muted);
+    --text-placeholder: var(--text-muted);
   }
 }
 

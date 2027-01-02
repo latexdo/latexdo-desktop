@@ -132,6 +132,7 @@ export const VoiceDictationButton: React.FC<VoiceDictationButtonProps> = ({
         disabled={disabled || !startable}
       >
         <Mic size={15} />
+        <span className="voice-start-word">Voice dictation</span>
       </button>
       {!hideError && message && (
         <span className="voice-error" role="alert">

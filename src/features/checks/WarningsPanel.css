@@ -1,0 +1,84 @@
+.warnings-panel {
+  display: flex;
+  min-height: 0;
+  flex: 1;
+  flex-direction: column;
+  overflow-y: auto;
+}
+
+.warnings-empty {
+  padding: 24px 16px;
+  color: var(--text-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+/* The same list as in the bottom panel, in a narrow column. */
+.warnings-panel .problems {
+  height: auto;
+}
+
+.warnings-panel .problems-list {
+  overflow: visible;
+}
+
+.warnings-panel .problems-toolbar {
+  flex-wrap: wrap;
+}
+
+.warnings-panel .problems-row {
+  height: auto;
+  flex-wrap: wrap;
+  padding-block: 7px;
+}
+
+.warnings-panel .problems-message {
+  flex: 1 1 calc(100% - 30px);
+  overflow: visible;
+  white-space: normal;
+}
+
+.warnings-panel .problems-source {
+  margin-left: 22px;
+}
+
+.warnings-panel .panel-empty {
+  padding: 28px 16px;
+}
+
+.warnings-note,
+.warnings-dismissed {
+  margin: 10px 12px 0;
+  color: var(--text-muted);
+  font-size: 12.5px;
+}
+
+.warnings-note p {
+  margin: 0 0 4px;
+}
+
+.warnings-panel .check-link {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--accent);
+  cursor: pointer;
+  font: inherit;
+}
+
+.warnings-dismissed ul {
+  padding: 0;
+  margin: 6px 0 0;
+  list-style: none;
+}
+
+.warnings-dismissed li {
+  display: flex;
+  justify-content: space-between;
+  padding: 5px 0;
+  gap: 10px;
+}
+
+.warnings-dismissed .check-link {
+  flex: none;
+}

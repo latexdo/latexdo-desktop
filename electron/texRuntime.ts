@@ -117,7 +117,25 @@ export function findBundledTexBinDirectory(): Promise<string | null> {
   return findTexBinDirectory(installedTexRoot());
 }
 
-function extractArchive(archive: string, outputDirectory: string): Promise<void> {
+/**
+ * On Linux the archive is unpacked with the system's xz, which minimal installs
+ * lack. Say so before a large download rather than after it.
+ */
+async function assertCanUnpack(): Promise<void> {
+  if (process.platform !== "linux") return;
+  for (const directory of (process.env.PATH ?? "").split(path.delimiter)) {
+    if (directory && (await exists(path.join(directory, "xz")))) return;
+  }
+  throw new Error(
+    "The PDF builder needs xz to be unpacked. Install it with your package manager (xz-utils on Debian and Ubuntu, xz elsewhere), then try again.",
+  );
+}
+
+function extractArchive(
+  archive: string,
+  outputDirectory: string,
+  signal?: AbortSignal,
+): Promise<void> {
   const windows = process.platform === "win32";
   const tar = windows
     ? path.join(process.env.SystemRoot ?? "C:\\Windows", "System32", "tar.exe")
@@ -133,11 +151,16 @@ function extractArchive(archive: string, outputDirectory: string): Promise<void>
     child.stderr.on("data", (data: Buffer) => {
       stderr = `${stderr}${data.toString()}`.slice(-2000);
     });
+    // Cancelling settles on "close", once nothing writes to the folder any more.
+    const stop = () => child.kill();
+    signal?.addEventListener("abort", stop, { once: true });
     child.on("error", (error) =>
       reject(new Error(`Could not unpack the PDF builder: ${error.message}`)),
     );
     child.on("close", (code) => {
-      if (code === 0) resolve();
+      signal?.removeEventListener("abort", stop);
+      if (signal?.aborted) reject(new Error("PDF builder install cancelled."));
+      else if (code === 0) resolve();
       else reject(new Error(`Could not unpack the PDF builder. ${stderr.trim()}`));
     });
   });
@@ -167,6 +190,7 @@ export async function installTexRuntime(events: {
     return;
   }
 
+  await assertCanUnpack();
   const root = installedTexRoot();
   const tmp = path.join(root, ".install");
   const archive = path.join(tmp, path.basename(asset.url));
@@ -193,11 +217,14 @@ export async function installTexRuntime(events: {
       throw new Error("PDF builder checksum verification failed.");
     }
 
+    events.signal?.throwIfAborted();
     send("installing", totalBytes, "Installing the PDF builder");
-    await extractArchive(archive, unpacked);
+    await extractArchive(archive, unpacked, events.signal);
     if (!(await findTexBinDirectory(unpacked))) {
       throw new Error("The PDF builder archive did not contain latexmk.");
     }
+    // The last moment to cancel: from here on, files are moved into place.
+    events.signal?.throwIfAborted();
     for (const entry of await readdir(unpacked)) {
       await rm(path.join(root, entry), { recursive: true, force: true });
       await rename(path.join(unpacked, entry), path.join(root, entry));

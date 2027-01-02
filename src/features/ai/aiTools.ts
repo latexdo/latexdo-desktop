@@ -7,6 +7,27 @@
 
 import type { AiAccessConfig } from "./aiConfig";
 import type { ToolResult, ToolSchema } from "./aiTypes";
+import {
+  executeLibraryTool,
+  isLibraryTool,
+  isReadingLibraryTool,
+  libraryToolSchemas,
+  type LibraryAccess,
+} from "../library/libraryTools";
+import { isNeedsTool, needsTools } from "../needs/needs";
+import {
+  researchKinds,
+  searchResearch,
+  type ResearchOptions,
+  type ResearchRequest,
+} from "./researchSearch";
+import {
+  followCitations,
+  readPaper,
+  type FollowRequest,
+  type ReadRequest,
+} from "./researchPapers";
+import type { StepProgress } from "./agentSteps";
 import type { GraphFilterRequest } from "../graph/graphWorkspace";
 import {
   containsTikz,
@@ -17,10 +38,10 @@ import {
 } from "../tikz/tikzSnippet";
 
 export interface EditProposal {
-  /** File the edit targets (relative path). */
+  /** File the edit targets (relative path); for the library, what it does. */
   path: string;
   /** Whole-file replacement or a selection replacement. */
-  kind: "replace-selection" | "insert-at-cursor" | "replace-file";
+  kind: "replace-selection" | "insert-at-cursor" | "replace-file" | "library";
   newText: string;
   /** For diff UI. */
   oldText?: string;
@@ -48,6 +69,33 @@ export interface AgentContext {
   } | null;
   getKnowledgeGraph?: (offset: number) => Promise<string>;
   filterKnowledgeGraph?: (request: GraphFilterRequest) => Promise<string>;
+  /** The person's reference library; absent in the browser build. */
+  library?: LibraryAccess;
+  /** What LatexDo shows the person on its own, and changing it. */
+  needs?: {
+    describe: () => string;
+    /** Says what was changed, and what was held back as nobody asked for it. */
+    change: (
+      args: Record<string, unknown>,
+      conversation: string,
+    ) => { done: string | null; held: string[] };
+  };
+  /** Searches open research databases online. */
+  searchResearch?: (
+    request: ResearchRequest,
+    options?: ResearchOptions,
+  ) => Promise<string>;
+  /** Reads the free full text of one paper, or its abstract. */
+  readPaper?: (request: ReadRequest, options?: ResearchOptions) => Promise<string>;
+  /** Goes from a paper to the ones that cite it, or that it cites. */
+  followCitations?: (
+    request: FollowRequest,
+    options?: ResearchOptions,
+  ) => Promise<string>;
+  /** Set where the assistant is there for research, not for the paper. */
+  purpose?: "research";
+  /** What the person wrote in this chat, and what they were answering to. */
+  conversation?: () => string;
   /** True only when a real LatexDo project/workspace is open. */
   hasProject?: () => boolean;
   projectName: () => string;
@@ -62,6 +110,8 @@ export interface AgentContext {
   /** Compiles and scrolls the PDF preview to the figure under the cursor. */
   showFigure?: () => Promise<CompileSummary>;
   runChecks: (kind: string) => Promise<string>;
+  /** Adds the author's own check; returns its title, or null when refused. */
+  addCheck?: (rule: string) => string | null;
   insertCitation: (query: string) => Promise<string>;
   /**
    * Rank the project bibliography against a passage of prose and return source
@@ -74,6 +124,9 @@ export interface AgentContext {
 
 export interface AgentToolCapabilities {
   hasKnowledgeGraph?: boolean;
+  hasLibrary?: boolean;
+  hasNeeds?: boolean;
+  hasOnlineResearch?: boolean;
   hasProject: boolean;
   hasActiveDocument: boolean;
   hasSelection: boolean;
@@ -81,6 +134,87 @@ export interface AgentToolCapabilities {
 }
 
 export const agentToolSchemas: ToolSchema[] = [
+  ...needsTools,
+  {
+    name: "search_research",
+    description:
+      "Search online for research, with or without a project. papers asks OpenAlex, Crossref, arXiv, Europe PMC, HAL, DOAJ, OpenAIRE and INSPIRE together and returns one ranked list with abstracts, citation counts and links, without retracted papers. background searches Wikipedia, code searches GitHub and Hugging Face models, data searches Zenodo and Hugging Face datasets. Several short searches with different words find more than one long one.",
+    params: {
+      query: {
+        type: "string",
+        description:
+          "Two to eight topic words, in English for the widest coverage. It is sent to these services: never put text from the user's paper in it.",
+      },
+      kind: {
+        type: "string",
+        enum: [...researchKinds],
+        description: "What to look for; papers when left out.",
+      },
+      from_year: {
+        type: "integer",
+        description: "Only from this year on, when recent work is wanted.",
+      },
+      sort: {
+        type: "string",
+        enum: ["best", "newest"],
+        description: "best (default) weighs topic match, sources and citations.",
+      },
+      limit: { type: "integer", description: "How many to return, 3 to 15." },
+      why: {
+        type: "string",
+        description:
+          "One short sentence for the user, in their language: why you do this now.",
+      },
+    },
+    required: ["query"],
+  },
+  {
+    name: "read_paper",
+    description:
+      "Read one paper found by search_research further than its abstract: its free full text when there is one (arXiv, open access), otherwise its whole abstract. Use it for the two to four papers that matter most, before you rely on them.",
+    params: {
+      link: {
+        type: "string",
+        description: "The paper's DOI or arXiv link, exactly as in the results.",
+      },
+      title: { type: "string", description: "The paper's title, shown to the user." },
+      about: {
+        type: "string",
+        description:
+          "The words of what you look for, for example 'sample size effect size limitations'. The passages about it are returned.",
+      },
+      why: {
+        type: "string",
+        description:
+          "One short sentence for the user, in their language: why you do this now.",
+      },
+    },
+    required: ["link"],
+  },
+  {
+    name: "follow_citations",
+    description:
+      "From one paper to others, most cited first: cited_by gives the later papers that cite it, references the earlier ones it builds on. Finds what words do not, such as newer work, replications and criticism.",
+    params: {
+      link: {
+        type: "string",
+        description: "The paper's DOI or arXiv link, exactly as in the results.",
+      },
+      title: { type: "string", description: "The paper's title, shown to the user." },
+      direction: {
+        type: "string",
+        enum: ["cited_by", "references"],
+        description: "cited_by for later work, references for earlier work.",
+      },
+      limit: { type: "integer", description: "How many to return, 3 to 20." },
+      why: {
+        type: "string",
+        description:
+          "One short sentence for the user, in their language: why you do this now.",
+      },
+    },
+    required: ["link", "direction"],
+  },
   {
     name: "get_knowledge_graph",
     description:
@@ -231,7 +365,8 @@ export const agentToolSchemas: ToolSchema[] = [
   },
   {
     name: "run_checks",
-    description: "Run LatexDo's built-in checkers and return their findings as text.",
+    description:
+      "Run one of LatexDo's built-in rule-based checkers on the whole paper as it is now and return its findings with file and line. The rules match text and can be wrong: confirm each finding in the source before acting on it.",
     params: {
       kind: {
         type: "string",
@@ -248,6 +383,19 @@ export const agentToolSchemas: ToolSchema[] = [
       },
     },
     required: ["kind"],
+  },
+  {
+    name: "add_check",
+    description:
+      "Add the author's own check to LatexDo's Checks panel, where it is run on the paper like the built-in ones. Use it only when the user asks to add a check or to always check for something.",
+    params: {
+      rule: {
+        type: "string",
+        description:
+          "The rule the paper must follow, as one clear sentence, e.g. 'Every figure is explained in the text'.",
+      },
+    },
+    required: ["rule"],
   },
   {
     name: "insert_citation",
@@ -274,6 +422,7 @@ export const agentToolSchemas: ToolSchema[] = [
     },
     required: ["passage"],
   },
+  ...libraryToolSchemas,
 ];
 
 const mutatingToolNames = new Set([
@@ -284,13 +433,34 @@ const mutatingToolNames = new Set([
   "write_file",
 ]);
 
+const researchToolNames = new Set([
+  "search_research",
+  "read_paper",
+  "follow_citations",
+]);
+
 export function isMutatingAgentTool(name: string): boolean {
-  return mutatingToolNames.has(name);
+  return (
+    mutatingToolNames.has(name) || (isLibraryTool(name) && !isReadingLibraryTool(name))
+  );
 }
 
 export function availableAgentToolSchemas(caps: AgentToolCapabilities): ToolSchema[] {
-  if (!caps.hasProject) return [];
   return agentToolSchemas.filter((tool) => {
+    // The library belongs to the person, not to a project.
+    if (isLibraryTool(tool.name))
+      return Boolean(
+        caps.hasLibrary &&
+        caps.access.bibliography &&
+        (tool.name !== "add_library_items_to_paper" ||
+          (caps.hasProject && caps.access.projectFiles)),
+      );
+    // So does what LatexDo shows them. It tells who they are, like the profile.
+    if (isNeedsTool(tool.name))
+      return Boolean(caps.hasNeeds && caps.access.researcherProfile);
+    if (researchToolNames.has(tool.name))
+      return Boolean(caps.hasOnlineResearch && caps.access.onlineResearch);
+    if (!caps.hasProject) return false;
     switch (tool.name) {
       case "get_knowledge_graph":
       case "filter_knowledge_graph":
@@ -305,6 +475,7 @@ export function availableAgentToolSchemas(caps: AgentToolCapabilities): ToolSche
       case "write_file":
       case "compile":
       case "run_checks":
+      case "add_check":
         return caps.hasProject && caps.access.projectFiles;
       case "insert_citation":
       case "recommend_citations":
@@ -327,6 +498,18 @@ export function unavailableToolMessage(
   toolName: string,
   caps: AgentToolCapabilities,
 ): string {
+  if (isLibraryTool(toolName)) {
+    if (!caps.hasLibrary)
+      return "The reference library is available in the LatexDo desktop app only.";
+    if (!caps.access.bibliography)
+      return "Library tools are disabled in AI settings. Enable Bibliography and citations access before asking me to use the reference library.";
+    if (caps.hasProject)
+      return "Project file tools are disabled in AI settings. Enable Project files access so I can add references to the paper.";
+  }
+  if (isNeedsTool(toolName))
+    return "Your researcher profile is off in AI settings. Turn it on to talk about what you need, or choose it yourself in Settings, Well-being.";
+  if (researchToolNames.has(toolName))
+    return "Online research is off in AI settings. Turn on Online research there so I can search for papers.";
   if (!caps.hasProject) {
     return "No LatexDo project is open, so I do not have project tools for that action. Open or create a project first, then I can inspect files or propose edits.";
   }
@@ -342,7 +525,8 @@ export function unavailableToolMessage(
       toolName === "replace_in_file" ||
       toolName === "write_file" ||
       toolName === "compile" ||
-      toolName === "run_checks") &&
+      toolName === "run_checks" ||
+      toolName === "add_check") &&
     !caps.access.projectFiles
   ) {
     return "Project file tools are disabled in AI settings. Enable Project files access before asking me to inspect, compile, or write project files.";
@@ -378,6 +562,10 @@ function ok(content: string, ui?: unknown): ToolResult {
 function fail(content: string): ToolResult {
   return { ok: false, content };
 }
+
+/** The person may keep typing while an edit waits for their approval. */
+const changedMeanwhile = (path: string) =>
+  `${path} changed while the edit was waiting, so nothing was written. Read it again and propose the edit again.`;
 
 function argStr(args: Record<string, unknown>, key: string): string {
   const v = args[key];
@@ -443,13 +631,70 @@ export async function executeTool(
   name: string,
   args: Record<string, unknown>,
   ctx: AgentContext,
-  opts: { autoApprove: boolean },
+  opts: { autoApprove: boolean; onProgress?: (progress: StepProgress) => void },
 ): Promise<ToolResult> {
   // Edits ask first unless the user turned approval off in AI settings.
   const approve = (proposal: EditProposal) =>
     opts.autoApprove ? Promise.resolve(true) : ctx.requestApproval(proposal);
   try {
+    if (isLibraryTool(name)) {
+      if (!ctx.library)
+        return fail("The reference library is available in the LatexDo app only.");
+      return await executeLibraryTool(name, args, ctx.library, (title, plan) =>
+        approve({ path: title, kind: "library", newText: plan }),
+      );
+    }
+    if (isNeedsTool(name)) {
+      if (!ctx.needs) return fail("This is not available here.");
+      if (name === "get_my_needs") return ok(ctx.needs.describe());
+      const { done, held } = ctx.needs.change(args, ctx.conversation?.() ?? "");
+      const left = held.length
+        ? ` Not changed, they did not mention it: ${held.join(", ")}. Ask first if it matters.`
+        : "";
+      return done
+        ? ok(
+            `Done, they can undo it: ${done}.${left} If they asked for anything that is not in this list, such as a subject they never want (less), call set_my_needs again with only that. Otherwise confirm in one short sentence, and talk of nothing else. How it is set now:\n${ctx.needs.describe()}`,
+          )
+        : fail(
+            `Nothing was changed: it is set this way already, or none of the listed values was passed.${left}`,
+          );
+    }
     switch (name) {
+      case "search_research": {
+        const query = argStr(args, "query");
+        if (!query.trim()) return fail("Missing 'query'.");
+        return ok(
+          await (ctx.searchResearch ?? searchResearch)(
+            {
+              query,
+              kind: argStr(args, "kind") as ResearchRequest["kind"],
+              fromYear: Number(args.from_year) || undefined,
+              sort: argStr(args, "sort") === "newest" ? "newest" : "best",
+              limit: Number(args.limit) || undefined,
+            },
+            { onProgress: opts.onProgress },
+          ),
+        );
+      }
+      case "read_paper":
+        return ok(
+          await (ctx.readPaper ?? readPaper)(
+            { link: argStr(args, "link"), about: argStr(args, "about") },
+            { onProgress: opts.onProgress },
+          ),
+        );
+      case "follow_citations":
+        return ok(
+          await (ctx.followCitations ?? followCitations)(
+            {
+              link: argStr(args, "link"),
+              direction:
+                argStr(args, "direction") === "references" ? "references" : "cited_by",
+              limit: Number(args.limit) || undefined,
+            },
+            { onProgress: opts.onProgress },
+          ),
+        );
       case "get_knowledge_graph": {
         if (!ctx.getKnowledgeGraph)
           return fail("Choose the Knowledge Graph tab as the AI target first.");
@@ -564,8 +809,8 @@ export async function executeTool(
       }
       case "replace_in_file": {
         const path = argStr(args, "path");
-        const oldText = argStr(args, "old_text");
-        const newText = argStr(args, "new_text");
+        let oldText = argStr(args, "old_text");
+        let newText = argStr(args, "new_text");
         if (!path) return fail("Missing 'path'.");
         if (!oldText) return fail("Missing 'old_text'.");
         if (oldText === newText) return fail("old_text and new_text are identical.");
@@ -574,6 +819,11 @@ export async function executeTool(
           current = await ctx.readFile(path);
         } catch {
           return fail(`${path} does not exist. Use write_file to create it.`);
+        }
+        // Models write plain line ends, also for a file with Windows ones.
+        if (!current.includes(oldText) && current.includes("\r\n")) {
+          oldText = oldText.replace(/\r?\n/g, "\r\n");
+          newText = newText.replace(/\r?\n/g, "\r\n");
         }
         const first = current.indexOf(oldText);
         if (first === -1) {
@@ -598,6 +848,8 @@ export async function executeTool(
         if (!(await approve(proposal))) {
           return ok("The user declined this edit.");
         }
+        if ((await ctx.readFile(path).catch(() => null)) !== current)
+          return fail(changedMeanwhile(path));
         await ctx.writeFile(path, content);
         const line = current.slice(0, first).split("\n").length;
         return ok(`Replaced the passage in ${path} at line ${line}.`);
@@ -613,21 +865,25 @@ export async function executeTool(
             preambleEditFor(content, tikzRequirements(content)),
           );
         }
-        let oldText = "";
+        let current: string | null = null;
         try {
-          oldText = await ctx.readFile(path);
-        } catch {
-          /* new file */
+          current = await ctx.readFile(path);
+        } catch (error) {
+          // Only a file that is not there is new: never replace one unseen.
+          const wanted = path.replace(/^(?:\.\/)+/, "");
+          if ((await ctx.listFiles()).includes(wanted)) throw error;
         }
         const proposal: EditProposal = {
           path,
           kind: "replace-file",
           newText: content,
-          oldText,
+          oldText: current ?? "",
         };
         if (!(await approve(proposal))) {
           return ok("The user declined this write.");
         }
+        if ((await ctx.readFile(path).catch(() => null)) !== current)
+          return fail(changedMeanwhile(path));
         await ctx.writeFile(path, content);
         return ok(`Wrote ${path}.`);
       }
@@ -644,6 +900,14 @@ export async function executeTool(
         if (!kind) return fail("Missing 'kind'.");
         const report = await ctx.runChecks(kind);
         return ok(report || "No issues found.");
+      }
+      case "add_check": {
+        const rule = argStr(args, "rule");
+        if (!rule.trim()) return fail("Missing 'rule'.");
+        const added = ctx.addCheck?.(rule) ?? null;
+        return added
+          ? ok(`Added "${added}" to the Checks panel. The author runs it there.`)
+          : fail("The check could not be added.");
       }
       case "insert_citation": {
         const query = argStr(args, "query");

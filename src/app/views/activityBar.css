@@ -1,0 +1,5 @@
+/* In a short window the icons scroll. A scrollbar that takes room, as on Linux
+   and Windows, would push them aside, and the cut-off icon shows there is more. */
+nav.activity-bar > div:first-child {
+  scrollbar-width: none;
+}
