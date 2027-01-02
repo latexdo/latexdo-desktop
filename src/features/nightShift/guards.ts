@@ -70,6 +70,21 @@ function isBalanced(latex: string): boolean {
   );
 }
 
+/** Plain words between dollar signs, which TeX sets as a row of variables. */
+const wordsInMath = (latex: string) =>
+  (latex.replace(/\\\$/g, " ").match(/\$[^$]*\$/g) ?? []).flatMap(
+    (math) => math.match(/(?<![\\\p{L}])\p{L}{4,}/gu) ?? [],
+  );
+
+/** The words that carry a sentence, without its citations. */
+const mainWords = (latex: string) =>
+  new Set(
+    withKeys(latex)
+      .replace(/\[[^\]]*\]/g, " ")
+      .toLowerCase()
+      .match(/\p{L}{4,}/gu) ?? [],
+  );
+
 /**
  * Why a rewritten sentence cannot be offered, or null when it can. It may only
  * change words: the same commands and citations, and no number or name that
@@ -89,7 +104,14 @@ export function rewriteProblem(
     return "it changes the citations";
   if (commands(original).sort().join("") !== commands(rewritten).sort().join(""))
     return "it changes the LaTeX commands";
+  const own = [...mainWords(original)];
+  const kept = mainWords(rewritten);
+  if (own.filter((word) => kept.has(word)).length < own.length / 4)
+    return "it is another sentence";
   if (!isBalanced(rewritten)) return "its braces do not match";
+  const math = wordsInMath(original);
+  if (wordsInMath(rewritten).some((word) => !math.includes(word)))
+    return "it puts words in math";
   const given = `${original}\n${evidence}`;
   const strange = unknownNumbers(withKeys(rewritten), given);
   if (strange.length) return `it brings in ${strange[0]}`;

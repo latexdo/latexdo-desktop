@@ -38,6 +38,7 @@ const verified = (
 const claim = (verdict: string, quote = "", explanation = "It is 94.2%.") => ({
   claims: [{ id: 1, verdict, quote, explanation }],
 });
+const proof = { sameSubject: true, provesWrong: true };
 const real = "we reach 94.2% accuracy on ImageNet";
 
 interface Setup extends Partial<NightTools> {
@@ -91,6 +92,7 @@ describe("sentences with a citation", () => {
       replies: [
         claim("contradicted", real),
         claim("contradicted", real),
+        proof,
         { sentence: fixed },
         claim("supported", real),
       ],
@@ -128,6 +130,7 @@ describe("sentences with a citation", () => {
         replies: [
           claim("contradicted", real),
           claim("contradicted", real),
+          proof,
           rewrite,
           again,
         ],
@@ -157,6 +160,22 @@ describe("sentences with a citation", () => {
     [
       "a second reading that finds nothing",
       [claim("partly", real), claim("not-found")],
+    ],
+    [
+      "a real passage about something else",
+      [
+        claim("contradicted", "A study of vision models"),
+        claim("contradicted", "A study of vision models"),
+        { sameSubject: false, provesWrong: true },
+      ],
+    ],
+    [
+      "a passage that proves nothing",
+      [
+        claim("partly", real),
+        claim("partly", real),
+        { sameSubject: true, provesWrong: false },
+      ],
     ],
   ])("never accuses the author on %s", async (_what, replies) => {
     const { cards, gaps, night } = await shift(["citations"], { replies });
@@ -195,6 +214,20 @@ describe("sentences with a citation", () => {
       kind: "look",
       title: "Not in the cited paper",
     });
+  });
+
+  it("looks for the passage that proves it among all readings", async () => {
+    const { cards } = await shift(["citations"], {
+      replies: [
+        claim("contradicted", real),
+        claim("contradicted", "A study of vision models"),
+        { sameSubject: false, provesWrong: false },
+        proof,
+        { sentence: "" },
+      ],
+    });
+    expect(cards).toHaveLength(1);
+    expect(cards[0]).toMatchObject({ kind: "look", quote: real });
   });
 
   it("reports what both readings miss, also when one says what stands there instead", async () => {
@@ -239,10 +272,10 @@ describe("sentences with a citation", () => {
   it("corrects no sentence that cites several works", async () => {
     const { cards, ask } = await shift(["citations"], {
       body: sentence.replace("{smith}", "{smith,lee}"),
-      replies: [claim("contradicted", real), claim("contradicted", real)],
+      replies: [claim("contradicted", real), claim("contradicted", real), proof],
     });
     expect(cards[0]!.kind).toBe("look");
-    expect(ask).toHaveBeenCalledTimes(2);
+    expect(ask).toHaveBeenCalledTimes(3);
   });
 
   it("says what was not read, and still looks up records without an assistant", async () => {

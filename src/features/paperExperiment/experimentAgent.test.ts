@@ -1,4 +1,4 @@
-import { expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { ExperimentRun } from "../../../electron/paperExperiment";
 import {
   compareWithPaper,
@@ -171,4 +171,19 @@ it("reads replies and shortens logs", () => {
   expect(parseReply('Here: {"a": 1}')).toEqual({ a: 1 });
   expect(shortenOutput("10%\r50%\r100%\r\ndone")).toBe("100%\ndone");
   expect(shortenOutput("a".repeat(100), 50)).toContain("cut");
+});
+
+describe("a reply about a paper", () => {
+  it("is read with a PDF's invisible characters and single backslashes", () => {
+    expect(parseReply('Here: {"quote": "0.999 and \u0008 = 1"}')).toEqual({
+      quote: "0.999 and   = 1",
+    });
+    expect(
+      parseReply(String.raw`{"s": "See~\cite{a}, 5\% \\textbf{b} \u00e9 \url{c}"}`),
+    ).toEqual({
+      s: String.raw`See~\cite{a}, 5\% \textbf{b} é \url{c}`,
+    });
+    expect(parseReply('{"s": "open')).toBeNull();
+    expect(parseReply("[1, 2]")).toBeNull();
+  });
 });

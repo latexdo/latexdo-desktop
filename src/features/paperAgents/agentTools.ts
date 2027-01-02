@@ -68,7 +68,8 @@ function acrossBreak(
       const next = text.indexOf(tail, end);
       if (next < 0) break;
       const gap = text.slice(end, next);
-      if (gap.length > maxBreak || (gap.length < 40 && !/^\d{1,4}$/.test(gap))) continue;
+      if (gap.length > maxBreak || (gap.length < 40 && !/^\d{1,4}$/.test(gap)))
+        continue;
       return {
         quote: `${part.slice(0, index)} […] ${part.slice(index).trim()}`,
         end: next + tail.length,

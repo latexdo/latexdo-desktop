@@ -43,7 +43,8 @@ describe("evidence", () => {
   });
 
   it("follows a sentence over a page break, and shows the break", () => {
-    const table = "VGG-16 73.2 70.4 ResNet-101 76.4 73.8 Table 7. Object detection mAP.";
+    const table =
+      "VGG-16 73.2 70.4 ResNet-101 76.4 73.8 Table 7. Object detection mAP.";
     const text = (between: string) =>
       `The result of this deeper network is worse than before, although both\n${between}\nhave a similar training error.`;
     const said =

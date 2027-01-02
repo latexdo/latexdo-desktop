@@ -1,6 +1,7 @@
 // The night's work. The assistant reads and proposes; a card is only made when
 // - a quoted passage is really in the cited text,
 // - a second reading of the whole cited paper agrees with the first,
+// - that passage, read alone, proves the sentence wrong,
 // - a corrected sentence passes `rewriteProblem` and is then itself checked,
 // - a paper exists in a scholarly index.
 // Everything else is reported as a gap, never as a result.
@@ -86,6 +87,8 @@ const indexPause = 11 * 60_000;
 const indexRounds = 3;
 /** A very long work, a book, would take a local model days. */
 const maxParts = 14;
+/** Passages that are weighed before a sentence is called wrong. */
+const maxProofs = 4;
 
 class AssistantDown extends Error {}
 
@@ -285,6 +288,33 @@ async function readWhole(
 const isWrong = ({ verdict }: CheckedClaim) =>
   verdict === "contradicted" || verdict === "partly";
 
+const proofPrompt = `You get ONE sentence of a scientific paper and ONE passage from the work it cites. Decide whether the passage alone proves that the sentence describes the work wrongly.
+Answer with ONE JSON object and nothing else: {"sameSubject": true | false, "provesWrong": true | false}
+- "sameSubject": the passage is about the very thing the sentence claims, such as the same result, setting, method or comparison.
+- "provesWrong": the passage says something that cannot be true together with the sentence, or shows that the sentence claims more than the work does.
+- A passage about something else proves nothing. When you are not sure, answer false.
+- ${untrusted}`;
+
+/** The first reading whose passage proves the sentence wrong by itself. */
+async function proven(
+  desk: Desk,
+  claim: CitationClaim,
+  readings: readonly CheckedClaim[],
+): Promise<CheckedClaim | null> {
+  const quotes = new Set<string>();
+  for (const reading of readings) {
+    if (quotes.has(reading.quote) || quotes.size >= maxProofs) continue;
+    quotes.add(reading.quote);
+    const answer = await askForJson(
+      desk.run,
+      proofPrompt,
+      `Sentence:\n${claim.text}\n\nPassage from the cited work:\n"${reading.quote}"`,
+    );
+    if (answer.sameSubject === true && answer.provesWrong === true) return reading;
+  }
+  return null;
+}
+
 const rewritePrompt = `You correct ONE sentence of a scientific paper so that it says what the work it cites really says.
 Answer with ONE JSON object and nothing else: {"sentence": "..."}
 - You get the sentence in LaTeX. Give it back in LaTeX, complete, with the smallest change that makes it true.
@@ -377,7 +407,14 @@ async function judge(
   }
   if (!wrong.length) return unsure("Two readings of the cited paper disagree.");
 
-  const evidence = wrong.find(({ verdict }) => verdict === first.verdict) ?? wrong[0]!;
+  const agrees = ({ verdict }: CheckedClaim) => verdict === first.verdict;
+  const evidence = await proven(desk, first, [
+    ...wrong.filter(agrees),
+    first,
+    ...wrong.filter((reading) => !agrees(reading)),
+  ]);
+  if (!evidence)
+    return unsure("It may be wrong, but no passage of the cited paper proves it.");
   const sentence = await correct(desk, first, evidence, entry, source);
   const shared = {
     title:

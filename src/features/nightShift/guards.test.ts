@@ -40,6 +40,35 @@ describe("a rewritten sentence", () => {
     expect(rewriteProblem(original, rewritten, quote)?.toLowerCase()).toContain(reason);
   });
 
+  it("must still be the author's sentence", () => {
+    const own =
+      "Learned positional embeddings were clearly better than sinusoidal ones in the experiments of Vaswani et al.~\\cite{v}.";
+    const found = "Noam proposed the parameter-free position representation";
+    expect(
+      rewriteProblem(
+        own,
+        `${found} in the experiments of Vaswani et al.~\\cite{v}.`,
+        found,
+      ),
+    ).toBe("it is another sentence");
+    expect(
+      rewriteProblem(
+        own,
+        "Learned positional embeddings and sinusoidal ones gave nearly identical results in the experiments of Vaswani et al.~\\cite{v}.",
+        "nearly identical results",
+      ),
+    ).toBeNull();
+  });
+
+  it("keeps words out of math", () => {
+    const own = "AdaMax is based on the $L_1$ norm and $\\alpha$~\\cite{a}.";
+    const found = "based on the infinity norm";
+    expect(rewriteProblem(own, own.replace("L_1", "infinity"), found)).toBe(
+      "it puts words in math",
+    );
+    expect(rewriteProblem(own, own.replace("$L_1$", "infinity"), found)).toBeNull();
+  });
+
   it("is refused when a JSON mistake ate a backslash", () => {
     const reply = JSON.parse(
       String.raw`{"s":"Smith et al.~\\cite{smith} reach $94.2\\%$ accuracy on \textbf{ImageNet}."}`,
