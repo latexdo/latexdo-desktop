@@ -38,7 +38,7 @@ it.each([
   ["x hat is less than or equal to 3.5", "\\hat{x} \\le 3.5"],
   ["x is in capital r", "x \\in R"],
   ["y = 2x + 3", "y = 2x + 3"],
-  ["f'(x)".replace("'", " prime "), "f'(x)"],
+  ["f prime (x)", "f'(x)"],
   ["loss equals one half", "\\mathrm{loss} = \\frac{1}{2}"],
 ])("%s", (said, latex) => {
   expect(spokenMath(said)).toBe(latex);

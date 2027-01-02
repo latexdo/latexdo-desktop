@@ -46,7 +46,8 @@ describe("downloadResumably", () => {
       destination,
       maxBytes: 1_000_000,
       isTrustedUrl: () => true,
-      stallMs: 150,
+      // Long enough for a busy computer to answer: only real silence is a stall.
+      stallMs: 1000,
       retryDelayMs: 5,
       ...extra,
     });
@@ -92,18 +93,21 @@ describe("downloadResumably", () => {
   });
 
   it("does not limit the total time while bytes arrive", async () => {
+    // Takes longer than the limit on silence, and is never silent that long.
+    const startedAt = performance.now();
     await download((_request, response) => {
-      response.writeHead(200, { "Content-Length": 10 });
+      response.writeHead(200, { "Content-Length": 15 });
       let sent = 0;
       const timer = setInterval(() => {
         response.write("x");
-        if (++sent === 10) {
+        if (++sent === 15) {
           clearInterval(timer);
           response.end();
         }
-      }, 40);
+      }, 80);
     });
-    expect(await readFile(destination, "utf8")).toBe("x".repeat(10));
+    expect(performance.now() - startedAt).toBeGreaterThan(1000);
+    expect(await readFile(destination, "utf8")).toBe("x".repeat(15));
   });
 
   it("starts over when the server sends the whole file again", async () => {
@@ -117,7 +121,7 @@ describe("downloadResumably", () => {
 
   it("gives up when nothing arrives any more", async () => {
     await expect(
-      download(() => undefined, { stallMs: 30, maxFruitlessAttempts: 2 }),
+      download(() => undefined, { maxFruitlessAttempts: 2 }),
     ).rejects.toThrow("timed out");
     expect(ranges).toHaveLength(2);
     stop();
